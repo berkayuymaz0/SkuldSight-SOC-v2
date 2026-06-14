@@ -1,0 +1,142 @@
+# Depolama (Storage)
+
+Tüm kalıcı veriler **`chrome.storage.local`** üzerinde tutulur. Typed erişim için `@webext-core/storage` wrapper'ı kullanılır.
+
+Kaynak dosyalar:
+
+- [`src/services/storage.ts`](../src/services/storage.ts) — Typed schema, API key okuma, `getContentSettings()`
+- [`src/shared/storage-gateway.ts`](../src/shared/storage-gateway.ts) — UI/messaging için `storageGet` / `storageSet` / `storageRemove`
+- [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) — API key ve history anahtar sabitleri
+- [`src/shared/core.ts`](../src/shared/core.ts) — `STORAGE_KEYS`, TTL sabitleri
+- [`src/messaging/protocol.ts`](../src/messaging/protocol.ts) — `CONTENT_SETTINGS_KEYS`
+
+**.env veya build-time secret yoktur.**
+
+## Storage wrapper
+
+```typescript
+export const localStorage = defineExtensionStorage<StorageSchema>(chrome.storage.local);
+```
+
+Promise tabanlı gateway (`storageGet`, `storageSet`, `storageRemove`) tüm doğrudan `chrome.storage.local` erişimini tek noktada toplar:
+
+- **Services / background** — `@/services/storage` (typed schema + API key mantığı)
+- **UI / messaging** — `@/shared/storage-gateway` (ince köprü; API key sabitleri `@/shared/storage-keys`)
+
+UI katmanı `@/services/storage` import etmemelidir ([MODUL_SINIRLARI.md](./MODUL_SINIRLARI.md)).
+
+`StorageSchema` interface'i tüm bilinen anahtarları tip güvenli şekilde tanımlar.
+
+## API key'ler
+
+| Anahtar | Açıklama |
+|---------|----------|
+| `vtApiKey` | VirusTotal API key |
+| `vtApiKeySavedAt` | VT key kayıt zamanı (Unix ms) |
+| `abuseipdbApiKey` | AbuseIPDB API key |
+| `abuseipdbApiKeySavedAt` | Abuse key kayıt zamanı |
+
+### TTL (Time To Live)
+
+- Sabit: `API_KEY_TTL_MS` = **14 gün** (`src/shared/core.ts`)
+- `getApiKeys()` çağrıldığında süresi dolmuş key'ler otomatik temizlenir
+- `isApiKeyExpired(savedAt)` ile kontrol edilir
+
+**Güvenlik:** API key'ler content script'e gönderilmez. Content yalnızca `getContentSettings()` ile UI tercihlerini alır.
+
+## STORAGE_KEYS (typed registry)
+
+`src/shared/core.ts` içindeki sabitler:
+
+| Sabit | Storage anahtarı | Açıklama |
+|-------|------------------|----------|
+| `contextScanResult` | `vtContextScanResult` | Context menu tarama sonucu |
+| `scanPreset` | `vtScanPreset` | Aktif scan preset |
+| `scanPresets` | `vtScanPresets` | Özel preset tanımları |
+| `copySummaryFields` | `vtCopySummaryFields` | Özet kopyalama alan seçimi |
+| `newsReadMap` | `vtNewsReadMap` | Okunmuş haber işaretleri |
+| `newsCache` | `vtNewsCache` | RSS cache |
+| `newsFetchedAt` | `vtNewsFetchedAt` | RSS son fetch zamanı |
+| `usomCache` | `vtUsomCache` | USOM cache |
+| `usomFetchedAt` | `vtUsomFetchedAt` | USOM son fetch zamanı |
+| `popupActiveTab` | `vtPopupActiveTab` | Popup aktif sekme |
+| `analytics` | `vtAnalytics` | Kullanım istatistikleri |
+| `uiMode` | `vtUiMode` | `popup` veya `sidepanel` |
+| `scanFullUrls` | `vtScanFullUrls` | Tam URL tarama tercihi |
+
+## Ek storage anahtarları
+
+`storage.ts` içinde tanımlı, `STORAGE_KEYS` dışında kalan anahtarlar:
+
+| Anahtar | Açıklama |
+|---------|----------|
+| `vtRecentHistory` | Son tekil taramalar listesi |
+| `vtBatchHistory` | Batch tarama özet geçmişi |
+| `vtNotifyQueued` | Kuyruk bildirimi tercihi |
+| `vtNotifyNews` | Haber bildirimi tercihi |
+| `vtNotifyContext` | Context menu tarama bildirimi |
+
+## Content settings
+
+Content script ve popup tarafından paylaşılan UI ayarları. **API key içermez.**
+
+| Anahtar | Tip | Açıklama |
+|---------|-----|----------|
+| `vtUiLang` | string | UI dili (`en` / `tr`) |
+| `vtDomainBadgeBlacklist` | string | Badge gösterilmeyecek domain listesi |
+| `vtPopupTheme` | string | Popup tema |
+| `vtContentIocBadges` | boolean | Sayfa rozetleri etkin mi |
+| `vtCopySummaryFields` | unknown | Özet panosu alan seçimi |
+
+Bu anahtarlar `CONTENT_SETTINGS_KEYS` ile protocol katmanında da tanımlıdır; değişiklikler broadcast ile content script'lere iletilir.
+
+## Rate limit yapılandırması
+
+Anahtar: `integrationRateLimits` (`INTEGRATION_RATE_LIMITS_KEY`)
+
+Varsayılan değerler (`src/services/rate-limiter/defaults.ts`):
+
+```typescript
+{
+  vt:    { enabled: true,  intervalMs: 16000, intervalCap: 1 },
+  abuse: { enabled: false, intervalMs: 5000,  intervalCap: 1 },
+}
+```
+
+Kullanıcı aralığı clamp: `clampRateSec()` → 15–20 saniye.
+
+## Geçmiş (history)
+
+| Anahtar | İçerik |
+|---------|--------|
+| `vtRecentHistory` | Tekil tarama kayıtları (IoC, timestamp, payload özeti) |
+| `vtBatchHistory` | Batch özet kayıtları (`batchSummarySchema`) |
+
+Temizleme: `CLEAR_HISTORY_SECTION` mesajı (`section: 'batch' | 'general'`).
+
+## Feed cache
+
+| Anahtar | TTL kaynağı |
+|---------|-------------|
+| `vtNewsCache` / `vtNewsFetchedAt` | `services/feeds/rss.ts` |
+| `vtUsomCache` / `vtUsomFetchedAt` | `services/feeds/usom.ts` |
+
+Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden yönetilir (`NEWS_AUTO_REFRESH_ALARM`, `USOM_AUTO_REFRESH_ALARM`).
+
+## Storage access level
+
+Background startup'ta `TRUSTED_CONTEXTS` access level ayarlanır (`background/handlers/lifecycle.ts` → `ensureTrustedStorageAccessLevel()`; `init.ts` tarafından çağrılır). Bu, extension sayfalarının storage'a erişimini kısıtlar; content script doğrudan API key okuyamaz.
+
+## Yeni storage anahtarı ekleme
+
+1. Anahtar adını `STORAGE_KEYS` veya `storage.ts` sabitlerine ekle
+2. `StorageSchema` interface'ini güncelle
+3. Content script'e sızmaması gereken veriler için `getContentSettings()` dışında tut
+4. Gerekirse startup hook ve unit test ekle
+5. [KATKI.md](./KATKI.md) PR checklist'ini uygula
+
+## İlgili dokümanlar
+
+- Rate limit detayı: [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md)
+- Mesaj protokolü: [MESAJLASMA.md](./MESAJLASMA.md)
+- Güvenlik: [GUVENLIK.md](./GUVENLIK.md)

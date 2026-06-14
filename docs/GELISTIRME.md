@@ -1,0 +1,257 @@
+# Geliştirme Rehberi
+
+## Gereksinimler
+
+| Araç | Minimum sürüm |
+|------|---------------|
+| Node.js | 18+ |
+| npm | 9+ |
+| Google Chrome | 102+ (MV3 side panel desteği) |
+
+## İlk kurulum
+
+```bash
+npm ci
+```
+
+`postinstall` hook'u `wxt prepare` çalıştırır ve `.wxt/` altında tip tanımlarını üretir.
+
+## npm script'leri
+
+| Komut | Açıklama |
+|-------|----------|
+| `npm run dev` | WXT dev server + HMR → `.output/chrome-mv3-dev/` |
+| `npm run build` | Production build → `.output/chrome-mv3/` |
+| `npm run zip` | Chrome Web Store için `.zip` paketi |
+| `npm test` | Vitest unit testleri (`src/**/*.test.ts`) |
+| `npm run test:coverage` | Coverage raporu (`core/` + seçili `services/` modülleri) |
+| `npm run test:watch` | Vitest watch modu |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint (`src/`) |
+| `npm run lint:css` | Stylelint (`public/styles/`) |
+| `npm run sync:html` | `popup/index.html` → `sidepanel.html` senkronu |
+
+Kaynak: [`package.json`](../package.json)
+
+## Chrome'a yükleme
+
+### Development
+
+```bash
+npm run dev
+```
+
+`npm run dev` şunları yapar:
+
+1. Vite dev server'ı başlatır (varsayılan: `http://localhost:3000`)
+2. Eklentiyi `.output/chrome-mv3-dev/` altına derler
+3. [`web-ext.config.ts`](../web-ext.config.ts) ile **ayrı bir Chrome penceresi** açar ve eklentiyi yükler
+
+Popup/options JS HMR için `localhost:3000` üzerinden gelir — terminal açık kalmalı.
+
+HMR aktifken kaynak değişiklikleri otomatik yenilenir; bazı MV3 değişikliklerinde extension'ı yeniden yüklemeniz gerekebilir (`chrome://extensions` → Reload veya `Alt+R`).
+
+**Kendi Chrome profilinizde manuel yükleme** (web-ext kullanmak istemiyorsanız): [`web-ext.config.ts`](../web-ext.config.ts) içinde `disabled: true` ayarlayın, sonra `chrome://extensions` → Load unpacked → `.output/chrome-mv3-dev/`.
+
+### Production
+
+```bash
+npm run build
+```
+
+Load unpacked hedefi: `.output/chrome-mv3/`
+
+## Dev yapılandırması
+
+Repoda dev deneyimini tutarlı tutan iki config dosyası vardır. `npm ci` sonrası `npm run dev` ile otomatik devreye girer; ekstra kurulum gerekmez.
+
+### Dosya özeti
+
+| Dosya | Amaç |
+|-------|------|
+| [`web-ext.config.ts`](../web-ext.config.ts) | Dev Chrome penceresi ve kalıcı profil |
+| [`wxt.config.ts`](../wxt.config.ts) | WXT manifest, CSP, dev content script CSS |
+
+### `web-ext.config.ts` — kalıcı dev Chrome profili
+
+WXT varsayılan olarak geçici bir Chrome profili açar; `npm run dev` her çalıştığında `chrome.storage.local` (API key, geçmiş, ayarlar) silinir.
+
+Bu projede profil `.wxt/chrome-profile/` altında kalıcı tutulur:
+
+```typescript
+keepProfileChanges: true,
+chromiumProfile: resolve('.wxt/chrome-profile'),
+```
+
+- Profil klasörü ilk çalıştırmada `mkdirSync` ile oluşturulur.
+- `.wxt/` zaten `.gitignore` içinde — profil repoya gitmez.
+- Dev Chrome, günlük kullandığınız Chrome profilinden **ayrı** bir penceredir.
+- Profili sıfırlamak için `.wxt/chrome-profile/` klasörünü silin.
+
+### `wxt.config.ts` — dev-only hook'lar
+
+#### Content script CSS (sayfa IoC badge'leri)
+
+Production build'de content script CSS manifest `content_scripts` üzerinden yüklenir:
+
+`styles/tokens.css`, `styles/content.css`
+
+Dev modda WXT MV3, content script'i manifest'e yazmak yerine `chrome.scripting.registerContentScripts` ile kaydeder. `build:manifestGenerated` hook'undaki CSS ataması bu yüzden dev'de **otomatik uygulanmaz**.
+
+Çözüm: `server:started` hook'u `reloadContentScript` çağrılarına aynı CSS dosyalarını ekler. `CONTENT_SCRIPT_CSS` sabiti production ve dev için tek kaynak olarak kullanılır.
+
+Sayfa üzerinde IoC badge'leri dev'de görünmüyorsa: `npm run dev` yeniden başlatın ve test HTTPS sekmesini yenileyin.
+
+#### Extension sayfaları CSP (HMR)
+
+`build:manifestGenerated` içinde `command === 'serve'` olduğunda `connect-src`'e dev sunucusunun `ws://` ve `http://` origin'leri eklenir. Production build CSP'si değişmez. Detay: [GUVENLIK.md](./GUVENLIK.md#dev-modu-npm-run-dev).
+
+### Dev vs production farkları
+
+| Konu | Dev (`npm run dev`) | Production (`npm run build`) |
+|------|---------------------|------------------------------|
+| Çıktı klasörü | `.output/chrome-mv3-dev/` | `.output/chrome-mv3/` |
+| Content script kaydı | `scripting` API (HMR) | Manifest `content_scripts` |
+| Popup/options JS | `localhost:3000` (HMR) | Bundle içinde |
+| Depolama | Dev Chrome profili | Yüklendiği profile bağlı |
+| Eklenti ID | Dev build ID | Production build ID |
+
+Dev ve production eklentileri farklı ID'lere sahiptir; depolama paylaşılmaz.
+
+## TypeScript ve alias
+
+- `tsconfig.json` → `.wxt/tsconfig.json` genişletir
+- Path alias: `@` → `src/` (ör. `@/services/scan`)
+- Strict mod: `noUncheckedIndexedAccess` etkin
+
+## Test altyapısı
+
+Vitest yapılandırması: [`vitest.config.ts`](../vitest.config.ts)
+
+Mevcut test dosyaları:
+
+| Dosya | Kapsam |
+|-------|--------|
+| `src/core/ioc/detect.test.ts` | IoC tespiti, private IP guard |
+| `src/core/scoring/engine.test.ts` | Heimdall scoring engine |
+| `src/core/schemas/scan-result.test.ts` | Scan result Zod şeması |
+| `src/messaging/sender-guards.test.ts` | Mesaj trust matrisi, port allowlist |
+| `src/shared/presets.test.ts` | Scan preset normalizasyonu |
+| `src/shared/summary/summary.test.ts` | Özet satırı üretimi |
+| `src/services/rate-limiter/registry.test.ts` | Rate limiter registry |
+| `src/services/scan/orchestrator.test.ts` | Scan orchestrator (mock VT/Abuse) |
+| `src/services/integrations/vt/parse/stats.test.ts` | VT stats ayrıştırma |
+| `src/services/integrations/vt/parse/relationships.test.ts` | VT relationship preview |
+
+PR öncesi minimum doğrulama:
+
+```bash
+npm test && npm run typecheck && npm run build
+```
+
+İsteğe bağlı coverage kontrolü:
+
+```bash
+npm run test:coverage
+```
+
+## WXT entrypoint'leri
+
+WXT, `src/entrypoints/` altındaki dosyaları otomatik manifest girdilerine dönüştürür:
+
+| Entrypoint | Çıktı |
+|------------|-------|
+| `background.ts` | Service worker |
+| `content.ts` | Content script (`https://*/*`) |
+| `popup/index.html` | Toolbar popup |
+| `sidepanel.html` | Side panel |
+| `options/index.html` | Options sayfası (tab'da açılır) |
+
+Manifest ve dev hook'ları [`wxt.config.ts`](../wxt.config.ts) ve [`web-ext.config.ts`](../web-ext.config.ts) içinde tanımlıdır. Özet: [GELISTIRME.md](./GELISTIRME.md#dev-yapılandırması).
+
+## Statik asset'ler
+
+`public/` dizini build çıktısına kopyalanır:
+
+- `public/icons/` — Extension ikonları
+- `public/styles/` — Popup, options, content CSS
+- `public/pixel/`, `public/brand/` — Görsel asset'ler
+
+Content script CSS:
+
+- **Production:** manifest hook (`build:manifestGenerated`) → `styles/tokens.css`, `styles/content.css`
+- **Dev:** aynı dosyalar `server:started` hook ile `scripting` API kaydına eklenir (bkz. [Dev yapılandırması](#dev-yapılandırması))
+
+Tema attribute'u: `data-vt-theme` (extension sayfalarında `data-theme`).
+
+## CSS katmanları
+
+Stiller `public/styles/` altında katmanlıdır. Her extension sayfası CSS'i `<link rel="stylesheet" href="..." wxt-ignore />` ile yükler (`wxt-ignore`: WXT'in statik dosyaları bundle etmemesi için).
+
+### Yükleme sırası
+
+**Popup / side panel** (`src/entrypoints/popup/index.html` — side panel otomatik senkron):
+
+1. `tokens.css` → `base.css`
+2. `shared/` — `surface-tokens`, `utilities`, `buttons`, `forms`, `segments`, `toast`, `theme-light`
+3. `popup/` — `base`, `shell`, `scan`, `feeds`, `result/card`, `result/threat`, `result/details`
+4. `popup/theme-overrides.css` (son)
+
+**Options** (`src/entrypoints/options/index.html`):
+
+1. `tokens.css` → `base.css`
+2. Aynı `shared/` dosyaları (popup ile aynı sıra)
+3. `options/` — `base`, `analytics`, `settings`
+4. `options/theme-overrides.css` (son)
+
+**Content script** (`tokens.css` + `content.css`; dev/prod yükleme yolu: [Dev yapılandırması](#dev-yapılandırması)). Tema attribute'u: `data-vt-theme` (extension sayfalarında `data-theme`).
+
+### Token hiyerarşisi
+
+| Katman | Dosya | Örnek değişkenler |
+|--------|-------|-------------------|
+| Marka primitifleri | `tokens.css` | `--vt-*` |
+| Semantik alias | `shared/surface-tokens.css` | `--bg`, `--text`, `--border` |
+| Popup yüzeyi | `popup/base.css` | `--soc-*` |
+| Light tema | `shared/theme-light.css` | `html[data-theme="light"]` token + ortak bileşen override'ları |
+| Yüzeye özgü light tema | `popup/theme-overrides.css`, `options/theme-overrides.css` | Popup/options'a özel light override'lar |
+
+### Side panel senkronu
+
+CSS linkleri yalnızca `popup/index.html` içinde tutulur. `npm run sync:html` (dev/build öncesi otomatik) popup HTML'ini `sidepanel.html`'e kopyalar; yalnızca `data-surface="sidepanel"` ve script yolu farklıdır.
+
+### CSS lint
+
+```bash
+npm run lint:css
+```
+
+Stylelint yapılandırması: [`.stylelintrc.json`](../.stylelintrc.json)
+
+## Yayın (release)
+
+```bash
+npm run build
+npm run zip
+```
+
+Zip çıktısı WXT tarafından `.output/` altında üretilir. Release öncesi [GUVENLIK.md](./GUVENLIK.md) smoke test checklist'ini uygulayın.
+
+## Sık karşılaşılan sorunlar
+
+| Sorun | Çözüm |
+|-------|-------|
+| `@/` import hatası | `npm ci` ile `wxt prepare` çalıştığından emin olun |
+| Service worker güncellenmiyor | Extension'ı `chrome://extensions`'dan Reload edin veya `Alt+R` |
+| Dev'de ayarlar / geçmiş her seferinde sıfırlanıyor | [`web-ext.config.ts`](../web-ext.config.ts) mevcut mu; `.wxt/chrome-profile/` silinmemiş mi |
+| Dev'de sayfa IoC badge'leri yok (build'de çalışıyor) | `npm run dev` yeniden başlatın; HTTPS sekmesini yenileyin; [Dev yapılandırması](#dev-yapılandırması) |
+| Content badge görünmüyor (genel) | Options'ta `vtContentIocBadges` etkin mi; sayfa HTTPS mi |
+| `ENOENT: .wxt/chrome-profile/chrome-out.log` | `web-ext.config.ts` içinde profil klasörü oluşturuluyor; `npm run dev` tekrar deneyin |
+| Ayarlar reload sonrası `ws://localhost:3000` CSP hatası | Dev modunda beklenen WXT HMR davranışı; `wxt.config.ts` hook'u dev-only `connect-src` ekler — `npm run dev` ile yeniden başlatın |
+| Port 3000 kullanımda | Başka `npm run dev` sürecini kapatın veya WXT otomatik 3001+ seçer — CSP hook sunucu origin'ini build sırasında kullanır |
+
+## İlgili dokümanlar
+
+- Mimari: [MIMARI.md](./MIMARI.md)
+- Katkı süreci: [KATKI.md](./KATKI.md)
+- Güvenlik testleri: [GUVENLIK.md](./GUVENLIK.md)

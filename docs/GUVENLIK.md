@@ -1,0 +1,171 @@
+# Güvenlik
+
+SkuldSight SOC güvenlik invariant'larını ve release öncesi kontrol listesini tanımlar.
+
+## Güvenlik mimarisi (özet)
+
+```mermaid
+flowchart LR
+  Content[content_script] -->|settings_only| BG[background]
+  Popup[popup_options] -->|sendMessage_port| BG
+  BG -->|API_key_in_SW| VT[VirusTotal]
+  BG -->|API_key_in_SW| Abuse[AbuseIPDB]
+  Content -.->|NO_api_key| X[blocked]
+```
+
+- **API key'ler yalnızca background service worker'da** okunur ve HTTP header'larına eklenir
+- Content script `getContentSettings()` ile yalnızca UI tercihlerini alır
+- Tüm uzak istekler background üzerinden gider
+
+## Content Security Policy (CSP)
+
+Extension sayfaları için CSP [`wxt.config.ts`](../wxt.config.ts) içinde tanımlıdır:
+
+| Direktif | Değer |
+|----------|-------|
+| `default-src` | `'self'` |
+| `script-src` | `'self'` |
+| `style-src` | `'self'` |
+| `connect-src` | `'self'` + whitelist host'lar (VT, Abuse, RSS, USOM) |
+| `object-src` | `'none'` |
+| `form-action` | `'none'` |
+| `frame-src` | `'none'` |
+| `frame-ancestors` | `'none'` |
+
+### connect-src whitelist
+
+- `https://www.virustotal.com`
+- `https://api.abuseipdb.com`
+- RSS: cyberscoop, bleepingcomputer, feedburner, thehackernews, securityweek, krebsonsecurity
+- `https://siberguvenlik.gov.tr`
+
+Yeni HTTP endpoint eklerken **hem CSP hem host_permissions** güncellenmelidir.
+
+### Dev modu (`npm run dev`)
+
+WXT HMR, extension sayfalarında `ws://localhost:<port>` WebSocket bağlantısı açar. Bu yalnızca dev build'de geçerlidir: `build:manifestGenerated` hook'u `connect-src`'e dev sunucusunun `ws://` ve `http://` origin'lerini ekler. Production build (`npm run build`) CSP'si değişmez.
+
+Dev modda content script'ler `chrome.scripting` API ile kaydedilir; sayfa IoC badge CSS'i (`tokens.css`, `content.css`) `server:started` hook ile bu kayda eklenir. Kalıcı dev Chrome profili [`web-ext.config.ts`](../web-ext.config.ts) üzerinden yapılandırılır. Detay: [GELISTIRME.md](./GELISTIRME.md#dev-yapılandırması).
+
+## Chrome izinleri
+
+Manifest permissions ([`wxt.config.ts`](../wxt.config.ts)):
+
+- `storage` — yerel yapılandırma ve cache
+- `contextMenus` — sağ tık IoC tarama
+- `notifications` — kuyruk/haber/context bildirimleri
+- `clipboardWrite` — özet panosu kopyalama
+- `alarms` — haber/USOM auto-refresh
+- `sidePanel` — side panel UI
+
+Pre-release: gereksiz permission eklenmediğini doğrulayın.
+
+## Content script kapsamı
+
+- `matches`: `https://*/*` (yalnızca HTTPS)
+- `runAt`: `document_idle`
+- `web_accessible_resources`: **boş** (asset sızdırma yok)
+
+## Runtime mesajlaşma güvenliği
+
+| Kontrol | Uygulama |
+|---------|----------|
+| Trusted sender | `isTrustedRuntimeSender()` — `sender.id === chrome.runtime.id` |
+| Context matrisi | `MESSAGE_CONTEXT_MATRIX` — mesaj tipi × gönderen context |
+| Port allowlist | `ALLOWED_PORTS`: `vt-single`, `vt-batch` |
+| Batch port | Yalnızca popup/options (`canConnectPort`) |
+| Payload doğrulama | Zod şemaları + `isValidSingleScanMessage` / `isValidBatchScanMessage` |
+| Payload limitleri | Tekil: 4096 char; batch: 250 satır × 4096 char |
+| Content rate limit | Tab başına 10 tarama / 60 saniye |
+
+Detay: [MESAJLASMA.md](./MESAJLASMA.md)
+
+## API key yönetimi
+
+| Kural | Uygulama |
+|-------|----------|
+| Loglama | API key'ler loglanmaz |
+| TTL | 14 gün (`API_KEY_TTL_MS`); süresi dolunca otomatik temizleme |
+| Content erişimi | API key content script'e **gönderilmez** |
+| Test mesajları | `TEST_ABUSE_CONNECTION` yalnızca options context |
+| Storage access | `TRUSTED_CONTEXTS` access level (background startup) |
+
+## Private IP guard
+
+Outbound VT/Abuse çağrılarından önce `assertPublicRoutableIp()` çalışır:
+
+- RFC1918 private range'ler (10.x, 172.16–31.x, 192.168.x)
+- Loopback, link-local, reserved range'ler
+- IPv6 mapped IPv4 desteği
+
+Kaynak: [`src/core/ioc/detect.ts`](../src/core/ioc/detect.ts) — `PrivateIpError` fırlatır.
+
+Unit test: `src/core/ioc/detect.test.ts`.
+
+## Pre-release checklist
+
+- [ ] `wxt.config.ts` permissions minimum gerekli set mi?
+- [ ] `host_permissions` yalnızca kullanılan API host'larını içeriyor mu?
+- [ ] `content_scripts.matches` gereksiz genişletilmedi mi? (`https://*/*`)
+- [ ] Tüm remote endpoint'ler `https://` mi?
+- [ ] `web_accessible_resources` boş mu?
+- [ ] CSP `connect-src` yeni endpoint'leri içeriyor mu?
+- [ ] `npm run build` hatasız tamamlanıyor mu?
+- [ ] API key'ler console.log veya error mesajlarında sızmıyor mu?
+
+## Manuel smoke test checklist
+
+Release öncesi veya güvenlik değişikliği sonrası:
+
+### Popup / side panel
+
+- [ ] Tek IoC tarama (IP, domain, URL, hash) sonuç döndürüyor
+- [ ] VT API key yokken anlamlı hata mesajı
+- [ ] Side panel modu çalışıyor (`APPLY_UI_MODE`)
+- [ ] VT quota sorgusu (`GET_VT_QUOTAS`)
+
+### Batch tarama
+
+- [ ] Çok satırlı liste satır bazlı sonuç veriyor
+- [ ] Tamamlanma özeti ve geçmiş kaydı oluşuyor
+- [ ] 250+ satır reddediliyor
+
+### Content script
+
+- [ ] HTTPS sayfada IoC badge görünüyor (Options'ta etkin)
+- [ ] Badge tıklaması tarama başlatıyor
+- [ ] Domain blacklist çalışıyor
+- [ ] Rate limit aşımında hata (`errorContentScanRateLimit`)
+
+### Options
+
+- [ ] VT API key kaydetme ve `TEST_VT_CONNECTION`
+- [ ] Abuse API key kaydetme ve `TEST_ABUSE_CONNECTION`
+- [ ] Rate limit yapılandırması kaydediliyor
+- [ ] Dil değişikliği (EN/TR) popup'a yansıyor
+
+### Context menu
+
+- [ ] Seçili metin üzerinden tarama
+- [ ] Bildirim tercihi (`vtNotifyContext`) çalışıyor
+
+### Private IP guard
+
+- [ ] `10.0.0.1`, `192.168.1.1` gibi IP'ler taramadan önce engelleniyor
+
+### Güvenlik negatif testleri
+
+- [ ] Content script console'dan API key okunamıyor
+- [ ] Farklı extension ID'den gelen mesaj reddediliyor
+
+## Güvenlik değişikliği yaparken
+
+1. [MESAJLASMA.md](./MESAJLASMA.md) — trust matrisini gözden geçir
+2. [DEPOLAMA.md](./DEPOLAMA.md) — yeni anahtarların content'e sızmadığını doğrula
+3. Bu sayfadaki smoke testleri uygula
+4. [KATKI.md](./KATKI.md) PR checklist
+
+## İlgili dokümanlar
+
+- Mesaj protokolü: [MESAJLASMA.md](./MESAJLASMA.md)
+- Entegrasyon CSP gereksinimleri: [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md)

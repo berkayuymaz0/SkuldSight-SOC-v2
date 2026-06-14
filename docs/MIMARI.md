@@ -1,0 +1,221 @@
+# Mimari
+
+## Genel bakış
+
+SkuldSight SOC, **katmanlı bir Chrome MV3 extension mimarisi** kullanır. UI yüzeyleri (popup, options, content script) doğrudan dış API'lere erişmez; tüm ağ istekleri ve API key erişimi **background service worker** üzerinden yapılır.
+
+```mermaid
+flowchart TB
+  subgraph ui [UI Katmani]
+    Popup[popup_sidepanel]
+    Options[options]
+    Content[content_script]
+  end
+  subgraph bg [Background]
+    Bootstrap[background_bootstrap]
+    Handlers[background_handlers]
+    Scan[services_scan]
+    Feeds[services_feeds]
+    RL[rate_limiter]
+    Storage[chrome_storage_local]
+  end
+  subgraph core [ChromeFree Core]
+    IoC[core_ioc_detect]
+    Score[core_scoring_engine]
+    Schemas[core_schemas]
+  end
+  subgraph ext [Dis Servisler]
+    VT[VirusTotal]
+    Abuse[AbuseIPDB]
+    RSS[RSS_Feeds]
+    USOM[USOM_API]
+  end
+  Popup -->|sendMessage| Handlers
+  Options -->|sendMessage| Handlers
+  Content -->|port_vt_single| Handlers
+  Popup -->|port_vt_batch| Handlers
+  Bootstrap --> Handlers
+  Handlers --> Scan
+  Handlers --> Feeds
+  Scan --> IoC
+  Scan --> Score
+  Scan --> RL
+  RL --> VT
+  RL --> Abuse
+  Feeds --> RSS
+  Feeds --> USOM
+  Handlers --> Storage
+  Scan --> Storage
+```
+
+## Bootstrap deseni
+
+WXT entrypoint dosyaları ince tutulur; ağır mantık bootstrap modüllerine taşınır. Content ve popup **dynamic import** kullanır (bundle boyutu); background **statik side-effect import** ile handler kayıtlarını modül yüklenirken tamamlar.
+
+### Background
+
+```
+src/entrypoints/background.ts
+  └─ import('../background/bootstrap')   (statik side-effect)
+       └─ background/bootstrap.ts → initBackground()
+            └─ background/init.ts          (ince wiring — handler kayıtlarını çağırır)
+                 └─ background/handlers/
+                      ├─ messages.ts              (koordinatör — alt handler'ları kaydeder)
+                      ├─ message-handler-registry.ts
+                      ├─ scan-message-handlers.ts
+                      ├─ feed-message-handlers.ts
+                      ├─ history-message-handlers.ts
+                      ├─ ports.ts
+                      ├─ lifecycle.ts
+                      ├─ alarms.ts
+                      └─ context-menu.ts
+```
+
+`background/notifications.ts` — kuyruk bildirimleri (init tarafından bağlanır).
+
+### Content script
+
+```
+src/entrypoints/content.ts
+  └─ defineContentScript (matches: https://*/*, runAt: document_idle)
+       └─ import('@/content/bootstrap')   (dynamic import)
+            └─ content/index.ts
+                 ├─ content/send-to-background.ts  (hafif BG proxy — @/messaging yasak)
+                 ├─ content/page-ioc.ts            (badge + ayar uygulama)
+                 ├─ content/content-scan.ts        (tek IoC tarama istemcisi)
+                 ├─ content/observe.ts             (DOM gözlem + ayar dinleyicileri)
+                 └─ content/panel/                 (overlay panel mount/render/events)
+```
+
+### Popup / side panel
+
+```
+src/entrypoints/popup/index.html + main.ts
+  └─ ui/popup/init.ts
+       ├─ ui/popup/scan/          (tekil + batch tarama)
+       ├─ ui/popup/feeds/         (haber + USOM sekmeleri)
+       ├─ ui/popup/state/         (tip + DOM ref + popupState)
+       └─ ui/popup/result/        (sonuç kartı + threat alt modülleri)
+
+src/entrypoints/sidepanel.html
+  └─ aynı popup/main.ts (paylaşımlı UI)
+```
+
+### Options
+
+```
+src/entrypoints/options/index.html + main.ts
+  └─ ui/options/mount.ts
+       ├─ ui/options/settings/    (API key, preset, rate limit, UI modu)
+       └─ ui/options/analytics/   (KPI + grafik render)
+```
+
+## Modül sorumlulukları
+
+| Dizin | Sorumluluk |
+|-------|------------|
+| `src/entrypoints/` | WXT giriş noktaları; manifest'e dönüşen ince wrapper'lar |
+| `src/background/` | Service worker wiring: handler kaydı, port listener, bildirimler, context menu |
+| `src/background/handlers/` | Mesaj/port/lifecycle handler'ları (`messages.ts`, `scan-message-handlers.ts`, `feed-message-handlers.ts`, `history-message-handlers.ts`, `message-handler-registry.ts`, `ports.ts`, `lifecycle.ts`, `alarms.ts`, `context-menu.ts`) |
+| `src/core/` | Chrome API'siz mantık: IoC tespiti, Zod şemalar, Heimdall scoring |
+| `src/core/schemas/` | Paylaşılan Zod şemaları (scan result, vb.) |
+| `src/services/` | Tarama orchestrator, feed'ler, storage, rate limiter, entegrasyonlar |
+| `src/services/scan/` | Orchestrator, preset runtime, reanalyze, IP sağlayıcıları |
+| `src/services/feeds/` | RSS, USOM, alarm ve cache alt modülleri |
+| `src/services/integrations/vt/parse/` | VT yanıt ayrıştırma (stats, threat, relationships, …) |
+| `src/messaging/` | Typed protocol, sender guards, content-settings broadcast |
+| `src/shared/` | Preset, analytics, summary, normalize yardımcıları |
+| `src/shared/storage-gateway.ts` | UI/messaging için ince `storageGet`/`storageSet` köprüsü |
+| `src/i18n/` | EN + TR mesaj tabloları (`messages/en.ts`, `messages/tr.ts`) |
+| `src/ui/` | Popup ve options DOM mantığı |
+| `src/content/` | Sayfa IoC rozetleri, tarama istemcisi, panel; BG iletişimi `send-to-background.ts` proxy üzerinden |
+| `public/styles/` | CSS token'ları ve yüzey stilleri |
+
+## Merkezi runtime hub'ları
+
+| Dosya | Rol |
+|-------|-----|
+| `src/background/handlers/messages.ts` | `onMessage` handler koordinatörü — scan/feed/history alt modüllerini kaydeder |
+| `src/background/handlers/message-handler-registry.ts` | Handler kayıt yardımcısı |
+| `src/background/handlers/scan-message-handlers.ts` | Tarama ile ilgili mesaj handler'ları |
+| `src/background/handlers/feed-message-handlers.ts` | Feed mesaj handler'ları |
+| `src/background/handlers/history-message-handlers.ts` | Geçmiş mesaj handler'ları |
+| `src/background/handlers/ports.ts` | `onConnect` port dinleyicisi (vt-single, vt-batch) |
+| `src/services/scan/` | VT + Abuse orchestration, preset, kuyruk, Heimdall scoring |
+| `src/services/feeds/` | RSS haberleri, USOM feed, auto-refresh alarm'ları |
+| `src/services/storage.ts` | Typed storage, API key okuma/TTL, content settings |
+| `src/messaging/protocol.ts` | `ProtocolMap`, Zod şemalar, `sendMessage` / `onMessage` |
+| `src/messaging/sender-guards.ts` | Trust matrisi, port allowlist, payload limitleri |
+
+## Tarama akışı (tekil IoC)
+
+1. UI veya content script, `vt-single` port üzerinden `SCAN_SINGLE` mesajı gönderir (veya popup doğrudan port açar).
+2. `background/handlers/ports.ts` göndereni doğrular (`canConnectPort`, `isValidSingleScanMessage`).
+3. Content kaynaklı taramalarda tab bazlı rate limit uygulanır (`checkContentScanRateLimit`).
+4. `services/scan/orchestrator.ts` → `detectIoc()` ile IoC türü belirlenir.
+5. Private IP guard: `assertPublicRoutableIp()` (IP türünde).
+6. Rate limiter kuyruğuna alınır (`enqueueScan` → `p-queue`).
+7. VirusTotal API çağrısı; isteğe bağlı Abuse zenginleştirme.
+8. `scoreIoc()` ile Heimdall `customVerdict` hesaplanır.
+9. Sonuç port üzerinden `SCAN_RESULT` olarak döner; analytics ve history güncellenir.
+
+## Batch tarama akışı
+
+1. Popup/options `vt-batch` portunu açar (content script batch yapamaz).
+2. `SCAN_BATCH` mesajı satır listesi taşır (max 250 satır, satır başına 4096 karakter).
+3. Her satır için scan pipeline çalışır; sonuçlar sırayla port'a iletilir.
+
+## Feed akışı
+
+- `GET_NEWS` / `REFRESH_NEWS` — RSS cache + auto-refresh alarm
+- `GET_USOM` / `REFRESH_USOM` — USOM cache + alarm
+- Cache TTL ve endpoint URL'leri `services/feeds/` alt modülleri içinde
+
+## Heimdall scoring
+
+VT/Abuse `threatLevel` değerleri korunur. **Heimdall**, üzerine eklenen birleşik verdict katmanıdır:
+
+- Motor: `src/core/scoring/engine.ts`
+- Çıktı: `customVerdict` alanı
+- Motor şu an stub olarak `clean` döner; ağırlık/kural genişletmesi bu modül üzerinden yapılır
+
+## Entegrasyon plugin deseni
+
+Her threat intel sağlayıcısı `src/services/integrations/<id>/` altında:
+
+- `client.ts` — HTTP, API key, throttle
+- `parse.ts` — API yanıtı → scan result
+- `index.ts` — Public export
+
+Şablon: `integrations/_template/`. Detay: [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md)
+
+## Rate limiting
+
+**Entegrasyon bazlı rate limit** kullanılır:
+
+| Entegrasyon | Varsayılan | Açıklama |
+|-------------|------------|----------|
+| `vt` | enabled, 16s interval | VirusTotal throttle |
+| `abuse` | disabled, 5s interval | AbuseIPDB (etkinleştirilince) |
+
+Yapılandırma: Options → Behavior → Rate limits. Storage anahtarı: `integrationRateLimits`.
+
+## i18n
+
+Tüm kullanıcıya görünen string'ler `src/i18n/messages/en.ts` ve `src/i18n/messages/tr.ts` içinde tanımlanır; `messages/index.ts` birleşik tabloyu export eder. Yeni UI metni eklerken her iki dil zorunludur. `MessageKey` union tipi compile-time typo yakalamayı destekler.
+
+## Chrome-free core (test edilebilirlik)
+
+`src/core/` altındaki modüller Chrome API import etmez; Vitest ile doğrudan unit test edilir:
+
+- `core/ioc/detect.ts` — Regex tabanlı IoC tespiti, private IP kontrolü
+- `core/scoring/engine.ts` — Heimdall motoru
+- `core/schemas/scan-result.ts` — Zod scan result şeması
+
+`npm test` — birim testler; `npm run test:coverage` — `core/` + `services/` için %40 eşik.
+
+## İlgili dokümanlar
+
+- Mesaj protokolü: [MESAJLASMA.md](./MESAJLASMA.md)
+- Depolama: [DEPOLAMA.md](./DEPOLAMA.md)
+- Güvenlik sınırları: [GUVENLIK.md](./GUVENLIK.md)

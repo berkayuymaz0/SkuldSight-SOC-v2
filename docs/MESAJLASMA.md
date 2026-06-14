@@ -1,0 +1,186 @@
+# Mesajlaşma Protokolü
+
+Background service worker ile UI yüzeyleri arasındaki iletişim iki kanaldan yapılır:
+
+1. **`sendMessage` / `onMessage`** — Typed background mesajları (`@webext-core/messaging` + Zod)
+2. **Long-lived port** — Tekil ve batch tarama (`vt-single`, `vt-batch`)
+
+Kaynak dosyalar:
+
+- [`src/messaging/protocol.ts`](../src/messaging/protocol.ts) — `ProtocolMap`, şemalar
+- [`src/messaging/sender-guards.ts`](../src/messaging/sender-guards.ts) — Trust matrisi, limitler
+- [`src/background/handlers/messages.ts`](../src/background/handlers/messages.ts) — `onMessage` handler kaydı
+- [`src/background/handlers/ports.ts`](../src/background/handlers/ports.ts) — Port dinleyicisi (`vt-single`, `vt-batch`)
+- [`src/content/send-to-background.ts`](../src/content/send-to-background.ts) — Content script için hafif BG proxy (aşağıda)
+
+## Content script proxy (`sendToBackground`)
+
+Content script, `@/messaging/*` barrel'ını import etmez — Zod şemaları ve protocol tipi content bundle'ına çekilmesin diye hafif bir proxy kullanılır. ESLint bu kuralı zorlar (`content/` → `@/messaging/*` yasak).
+
+[`src/content/send-to-background.ts`](../src/content/send-to-background.ts) doğrudan `chrome.runtime.sendMessage` çağırır; `@webext-core/messaging` ile uyumlu mesaj gövdesi (`id`, `type`, `data`, `timestamp`) üretir. Background tarafındaki handler'lar aynı protokolü işler.
+
+```typescript
+import { sendToBackground } from '@/content/send-to-background';
+
+const settings = await sendToBackground<{ ok: boolean; settings: ContentSettings }>(
+  'GET_CONTENT_SETTINGS',
+);
+```
+
+Port tabanlı tarama (`vt-single`) content script'te doğrudan `chrome.runtime.connect` ile açılır; bu akış proxy dışında kalır ([Port tabanlı tarama](#port-tabanlı-tarama)).
+
+## Sender context
+
+Her mesaj göndereni bir **context** ile sınıflandırılır:
+
+| Context | Tanım |
+|---------|-------|
+| `popup` | `popup.html` veya `sidepanel.html` URL'si |
+| `options` | `options.html` URL'si |
+| `content` | HTTPS tab'ından gelen content script |
+| `extension` | Tab'sız extension sayfası |
+| `unknown` | Tanınmayan veya güvenilmeyen kaynak |
+
+Gönderen doğrulama: `isTrustedRuntimeSender()` — `sender.id` extension ID ile eşleşmeli.
+
+## ProtocolMap — background mesajları
+
+Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `background/handlers/messages.ts` içinde `registerMessageHandlers()` ile kaydedilir.
+
+| Mesaj tipi | İzinli gönderenler | Payload | Response | Açıklama |
+|------------|-------------------|---------|----------|----------|
+| `GET_CONTENT_SETTINGS` | content, popup, options | — | `{ ok, settings }` | Content script ayarları (API key yok) |
+| `GET_QUEUE` | content, popup, options | — | `{ pending }` | Scan kuyruk derinliği |
+| `GET_NEWS` | popup, options | — | `{ ok, items, ... }` | RSS haber cache |
+| `REFRESH_NEWS` | popup, options | `{ autoRefresh? }` | NewsFeedResponse | Haberleri yenile |
+| `GET_USOM` | popup, options | — | UsomFeedResponse | USOM uyarı cache |
+| `REFRESH_USOM` | popup, options | `{ autoRefresh? }` | UsomFeedResponse | USOM yenile |
+| `GET_USOM_DETAIL` | popup, options | `{ id?, slug? }` | `{ ok, item? }` | Tek USOM kaydı detayı |
+| `GET_RECENT_HISTORY` | popup, options | — | `{ ok, items }` | Son taramalar |
+| `GET_BATCH_HISTORY` | popup, options | — | `{ ok, items }` | Batch özet geçmişi |
+| `SAVE_BATCH_HISTORY` | popup, options | `{ summary }` | `{ ok }` | Batch özeti kaydet |
+| `CLEAR_HISTORY_SECTION` | popup, options | `{ section? }` | `{ ok }` | Geçmiş temizle (`batch` / `general`) |
+| `VT_REANALYZE` | popup, options | `{ iocKind, ioc, vtObjectId?, waitForCompletion? }` | VtReanalyzeResponse | VT yeniden analiz |
+| `GET_VT_QUOTAS` | popup, options | `{ key? }` | Quota bilgisi | VT API kota sorgusu |
+| `ENRICH_ABUSE_FOR_IP` | popup, options | `{ ip }` | AbuseEnrichmentResponse | IP için Abuse zenginleştirme |
+| `TEST_VT_CONNECTION` | popup, options | `{ key? }` | `{ ok, error? }` | VT API bağlantı testi |
+| `TEST_ABUSE_CONNECTION` | **options only** | `{ key? }` | `{ ok, error? }` | Abuse API bağlantı testi |
+| `APPLY_UI_MODE` | popup, options | `{ mode }` | `{ ok, mode }` | Popup ↔ side panel modu |
+
+Matris kaynağı: `MESSAGE_CONTEXT_MATRIX` in `sender-guards.ts`.
+
+## Zod payload doğrulama
+
+Her mesaj tipi için Zod şeması `payloadSchemas` map'inde tanımlıdır:
+
+```typescript
+parseMessagePayload(type, data)  // ZodError fırlatır
+```
+
+Handler içinde tip güvenliği:
+
+```typescript
+onMessage('GET_VT_QUOTAS', async (message) => {
+  const data = parseMessagePayload('GET_VT_QUOTAS', message.data);
+  // ...
+});
+```
+
+Response şemaları da `protocol.ts` içinde tanımlıdır (`scanResultSchema`, `feedItemSchema`, vb.).
+
+## Port tabanlı tarama
+
+### İzin verilen port adları
+
+| Port | İzinli gönderen | Mesaj tipleri |
+|------|-----------------|---------------|
+| `vt-single` | popup, options, **content** | `SCAN_SINGLE` |
+| `vt-batch` | popup, options | `SCAN_BATCH` |
+
+Port bağlantısı: `canConnectPort(portName, sender)` — `ALLOWED_PORTS` allowlist.
+
+### Port mesaj formatları
+
+**SCAN_SINGLE**
+
+```typescript
+{ type: 'SCAN_SINGLE', payload: string }  // max 4096 karakter
+```
+
+**SCAN_BATCH**
+
+```typescript
+{
+  type: 'SCAN_BATCH',
+  lines: string[]  // max 250 satır, satır başına max 4096 karakter
+}
+```
+
+**SCAN_RESULT** (background → client)
+
+Tarama sonucu veya hata; popup/content UI tarafından işlenir.
+
+Doğrulama fonksiyonları: `isValidSingleScanMessage()`, `isValidBatchScanMessage()`.
+
+### Content scan rate limit
+
+Content script kaynaklı tek tarama, tab başına sınırlandırılır:
+
+| Sabit | Değer |
+|-------|-------|
+| `CONTENT_SCAN_RATE_LIMIT` | 10 tarama |
+| `CONTENT_SCAN_WINDOW_MS` | 60 saniye |
+
+Aşımda `errorContentScanRateLimit` döner.
+
+## Content settings broadcast
+
+`CONTENT_SETTINGS_KEYS` değiştiğinde content script'lere broadcast yapılır:
+
+- `vtUiLang`
+- `vtDomainBadgeBlacklist`
+- `vtPopupTheme`
+- `vtContentIocBadges`
+- `vtCopySummaryFields`
+
+Kayıt: `registerContentSettingsBroadcast()` in `messaging/broadcast.ts`.
+
+## Yeni mesaj tipi ekleme checklist
+
+1. **`protocol.ts`**
+   - Payload ve response Zod şemalarını tanımla
+   - `ProtocolMap` interface'ine ekle
+   - `payloadSchemas` map'ine ekle
+
+2. **`sender-guards.ts`**
+   - `MESSAGE_CONTEXT_MATRIX`'e izinli context'leri ekle
+
+3. **`background/handlers/messages.ts`**
+   - `registerMessageHandlers()` içinde yeni tipi kaydet
+   - Gerekirse storage veya service modülünü çağır
+
+4. **UI katmanı**
+   - `sendMessage('YENI_TIP', data)` ile tüket
+
+5. **Güvenlik**
+   - API key gerektiren işlemler **options/popup only** olmalı; content script erişimi verilmemeli
+   - Yeni HTTP endpoint → CSP + host_permissions ([GUVENLIK.md](./GUVENLIK.md))
+
+6. **Test**
+   - Handler mantığı unit test edilebilirse service katmanına ayır
+   - `npm run typecheck` ile `ProtocolMap` tutarlılığını doğrula
+
+## Diğer limitler
+
+| Sabit | Değer | Açıklama |
+|-------|-------|----------|
+| `MAX_MESSAGE_TYPE_LEN` | 64 | Port mesaj tipi uzunluğu |
+| `MAX_SCAN_PAYLOAD_LEN` | 4096 | Tekil scan payload |
+| `MAX_BATCH_LINES` | 250 | Batch satır sayısı |
+| `MAX_BATCH_LINE_LEN` | 4096 | Batch satır uzunluğu |
+
+## İlgili dokümanlar
+
+- Depolama anahtarları: [DEPOLAMA.md](./DEPOLAMA.md)
+- Güvenlik invariant'ları: [GUVENLIK.md](./GUVENLIK.md)
+- Mimari akış: [MIMARI.md](./MIMARI.md)

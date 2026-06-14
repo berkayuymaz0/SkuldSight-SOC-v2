@@ -1,0 +1,393 @@
+// Tarama sonuç kartı — hero, ilişki önizlemesi, sandbox/MITRE ve VT yeniden analiz akışı.
+
+import { t } from '@/i18n';
+import { signatureStatusI18nKey } from '@/shared/summary';
+import {
+  dom,
+  popupState,
+} from '@/ui/popup/state';
+import type { ScanResultPayload } from '@/ui/popup/state';
+import {
+  appendFragment,
+  clearElement,
+  collapseScanInput,
+  hideError,
+  sendToBackground,
+} from '@/ui/popup/ui-helpers';
+import {
+  canVtReanalyze,
+  renderEngineThreatBlock,
+  renderHeroFromPayload,
+  renderThreatDashboard,
+  sanitizeVtPermalink,
+  showVtReanalyzeStatus,
+} from './threat';
+
+let pivotScanHandler: ((ioc: string) => void) | null = null;
+/** İlişki önizlemesindeki IoC'ye tıklanınca tarama girişine yazılacak handler'ı kaydeder. */
+export function setPivotScanHandler(handler: (ioc: string) => void): void {
+  pivotScanHandler = handler;
+}
+/** Sonuç kartının kaydırılabilir üst ebeveyn konteynerini bulur. */
+function getScrollContainer(el: HTMLElement | null): HTMLElement | null {
+  let node = el?.parentElement ?? null;
+  while (node && node !== document.body) {
+    const style = window.getComputedStyle(node);
+    const overflowY = style.overflowY;
+    const scrollable = overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay';
+    if (scrollable && node.scrollHeight > node.clientHeight + 1) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+/** Sonuç kartını compact giriş modunda bile görünür kalacak şekilde kaydırır. */
+function alignResultCardInScrollView(opts: { force?: boolean } = {}): void {
+  if (!dom.resultWrap || dom.resultWrap.hidden) {
+    return;
+  }
+  const scrollRoot =
+    (dom.panelScan && dom.panelScan.scrollHeight > dom.panelScan.clientHeight + 1 ? dom.panelScan : null) ||
+    getScrollContainer(dom.resultWrap);
+  const anchor = dom.resultWrap;
+  if (!scrollRoot) {
+    (dom.resultCard || dom.resultWrap).scrollIntoView({ block: 'start', behavior: opts.force ? 'auto' : 'smooth' });
+    return;
+  }
+  const rootRect = scrollRoot.getBoundingClientRect();
+  const anchorRect = anchor.getBoundingClientRect();
+  const paddingTop = 8;
+  const belowLookupGap = 12;
+  let desiredScrollTop = scrollRoot.scrollTop + (anchorRect.top - rootRect.top) - paddingTop;
+  if (dom.inputSurfaceCard?.classList.contains('is-compact')) {
+    const lookup =
+      dom.btnScanInputExpand && !dom.btnScanInputExpand.hidden ? dom.btnScanInputExpand : dom.inputSurfaceCard;
+    const lookupRect = lookup.getBoundingClientRect();
+    const lookupVisible = lookupRect.bottom > rootRect.top + 2 && lookupRect.top < rootRect.bottom - 2;
+    if (lookupVisible) {
+      desiredScrollTop = scrollRoot.scrollTop + (anchorRect.top - lookupRect.bottom - belowLookupGap);
+    }
+  }
+  const maxScroll = Math.max(0, scrollRoot.scrollHeight - scrollRoot.clientHeight);
+  const nextTop = Math.max(0, Math.min(desiredScrollTop, maxScroll));
+  if (!opts.force && Math.abs(scrollRoot.scrollTop - nextTop) < 3) {
+    return;
+  }
+  scrollRoot.scrollTo({ top: nextTop, behavior: opts.force ? 'auto' : 'smooth' });
+}
+/** Tarama sonucu göründükten sonra kartı görünür alana kaydırır; compact modda gecikmeli çalışır. */
+function scrollResultIntoView(opts: { force?: boolean } = {}): void {
+  if (!dom.resultWrap || dom.resultWrap.hidden) {
+    return;
+  }
+  if (popupState.scrollResultDelayTimer !== null) {
+    window.clearTimeout(popupState.scrollResultDelayTimer);
+    popupState.scrollResultDelayTimer = null;
+  }
+  const run = () => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => alignResultCardInScrollView(opts));
+    });
+  };
+  const isCompact = dom.inputSurfaceCard?.classList.contains('is-compact');
+  if (isCompact && !opts.force) {
+    popupState.scrollResultDelayTimer = window.setTimeout(run, 260);
+    return;
+  }
+  if (isCompact && opts.force) {
+    popupState.scrollResultDelayTimer = window.setTimeout(run, 40);
+    return;
+  }
+  run();
+}
+/** VT ilişki önizlemesindeki IoC satırlarını pivot tarama düğmeleriyle listeler. */
+function appendRelationshipListItems(
+  listEl: HTMLUListElement,
+  items: Array<{ label?: string; malicious?: number; suspicious?: number; iocKind?: string }> | undefined,
+  onPivot: (label: string) => void,
+): void {
+  (items || []).forEach((item) => {
+    const label = item?.label ? String(item.label) : '';
+    if (!label) {
+      return;
+    }
+    const li = document.createElement('li');
+    li.className = 'result-extra-li result-rel-li';
+    const mal = Number(item.malicious) || 0;
+    const susp = Number(item.suspicious) || 0;
+    if (mal > 0 || susp > 0) {
+      li.classList.add(mal > 0 ? 'is-mal' : 'is-susp');
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'result-rel-pivot';
+    btn.textContent = label;
+    if (mal > 0 || susp > 0) {
+      btn.textContent += ` (M${mal}${susp > 0 ? ` S${susp}` : ''})`;
+    }
+    btn.addEventListener('click', () => onPivot(label));
+    li.appendChild(btn);
+    listEl.appendChild(li);
+  });
+}
+/** VirusTotal'te mevcut IoC için yeniden analiz isteği gönderir ve sonucu kartta günceller. */
+export async function handleVtReanalyzeClick(): Promise<void> {
+  const payload = popupState.lastResultPayload;
+  if (!canVtReanalyze(payload)) {
+    return;
+  }
+  if (dom.btnVtReanalyze) {
+    dom.btnVtReanalyze.disabled = true;
+    dom.btnVtReanalyze.setAttribute('aria-busy', 'true');
+  }
+  showVtReanalyzeStatus(t('vtReanalyzePending'), 'pending');
+  try {
+    const res = await sendToBackground<{
+      ok?: boolean;
+      scan?: ScanResultPayload;
+      poll?: { ok?: boolean };
+      errorKey?: string;
+      errorVars?: Record<string, string | number>;
+    }>('VT_REANALYZE', {
+      iocKind: payload!.iocKind,
+      ioc: payload!.ioc,
+      vtObjectId: payload!.vtObjectId || '',
+      waitForCompletion: true,
+    });
+    if (res?.ok && res.scan?.ok) {
+      renderResult(res.scan);
+      showVtReanalyzeStatus(t('vtReanalyzeComplete'), 'success');
+      return;
+    }
+    if (res?.ok && res.poll?.ok === false) {
+      showVtReanalyzeStatus(t('vtReanalyzePollTimeout'), 'success');
+      return;
+    }
+    if (res?.ok) {
+      showVtReanalyzeStatus(t('vtReanalyzeQueued'), 'success');
+      return;
+    }
+    const key = res?.errorKey || 'errorVtReanalyzeFailed';
+    showVtReanalyzeStatus(t(key, res?.errorVars), 'error');
+  } catch {
+    showVtReanalyzeStatus(t('errorVtReanalyzeFailed'), 'error');
+  } finally {
+    if (dom.btnVtReanalyze) {
+      dom.btnVtReanalyze.disabled = false;
+      dom.btnVtReanalyze.removeAttribute('aria-busy');
+    }
+  }
+}
+/** Tek IoC tarama sonucunu hero, tehdit paneli, ilişki ve detay bloklarıyla çizer. */
+export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?: boolean } = {}): void {
+  hideError();
+  popupState.lastResultPayload = payload;
+  if (dom.resultWrap) {
+    dom.resultWrap.hidden = false;
+  }
+  if (dom.resultCard) {
+    dom.resultCard.hidden = false;
+  }
+  if (payload.ioc && dom.input) {
+    dom.input.value = payload.ioc;
+  }
+  collapseScanInput();
+  dom.resultCard?.setAttribute('data-level', payload.threatLevel || 'neutral');
+  if (dom.resultKind) {
+    dom.resultKind.textContent = (payload.iocKind || '').toUpperCase();
+  }
+  renderHeroFromPayload(payload);
+  renderThreatDashboard(payload);
+  renderEngineThreatBlock(payload);
+
+  if (dom.resultRelBlock && dom.resultRelError && dom.resultRelList) {
+    const rp = payload.relationshipPreview;
+    const rp2 = payload.relationshipPreviewSecondary;
+    let anyRel = false;
+    clearElement(dom.resultRelList);
+    const pivot = (label: string) => {
+      if (dom.input && label) {
+        dom.input.value = label;
+        hideError();
+        pivotScanHandler?.(label);
+      }
+    };
+    if (rp && (rp.error || (Array.isArray(rp.items) && rp.items.length > 0))) {
+      dom.resultRelBlock.hidden = false;
+      anyRel = true;
+      if (dom.resultRelCaption) {
+        const relKey = `relPreview_${String(rp.relationship || 'unknown').replace(/[^a-z0-9_]/gi, '_')}`;
+        let capText = t(relKey);
+        if (capText === relKey) {
+          capText = String(rp.relationship || '');
+        }
+        if (rp.count != null && !Number.isNaN(Number(rp.count))) {
+          capText += ` — ${t('relationshipTotalKnown', { n: rp.count })}`;
+        }
+        dom.resultRelCaption.textContent = capText;
+      }
+      if (rp.error) {
+        dom.resultRelError.hidden = false;
+        dom.resultRelError.textContent = rp.errorKey
+          ? t(rp.errorKey, rp.errorVars)
+          : t('relationshipPreviewError', { rel: rp.relationship || '', msg: String(rp.error).slice(0, 400) });
+      } else {
+        dom.resultRelError.hidden = true;
+        dom.resultRelError.textContent = '';
+      }
+      appendRelationshipListItems(dom.resultRelList, rp.items, pivot);
+    }
+    if (rp2 && (rp2.error || (Array.isArray(rp2.items) && rp2.items.length > 0))) {
+      dom.resultRelBlock.hidden = false;
+      anyRel = true;
+      if (rp2.error) {
+        dom.resultRelError.hidden = false;
+        dom.resultRelError.textContent = rp2.errorKey ? t(rp2.errorKey, rp2.errorVars) : String(rp2.error).slice(0, 400);
+      }
+      const hdr = document.createElement('li');
+      hdr.className = 'result-extra-section-title';
+      const relKey2 = `relPreview_${String(rp2.relationship || 'unknown').replace(/[^a-z0-9_]/gi, '_')}`;
+      let cap2 = t(relKey2);
+      if (cap2 === relKey2) {
+        cap2 = String(rp2.relationship || '');
+      }
+      hdr.textContent = cap2;
+      dom.resultRelList.appendChild(hdr);
+      appendRelationshipListItems(dom.resultRelList, rp2.items, pivot);
+    }
+    if (!anyRel) {
+      dom.resultRelBlock.hidden = true;
+      dom.resultRelError.hidden = true;
+      if (dom.resultRelCaption) {
+        dom.resultRelCaption.textContent = '';
+      }
+    }
+  }
+
+  if (dom.resultSandboxBlock && dom.resultSandboxList) {
+    const sand = payload.sandboxVerdicts;
+    if (Array.isArray(sand) && sand.length > 0) {
+      dom.resultSandboxDetails && (dom.resultSandboxDetails.hidden = false);
+      dom.resultSandboxBlock.hidden = false;
+      clearElement(dom.resultSandboxList);
+      sand.forEach((row) => {
+        const li = document.createElement('li');
+        li.className = `result-extra-li${row.category === 'malicious' ? ' is-mal' : row.category === 'suspicious' ? ' is-susp' : ''}`;
+        let line = row.name || '';
+        if (row.category) line += ` · ${row.category}`;
+        if (row.confidence != null && Number.isFinite(row.confidence)) line += ` (${row.confidence}%)`;
+        if (row.malwareNames?.length) {
+          line += ` — ${t('sandboxMalwareNames', { names: row.malwareNames.join(', ') })}`;
+        }
+        li.textContent = line;
+        dom.resultSandboxList!.appendChild(li);
+      });
+    } else {
+      if (dom.resultSandboxDetails) dom.resultSandboxDetails.hidden = true;
+      dom.resultSandboxBlock.hidden = true;
+      clearElement(dom.resultSandboxList);
+    }
+  }
+
+  if (dom.resultMitreBlock && dom.resultMitreError && dom.resultMitreMeta && dom.resultMitreList) {
+    const mt = payload.mitreTechniques;
+    if (mt && (mt.error || (Array.isArray(mt.ids) && mt.ids.length > 0))) {
+      dom.resultMitreBlock.hidden = false;
+      if (mt.error) {
+        dom.resultMitreError.hidden = false;
+        dom.resultMitreError.textContent = t('mitreError', { msg: String(mt.error).slice(0, 400) });
+        dom.resultMitreMeta.textContent = '';
+        clearElement(dom.resultMitreList);
+      } else {
+        dom.resultMitreError.hidden = true;
+        dom.resultMitreError.textContent = '';
+        dom.resultMitreMeta.textContent =
+          mt.source === 'object'
+            ? t('mitreObjectCount', { n: mt.ids!.length })
+            : t('mitreSandboxCount', { n: mt.sandboxCount || 0 });
+        clearElement(dom.resultMitreList);
+        appendFragment(
+          dom.resultMitreList,
+          mt.ids!.map((id) => {
+            const li = document.createElement('li');
+            li.className = 'mitre-id';
+            li.textContent = id;
+            return li;
+          }),
+        );
+      }
+    } else {
+      dom.resultMitreBlock.hidden = true;
+      dom.resultMitreError.hidden = true;
+      dom.resultMitreMeta.textContent = '';
+      clearElement(dom.resultMitreList);
+    }
+  }
+
+  if (dom.resultDetailsEl && dom.resultDetailsBlock) {
+    const rows = payload.details;
+    clearElement(dom.resultDetailsEl);
+    if (!Array.isArray(rows) || rows.length === 0) {
+      dom.resultDetailsBlock.hidden = true;
+    } else {
+      dom.resultDetailsBlock.hidden = false;
+      appendFragment(
+        dom.resultDetailsEl,
+        rows.map((row) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'detail-row';
+          const lab = document.createElement('span');
+          lab.className = 'detail-label';
+          lab.textContent = t(row.id);
+          const val = document.createElement('span');
+          val.className = 'detail-value';
+          if (row.id === 'detailSignatureStatus') {
+            const st = row.value;
+            val.textContent =
+              st === 'valid' || st === 'invalid' || st === 'unknown'
+                ? t(signatureStatusI18nKey(st))
+                : row.value;
+          } else {
+            val.textContent = row.value;
+          }
+          wrap.appendChild(lab);
+          wrap.appendChild(val);
+          return wrap;
+        }),
+      );
+    }
+  }
+
+  if (dom.resultLink) {
+    dom.resultLink.href = sanitizeVtPermalink(payload.permalink || '');
+  }
+
+  if (dom.resultEngineDetails && dom.resultEngineBlock) {
+    dom.resultEngineDetails.hidden = dom.resultEngineBlock.hidden;
+  }
+  if (dom.resultRelDetails && dom.resultRelBlock) {
+    dom.resultRelDetails.hidden = dom.resultRelBlock.hidden;
+  }
+  if (dom.resultMitreDetails && dom.resultMitreBlock) {
+    dom.resultMitreDetails.hidden = dom.resultMitreBlock.hidden;
+  }
+  if (dom.resultSandboxDetails && dom.resultSandboxBlock) {
+    dom.resultSandboxDetails.hidden = dom.resultSandboxBlock.hidden;
+  }
+  if (dom.resultDetailsCollapsible && dom.resultDetailsBlock) {
+    dom.resultDetailsCollapsible.hidden = dom.resultDetailsBlock.hidden;
+  }
+
+  if (dom.resultLiveAnnounce) {
+    dom.resultLiveAnnounce.textContent = '';
+    requestAnimationFrame(() => {
+      if (dom.resultLiveAnnounce) {
+        dom.resultLiveAnnounce.textContent = t('resultScanLoaded');
+      }
+    });
+  }
+  if (opts.preserveScroll !== true) {
+    scrollResultIntoView({ force: true });
+  }
+}

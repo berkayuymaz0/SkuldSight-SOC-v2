@@ -1,0 +1,169 @@
+// IoC sınıflandırma ve public IP kontrolü birim testleri.
+
+import { describe, expect, it } from 'vitest';
+import { detectIoc, isPublicRoutableIp } from './detect';
+
+describe('detectIoc', () => {
+  it('returns unknown for empty input', () => {
+    expect(detectIoc('')).toEqual({ kind: 'unknown', value: '', reason: 'empty' });
+    expect(detectIoc('   ')).toEqual({ kind: 'unknown', value: '', reason: 'empty' });
+    expect(detectIoc(null)).toEqual({ kind: 'unknown', value: '', reason: 'empty' });
+  });
+
+  it('detects valid HTTP and HTTPS URLs', () => {
+    expect(detectIoc('https://example.com')).toEqual({
+      kind: 'url',
+      value: 'https://example.com',
+    });
+    expect(detectIoc('http://example.com/path?q=1')).toEqual({
+      kind: 'url',
+      value: 'http://example.com/path?q=1',
+    });
+    expect(detectIoc('HTTPS://EXAMPLE.COM')).toEqual({
+      kind: 'url',
+      value: 'HTTPS://EXAMPLE.COM',
+    });
+  });
+
+  it('returns invalid-url for malformed URL prefixes', () => {
+    expect(detectIoc('http://')).toEqual({
+      kind: 'unknown',
+      value: 'http://',
+      reason: 'invalid-url',
+    });
+    expect(detectIoc('https://')).toEqual({
+      kind: 'unknown',
+      value: 'https://',
+      reason: 'invalid-url',
+    });
+  });
+
+  it('detects IPv4 addresses', () => {
+    expect(detectIoc('8.8.8.8')).toEqual({ kind: 'ip', value: '8.8.8.8' });
+    expect(detectIoc('192.168.1.1')).toEqual({ kind: 'ip', value: '192.168.1.1' });
+    expect(detectIoc('0.0.0.0')).toEqual({ kind: 'ip', value: '0.0.0.0' });
+  });
+
+  it('rejects invalid IPv4-looking strings', () => {
+    expect(detectIoc('999.999.999.999')).toEqual({
+      kind: 'unknown',
+      value: '999.999.999.999',
+      reason: 'no-match',
+    });
+    expect(detectIoc('1.2.3')).toEqual({
+      kind: 'unknown',
+      value: '1.2.3',
+      reason: 'no-match',
+    });
+  });
+
+  it('detects IPv6 addresses', () => {
+    expect(detectIoc('::1')).toEqual({ kind: 'ip', value: '::1' });
+    expect(detectIoc('[::1]')).toEqual({ kind: 'ip', value: '::1' });
+    expect(detectIoc('2001:db8::1')).toEqual({ kind: 'ip', value: '2001:db8::1' });
+    expect(detectIoc('fe80::1%eth0')).toEqual({ kind: 'ip', value: 'fe80::1%eth0' });
+  });
+
+  it('detects file hashes', () => {
+    const md5 = 'd41d8cd98f00b204e9800998ecf8427e';
+    const sha1 = 'a'.repeat(40);
+    const sha256 = 'b'.repeat(64);
+
+    expect(detectIoc(md5)).toEqual({
+      kind: 'file',
+      value: md5,
+      hashType: 'md5',
+    });
+    expect(detectIoc(sha1.toUpperCase())).toEqual({
+      kind: 'file',
+      value: sha1.toLowerCase(),
+      hashType: 'sha1',
+    });
+    expect(detectIoc(sha256)).toEqual({
+      kind: 'file',
+      value: sha256,
+      hashType: 'sha256',
+    });
+  });
+
+  it('detects domains', () => {
+    expect(detectIoc('example.com')).toEqual({
+      kind: 'domain',
+      value: 'example.com',
+    });
+    expect(detectIoc('EXAMPLE.COM')).toEqual({
+      kind: 'domain',
+      value: 'example.com',
+    });
+    expect(detectIoc('sub.example.co.uk')).toEqual({
+      kind: 'domain',
+      value: 'sub.example.co.uk',
+    });
+  });
+
+  it('returns unknown for unmatched input', () => {
+    expect(detectIoc('not an ioc')).toEqual({
+      kind: 'unknown',
+      value: 'not an ioc',
+      reason: 'no-match',
+    });
+    expect(detectIoc('example')).toEqual({
+      kind: 'unknown',
+      value: 'example',
+      reason: 'no-match',
+    });
+    expect(detectIoc('example .com')).toEqual({
+      kind: 'unknown',
+      value: 'example .com',
+      reason: 'no-match',
+    });
+  });
+});
+
+describe('isPublicRoutableIp', () => {
+  it('returns false for empty input', () => {
+    expect(isPublicRoutableIp('')).toBe(false);
+    expect(isPublicRoutableIp('   ')).toBe(false);
+    expect(isPublicRoutableIp(null)).toBe(false);
+  });
+
+  it('allows public IPv4 addresses', () => {
+    expect(isPublicRoutableIp('8.8.8.8')).toBe(true);
+    expect(isPublicRoutableIp('1.1.1.1')).toBe(true);
+  });
+
+  it('blocks private and reserved IPv4 ranges', () => {
+    expect(isPublicRoutableIp('10.0.0.1')).toBe(false);
+    expect(isPublicRoutableIp('127.0.0.1')).toBe(false);
+    expect(isPublicRoutableIp('192.168.1.1')).toBe(false);
+    expect(isPublicRoutableIp('172.16.0.1')).toBe(false);
+    expect(isPublicRoutableIp('169.254.1.1')).toBe(false);
+    expect(isPublicRoutableIp('100.64.0.1')).toBe(false);
+    expect(isPublicRoutableIp('0.0.0.0')).toBe(false);
+    expect(isPublicRoutableIp('224.0.0.1')).toBe(false);
+    expect(isPublicRoutableIp('192.0.0.1')).toBe(false);
+    expect(isPublicRoutableIp('198.18.0.1')).toBe(false);
+    expect(isPublicRoutableIp('198.51.100.1')).toBe(false);
+    expect(isPublicRoutableIp('203.0.113.1')).toBe(false);
+  });
+
+  it('blocks loopback and ULA IPv6 addresses', () => {
+    expect(isPublicRoutableIp('::1')).toBe(false);
+    expect(isPublicRoutableIp('::')).toBe(false);
+    expect(isPublicRoutableIp('fe80::1')).toBe(false);
+    expect(isPublicRoutableIp('fc00::1')).toBe(false);
+    expect(isPublicRoutableIp('ff00::1')).toBe(false);
+    expect(isPublicRoutableIp('2001:db8::1')).toBe(false);
+  });
+
+  it('allows public IPv6 addresses', () => {
+    expect(isPublicRoutableIp('2001:4860:4860::8888')).toBe(true);
+    expect(isPublicRoutableIp('2606:4700:4700::1111')).toBe(true);
+  });
+
+  it('evaluates IPv4-mapped IPv6 via IPv4 rules', () => {
+    expect(isPublicRoutableIp('::ffff:192.168.1.1')).toBe(false);
+    expect(isPublicRoutableIp('::ffff:8.8.8.8')).toBe(true);
+    expect(isPublicRoutableIp('::ffff:0a00:0001')).toBe(false);
+  });
+});

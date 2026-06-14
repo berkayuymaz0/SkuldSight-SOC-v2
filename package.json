@@ -1,0 +1,38 @@
+{
+  "name": "skuldsight-soc",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run sync:html && wxt",
+    "build": "npm run sync:html && wxt build",
+    "sync:html": "node scripts/sync-sidepanel-html.mjs",
+    "zip": "wxt zip",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src/",
+    "lint:css": "stylelint \"public/styles/**/*.css\"",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "@webext-core/messaging": "^3.0.2",
+    "@webext-core/storage": "^1.2.1",
+    "ky": "^2.0.2",
+    "p-queue": "^9.3.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/chrome": "^0.0.287",
+    "@vitest/coverage-v8": "^3.2.6",
+    "eslint": "^9.39.1",
+    "stylelint": "^17.13.0",
+    "stylelint-config-standard": "^40.0.0",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.48.0",
+    "vitest": "^3.0.5",
+    "wxt": "^0.20.26"
+  }
+}

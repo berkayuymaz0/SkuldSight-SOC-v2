@@ -1,0 +1,44 @@
+// Background service worker'ın ana kurulum modülü.
+// Handler kayıtları, lifecycle dinleyicileri ve servis başlatmalarını tek yerden toplar.
+
+import { registerContentSettingsBroadcast } from '@/messaging/broadcast';
+import { initAnalytics } from '@/services/analytics';
+import { registerQueueNotifyHandler } from '@/services/rate-limiter';
+import { initSettingsUiMode } from '@/services/settings-uimode';
+import { logBackgroundError } from '@/shared/log-background-error';
+import { maybeNotifyIntegrationQueued } from '@/background/notifications';
+
+import { registerFeedAlarms } from './handlers/alarms';
+import { registerContextMenuHandler } from './handlers/context-menu';
+import {
+  bootstrapInstalledDefaults,
+  ensureTrustedStorageAccessLevel,
+  onExtensionReady,
+} from './handlers/lifecycle';
+import { registerMessageHandlers } from './handlers/messages';
+import { registerPortHandlers } from './handlers/ports';
+
+// Extension açıldığında veya güncellendiğinde tüm background bileşenlerini sırayla hazırlar.
+export async function initBackground(): Promise<void> {
+  ensureTrustedStorageAccessLevel();
+  registerQueueNotifyHandler(maybeNotifyIntegrationQueued);
+
+  registerMessageHandlers();
+  registerPortHandlers();
+  registerContextMenuHandler();
+  registerFeedAlarms();
+  registerContentSettingsBroadcast();
+
+  initSettingsUiMode();
+  initAnalytics();
+
+  chrome.runtime.onInstalled.addListener((details) => {
+    if (details.reason === 'install') {
+      void bootstrapInstalledDefaults().catch((err) =>
+        logBackgroundError('lifecycle:bootstrapInstalledDefaults', err),
+      );
+    }
+  });
+
+  await onExtensionReady();
+}

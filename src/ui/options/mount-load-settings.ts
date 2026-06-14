@@ -1,0 +1,109 @@
+// Options sayfası — storage'dan ilk ayar yüklemesi.
+
+import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
+import {
+  ABUSE_API_KEY,
+  ABUSE_API_KEY_SAVED_AT,
+  NOTIFY_CONTEXT_KEY,
+  NOTIFY_NEWS_KEY,
+  NOTIFY_QUEUED_KEY,
+  VT_API_KEY,
+  VT_API_KEY_SAVED_AT,
+} from '@/shared/storage-keys';
+import { STORAGE_KEYS } from '@/shared/core';
+
+import { renderAnalytics } from './analytics';
+import {
+  ANALYTICS_KEY,
+  COPY_SUMMARY_FIELDS_KEY,
+  OPTIONS_DASHBOARD_KEYS,
+  SCAN_PRESETS_KEY,
+  dom,
+  state,
+} from './state';
+import {
+  applyOptionsLang,
+  applyOptionsTheme,
+  loadStoredApiKeys,
+  normalizeScanPresetsStorage,
+  renderPresetInputs,
+  setCopySummaryFieldsToForm,
+  setIntegrationRateLimitsToForm,
+  setLang,
+  storageGet,
+  syncUiModeInputs,
+  updateAllRateLimitLabels,
+} from './settings';
+
+/** Sayfa açılışında storage'dan tüm ayarları okuyup UI'ya uygular. */
+export async function loadInitialSettings(): Promise<void> {
+  const keys = [
+    VT_API_KEY,
+    VT_API_KEY_SAVED_AT,
+    'vtUiLang',
+    INTEGRATION_RATE_LIMITS_KEY,
+    STORAGE_KEYS.uiMode,
+    'vtBatchUseAbuse',
+    NOTIFY_QUEUED_KEY,
+    NOTIFY_NEWS_KEY,
+    NOTIFY_CONTEXT_KEY,
+    'vtContentIocBadges',
+    STORAGE_KEYS.scanFullUrls,
+    'vtDomainBadgeBlacklist',
+    'vtPopupTheme',
+    ABUSE_API_KEY,
+    ABUSE_API_KEY_SAVED_AT,
+    SCAN_PRESETS_KEY,
+    COPY_SUMMARY_FIELDS_KEY,
+    ...OPTIONS_DASHBOARD_KEYS,
+  ];
+
+  const data = await storageGet(keys);
+  const nextLang = data.vtUiLang === 'tr' ? 'tr' : 'en';
+  setLang(nextLang);
+  if (dom.uiLang) {
+    dom.uiLang.value = nextLang;
+  }
+  applyOptionsTheme(data.vtPopupTheme === 'light' ? 'light' : 'dark');
+  applyOptionsLang();
+
+  await loadStoredApiKeys(data);
+
+  const limits =
+    (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
+    DEFAULT_RATE_LIMITS;
+  setIntegrationRateLimitsToForm(limits);
+
+  syncUiModeInputs(data[STORAGE_KEYS.uiMode] === 'sidepanel' ? 'sidepanel' : 'popup');
+  if (dom.batchUseAbuse) {
+    dom.batchUseAbuse.checked = data.vtBatchUseAbuse !== false;
+  }
+  if (dom.notifyQueued) {
+    dom.notifyQueued.checked = data[NOTIFY_QUEUED_KEY] !== false;
+  }
+  if (dom.notifyNews) {
+    dom.notifyNews.checked = data[NOTIFY_NEWS_KEY] !== false;
+  }
+  if (dom.notifyContext) {
+    dom.notifyContext.checked = data[NOTIFY_CONTEXT_KEY] !== false;
+  }
+  if (dom.contentIocBadges) {
+    dom.contentIocBadges.checked = data.vtContentIocBadges !== false;
+  }
+  if (dom.scanFullUrls) {
+    dom.scanFullUrls.checked = data[STORAGE_KEYS.scanFullUrls] === true;
+  }
+  if (dom.blacklist) {
+    dom.blacklist.value = String(data.vtDomainBadgeBlacklist || '');
+  }
+
+  setCopySummaryFieldsToForm(data[COPY_SUMMARY_FIELDS_KEY]);
+  renderPresetInputs(normalizeScanPresetsStorage(data[SCAN_PRESETS_KEY]));
+  updateAllRateLimitLabels();
+
+  state.lastAnalyticsSnapshot = {
+    analytics: data[ANALYTICS_KEY],
+    batches: data.vtBatchHistory,
+  };
+  renderAnalytics(data[ANALYTICS_KEY], data.vtBatchHistory, true);
+}

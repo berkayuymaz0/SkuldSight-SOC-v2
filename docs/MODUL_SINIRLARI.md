@@ -1,0 +1,112 @@
+# Modül Sınırları ve Import Kuralları
+
+Bu doküman katman sınırlarını, modül sahipliğini ve ekip paralel çalışma kurallarını tanımlar.
+
+## Katman diyagramı
+
+```mermaid
+flowchart TD
+  entrypoints --> ui
+  entrypoints --> background
+  entrypoints --> content
+  ui --> messaging
+  ui --> i18n
+  ui --> shared
+  content --> sendToBackground
+  content --> shared
+  sendToBackground[send-to-background.ts] --> background
+  background --> services
+  background --> messaging
+  services --> core
+  services --> messaging
+  shared --> core
+  ui -.->|yasak| services
+  content -.->|yasak| services
+  core -.->|yasak| ui
+  core -.->|yasak| background
+```
+
+## Import kuralları
+
+| Kaynak | İzinli import | Yasak |
+|--------|---------------|-------|
+| `entrypoints/` | `ui/`, `background/`, `content/` bootstrap | Doğrudan `services/` |
+| `ui/` | `messaging/`, `i18n/`, `shared/` (`storage-gateway`, `storage-keys`), `core/schemas` (tip only) | `services/`, `background/` |
+| `content/` | `content/send-to-background.ts`, `shared/`, `core/ioc/` (tip only) | `@/messaging/*`, `services/`, API key modülleri |
+| `background/` | `services/`, `messaging/`, `core/` | `ui/` |
+| `services/` | `core/`, `messaging/`, `shared/` (utils) | `ui/`, `content/` |
+| `core/` | Yalnızca npm / diğer `core/` | Chrome API, `ui/`, `services/` |
+| `shared/` | `core/` | `services/`, `ui/` |
+| `messaging/` | `core/schemas`, `shared/storage-gateway` | `services/`, `ui/` |
+
+### Tercih edilen import stili
+
+- `@/shared/index` barrel yerine **doğrudan modül** import edin: `@/shared/core`, `@/shared/presets`
+- Public API değişikliği yalnızca modülün `index.ts` veya ana export dosyası üzerinden
+
+## Modül sahipliği
+
+| Alan | Dizin | Sorumluluk |
+|------|-------|------------|
+| Core / IoC / scoring | `src/core/` | Chrome-free mantık, Zod şemalar, unit test |
+| Messaging | `src/messaging/` | ProtocolMap, sender guards, broadcast |
+| Services | `src/services/` | Scan, feeds, typed storage, analytics |
+| Integrations | `src/services/integrations/` | VT, Abuse, yeni provider |
+| Rate limiter | `src/services/rate-limiter/` | Throttle, scan queue |
+| Background | `src/background/` | SW wiring, handlers, notifications |
+| Content script | `src/content/` | Badge, panel, sayfa IoC; BG iletişimi `send-to-background.ts` proxy üzerinden |
+| Popup / side panel | `src/ui/popup/` | Toolbar UI, scan, result (`scan/`, `state/`, `result/threat/`, …) |
+| Options | `src/ui/options/` | Ayarlar, analytics dashboard (`settings/`, `analytics/`) |
+| i18n | `src/i18n/` | EN + TR string tabloları (`messages/en.ts`, `messages/tr.ts`) |
+| Shared utils | `src/shared/` | Presets, `summary/`, `storage-gateway`, `rate-limits.ts`, core constants |
+| Rate limit config | `src/shared/rate-limits.ts` | Storage anahtarı, varsayılan aralıklar, `clampIntervalMs` (UI erişimi) |
+| Rate limiter runtime | `src/services/rate-limiter/` | Throttle, scan queue (yalnızca background/services) |
+
+## Ne nerede (kanonik konumlar)
+
+| Endişe | Konum |
+|--------|--------|
+| IoC tespiti | `src/core/ioc/detect.ts` |
+| Heimdall algoritması | `src/core/scoring/engine.ts` |
+| Scan result tipi (UI) | `src/core/schemas/ui-scan-payload.ts` → `ScanResultPayload` |
+| Scan result Zod şeması | `src/core/schemas/scan-result.ts` |
+| VT parse / ScanPayload | `src/services/integrations/vt/parse/` |
+| VT threat level (provider) | `src/services/integrations/vt/parse/stats.ts` |
+| Abuse threat level (provider) | `src/services/integrations/abuse/abuse-parse.ts` |
+| VT stats → threat (paylaşılan) | `src/shared/threat-level.ts` |
+| Rate limit config | `src/shared/rate-limits.ts` |
+| Özet satırı | `src/shared/summary/build-line.ts` |
+| Copy-summary alan matrisi | `src/shared/copy-summary.ts` |
+| Storage (UI) | `src/shared/storage-gateway.ts` |
+| Storage (services) | `src/services/storage.ts` |
+| BG mesaj handler kaydı | `src/background/handlers/messages.ts` |
+| Feed handler'ları | `src/background/handlers/feed-message-handlers.ts` |
+| Scan handler'ları | `src/background/handlers/scan-message-handlers.ts` |
+| History handler'ları | `src/background/handlers/history-message-handlers.ts` |
+| Handler registry | `src/background/handlers/message-handler-registry.ts` |
+| Content → BG proxy | `src/content/send-to-background.ts` → `sendToBackground()` |
+| Popup sonuç render | `src/ui/popup/result/` (`threat/render-context.ts`, …) |
+| Options mount | `src/ui/options/mount.ts` + `mount-bindings.ts` |
+| Popup/sidepanel HTML | `src/entrypoints/popup/index.html` (sidepanel: `npm run sync:html`) |
+
+## Paralel çalışma (conflict riski)
+
+| Geliştirici A | Geliştirici B | Risk |
+|---------------|---------------|------|
+| `ui/popup/result/` | `ui/options/settings/` | Düşük |
+| `services/integrations/vt/` | `content/` | Düşük |
+| `core/ioc/` | `services/scan/` | Orta — core önce merge |
+| `i18n/messages/` (`en.ts`, `tr.ts`) | Herhangi UI PR | Yüksek — i18n PR izole |
+| `background/handlers/` | `messaging/protocol.ts` | Orta — protocol önce |
+
+## PR boyutu
+
+- **Tek PR = tek modül veya tek alt klasör**
+- **400+ satır diff** → bölün
+- **ProtocolMap değişikliği** → background + UI reviewer
+- Refactor PR'ları: davranış değişikliği yok; `npm test && npm run typecheck && npm run build`
+
+## İlgili dokümanlar
+
+- Katkı checklist: [KATKI.md](./KATKI.md)
+- Mimari: [MIMARI.md](./MIMARI.md)

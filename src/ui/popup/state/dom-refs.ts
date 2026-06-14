@@ -1,0 +1,258 @@
+import type { PopupDom } from './types';
+
+export const dom: PopupDom = {
+  input: null,
+  inputSurfaceCard: null,
+  btnScanInputExpand: null,
+  scanCompactPreview: null,
+  presetQuick: null,
+  presetDetailed: null,
+  presetAnalyst: null,
+  btnScan: null,
+  btnFileAction: null,
+  btnOptions: null,
+  btnOptionsInline: null,
+  btnLangToggle: null,
+  langToggleLabel: null,
+  btnThemeToggle: null,
+  btnCopySummary: null,
+  btnClearRecent: null,
+  connStatus: null,
+  batchWrap: null,
+  btnBatchStop: null,
+  btnBatchDownload: null,
+  batchProgressLabel: null,
+  batchBarFill: null,
+  batchLinesEl: null,
+  resultWrap: null,
+  btnResultClose: null,
+  resultCard: null,
+  resultKind: null,
+  resultIoc: null,
+  resultVerdict: null,
+  resultThreatDashboard: null,
+  resultChart: null,
+  resultChartRatio: null,
+  resultChartBar: null,
+  resultChartLegend: null,
+  resultVtEmpty: null,
+  resultVtFreshness: null,
+  resultVtPill: null,
+  resultVtInlineSummary: null,
+  resultVtDetails: null,
+  btnVtReanalyze: null,
+  vtReanalyzeStatus: null,
+  resultAbuseCard: null,
+  resultAbusePill: null,
+  resultAbuseInlineSummary: null,
+  resultEngineBlock: null,
+  resultEngineSummary: null,
+  resultEngineList: null,
+  resultRelBlock: null,
+  resultRelCaption: null,
+  resultRelError: null,
+  resultRelList: null,
+  resultMitreBlock: null,
+  resultMitreError: null,
+  resultMitreMeta: null,
+  resultMitreList: null,
+  resultSandboxBlock: null,
+  resultSandboxList: null,
+  resultSandboxDetails: null,
+  resultDetailsBlock: null,
+  resultDetailsEl: null,
+  resultEngineDetails: null,
+  resultRelDetails: null,
+  resultMitreDetails: null,
+  resultDetailsCollapsible: null,
+  resultCustomVerdictCard: null,
+  resultCustomVerdictPill: null,
+  resultCustomVerdictBlock: null,
+  resultCustomVerdictMeta: null,
+  resultCustomVerdictReasons: null,
+  resultCustomVerdictEmpty: null,
+  resultLiveAnnounce: null,
+  resultHeroSubline: null,
+  resultHeroTags: null,
+  resultHeroChips: null,
+  resultReputation: null,
+  resultRepSep: null,
+  scanQuotaHint: null,
+  vtQuotaHint: null,
+  copyToast: null,
+  resultLink: null,
+  resultAbuseBlock: null,
+  errorMsg: null,
+  noKeyHint: null,
+  queueBadge: null,
+  recentList: null,
+  recentEmpty: null,
+  recentTabGeneral: null,
+  recentTabBatch: null,
+  recentPanelGeneral: null,
+  recentPanelBatch: null,
+  batchHistoryList: null,
+  batchHistoryEmpty: null,
+  fileIocList: null,
+  tabScan: null,
+  tabNews: null,
+  tabUsom: null,
+  panelScan: null,
+  panelNews: null,
+  panelUsom: null,
+  btnNewsRefresh: null,
+  newsActions: null,
+  newsUpdatedAt: null,
+  newsStatus: null,
+  newsList: null,
+  newsEmpty: null,
+  newsSourceWrap: null,
+  btnNewsSourceFilter: null,
+  newsSourceFilter: null,
+  newsSearchWrap: null,
+  btnNewsSearch: null,
+  newsSearch: null,
+  btnUsomRefresh: null,
+  usomUpdatedAt: null,
+  usomStatus: null,
+  usomList: null,
+  usomEmpty: null,
+  usomSearch: null,
+  characterSprite: null,
+  mascotBubble: null,
+  mascotHost: null,
+};
+
+/** URL'deki surface=sidepanel parametresine göre side panel CSS yüzeyini işaretler. */
+export function detectSidepanelSurface(): void {
+  if (new URLSearchParams(location.search).get('surface') === 'sidepanel') {
+    document.documentElement.setAttribute('data-surface', 'sidepanel');
+  }
+}
+/** Popup'un Chrome side panel yüzeyinde açılıp açılmadığını döndürür. */
+export function isSidepanel(): boolean {
+  return document.documentElement.getAttribute('data-surface') === 'sidepanel';
+}
+/** HTML şablonundaki popup öğelerini dom ref haritasına bağlar. */
+export function bindDomRefs(): void {
+  dom.input = document.getElementById('ioc-input') as HTMLTextAreaElement | null;
+  dom.inputSurfaceCard = document.getElementById('input-surface-card');
+  dom.btnScanInputExpand = document.getElementById('btn-scan-input-expand') as HTMLButtonElement | null;
+  dom.scanCompactPreview = document.getElementById('scan-compact-preview');
+  dom.presetQuick = document.getElementById('preset-quick') as HTMLButtonElement | null;
+  dom.presetDetailed = document.getElementById('preset-detailed') as HTMLButtonElement | null;
+  dom.presetAnalyst = document.getElementById('preset-analyst') as HTMLButtonElement | null;
+  dom.btnScan = document.getElementById('btn-scan') as HTMLButtonElement | null;
+  dom.btnFileAction = document.getElementById('btn-file-action') as HTMLButtonElement | null;
+  dom.btnOptions = document.getElementById('btn-options') as HTMLButtonElement | null;
+  dom.btnOptionsInline = document.getElementById('btn-options-inline') as HTMLButtonElement | null;
+  dom.btnLangToggle = document.getElementById('btn-lang-toggle') as HTMLButtonElement | null;
+  dom.langToggleLabel = document.getElementById('lang-toggle-label');
+  dom.btnThemeToggle = document.getElementById('btn-theme-toggle') as HTMLButtonElement | null;
+  dom.btnCopySummary = document.getElementById('btn-copy-summary') as HTMLButtonElement | null;
+  dom.btnClearRecent = document.getElementById('btn-clear-recent') as HTMLButtonElement | null;
+  dom.connStatus = document.getElementById('conn-status');
+  dom.batchWrap = document.getElementById('batch-wrap');
+  dom.btnBatchStop = document.getElementById('btn-batch-stop') as HTMLButtonElement | null;
+  dom.btnBatchDownload = document.getElementById('btn-batch-download') as HTMLButtonElement | null;
+  dom.batchProgressLabel = document.getElementById('batch-progress-label');
+  dom.batchBarFill = document.getElementById('batch-bar-fill');
+  dom.batchLinesEl = document.getElementById('batch-lines') as HTMLUListElement | null;
+  dom.resultWrap = document.getElementById('result-wrap');
+  dom.btnResultClose = document.getElementById('btn-result-close') as HTMLButtonElement | null;
+  dom.resultCard = document.getElementById('result-card');
+  dom.resultKind = document.getElementById('result-kind');
+  dom.resultIoc = document.getElementById('result-ioc');
+  dom.resultVerdict = document.getElementById('result-verdict');
+  dom.resultThreatDashboard = document.getElementById('result-threat-dashboard');
+  dom.resultChart = document.getElementById('result-chart');
+  dom.resultChartRatio = document.getElementById('result-chart-ratio');
+  dom.resultChartBar = document.getElementById('result-chart-bar');
+  dom.resultChartLegend = document.getElementById('result-chart-legend');
+  dom.resultVtEmpty = document.getElementById('result-vt-empty');
+  dom.resultVtFreshness = document.getElementById('result-vt-freshness');
+  dom.resultVtPill = document.getElementById('result-vt-pill');
+  dom.resultVtInlineSummary = document.getElementById('result-vt-inline-summary');
+  dom.resultVtDetails = document.getElementById('result-vt-details') as HTMLDetailsElement | null;
+  dom.btnVtReanalyze = document.getElementById('btn-vt-reanalyze') as HTMLButtonElement | null;
+  dom.vtReanalyzeStatus = document.getElementById('result-vt-reanalyze-status');
+  dom.resultAbuseCard = document.getElementById('result-abuse-card') as HTMLDetailsElement | null;
+  dom.resultAbusePill = document.getElementById('result-abuse-pill');
+  dom.resultAbuseInlineSummary = document.getElementById('result-abuse-inline-summary');
+  dom.resultEngineBlock = document.getElementById('result-engine-block');
+  dom.resultEngineSummary = document.getElementById('result-engine-summary');
+  dom.resultEngineList = document.getElementById('result-engine-list') as HTMLUListElement | null;
+  dom.resultRelBlock = document.getElementById('result-rel-block');
+  dom.resultRelCaption = document.getElementById('result-rel-caption');
+  dom.resultRelError = document.getElementById('result-rel-error');
+  dom.resultRelList = document.getElementById('result-rel-list') as HTMLUListElement | null;
+  dom.resultMitreBlock = document.getElementById('result-mitre-block');
+  dom.resultMitreError = document.getElementById('result-mitre-error');
+  dom.resultMitreMeta = document.getElementById('result-mitre-meta');
+  dom.resultMitreList = document.getElementById('result-mitre-list') as HTMLUListElement | null;
+  dom.resultSandboxBlock = document.getElementById('result-sandbox-block');
+  dom.resultSandboxList = document.getElementById('result-sandbox-list') as HTMLUListElement | null;
+  dom.resultSandboxDetails = document.getElementById('result-sandbox-details') as HTMLDetailsElement | null;
+  dom.resultDetailsBlock = document.getElementById('result-details-block');
+  dom.resultDetailsEl = document.getElementById('result-details');
+  dom.resultEngineDetails = document.getElementById('result-engine-details') as HTMLDetailsElement | null;
+  dom.resultRelDetails = document.getElementById('result-rel-details') as HTMLDetailsElement | null;
+  dom.resultMitreDetails = document.getElementById('result-mitre-details') as HTMLDetailsElement | null;
+  dom.resultDetailsCollapsible = document.getElementById('result-details-collapsible') as HTMLDetailsElement | null;
+  dom.resultCustomVerdictCard = document.getElementById('result-custom-verdict-card');
+  dom.resultCustomVerdictPill = document.getElementById('result-custom-verdict-pill');
+  dom.resultCustomVerdictBlock = document.getElementById('result-custom-verdict-block');
+  dom.resultCustomVerdictMeta = document.getElementById('result-custom-verdict-meta');
+  dom.resultCustomVerdictReasons = document.getElementById('result-custom-verdict-reasons') as HTMLUListElement | null;
+  dom.resultCustomVerdictEmpty = document.getElementById('result-custom-verdict-empty');
+  dom.resultLiveAnnounce = document.getElementById('result-live-announce');
+  dom.resultHeroSubline = document.getElementById('result-hero-subline');
+  dom.resultHeroTags = document.getElementById('result-hero-tags');
+  dom.resultHeroChips = document.getElementById('result-hero-chips');
+  dom.resultReputation = document.getElementById('result-reputation');
+  dom.resultRepSep = document.getElementById('result-rep-sep');
+  dom.scanQuotaHint = document.getElementById('scan-quota-hint');
+  dom.vtQuotaHint = document.getElementById('vt-quota-hint');
+  dom.copyToast = document.getElementById('copy-toast');
+  dom.resultLink = document.getElementById('result-link') as HTMLAnchorElement | null;
+  dom.resultAbuseBlock = document.getElementById('result-abuse-block');
+  dom.errorMsg = document.getElementById('error-msg');
+  dom.noKeyHint = document.getElementById('no-key-hint');
+  dom.queueBadge = document.getElementById('queue-badge');
+  dom.recentList = document.getElementById('recent-list') as HTMLUListElement | null;
+  dom.recentEmpty = document.getElementById('recent-empty');
+  dom.recentTabGeneral = document.getElementById('recent-tab-general') as HTMLButtonElement | null;
+  dom.recentTabBatch = document.getElementById('recent-tab-batch') as HTMLButtonElement | null;
+  dom.recentPanelGeneral = document.getElementById('recent-panel-general');
+  dom.recentPanelBatch = document.getElementById('recent-panel-batch');
+  dom.batchHistoryList = document.getElementById('batch-history-list') as HTMLUListElement | null;
+  dom.batchHistoryEmpty = document.getElementById('batch-history-empty');
+  dom.fileIocList = document.getElementById('file-ioc-list') as HTMLInputElement | null;
+  dom.tabScan = document.getElementById('tab-scan') as HTMLButtonElement | null;
+  dom.tabNews = document.getElementById('tab-news') as HTMLButtonElement | null;
+  dom.tabUsom = document.getElementById('tab-usom') as HTMLButtonElement | null;
+  dom.panelScan = document.getElementById('panel-scan');
+  dom.panelNews = document.getElementById('panel-news');
+  dom.panelUsom = document.getElementById('panel-usom');
+  dom.btnNewsRefresh = document.getElementById('btn-news-refresh') as HTMLButtonElement | null;
+  dom.newsActions = document.getElementById('news-actions');
+  dom.newsUpdatedAt = document.getElementById('news-updated-at');
+  dom.newsStatus = document.getElementById('news-status');
+  dom.newsList = document.getElementById('news-list') as HTMLUListElement | null;
+  dom.newsEmpty = document.getElementById('news-empty');
+  dom.newsSourceWrap = document.getElementById('news-source-wrap');
+  dom.btnNewsSourceFilter = document.getElementById('btn-news-source-filter') as HTMLButtonElement | null;
+  dom.newsSourceFilter = document.getElementById('news-source-filter') as HTMLSelectElement | null;
+  dom.newsSearchWrap = document.getElementById('news-search-wrap');
+  dom.btnNewsSearch = document.getElementById('btn-news-search') as HTMLButtonElement | null;
+  dom.newsSearch = document.getElementById('news-search') as HTMLInputElement | null;
+  dom.btnUsomRefresh = document.getElementById('btn-usom-refresh') as HTMLButtonElement | null;
+  dom.usomUpdatedAt = document.getElementById('usom-updated-at');
+  dom.usomStatus = document.getElementById('usom-status');
+  dom.usomList = document.getElementById('usom-list') as HTMLUListElement | null;
+  dom.usomEmpty = document.getElementById('usom-empty');
+  dom.usomSearch = document.getElementById('usom-search') as HTMLInputElement | null;
+  dom.characterSprite = document.querySelector('.Character_spritesheet');
+  dom.mascotBubble = document.getElementById('mascot-bubble');
+  dom.mascotHost = document.querySelector('.header-mascot');
+}

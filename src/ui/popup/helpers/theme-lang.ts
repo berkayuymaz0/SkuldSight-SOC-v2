@@ -1,0 +1,169 @@
+// Tema, dil, maskot balonu, bağlantı durumu ve popup i18n yenileme.
+
+import { lang, setLang, t } from '@/i18n';
+import { storageSet } from '@/shared/storage-gateway';
+import { applyI18n } from '@/shared/summary';
+import { MASCOT_BUBBLES } from '@/ui/popup/mascot-bubbles';
+import { dom, popupState } from '@/ui/popup/state';
+import { refreshVtConnectionUi, loadVtApiKeyState, applyNoKeyHint } from './vt-status-cache';
+import { updateScanCompactPreview } from './scan-form';
+
+// Geçerli açık veya koyu tema tercihini döndürür.
+export function getPopupTheme(): 'light' | 'dark' {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+// Tema geçiş düğmesinin erişilebilirlik etiketini günceller.
+export function syncThemeToggleLabels(): void {
+  if (!dom.btnThemeToggle) {
+    return;
+  }
+  const theme = getPopupTheme();
+  dom.btnThemeToggle.setAttribute(
+    'aria-label',
+    theme === 'light' ? t('themeSwitchToDark') : t('themeSwitchToLight'),
+  );
+}
+
+// Açık/koyu temayı DOM'a uygular, ikonları ve storage'ı senkronize eder.
+export function setPopupTheme(theme: string, writeStorage: boolean): void {
+  const th = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', th);
+  const sun = document.querySelector('.theme-icon-sun') as HTMLElement | null;
+  const moon = document.querySelector('.theme-icon-moon') as HTMLElement | null;
+  if (sun && moon) {
+    if (th === 'light') {
+      sun.hidden = true;
+      moon.hidden = false;
+    } else {
+      sun.hidden = false;
+      moon.hidden = true;
+    }
+  }
+  if (dom.btnThemeToggle) {
+    dom.btnThemeToggle.setAttribute('aria-pressed', th === 'light' ? 'true' : 'false');
+  }
+  syncThemeToggleLabels();
+  if (writeStorage) {
+    void storageSet({ vtPopupTheme: th });
+  }
+}
+
+// Dil seçici etiketini TR veya EN olarak günceller.
+export function syncLangToggleLabel(): void {
+  if (!dom.langToggleLabel) {
+    return;
+  }
+  dom.langToggleLabel.textContent = lang() === 'tr' ? 'TR' : 'EN';
+}
+
+// Arayüz dilini değiştirir ve isteğe bağlı olarak storage'a yazar.
+export async function setUiLang(nextLang: string, persist: boolean): Promise<void> {
+  const v = nextLang === 'tr' ? 'tr' : 'en';
+  setLang(v);
+  document.documentElement.lang = v;
+  syncLangToggleLabel();
+  if (!persist) {
+    return;
+  }
+  await storageSet({ vtUiLang: v });
+  await applyPopupLang();
+}
+
+// Eklenti ayarlar sayfasını açar.
+export function openOptions(): void {
+  if (chrome.runtime.openOptionsPage) {
+    void chrome.runtime.openOptionsPage();
+  } else {
+    window.open(chrome.runtime.getURL('options.html'));
+  }
+}
+
+// Maskot konuşma balonu için sıradaki esprili veya teknik metni seçer.
+function pickMascotBubbleText(): string {
+  const bubbleLang = lang() === 'tr' ? 'tr' : 'en';
+  const packs = MASCOT_BUBBLES[bubbleLang] ?? MASCOT_BUBBLES.en;
+  const humorPool = Array.isArray(packs.humor) ? packs.humor : [];
+  const technicalGroups = (packs.technical ?? {}) as Record<string, readonly string[]>;
+  const technicalKeys = Object.keys(technicalGroups).filter((k) => technicalGroups[k]!.length > 0);
+  const shouldShowTechnical = popupState.nextBubbleKind === 'technical' && technicalKeys.length > 0;
+  let pool: readonly string[] = humorPool;
+  if (shouldShowTechnical) {
+    const key = technicalKeys[popupState.nextTechnicalCategoryIndex % technicalKeys.length]!;
+    pool = technicalGroups[key] ?? humorPool;
+    popupState.nextTechnicalCategoryIndex = (popupState.nextTechnicalCategoryIndex + 1) % technicalKeys.length;
+    popupState.nextBubbleKind = 'humor';
+  } else {
+    popupState.nextBubbleKind = technicalKeys.length > 0 ? 'technical' : 'humor';
+  }
+  if (!pool.length) {
+    return '';
+  }
+  if (pool.length === 1) {
+    popupState.lastMascotBubbleIndex = 0;
+    return pool[0]!;
+  }
+  let idx = Math.floor(Math.random() * pool.length);
+  if (idx === popupState.lastMascotBubbleIndex) {
+    idx = (idx + 1) % pool.length;
+  }
+  popupState.lastMascotBubbleIndex = idx;
+  return pool[idx]!;
+}
+
+// Maskot balonundaki metni yeniler.
+export function refreshMascotBubbleText(): void {
+  if (!dom.mascotBubble) {
+    return;
+  }
+  dom.mascotBubble.textContent = pickMascotBubbleText();
+}
+
+// Bağlantı durumu rozetinin metnini mevcut CSS sınıfına göre günceller.
+export function refreshConnStatusLabels(): void {
+  if (!dom.connStatus || dom.connStatus.hidden) {
+    return;
+  }
+  if (dom.connStatus.classList.contains('conn-status-ok')) {
+    dom.connStatus.textContent = t('popupConnOk');
+  } else if (dom.connStatus.classList.contains('conn-status-bad')) {
+    dom.connStatus.textContent = t('popupConnFail');
+  } else if (dom.connStatus.classList.contains('conn-status-checking')) {
+    dom.connStatus.textContent = t('popupConnChecking');
+  }
+}
+
+// API anahtarı varsa VirusTotal bağlantısını otomatik test eder.
+export async function runAutoConnectionTest(force = false): Promise<void> {
+  await refreshVtConnectionUi(force);
+}
+
+// Süresi dolmuş API anahtarını temizler ve anahtar yok uyarısını gösterir.
+export async function checkKeyAndHint(): Promise<void> {
+  const { hasKey } = await loadVtApiKeyState();
+  applyNoKeyHint(hasKey);
+}
+
+// Popup'taki tüm çeviri metinlerini ve erişilebilirlik etiketlerini yeniler.
+export async function applyPopupLang(): Promise<void> {
+  applyI18n(document, t, { titleKey: 'popupTitle' });
+  const kbdHint = document.querySelector('.kbd-hint[data-i18n="kbdScan"]');
+  if (kbdHint) {
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+    const isMac =
+      /Mac|iPhone|iPad|iPod/i.test(navigator.platform || '') ||
+      nav.userAgentData?.platform === 'macOS';
+    kbdHint.textContent = t(isMac ? 'kbdScanMac' : 'kbdScan');
+  }
+  if (dom.btnScanInputExpand) {
+    dom.btnScanInputExpand.setAttribute('aria-label', t('scanInputCompactHint'));
+  }
+  if (dom.inputSurfaceCard?.classList.contains('is-compact')) {
+    updateScanCompactPreview();
+  }
+  if (dom.btnResultClose) {
+    dom.btnResultClose.setAttribute('aria-label', t('closeResult'));
+  }
+  refreshConnStatusLabels();
+  syncThemeToggleLabels();
+}

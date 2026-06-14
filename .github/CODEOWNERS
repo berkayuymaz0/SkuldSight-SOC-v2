@@ -1,0 +1,13 @@
+# Modül sahipliği — GitHub otomatik reviewer (opsiyonel, ekip e-postalarını güncelleyin)
+
+/src/core/                    @skuldsight/core
+/src/messaging/               @skuldsight/platform
+/src/services/                  @skuldsight/platform
+/src/services/integrations/     @skuldsight/integrations
+/src/background/              @skuldsight/platform
+/src/ui/popup/                @skuldsight/ui
+/src/ui/options/              @skuldsight/ui
+/src/content/                   @skuldsight/content
+/src/i18n/                      @skuldsight/ui
+/src/shared/                    @skuldsight/core
+/docs/                          @skuldsight/docs

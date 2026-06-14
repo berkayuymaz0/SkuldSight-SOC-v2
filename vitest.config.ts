@@ -1,0 +1,44 @@
+import { defineConfig } from 'vitest/config';
+import { WxtVitest } from 'wxt/testing/vitest-plugin';
+
+const wxtPlugins = await WxtVitest();
+
+export default defineConfig({
+  plugins: wxtPlugins,
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts'],
+    coverage: {
+      provider: 'v8',
+      include: [
+        'src/core/**/*.ts',
+        'src/services/rate-limiter/**/*.ts',
+        'src/services/integrations/vt/parse/**/*.ts',
+        'src/services/scan/orchestrator.ts',
+      ],
+      exclude: ['**/*.test.ts', '**/index.ts', '**/types.ts'],
+      thresholds: {
+        'src/core/**': { lines: 40, functions: 40, statements: 40, branches: 35 },
+        'src/services/rate-limiter/**': { lines: 70, functions: 65, statements: 70, branches: 60 },
+        'src/services/integrations/vt/parse/stats.ts': {
+          lines: 95,
+          functions: 95,
+          statements: 95,
+          branches: 65,
+        },
+        'src/services/integrations/vt/parse/relationships.ts': {
+          lines: 70,
+          functions: 95,
+          statements: 70,
+          branches: 35,
+        },
+        'src/services/scan/orchestrator.ts': {
+          lines: 50,
+          functions: 60,
+          statements: 50,
+          branches: 45,
+        },
+      },
+    },
+  },
+});
