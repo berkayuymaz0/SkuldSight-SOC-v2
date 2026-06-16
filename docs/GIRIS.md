@@ -42,7 +42,7 @@ Bağımlılıklar: [`package.json`](../package.json)
 | Background (service worker) | `src/entrypoints/background.ts` | Mesaj hub, tarama, feed, bildirim |
 | Popup | `src/entrypoints/popup/` | Ana analist arayüzü |
 | Side panel | `src/entrypoints/sidepanel.html` | Popup ile aynı UI (`popup/main.ts`) |
-| Options | `src/entrypoints/options/` | API key, davranış, rate limit ayarları |
+| Options | `src/entrypoints/options/` | Sekmeli ayarlar: Analytics, Integrations (VT/Abuse), General, Data |
 | Content script | `src/entrypoints/content.ts` | HTTPS sayfalarda IoC rozetleri |
 
 Minimum Chrome sürümü: **102** (`wxt.config.ts`).
@@ -109,7 +109,7 @@ src/
 │   └── messages/         # en.ts, tr.ts
 ├── ui/
 │   ├── popup/            # scan/, state/, feeds/, result/threat/, helpers/
-│   └── options/          # settings/, analytics/
+│   └── options/          # tabs, settings/, analytics/, integration-status, onboarding, form-dirty
 └── content/
     ├── bootstrap.ts          # Dynamic import giriş noktası
     ├── index.ts              # Kurulum orchestrator

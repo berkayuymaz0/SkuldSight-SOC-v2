@@ -29,9 +29,13 @@ export type PresetName = 'quick' | 'detailed' | 'analyst';
 export interface OptionsDom {
   keyForm: HTMLFormElement | null;
   langForm: HTMLFormElement | null;
-  behaviorForm: HTMLFormElement | null;
-  presetsForm: HTMLFormElement | null;
-  btnResetScanPresets: HTMLButtonElement | null;
+  vtIntegrationForm: HTMLFormElement | null;
+  abuseIntegrationForm: HTMLFormElement | null;
+  generalForm: HTMLFormElement | null;
+  vtPresetsForm: HTMLFormElement | null;
+  abusePresetsForm: HTMLFormElement | null;
+  btnResetVtPresets: HTMLButtonElement | null;
+  btnResetAbusePresets: HTMLButtonElement | null;
   blacklistForm: HTMLFormElement | null;
   copySummaryForm: HTMLFormElement | null;
   btnCopySummaryTemplateReset: HTMLButtonElement | null;
@@ -82,6 +86,20 @@ export interface OptionsDom {
   chartBatchMeta: HTMLElement | null;
   chartBatchStat: HTMLElement | null;
   chartBatchLegend: HTMLUListElement | null;
+  tabIntegrations: HTMLButtonElement | null;
+  vtIntegrationStatus: HTMLElement | null;
+  abuseIntegrationStatus: HTMLElement | null;
+  vtQuotaHint: HTMLElement | null;
+  setupChecklist: HTMLElement | null;
+  setupChecklistDismiss: HTMLButtonElement | null;
+  btnThemeToggle: HTMLButtonElement | null;
+  themeIconSun: HTMLElement | null;
+  themeIconMoon: HTMLElement | null;
+  btnToggleVtKey: HTMLButtonElement | null;
+  btnToggleAbuseKey: HTMLButtonElement | null;
+  unsavedBar: HTMLElement | null;
+  unsavedSave: HTMLButtonElement | null;
+  unsavedRevert: HTMLButtonElement | null;
 }
 
 export interface OptionsState {
@@ -103,9 +121,13 @@ export interface OptionsState {
 export const dom: OptionsDom = {
   keyForm: document.getElementById('key-form') as HTMLFormElement | null,
   langForm: document.getElementById('lang-form') as HTMLFormElement | null,
-  behaviorForm: document.getElementById('behavior-form') as HTMLFormElement | null,
-  presetsForm: document.getElementById('scan-presets-form') as HTMLFormElement | null,
-  btnResetScanPresets: document.getElementById('btn-reset-scan-presets') as HTMLButtonElement | null,
+  vtIntegrationForm: document.getElementById('vt-integration-form') as HTMLFormElement | null,
+  abuseIntegrationForm: document.getElementById('abuse-integration-form') as HTMLFormElement | null,
+  generalForm: document.getElementById('general-form') as HTMLFormElement | null,
+  vtPresetsForm: document.getElementById('vt-presets-form') as HTMLFormElement | null,
+  abusePresetsForm: document.getElementById('abuse-presets-form') as HTMLFormElement | null,
+  btnResetVtPresets: document.getElementById('btn-reset-vt-presets') as HTMLButtonElement | null,
+  btnResetAbusePresets: document.getElementById('btn-reset-abuse-presets') as HTMLButtonElement | null,
   blacklistForm: document.getElementById('blacklist-form') as HTMLFormElement | null,
   copySummaryForm: document.getElementById('copy-summary-form') as HTMLFormElement | null,
   btnCopySummaryTemplateReset: document.getElementById(
@@ -158,6 +180,20 @@ export const dom: OptionsDom = {
   chartBatchMeta: document.getElementById('chart-batch-meta'),
   chartBatchStat: document.getElementById('chart-batch-stat'),
   chartBatchLegend: document.getElementById('chart-batch-legend') as HTMLUListElement | null,
+  tabIntegrations: document.getElementById('tab-integrations') as HTMLButtonElement | null,
+  vtIntegrationStatus: document.getElementById('vt-integration-status'),
+  abuseIntegrationStatus: document.getElementById('abuse-integration-status'),
+  vtQuotaHint: document.getElementById('vt-quota-hint'),
+  setupChecklist: document.getElementById('setup-checklist'),
+  setupChecklistDismiss: document.getElementById('btn-setup-checklist-dismiss') as HTMLButtonElement | null,
+  btnThemeToggle: document.getElementById('btn-theme-toggle') as HTMLButtonElement | null,
+  themeIconSun: document.querySelector('.options-theme-icon-sun'),
+  themeIconMoon: document.querySelector('.options-theme-icon-moon'),
+  btnToggleVtKey: document.getElementById('btn-toggle-vt-key') as HTMLButtonElement | null,
+  btnToggleAbuseKey: document.getElementById('btn-toggle-abuse-key') as HTMLButtonElement | null,
+  unsavedBar: document.getElementById('unsaved-bar'),
+  unsavedSave: document.getElementById('btn-unsaved-save') as HTMLButtonElement | null,
+  unsavedRevert: document.getElementById('btn-unsaved-revert') as HTMLButtonElement | null,
 };
 
 export const state: OptionsState = {

@@ -11,6 +11,11 @@ import { storageSet } from '@/shared/storage-gateway';
 import { isApiKeyExpired } from '@/shared/core';
 
 import { dom } from '../state';
+import {
+  finalizeAbuseTestResult,
+  finalizeVtTestResult,
+} from '../integration-status';
+import { notifySetupChecklistRefresh } from '../onboarding';
 import { setButtonBusy, showToast, t } from './shared';
 
 /** VT ve Abuse API anahtarlarını storage'dan forma yükler; süresi dolmuşları temizler. */
@@ -57,6 +62,8 @@ export async function testVtConnection(apiKey: string): Promise<void> {
         // quota fetch is optional
       }
       showToast(okMsg);
+      await finalizeVtTestResult(apiKey, res);
+      notifySetupChecklistRefresh();
       return;
     }
     const code = res.error || '';
@@ -69,8 +76,11 @@ export async function testVtConnection(apiKey: string): Promise<void> {
     } else {
       showToast(t('toastTestFail'));
     }
+    await finalizeVtTestResult(apiKey, res);
+    notifySetupChecklistRefresh();
   } catch (err) {
     showToast(`${t('toastTestFail')}: ${String(err)}`);
+    await finalizeVtTestResult(apiKey, null);
   } finally {
     setButtonBusy(dom.btnTestApi, false);
   }
@@ -83,11 +93,16 @@ export async function testAbuseConnection(apiKey: string): Promise<void> {
     if (!res?.ok) {
       const detail = res?.detail ? `: ${res.detail}` : '';
       showToast(`${t('toastAbuseTestFail')}${detail}`);
+      finalizeAbuseTestResult(res);
+      notifySetupChecklistRefresh();
       return;
     }
     showToast(t('toastAbuseTestOk'));
+    finalizeAbuseTestResult(res);
+    notifySetupChecklistRefresh();
   } catch (err) {
     showToast(`${t('toastAbuseTestFail')}: ${String(err)}`);
+    finalizeAbuseTestResult(null);
   } finally {
     setButtonBusy(dom.btnTestAbuseApi, false);
   }

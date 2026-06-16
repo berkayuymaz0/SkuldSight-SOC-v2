@@ -6,9 +6,23 @@ export {
   setCopySummaryFieldsToForm,
 } from './copy-summary';
 export { loadStoredApiKeys, testAbuseConnection, testVtConnection } from './api-keys';
-export { kindLabel, readPresetInputs, renderPresetInputs, renderPresetMatrix, resetScanPresetsToDefaults } from './presets';
+export {
+  kindLabel,
+  readPresetInputs,
+  renderPresetInputs,
+  renderPresetMatrix,
+  renderVtPresetMatrix,
+  renderAbusePresetMatrix,
+  resetScanPresetsToDefaults,
+  resetVtScanPresetsToDefaults,
+  resetAbuseScanPresetsToDefaults,
+} from './presets';
 export {
   readIntegrationRateLimitsFromForm,
+  readVtRateLimitsFromForm,
+  readAbuseRateLimitsFromForm,
+  mergeVtRateLimits,
+  mergeAbuseRateLimits,
   saveIntegrationRateLimits,
   setIntegrationRateLimitsToForm,
   updateAllRateLimitLabels,

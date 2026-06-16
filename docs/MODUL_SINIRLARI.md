@@ -56,7 +56,7 @@ flowchart TD
 | Background | `src/background/` | SW wiring, handlers, notifications |
 | Content script | `src/content/` | Badge, panel, sayfa IoC; BG iletişimi `send-to-background.ts` proxy üzerinden |
 | Popup / side panel | `src/ui/popup/` | Toolbar UI, scan, result (`scan/`, `state/`, `result/threat/`, …) |
-| Options | `src/ui/options/` | Ayarlar, analytics dashboard (`settings/`, `analytics/`) |
+| Options | `src/ui/options/` | Sekmeli ayarlar, entegrasyon durumu, analytics (`settings/`, `analytics/`, `tabs.ts`, …) |
 | i18n | `src/i18n/` | EN + TR string tabloları (`messages/en.ts`, `messages/tr.ts`) |
 | Shared utils | `src/shared/` | Presets, `summary/`, `storage-gateway`, `ui-icons.ts`, `ui-toast.ts`, `rate-limits.ts`, core constants |
 | Rate limit config | `src/shared/rate-limits.ts` | Storage anahtarı, varsayılan aralıklar, `clampIntervalMs` (UI erişimi) |
@@ -87,6 +87,9 @@ flowchart TD
 | Content → BG proxy | `src/content/send-to-background.ts` → `sendToBackground()` |
 | Popup sonuç render | `src/ui/popup/result/` (`threat/render-context.ts`, …) |
 | Options mount | `src/ui/options/mount.ts` + `mount-bindings.ts` |
+| Options sekmeler / hash | `src/ui/options/tabs.ts` — `#integrations/vt`, `#general`, … |
+| Entegrasyon durum şeridi | `src/ui/options/integration-status.ts` |
+| Popup → options açma | `src/ui/popup/helpers/theme-lang.ts` → `openOptions(hash?)` |
 | Popup/sidepanel HTML | `src/entrypoints/popup/index.html` (sidepanel: `npm run sync:html`) |
 | UI ikonları (SVG) | `src/shared/ui-icons.ts` — popup `data-ui-icon`, content badge |
 | Toast geri bildirimi | `src/shared/ui-toast.ts` — popup `showCopyToast`, options `showToast` |

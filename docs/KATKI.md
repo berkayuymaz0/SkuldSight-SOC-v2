@@ -46,6 +46,8 @@ Güvenlik değişikliklerinde [GUVENLIK.md](./GUVENLIK.md) smoke test checklist'
 - [ ] DOM mantığı `src/ui/` altında
 - [ ] Background ile iletişim `sendMessage` veya port üzerinden
 - [ ] Doğrudan `fetch()` veya API key erişimi yok
+- [ ] Options sekmeleri / hash routing güncellendiyse [MIMARI.md](./MIMARI.md) ve [DEPOLAMA.md](./DEPOLAMA.md) uyumlu
+- [ ] Yeni options storage anahtarları content settings'e eklenmedi
 
 ### Content script
 

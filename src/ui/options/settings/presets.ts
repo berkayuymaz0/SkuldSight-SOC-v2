@@ -28,9 +28,14 @@ function presetRelCode(relMode: string): string {
   if (relMode === 'primary') return 'REL';
   return '—';
 }
-/** Preset için IoC türü × zenginleştirme özet tablosunu çizer. */
-export function renderPresetMatrix(presetName: PresetName, profile: unknown): void {
-  const host = document.querySelector(`.preset-ioc-matrix[data-preset="${presetName}"]`);
+
+function matrixHost(presetName: PresetName, matrix: 'vt' | 'abuse'): Element | null {
+  return document.querySelector(`.preset-ioc-matrix--${matrix}[data-preset="${presetName}"]`);
+}
+
+/** VT preset özet matrisini çizer. */
+export function renderVtPresetMatrix(presetName: PresetName, profile: unknown): void {
+  const host = matrixHost(presetName, 'vt');
   if (!host) {
     return;
   }
@@ -41,18 +46,14 @@ export function renderPresetMatrix(presetName: PresetName, profile: unknown): vo
   table.className = 'preset-matrix-table';
   const thead = document.createElement('thead');
   const hr = document.createElement('tr');
-  [
-    t('optPresetMatrixKind'),
-    t('optPresetColRelCode'),
-    t('optPresetColLblCode'),
-    t('optPresetColMitreCode'),
-    t('optPresetColAbuseCode'),
-  ].forEach((label) => {
-    const th = document.createElement('th');
-    th.scope = 'col';
-    th.textContent = label;
-    hr.appendChild(th);
-  });
+  [t('optPresetMatrixKind'), t('optPresetColRelCode'), t('optPresetColLblCode'), t('optPresetColMitreCode')].forEach(
+    (label) => {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = label;
+      hr.appendChild(th);
+    },
+  );
   thead.appendChild(hr);
   table.appendChild(thead);
   const tbody = document.createElement('tbody');
@@ -63,19 +64,62 @@ export function renderPresetMatrix(presetName: PresetName, profile: unknown): vo
     tdKind.scope = 'row';
     tdKind.textContent = kindLabel(kind);
     tr.appendChild(tdKind);
-    const abuseCell = kind === 'ip' ? abusePresetSummaryCode(rowCfg) : '—';
-    [presetRelCode(rowCfg.relMode), rowCfg.labels === 'extended' ? 'EXT' : 'STD', rowCfg.mitre ? '✓' : '—', abuseCell].forEach(
-      (cell) => {
-        const td = document.createElement('td');
-        td.textContent = cell;
-        tr.appendChild(td);
-      },
-    );
+    [
+      presetRelCode(rowCfg.relMode),
+      rowCfg.labels === 'extended' ? 'EXT' : 'STD',
+      rowCfg.mitre ? '✓' : '—',
+    ].forEach((cell) => {
+      const td = document.createElement('td');
+      td.textContent = cell;
+      tr.appendChild(td);
+    });
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);
   host.replaceChildren(table);
 }
+
+/** Abuse preset özet matrisini çizer (yalnızca IP satırı). */
+export function renderAbusePresetMatrix(presetName: PresetName, profile: unknown): void {
+  const host = matrixHost(presetName, 'abuse');
+  if (!host) {
+    return;
+  }
+  const defaults = getDefaultScanPresetsMap();
+  const prof = (profile ?? defaults[presetName]) as ScanPresetsMap[PresetName];
+  const rowCfg = normalizeScanPresetKind(prof.ip, defaults[presetName].ip);
+  const table = document.createElement('table');
+  table.className = 'preset-matrix-table';
+  const thead = document.createElement('thead');
+  const hr = document.createElement('tr');
+  [t('optPresetMatrixKind'), t('optPresetColAbuseCode')].forEach((label) => {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = label;
+    hr.appendChild(th);
+  });
+  thead.appendChild(hr);
+  table.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  const tr = document.createElement('tr');
+  const tdKind = document.createElement('th');
+  tdKind.scope = 'row';
+  tdKind.textContent = kindLabel('ip');
+  tr.appendChild(tdKind);
+  const td = document.createElement('td');
+  td.textContent = abusePresetSummaryCode(rowCfg);
+  tr.appendChild(td);
+  tbody.appendChild(tr);
+  table.appendChild(tbody);
+  host.replaceChildren(table);
+}
+
+/** Her iki entegrasyon özet matrisini günceller. */
+export function renderPresetMatrix(presetName: PresetName, profile: unknown): void {
+  renderVtPresetMatrix(presetName, profile);
+  renderAbusePresetMatrix(presetName, profile);
+}
+
 /** Kayıtlı preset profilinden üst düzey checkbox durumunu türetir. */
 function presetProfileToCheckboxes(profile: ScanPresetsMap[PresetName]): {
   boxes: ReturnType<typeof checkboxesFromRelMode>;
@@ -98,6 +142,7 @@ function presetProfileToCheckboxes(profile: ScanPresetsMap[PresetName]): {
     mitreOn: kinds.some((k) => profile[k]?.mitre === true),
   };
 }
+
 /** IP için AbuseIPDB seçeneklerini preset satırı kontrollerine yansıtır. */
 function syncAbusePresetControls(name: PresetName, ipProfile: unknown): void {
   const row = presetInputs[name];
@@ -115,8 +160,10 @@ function syncAbusePresetControls(name: PresetName, ipProfile: unknown): void {
   }
   if (row.abuseOverall) {
     row.abuseOverall.value = String(ip.abuseOverallDays);
+    row.abuseOverall.disabled = !ip.abuseReports;
   }
 }
+
 /** Tüm preset formlarını ve özet matrislerini storage verisine göre doldurur. */
 export function renderPresetInputs(map: unknown): void {
   const normalized = normalizeScanPresetsMap(map);
@@ -144,23 +191,76 @@ export function renderPresetInputs(map: unknown): void {
     syncAbusePresetControls(name, profile.ip);
   });
 }
-/** Tarama preset'lerini fabrika ayarlarına sıfırlar ve storage'a kaydeder. */
+
+function mergeVtDefaultsIntoMap(map: ScanPresetsMap): ScanPresetsMap {
+  const defaults = getDefaultScanPresetsMap();
+  const next = normalizeScanPresetsMap(map);
+  (['quick', 'detailed', 'analyst'] as const).forEach((name) => {
+    const kinds = IOC_KINDS || KIND_ORDER;
+    kinds.forEach((kind) => {
+      const def = defaults[name][kind];
+      next[name][kind] = {
+        ...next[name][kind],
+        relMode: def.relMode,
+        labels: def.labels,
+        mitre: def.mitre,
+      };
+    });
+  });
+  return next;
+}
+
+function mergeAbuseDefaultsIntoMap(map: ScanPresetsMap): ScanPresetsMap {
+  const defaults = getDefaultScanPresetsMap();
+  const next = normalizeScanPresetsMap(map);
+  (['quick', 'detailed', 'analyst'] as const).forEach((name) => {
+    const def = defaults[name].ip;
+    next[name].ip = {
+      ...next[name].ip,
+      abuseReports: def.abuseReports,
+      abuseWindowDays: def.abuseWindowDays,
+      abuseOverallDays: def.abuseOverallDays,
+    };
+  });
+  return next;
+}
+
+/** VT preset alanlarını fabrika ayarlarına sıfırlar. */
+export function resetVtScanPresetsToDefaults(): void {
+  const map = mergeVtDefaultsIntoMap(readPresetInputs());
+  renderPresetInputs(map);
+  const btn = dom.btnResetVtPresets;
+  setButtonBusy(btn, true);
+  void storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) })
+    .then(() => showToast(t('toastVtPresetsReset')))
+    .catch(() => showToast(chromeErrorMessage(t('toastErrPresetReset'))))
+    .finally(() => setButtonBusy(btn, false));
+}
+
+/** Abuse preset alanlarını fabrika ayarlarına sıfırlar. */
+export function resetAbuseScanPresetsToDefaults(): void {
+  const map = mergeAbuseDefaultsIntoMap(readPresetInputs());
+  renderPresetInputs(map);
+  const btn = dom.btnResetAbusePresets;
+  setButtonBusy(btn, true);
+  void storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) })
+    .then(() => showToast(t('toastAbusePresetsReset')))
+    .catch(() => showToast(chromeErrorMessage(t('toastErrPresetReset'))))
+    .finally(() => setButtonBusy(btn, false));
+}
+
+/** Tüm preset'leri fabrika ayarlarına sıfırlar (geriye dönük uyumluluk). */
 export function resetScanPresetsToDefaults(): void {
   const map = getDefaultScanPresetsMap();
   renderPresetInputs(map);
-  const btn = dom.btnResetScanPresets;
+  const btn = dom.btnResetVtPresets;
   setButtonBusy(btn, true);
   void storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) })
-    .then(() => {
-      showToast(t('toastScanPresetsReset'));
-    })
-    .catch(() => {
-      showToast(chromeErrorMessage(t('toastErrPresetReset')));
-    })
-    .finally(() => {
-      setButtonBusy(btn, false);
-    });
+    .then(() => showToast(t('toastScanPresetsReset')))
+    .catch(() => showToast(chromeErrorMessage(t('toastErrPresetReset'))))
+    .finally(() => setButtonBusy(btn, false));
 }
+
 /** Form checkbox'larından üç preset'in tam profil haritasını okur. */
 export function readPresetInputs(): ScanPresetsMap {
   function readRow(name: PresetName): ScanPresetsMap[PresetName] {

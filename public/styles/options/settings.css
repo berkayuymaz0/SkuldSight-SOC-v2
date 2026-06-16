@@ -5,6 +5,11 @@
 .card.card-copy-summary { grid-column: span 12; }
 .card.card-data      { grid-column: span 12; }
 
+.settings-stack .card {
+  grid-column: auto;
+  height: auto;
+}
+
 .card {
   min-width: 0;
   height: 100%;

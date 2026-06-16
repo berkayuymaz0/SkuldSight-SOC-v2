@@ -139,9 +139,11 @@ Release öncesi veya güvenlik değişikliği sonrası:
 
 ### Options
 
-- [ ] VT API key kaydetme ve `TEST_VT_CONNECTION`
-- [ ] Abuse API key kaydetme ve `TEST_ABUSE_CONNECTION`
-- [ ] Rate limit yapılandırması kaydediliyor
+- [ ] VT API key kaydetme ve `TEST_VT_CONNECTION` (Integrations → VirusTotal)
+- [ ] Abuse API key kaydetme ve `TEST_ABUSE_CONNECTION` (Integrations → AbuseIPDB)
+- [ ] Rate limit yapılandırması kaydediliyor (General → Behavior)
+- [ ] Sekme geçişi ve hash deep link (`#integrations/vt`, `#general`) çalışıyor
+- [ ] Popup ayarlar düğmesi options sayfasını açıyor
 - [ ] Dil değişikliği (EN/TR) popup'a yansıyor
 
 ### Context menu

@@ -134,7 +134,7 @@ Open **Settings** and add your API keys:
 > [!IMPORTANT]
 > Keys are stored in `chrome.storage.local` only (14-day TTL) and are never logged or transmitted anywhere except VirusTotal / AbuseIPDB. Private/reserved IPs are blocked before any outbound request. Rotate keys periodically — expired keys are cleared automatically.
 
-Rate limits are configurable under **Options → Behavior → Rate limits**. Defaults: VirusTotal enabled at 16s interval; AbuseIPDB disabled (5s interval when enabled).
+Rate limits are configurable under **Options → General → Behavior → Rate limits**. Defaults: VirusTotal enabled at 16s interval; AbuseIPDB disabled (5s interval when enabled).
 
 ---
 
@@ -173,7 +173,7 @@ Unlike v1 (plain MV3 with manual `importScripts` ordering), v2.0 uses WXT entryp
 - `background.ts` — service worker hub
 - `popup/` — toolbar popup UI
 - `sidepanel.html` — same UI as popup, docked in Chrome's side panel
-- `options/` — settings, analytics, API keys
+- `options/` — tabbed settings (analytics, integrations, general, data), API keys
 - `content.ts` — HTTPS page IOC badges
 
 WXT bundles TypeScript, resolves imports, and emits `.output/chrome-mv3/` (or `-dev/` with HMR). No manual script load order to maintain.

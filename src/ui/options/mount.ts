@@ -5,17 +5,46 @@ import { bindUiModePicker } from './settings';
 import { buildOptionsTemplates } from './templates';
 import { bindAllOptionsListeners } from './mount-bindings';
 import { loadInitialSettings } from './mount-load-settings';
+import { bindOptionsTabs, restoreOptionsTabs, trySetActiveOptionsTab } from './tabs';
+import { bindConfirmDialog } from './confirm-dialog';
+import { bindUnsavedBar, initFormDirtyTracking } from './form-dirty';
+import { bindSetupChecklist } from './onboarding';
+import { bindOptionsThemeToggle } from './theme-toggle';
+import { bindApiKeyVisibilityToggles } from './key-visibility';
+
+function bindGeneralAnchorNav(): void {
+  document.querySelectorAll<HTMLAnchorElement>('.general-anchor-link').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      const target = link.getAttribute('href');
+      void trySetActiveOptionsTab('general').then(() => {
+        if (target) {
+          document.querySelector(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+  });
+}
 
 /** Options sayfasının tam bootstrap'i: şablon, dinleyiciler ve ilk hydrate. */
 export async function mountOptions(): Promise<void> {
   buildOptionsTemplates();
   refreshDynamicDomRefs();
 
+  bindConfirmDialog();
+  bindOptionsTabs();
+  bindGeneralAnchorNav();
+  initFormDirtyTracking();
+  bindUnsavedBar();
+  bindApiKeyVisibilityToggles();
+  bindSetupChecklist();
+  bindOptionsThemeToggle();
   bindAllOptionsListeners();
   bindUiModePicker();
 
   try {
     await loadInitialSettings();
+    await restoreOptionsTabs();
   } catch {
     // storage unavailable
   }

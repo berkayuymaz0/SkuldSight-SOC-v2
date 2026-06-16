@@ -133,8 +133,8 @@ function wireEventListeners(): void {
       runScan();
     }
   });
-  dom.btnOptions?.addEventListener('click', openOptions);
-  dom.btnOptionsInline?.addEventListener('click', openOptions);
+  dom.btnOptions?.addEventListener('click', () => openOptions());
+  dom.btnOptionsInline?.addEventListener('click', () => openOptions());
   dom.btnResultClose?.addEventListener('click', closeResult);
   dom.btnLangToggle?.addEventListener('click', () => void setUiLang(lang() === 'tr' ? 'en' : 'tr', true));
   dom.btnVtReanalyze?.addEventListener('click', () => void handleVtReanalyzeClick());

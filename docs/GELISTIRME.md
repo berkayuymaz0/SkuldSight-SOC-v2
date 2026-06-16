@@ -200,8 +200,8 @@ Stiller `public/styles/` altında katmanlıdır. Her extension sayfası CSS'i `<
 **Options** (`src/entrypoints/options/index.html`):
 
 1. `tokens.css` → `base.css`
-2. Aynı `shared/` dosyaları (popup ile aynı sıra)
-3. `options/` — `base`, `analytics`, `settings`
+2. Aynı `shared/` dosyaları (popup ile aynı sıra) + `shared/status-badges.css`
+3. `options/` — `base`, `analytics`, `settings`, `tabs`, `modals`
 4. `options/theme-overrides.css` (son)
 
 **Content script** (`tokens.css` + `content.css`; dev/prod yükleme yolu: [Dev yapılandırması](#dev-yapılandırması)). Tema attribute'u: `data-vt-theme` (extension sayfalarında `data-theme`).

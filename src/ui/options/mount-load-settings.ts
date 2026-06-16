@@ -13,6 +13,8 @@ import {
 import { STORAGE_KEYS } from '@/shared/core';
 
 import { renderAnalytics } from './analytics';
+import { refreshAllIntegrationStatus } from './integration-status';
+import { notifySetupChecklistRefresh } from './onboarding';
 import {
   ANALYTICS_KEY,
   COPY_SUMMARY_FIELDS_KEY,
@@ -100,6 +102,9 @@ export async function loadInitialSettings(): Promise<void> {
   setCopySummaryFieldsToForm(data[COPY_SUMMARY_FIELDS_KEY]);
   renderPresetInputs(normalizeScanPresetsStorage(data[SCAN_PRESETS_KEY]));
   updateAllRateLimitLabels();
+
+  await refreshAllIntegrationStatus();
+  notifySetupChecklistRefresh();
 
   state.lastAnalyticsSnapshot = {
     analytics: data[ANALYTICS_KEY],

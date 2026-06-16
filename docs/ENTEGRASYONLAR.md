@@ -71,7 +71,7 @@ Entegrasyon bazlı throttle yapılandırması:
 }
 ```
 
-Kullanıcı yapılandırması Options → Behavior → Rate limits. Storage: `integrationRateLimits`.
+Kullanıcı yapılandırması Options → General → Behavior → Rate limits. Storage: `integrationRateLimits`.
 
 Global scan kuyruğu: `services/rate-limiter/scan-queue.ts` — eşzamanlı tarama sayısını sınırlar.
 
@@ -106,9 +106,13 @@ cp -r src/services/integrations/_template src/services/integrations/<yeni-id>
 
 ### 5. Options UI
 
-- API key giriş alanı (`src/ui/options/`)
-- Bağlantı test butonu
+Kaynak: `src/ui/options/` — sekme tabanlı arayüz (Analytics, Integrations, General, Data).
+
+- **Integrations** sekmesi: VT ve Abuse alt sekmeleri; API key, bağlantı testi, provider'a özel preset formları
+- **General** sekmesi: UI modu, dil, davranış (rate limit, bildirimler)
+- Entegrasyon durum şeridi ve kota: `integration-status.ts` (`GET_VT_QUOTAS`, `TEST_*_CONNECTION`)
 - Gerekirse yeni `TEST_*` mesaj tipi ([MESAJLASMA.md](./MESAJLASMA.md) checklist)
+- Popup'tan derin bağlantı: `openOptions('integrations/vt')` vb.
 
 ### 6. Storage
 

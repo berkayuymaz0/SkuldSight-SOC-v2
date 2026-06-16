@@ -76,6 +76,18 @@ UI katmanı `@/services/storage` import etmemelidir ([MODUL_SINIRLARI.md](./MODU
 | `vtNotifyNews` | Haber bildirimi tercihi |
 | `vtNotifyContext` | Context menu tarama bildirimi |
 
+## Options UI tercihleri (yalnızca options sayfası)
+
+API key içermez; content script'e gönderilmez.
+
+| Anahtar | Açıklama |
+|---------|----------|
+| `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `general` / `data`) |
+| `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse`) |
+| `vtOptionsSetupDismissed` | Kurulum checklist banner'ı kapatıldı mı |
+
+Sekme konumu ayrıca URL hash ile paylaşılabilir (`#integrations/vt`, `#general`, …). Kaynak: `src/ui/options/tabs.ts`.
+
 ## Content settings
 
 Content script ve popup tarafından paylaşılan UI ayarları. **API key içermez.**

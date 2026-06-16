@@ -105,10 +105,17 @@ src/entrypoints/sidepanel.html
 
 ```
 src/entrypoints/options/index.html + main.ts
-  └─ ui/options/mount.ts
-       ├─ ui/options/settings/    (API key, preset, rate limit, UI modu)
-       └─ ui/options/analytics/   (KPI + grafik render)
+  └─ ui/options/mount.ts (+ mount-bindings.ts, mount-load-settings.ts)
+       ├─ ui/options/tabs.ts              (Analytics / Integrations / General / Data; VT/Abuse alt sekmeleri; hash deep link)
+       ├─ ui/options/integration-status.ts (VT/Abuse bağlantı şeridi, kota, sekme uyarı rozeti)
+       ├─ ui/options/onboarding.ts        (kurulum checklist; vtOptionsSetupDismissed)
+       ├─ ui/options/form-dirty.ts        (kaydedilmemiş değişiklik takibi, sticky bar)
+       ├─ ui/options/confirm-dialog.ts    (geçmiş temizleme onayı)
+       ├─ ui/options/settings/            (API key, preset, rate limit, UI modu — VT/Abuse ayrı formlar)
+       └─ ui/options/analytics/           (KPI + grafik render)
 ```
+
+Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; URL hash (`#integrations/vt`, `#general`, …) paylaşılabilir derin bağlantı sağlar. Popup'tan `openOptions(hash?)` ile açılır.
 
 ## Modül sorumlulukları
 
@@ -198,7 +205,7 @@ Her threat intel sağlayıcısı `src/services/integrations/<id>/` altında:
 | `vt` | enabled, 16s interval | VirusTotal throttle |
 | `abuse` | disabled, 5s interval | AbuseIPDB (etkinleştirilince) |
 
-Yapılandırma: Options → Behavior → Rate limits. Storage anahtarı: `integrationRateLimits`.
+Yapılandırma: Options → General → Behavior → Rate limits. Storage anahtarı: `integrationRateLimits`.
 
 ## i18n
 

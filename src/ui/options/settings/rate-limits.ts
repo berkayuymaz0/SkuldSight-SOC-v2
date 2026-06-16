@@ -62,22 +62,48 @@ export function setIntegrationRateLimitsToForm(limits: IntegrationRateLimits): v
   }
   updateAllRateLimitLabels();
 }
-/** Davranış formundan VT/Abuse rate limit yapılandırmasını okur. */
-export function readIntegrationRateLimitsFromForm(): IntegrationRateLimits {
+/** VT entegrasyon formundan rate limit yapılandırmasını okur. */
+export function readVtRateLimitsFromForm(): IntegrationRateLimits['vt'] {
   const vtSec = clampIntervalSec(dom.rateVtInterval?.value);
+  return {
+    enabled: dom.rateVtEnabled?.checked !== false,
+    intervalMs: clampIntervalMs(vtSec * 1000),
+    intervalCap: DEFAULT_RATE_LIMITS.vt.intervalCap,
+  };
+}
+
+/** Abuse entegrasyon formundan rate limit yapılandırmasını okur. */
+export function readAbuseRateLimitsFromForm(): IntegrationRateLimits['abuse'] {
   const abuseSec = clampIntervalSec(dom.rateAbuseInterval?.value);
   return {
-    vt: {
-      enabled: dom.rateVtEnabled?.checked !== false,
-      intervalMs: clampIntervalMs(vtSec * 1000),
-      intervalCap: DEFAULT_RATE_LIMITS.vt.intervalCap,
-    },
-    abuse: {
-      enabled: dom.rateAbuseEnabled?.checked === true,
-      intervalMs: clampIntervalMs(abuseSec * 1000),
-      intervalCap: DEFAULT_RATE_LIMITS.abuse.intervalCap,
-    },
+    enabled: dom.rateAbuseEnabled?.checked === true,
+    intervalMs: clampIntervalMs(abuseSec * 1000),
+    intervalCap: DEFAULT_RATE_LIMITS.abuse.intervalCap,
   };
+}
+
+/** Her iki entegrasyon formundan rate limit yapılandırmasını okur. */
+export function readIntegrationRateLimitsFromForm(): IntegrationRateLimits {
+  return {
+    vt: readVtRateLimitsFromForm(),
+    abuse: readAbuseRateLimitsFromForm(),
+  };
+}
+
+/** Mevcut limitlerle VT form değerlerini birleştirir. */
+export function mergeVtRateLimits(
+  current: IntegrationRateLimits,
+  vt: IntegrationRateLimits['vt'],
+): IntegrationRateLimits {
+  return { ...current, vt };
+}
+
+/** Mevcut limitlerle Abuse form değerlerini birleştirir. */
+export function mergeAbuseRateLimits(
+  current: IntegrationRateLimits,
+  abuse: IntegrationRateLimits['abuse'],
+): IntegrationRateLimits {
+  return { ...current, abuse };
 }
 /** Rate limit yapılandırmasını storage'a yazar. */
 export async function saveIntegrationRateLimits(limits: IntegrationRateLimits): Promise<void> {

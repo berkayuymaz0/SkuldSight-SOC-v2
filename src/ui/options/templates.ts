@@ -139,30 +139,51 @@ function abuseFieldHtml(
     '</div>'
   );
 }
-/** Bir tarama preset'inin (quick/detailed/analyst) tüm kart gövdesini derler. */
-function presetCardHtml(cfg: (typeof PRESET_CARDS)[number]): string {
+
+function presetCardHeaderHtml(cfg: (typeof PRESET_CARDS)[number]): string {
   const n = cfg.name;
-  let lines = '';
-  PRESET_LINES.forEach((line) => {
-    lines += presetLineHtml(n, line);
-  });
-  let abuseFields = '';
-  ABUSE_FIELDS.forEach((field) => {
-    abuseFields += abuseFieldHtml(n, field);
-  });
   return (
-    `<article class="preset-card preset-card--${n}" aria-labelledby="preset-card-title-${n}">` +
     '<header class="preset-card-header">' +
     `<span class="preset-card-tier preset-card-tier--${n}" aria-hidden="true">${cfg.tier}</span>` +
     '<div class="preset-card-intro">' +
     `<h3 class="preset-card-title" id="preset-card-title-${n}" data-i18n="${cfg.titleKey}">${cfg.titleText}</h3>` +
     `<p class="preset-card-lead" data-i18n="${cfg.leadKey}">${cfg.leadText}</p>` +
     '</div>' +
-    '</header>' +
+    '</header>'
+  );
+}
+
+/** VirusTotal preset kartı — REL, labels, MITRE alanları. */
+function presetCardVtHtml(cfg: (typeof PRESET_CARDS)[number]): string {
+  const n = cfg.name;
+  let lines = '';
+  PRESET_LINES.forEach((line) => {
+    lines += presetLineHtml(n, line);
+  });
+  return (
+    `<article class="preset-card preset-card--${n}" aria-labelledby="preset-card-title-${n}">` +
+    presetCardHeaderHtml(cfg) +
     '<div class="preset-card-body">' +
-    `<div class="preset-ioc-matrix" data-preset="${n}" role="table" aria-label="${cfg.matrixLabel}"></div>` +
+    `<div class="preset-ioc-matrix preset-ioc-matrix--vt" data-preset="${n}" data-matrix="vt" role="table" aria-label="${cfg.matrixLabel}"></div>` +
     '<p class="preset-override-note" data-i18n="optPresetOverrideNote">Checkboxes below apply the same profile to all IoC types when saved.</p>' +
     lines +
+    '</div>' +
+    '</article>'
+  );
+}
+
+/** AbuseIPDB preset kartı — IP zenginleştirme alanları. */
+function presetCardAbuseHtml(cfg: (typeof PRESET_CARDS)[number]): string {
+  const n = cfg.name;
+  let abuseFields = '';
+  ABUSE_FIELDS.forEach((field) => {
+    abuseFields += abuseFieldHtml(n, field);
+  });
+  return (
+    `<article class="preset-card preset-card--${n}" aria-labelledby="preset-card-title-${n}">` +
+    presetCardHeaderHtml(cfg) +
+    '<div class="preset-card-body">' +
+    `<div class="preset-ioc-matrix preset-ioc-matrix--abuse" data-preset="${n}" data-matrix="abuse" role="table" aria-label="${cfg.matrixLabel}"></div>` +
     '<div class="preset-abuse-block">' +
     '<p class="preset-abuse-heading" data-i18n="optPresetAbuseHeading">AbuseIPDB (IP scans)</p>' +
     presetLineHtml(n, {
@@ -178,6 +199,7 @@ function presetCardHtml(cfg: (typeof PRESET_CARDS)[number]): string {
     '</article>'
   );
 }
+
 /** Kopyalama özeti matrisinde bir alan satırını IoC türü sütunlarıyla oluşturur. */
 function copyRowHtml(row: {
   field: string;
@@ -200,9 +222,14 @@ function copyRowHtml(row: {
 }
 /** Statik HTML'e preset kartlarını ve kopyalama matrisi satırlarını yerleştirir. */
 export function buildOptionsTemplates(): void {
-  const presetHost = document.querySelector('.preset-cards');
-  if (presetHost) {
-    presetHost.innerHTML = PRESET_CARDS.map((cfg) => presetCardHtml(cfg)).join('');
+  const vtHost = document.querySelector('.vt-preset-cards');
+  if (vtHost) {
+    vtHost.innerHTML = PRESET_CARDS.map((cfg) => presetCardVtHtml(cfg)).join('');
+  }
+
+  const abuseHost = document.querySelector('.abuse-preset-cards');
+  if (abuseHost) {
+    abuseHost.innerHTML = PRESET_CARDS.map((cfg) => presetCardAbuseHtml(cfg)).join('');
   }
 
   const matrixBody = document.querySelector('.copy-matrix tbody');

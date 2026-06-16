@@ -72,12 +72,17 @@ export async function setUiLang(nextLang: string, persist: boolean): Promise<voi
 }
 
 // Eklenti ayarlar sayfasını açar.
-export function openOptions(): void {
-  if (chrome.runtime.openOptionsPage) {
-    void chrome.runtime.openOptionsPage();
-  } else {
-    window.open(chrome.runtime.getURL('options.html'));
+export function openOptions(hash?: string): void {
+  const normalized =
+    typeof hash === 'string' && hash.length > 0 ? hash.replace(/^#/, '') : '';
+  const url = chrome.runtime.getURL(`options.html${normalized ? `#${normalized}` : ''}`);
+  if (chrome.runtime.openOptionsPage && !normalized) {
+    void chrome.runtime.openOptionsPage().catch(() => {
+      window.open(url);
+    });
+    return;
   }
+  window.open(url);
 }
 
 // Maskot konuşma balonu için sıradaki esprili veya teknik metni seçer.
