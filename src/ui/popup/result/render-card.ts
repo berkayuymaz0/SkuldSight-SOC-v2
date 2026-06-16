@@ -124,7 +124,9 @@ function appendRelationshipListItems(
     btn.className = 'result-rel-pivot';
     btn.textContent = label;
     if (mal > 0 || susp > 0) {
-      btn.textContent += ` (M${mal}${susp > 0 ? ` S${susp}` : ''})`;
+      const malLabel = t('domainBadgeMalShort').charAt(0);
+      const suspSuffix = susp > 0 ? ` ${t('domainBadgeSuspShort').charAt(0)}${susp}` : '';
+      btn.textContent += ` (${malLabel}${mal}${suspSuffix})`;
     }
     btn.addEventListener('click', () => onPivot(label));
     li.appendChild(btn);

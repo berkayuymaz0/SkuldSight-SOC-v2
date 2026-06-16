@@ -6,6 +6,7 @@ import { applyI18n } from '@/shared/summary';
 import { MASCOT_BUBBLES } from '@/ui/popup/mascot-bubbles';
 import { dom, popupState } from '@/ui/popup/state';
 import { refreshVtConnectionUi, loadVtApiKeyState, applyNoKeyHint } from './vt-status-cache';
+import { syncFileActionButtonLabel } from '@/ui/popup/scan/file-input';
 import { updateScanCompactPreview } from './scan-form';
 
 // Geçerli açık veya koyu tema tercihini döndürür.
@@ -166,4 +167,5 @@ export async function applyPopupLang(): Promise<void> {
   }
   refreshConnStatusLabels();
   syncThemeToggleLabels();
+  syncFileActionButtonLabel();
 }

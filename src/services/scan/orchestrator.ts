@@ -238,6 +238,7 @@ export async function runScanPrepared(
   if (detected.kind === 'unknown') {
     return {
       ok: false,
+      errorKey: 'errorEmptyIoc',
       error: 'Could not classify IoC. Enter a valid IP, domain, URL, or file hash.',
     };
   }

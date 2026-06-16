@@ -42,6 +42,7 @@ export async function runScanWithSideEffects(
   if (detected.kind === 'unknown') {
     const errPayload: ScanRunResult = {
       ok: false,
+      errorKey: 'errorEmptyIoc',
       error: 'Could not classify IoC. Enter a valid IP, domain, URL, or file hash.',
     };
     if (isExternalScanPersistSource(source)) {

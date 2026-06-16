@@ -155,7 +155,7 @@ export function resetScanPresetsToDefaults(): void {
       showToast(t('toastScanPresetsReset'));
     })
     .catch(() => {
-      showToast(chromeErrorMessage('Preset reset failed'));
+      showToast(chromeErrorMessage(t('toastErrPresetReset')));
     })
     .finally(() => {
       setButtonBusy(btn, false);

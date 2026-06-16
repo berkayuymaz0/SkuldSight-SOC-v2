@@ -205,7 +205,7 @@ function bindForms(): void {
         showToast(t('toastSaved'));
       })
       .catch(() => {
-        showToast(chromeErrorMessage('Language save failed'));
+        showToast(chromeErrorMessage(t('toastErrLanguageSave')));
       });
   });
 
@@ -219,7 +219,7 @@ function bindForms(): void {
       [VT_API_KEY_SAVED_AT]: key ? Date.now() : 0,
     })
       .then(() => showToast(t('toastApiSaved')))
-      .catch(() => showToast(chromeErrorMessage('API key save failed')))
+      .catch(() => showToast(chromeErrorMessage(t('toastErrApiKeySave'))))
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -233,7 +233,7 @@ function bindForms(): void {
       [ABUSE_API_KEY_SAVED_AT]: key ? Date.now() : 0,
     })
       .then(() => showToast(t('toastAbuseApiSaved')))
-      .catch(() => showToast(chromeErrorMessage('AbuseIPDB key save failed')))
+      .catch(() => showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave'))))
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -260,7 +260,7 @@ function bindForms(): void {
       [STORAGE_KEYS.scanFullUrls]: dom.scanFullUrls ? dom.scanFullUrls.checked : false,
     })
       .then(() => showToast(t('toastBehaviorSaved')))
-      .catch(() => showToast(chromeErrorMessage('Behavior save failed')))
+      .catch(() => showToast(chromeErrorMessage(t('toastErrBehaviorSave'))))
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -272,7 +272,7 @@ function bindForms(): void {
       vtDomainBadgeBlacklist: dom.blacklist ? String(dom.blacklist.value || '').trim() : '',
     })
       .then(() => showToast(t('toastBlacklistSaved')))
-      .catch(() => showToast(chromeErrorMessage('Blacklist save failed')))
+      .catch(() => showToast(chromeErrorMessage(t('toastErrBlacklistSave'))))
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -286,7 +286,7 @@ function bindForms(): void {
         setCopySummaryFieldsToForm(nextConfig);
         showToast(t('toastSaved'));
       })
-      .catch(() => showToast(chromeErrorMessage('Copy summary fields save failed')))
+      .catch(() => showToast(chromeErrorMessage(t('toastErrCopySummarySave'))))
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -315,7 +315,7 @@ function bindForms(): void {
     setButtonBusy(submitBtn, true);
     void storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) })
       .then(() => showToast(t('toastScanPresetsSaved')))
-      .catch(() => showToast(chromeErrorMessage('Preset save failed')))
+      .catch(() => showToast(chromeErrorMessage(t('toastErrPresetSave'))))
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -326,7 +326,7 @@ function bindForms(): void {
     setButtonBusy(dom.btnClearHistory, true);
     void storageSet({ vtRecentHistory: [] })
       .then(() => showToast(t('toastHistoryCleared')))
-      .catch(() => showToast(chromeErrorMessage('History clear failed')))
+      .catch(() => showToast(chromeErrorMessage(t('toastErrHistoryClear'))))
       .finally(() => setButtonBusy(dom.btnClearHistory, false));
   });
 
@@ -342,7 +342,7 @@ function bindForms(): void {
         return storageSet({ vtBatchHistory: [], vtRecentHistory: filtered });
       })
       .then(() => showToast(t('toastBatchCleared')))
-      .catch(() => showToast(chromeErrorMessage('Batch clear failed')))
+      .catch(() => showToast(chromeErrorMessage(t('toastErrBatchClear'))))
       .finally(() => setButtonBusy(dom.btnClearBatch, false));
   });
 }

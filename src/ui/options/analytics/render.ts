@@ -91,7 +91,7 @@ export function refreshAnalytics(force?: boolean): void {
       renderAnalytics(data[ANALYTICS_KEY], data.vtBatchHistory, force === true);
     })
     .catch(() => {
-      showToast(chromeErrorMessage('Analytics refresh failed'));
+      showToast(chromeErrorMessage(t('toastErrAnalyticsRefresh')));
     })
     .finally(() => {
       setAnalyticsBusy(false);

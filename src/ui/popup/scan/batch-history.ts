@@ -121,7 +121,7 @@ export async function loadRecentList(): Promise<void> {
         const kind = document.createElement('span');
         kind.textContent = String(e.kind || '').toUpperCase();
         const stats = document.createElement('span');
-        stats.textContent = `M${s.malicious || 0} S${s.suspicious || 0}`;
+        stats.textContent = `${t('domainBadgeMalShort').charAt(0)}${s.malicious || 0} ${t('domainBadgeSuspShort').charAt(0)}${s.suspicious || 0}`;
         const when = document.createElement('span');
         when.className = 'recent-item-when';
         when.textContent = formatRecentDate(e.ts);
