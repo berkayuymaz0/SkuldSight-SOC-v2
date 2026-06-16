@@ -1,6 +1,7 @@
 // Tek IoC ve toplu tarama geçmiş listeleri.
 
 import { t } from '@/i18n';
+import { createDownloadIcon } from '@/shared/ui-icons';
 import { vtThreatFromStats } from '@/shared/threat-level';
 
 import { setActiveTab } from '@/ui/popup/feeds';
@@ -261,6 +262,7 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
       btnDownload.className = 'batch-mini-action batch-mini-download';
       btnDownload.title = t('batchActionDownloadTable');
       btnDownload.setAttribute('aria-label', t('batchActionDownloadTable'));
+      btnDownload.appendChild(createDownloadIcon());
       btnDownload.addEventListener('click', (ev) => {
         ev.stopPropagation();
         downloadBatchHistoryCsv(entry);

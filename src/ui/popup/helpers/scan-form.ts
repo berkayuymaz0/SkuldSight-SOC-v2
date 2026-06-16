@@ -170,6 +170,7 @@ export function showError(text: unknown): void {
 export function setLoading(on: boolean): void {
   if (dom.btnScan) {
     dom.btnScan.disabled = on;
+    dom.btnScan.classList.toggle('is-loading', on);
   }
   if (dom.input) {
     dom.input.setAttribute('aria-busy', on ? 'true' : 'false');

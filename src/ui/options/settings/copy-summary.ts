@@ -19,7 +19,6 @@ export function setCopySummaryFieldsToForm(configRaw: unknown): void {
       if (el) {
         const isOn = cfg[kind][field] === true;
         el.setAttribute('aria-pressed', isOn ? 'true' : 'false');
-        el.classList.toggle('is-on', isOn);
       }
     });
   });

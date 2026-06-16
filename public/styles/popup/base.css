@@ -65,7 +65,7 @@ html[data-surface="sidepanel"] .app {
   min-height: 100vh;
   height: 100%;
   overflow: hidden;
-  padding-bottom: 0.65rem;
+  padding: 1rem 0.65rem 0.65rem;
 }
 
 html[data-surface="sidepanel"] .header,
@@ -198,10 +198,13 @@ html[data-surface="sidepanel"] .header {
   container-name: vt-header;
   padding: 0.38rem 0.28rem 0.48rem 0.14rem;
   column-gap: 0.38rem;
+  overflow-x: clip;
+  min-width: 0;
 }
 
 html[data-surface="sidepanel"] .header-start {
   gap: 0.28rem;
+  min-width: 0;
 }
 
 html[data-surface="sidepanel"] .Character--mark {
@@ -210,12 +213,14 @@ html[data-surface="sidepanel"] .Character--mark {
 
 html[data-surface="sidepanel"] .title {
   font-size: 0.9rem;
+  min-width: 0;
 }
 
 html[data-surface="sidepanel"] .title-brand {
-  flex-shrink: 0;
-  overflow: visible;
-  text-overflow: clip;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -225,6 +230,7 @@ html[data-surface="sidepanel"] .title-badge {
 
 html[data-surface="sidepanel"] .brand-copy {
   gap: 0.18rem;
+  min-width: 0;
 }
 
 html[data-surface="sidepanel"] .conn-status:not([hidden]) {
@@ -243,5 +249,29 @@ html[data-surface="sidepanel"] .btn-icon {
   min-width: 2rem;
   min-height: 2rem;
   font-size: 0.88rem;
+}
+
+html[data-surface="sidepanel"] .header-mascot {
+  overflow: visible;
+}
+
+html[data-surface="sidepanel"] .mascot-bubble {
+  left: calc(100% - 0.25rem);
+  top: -0.12rem;
+  width: min(11.25rem, calc(100cqw - 6.75rem));
+  min-width: 8.75rem;
+  max-height: 3.75rem;
+  overflow-y: auto;
+  word-break: normal;
+  overflow-wrap: break-word;
+  z-index: 40;
+}
+
+html[data-surface="sidepanel"] .mascot-bubble::before {
+  left: -7px;
+  top: 0.62rem;
+  border-left: 2px solid rgba(52, 211, 153, 0.46);
+  border-bottom: 2px solid rgba(52, 211, 153, 0.46);
+  border-top: none;
 }
 

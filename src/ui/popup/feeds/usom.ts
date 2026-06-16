@@ -1,6 +1,7 @@
 // USOM uyarı feed'i — liste render, detay yükleme ve yenileme.
 
 import { t } from '@/i18n';
+import { createCopyIcon } from '@/shared/ui-icons';
 import { usomItemKey } from '@/shared/feeds/usom-key';
 
 import { dom, popupState, type FeedPayload } from '@/ui/popup/state';
@@ -136,7 +137,7 @@ function fillUsomItemDetail(detailNode: HTMLElement, item: Record<string, unknow
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
   copyBtn.className = 'usom-copy-btn';
-  copyBtn.textContent = '⧉';
+  copyBtn.appendChild(createCopyIcon());
   copyBtn.title = t('usomCopyAlert');
   copyBtn.setAttribute('aria-label', t('usomCopyAlert'));
   copyBtn.addEventListener('click', (e) => {

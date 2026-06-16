@@ -301,7 +301,6 @@ function bindForms(): void {
     btn.addEventListener('click', () => {
       const isOn = btn.getAttribute('aria-pressed') === 'true';
       btn.setAttribute('aria-pressed', isOn ? 'false' : 'true');
-      btn.classList.toggle('is-on', !isOn);
     });
   });
 

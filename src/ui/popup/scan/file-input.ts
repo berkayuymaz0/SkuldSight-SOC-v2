@@ -4,6 +4,8 @@ import { t } from '@/i18n';
 
 import { MAX_BATCH_LINE_LEN, MAX_BATCH_LINES } from '@/messaging';
 
+import { createDownloadIcon, createFileUploadIcon } from '@/shared/ui-icons';
+
 import { dom, popupState } from '@/ui/popup/state';
 
 import { clearElement, hideError, showError } from '@/ui/popup/ui-helpers';
@@ -113,27 +115,6 @@ export function setFileActionMode(mode: 'load' | 'download'): void {
   syncFileActionButtonLabel();
   syncBatchDownloadButton();
 }
-// Dosya yükleme düğmesi için belge simgesi SVG öğesi oluşturur.
-
-function createFileActionIcon(): SVGSVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('class', 'file-action-icon');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', '16');
-  svg.setAttribute('height', '16');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M12 11v6', 'M9 14l3 3 3-3'].forEach((d) => {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', d);
-    svg.appendChild(path);
-  });
-  return svg;
-}
 // Dosya düğmesinin simgesini veya metnini aktif moda göre günceller.
 
 export function syncFileActionButtonLabel(): void {
@@ -141,16 +122,15 @@ export function syncFileActionButtonLabel(): void {
     return;
   }
   const isDownload = fileActionMode() === 'download';
+  dom.btnFileAction.classList.add('is-icon-only');
+  clearElement(dom.btnFileAction);
   if (isDownload) {
-    dom.btnFileAction.classList.remove('is-icon-only');
-    dom.btnFileAction.textContent = t('downloadResultsCsv');
+    dom.btnFileAction.appendChild(createDownloadIcon());
     dom.btnFileAction.title = t('downloadResultsCsv');
     dom.btnFileAction.setAttribute('aria-label', t('downloadResultsCsv'));
     return;
   }
-  dom.btnFileAction.classList.add('is-icon-only');
-  clearElement(dom.btnFileAction);
-  dom.btnFileAction.appendChild(createFileActionIcon());
+  dom.btnFileAction.appendChild(createFileUploadIcon());
   dom.btnFileAction.title = t('loadFromFileTitle');
   dom.btnFileAction.setAttribute('aria-label', t('loadFromFile'));
 }

@@ -436,9 +436,15 @@
 }
 
 .result-foot-link-icon {
-  font-size: 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1;
   opacity: 0.88;
+}
+
+.result-foot-link-icon svg {
+  display: block;
 }
 
 .result-foot-link:focus {
@@ -716,8 +722,16 @@
   justify-content: center;
 }
 
-.file-action-icon {
+.file-action-icon,
+.ui-icon-download {
   display: block;
+  opacity: 0.95;
+}
+
+.batch-mini-action svg {
+  display: block;
+  width: 0.9rem;
+  height: 0.9rem;
   opacity: 0.95;
 }
 
@@ -754,12 +768,15 @@
 }
 
 html[data-surface='sidepanel'] .scan-presets {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 0.35rem;
 }
 
-html[data-surface='sidepanel'] .scan-quota-hint {
-  white-space: nowrap;
+html[data-surface='sidepanel'] .scan-presets .scan-quota-hint {
+  flex: 1 1 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-size: 0.6rem;
   opacity: 0.9;
 }

@@ -7,8 +7,15 @@
 
 .btn-theme-toggle .theme-icon-sun,
 .btn-theme-toggle .theme-icon-moon {
-  font-size: 1.12rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1;
+}
+
+.btn-theme-toggle .theme-icon-sun svg,
+.btn-theme-toggle .theme-icon-moon svg {
+  display: block;
 }
 
 
