@@ -4,6 +4,7 @@ import { setLang, t } from '@/i18n';
 import type { ContentSettings } from '@/content/content-settings';
 import { isPublicRoutableIp, normalizeCopySummaryFields } from '@/shared/ioc';
 
+import { createContentBadgeIcon } from '@/shared/ui-icons';
 import { payloadToBadgeRisk } from '@/content/content-utils';
 import {
   BADGE_ATTR_BY_KIND,
@@ -140,93 +141,6 @@ export function applyContentSettings(data?: ContentSettings | null): void {
       : null;
 }
 
-/** IoC türüne göre badge üzerinde gösterilecek küçük SVG simgesini oluşturur. */
-function createBadgeIconSvg(kind: string): SVGSVGElement {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('class', 'vt-badge-glyph');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('width', '11');
-  svg.setAttribute('height', '11');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  if (kind === 'url') {
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute(
-      'd',
-      'M6.2 8.75H9.8M8 6.95v3.6M4.5 5.2a5.5 5.5 0 0 1 7 0M4.5 10.8a5.5 5.5 0 0 0 7 0',
-    );
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('stroke-width', '1.1');
-    path.setAttribute('stroke-linecap', 'round');
-    path.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(path);
-  } else if (kind === 'file') {
-    const rect = document.createElementNS(ns, 'rect');
-    rect.setAttribute('x', '3.25');
-    rect.setAttribute('y', '2.75');
-    rect.setAttribute('width', '9.5');
-    rect.setAttribute('height', '10.5');
-    rect.setAttribute('rx', '1.2');
-    rect.setAttribute('fill', 'none');
-    rect.setAttribute('stroke', 'currentColor');
-    rect.setAttribute('stroke-width', '1.1');
-    const line1 = document.createElementNS(ns, 'path');
-    line1.setAttribute('d', 'M5.5 6.25h5M5.5 8.25h5M5.5 10.25h3.2');
-    line1.setAttribute('fill', 'none');
-    line1.setAttribute('stroke', 'currentColor');
-    line1.setAttribute('stroke-width', '1');
-    line1.setAttribute('stroke-linecap', 'round');
-    svg.appendChild(rect);
-    svg.appendChild(line1);
-  } else if (kind === 'domain') {
-    const circle = document.createElementNS(ns, 'circle');
-    circle.setAttribute('cx', '8');
-    circle.setAttribute('cy', '8');
-    circle.setAttribute('r', '5.25');
-    circle.setAttribute('fill', 'none');
-    circle.setAttribute('stroke', 'currentColor');
-    circle.setAttribute('stroke-width', '1.15');
-    const meridian = document.createElementNS(ns, 'ellipse');
-    meridian.setAttribute('cx', '8');
-    meridian.setAttribute('cy', '8');
-    meridian.setAttribute('rx', '2.15');
-    meridian.setAttribute('ry', '5.25');
-    meridian.setAttribute('fill', 'none');
-    meridian.setAttribute('stroke', 'currentColor');
-    meridian.setAttribute('stroke-width', '1');
-    const parallel = document.createElementNS(ns, 'path');
-    parallel.setAttribute('d', 'M2.75 8h10.5');
-    parallel.setAttribute('fill', 'none');
-    parallel.setAttribute('stroke', 'currentColor');
-    parallel.setAttribute('stroke-width', '1');
-    svg.appendChild(circle);
-    svg.appendChild(meridian);
-    svg.appendChild(parallel);
-  } else {
-    const paths = [
-      'M3 3.25h3.25v3.25H3zM9.75 3.25H13v3.25H9.75zM3 9.5h3.25V12.75H3zM9.75 9.5H13V12.75H9.75z',
-      'M5.1 8h1.35M9.55 8h1.35M8 5.1v1.35M8 9.55v1.35',
-    ];
-    paths.forEach((d, idx) => {
-      const el = document.createElementNS(ns, 'path');
-      el.setAttribute('d', d);
-      if (idx === 0) {
-        el.setAttribute('fill', 'currentColor');
-        el.setAttribute('stroke', 'none');
-      } else {
-        el.setAttribute('fill', 'none');
-        el.setAttribute('stroke', 'currentColor');
-        el.setAttribute('stroke-width', '1.05');
-        el.setAttribute('stroke-linecap', 'round');
-      }
-      svg.appendChild(el);
-    });
-  }
-  return svg;
-}
-
 /** VT tarama sonucuna göre tek bir badge'in risk rengini ve (IP için) AbuseIPDB skorunu günceller. */
 export function applyBadgeRiskState(
   btn: HTMLButtonElement | null,
@@ -326,7 +240,7 @@ export function createBadge(kind: ContentIocKind, value: string): HTMLButtonElem
   btn.title = ct(meta.titleKey, titleVars);
   btn.className = meta.cls + ' vt-badge-pending';
   btn.setAttribute('data-vt-theme', cs.contentTheme);
-  btn.appendChild(createBadgeIconSvg(meta.icon));
+  btn.appendChild(createContentBadgeIcon(meta.icon));
   return btn;
 }
 

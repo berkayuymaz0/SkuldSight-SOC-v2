@@ -308,12 +308,6 @@
   border-color: rgba(148, 163, 184, 0.38);
 }
 
-.news-empty {
-  margin: 0.6rem 0 0;
-  color: var(--muted);
-  font-size: 0.74rem;
-}
-
 .usom-head {
   display: flex;
   flex-direction: column;
@@ -465,10 +459,4 @@
   border-color: rgba(52, 211, 153, 0.45);
   background: rgba(30, 41, 59, 0.7);
   box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.12);
-}
-
-.usom-empty {
-  margin: 0.6rem 0 0;
-  color: var(--muted);
-  font-size: 0.74rem;
 }

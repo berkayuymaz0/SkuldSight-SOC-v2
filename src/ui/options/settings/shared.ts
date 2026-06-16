@@ -2,6 +2,7 @@
 
 import { t as i18nT, lang, setLang } from '@/i18n';
 import { applyI18n } from '@/shared/summary';
+import { showUiToast } from '@/shared/ui-toast';
 
 import { dom, state } from '../state';
 import { updateAllRateLimitLabels } from './rate-limits';
@@ -26,34 +27,16 @@ export function applyOptionsTheme(theme: string): void {
 }
 /** Kısa süreli kayıt veya işlem sonucu bildirimi gösterir. */
 export function showToast(message?: string): void {
-  if (state.toastTimerId) {
-    window.clearTimeout(state.toastTimerId);
-    state.toastTimerId = 0;
-  }
-  if (state.toastHideTimerId) {
-    window.clearTimeout(state.toastHideTimerId);
-    state.toastHideTimerId = 0;
-  }
-  if (dom.toastText) {
-    dom.toastText.textContent = message || t('toastSaved');
-  }
-  if (!dom.toast) {
-    return;
-  }
-  dom.toast.hidden = false;
-  requestAnimationFrame(() => {
-    dom.toast?.classList.add('visible');
-  });
-  state.toastTimerId = window.setTimeout(() => {
-    dom.toast?.classList.remove('visible');
-    state.toastHideTimerId = window.setTimeout(() => {
-      if (dom.toast) {
-        dom.toast.hidden = true;
-      }
+  showUiToast({
+    message: message || t('toastSaved'),
+    element: dom.toast,
+    textElement: dom.toastText,
+    duration: 2200,
+    onHide: () => {
+      state.toastTimerId = 0;
       state.toastHideTimerId = 0;
-    }, 350);
-    state.toastTimerId = 0;
-  }, 2200);
+    },
+  });
 }
 /** Analitik imza karşılaştırması için güvenli JSON serileştirme. */
 export function serialize(value: unknown): string {

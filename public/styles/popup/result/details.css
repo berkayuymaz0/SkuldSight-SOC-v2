@@ -503,35 +503,6 @@ html[data-surface='sidepanel'] .result-hero-body {
   word-break: break-word;
 }
 
-.error {
-  margin: 0;
-  font-size: 0.78rem;
-  color: #fecaca;
-  line-height: 1.4;
-  padding: 0.5rem 0.6rem;
-  border-radius: var(--radius-sm);
-  background: rgba(248, 113, 113, 0.1);
-  border: 1px solid rgba(248, 113, 113, 0.28);
-}
-
-.hint {
-  margin: 0;
-  font-size: 0.76rem;
-  color: var(--muted);
-  line-height: 1.45;
-  padding: 0.5rem 0.6rem;
-  border-radius: var(--radius-sm);
-  background: var(--soc-inset-bg);
-  border: 1px solid var(--soc-inset-border);
-}
-
-
-.usom-empty {
-  margin: 0.6rem 0 0;
-  color: var(--muted);
-  font-size: 0.74rem;
-}
-
 .linkish {
   background: none;
   border: none;

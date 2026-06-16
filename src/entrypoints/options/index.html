@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/styles/tokens.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/base.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/surface-tokens.css" wxt-ignore />
+  <link rel="stylesheet" href="/styles/shared/soc-tokens.css" wxt-ignore />
+  <link rel="stylesheet" href="/styles/shared/states.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/utilities.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/buttons.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/forms.css" wxt-ignore />
@@ -42,7 +44,7 @@
               <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
             </svg>
           </span>
-          <select id="ui-lang" class="ui-lang-select" aria-label="Interface language">
+          <select id="ui-lang" class="ui-lang-select" data-i18n-aria-label="language">
             <option value="en">English</option>
             <option value="tr">Türkçe</option>
           </select>
@@ -531,7 +533,7 @@
 
             <div class="copy-summary-toolbar">
               <span class="copy-seg-label" data-i18n="optCopyPresetLabel">Preset</span>
-              <div class="copy-summary-presets" role="group" aria-label="Copy summary presets">
+              <div class="copy-summary-presets" role="group" data-i18n-aria-label="optCopyPresetGroupAria">
                 <button type="button" id="btn-copy-preset-minimal" class="btn btn-secondary" data-i18n="optCopyPresetMinimal">Minimal</button>
                 <button type="button" id="btn-copy-preset-analyst" class="btn btn-secondary" data-i18n="optCopyPresetAnalyst">Analyst</button>
                 <button type="button" id="btn-copy-preset-full" class="btn btn-secondary" data-i18n="optCopyPresetFull">Full</button>
@@ -539,7 +541,7 @@
             </div>
 
             <div class="copy-matrix-wrap">
-              <table class="copy-matrix" role="grid" aria-label="Copy summary field matrix">
+              <table class="copy-matrix" role="grid" data-i18n-aria-label="optCopyMatrixAria">
                 <thead>
                   <tr>
                     <th class="copy-matrix-field-head" data-i18n="optCopyMatrixField">Field</th>

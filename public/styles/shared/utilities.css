@@ -86,3 +86,21 @@ html::-webkit-scrollbar-thumb:hover {
 .glass:hover {
   border-color: var(--border-strong);
 }
+
+.ui-label {
+  font-size: var(--type-label-size);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: var(--type-label-tracking);
+  color: var(--muted);
+}
+
+.ui-surface,
+.soc-surface {
+  border-radius: var(--radius);
+  border: 1px solid var(--soc-edge);
+  background: var(--soc-bg);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    var(--shadow-soft);
+}

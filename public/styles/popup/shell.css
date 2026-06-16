@@ -457,9 +457,9 @@
 .recent-title,
 .usom-panel-title,
 .scan-presets-title {
-  font-size: 0.62rem;
+  font-size: var(--type-label-size);
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
   color: var(--soc-label);
 }

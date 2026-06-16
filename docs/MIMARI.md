@@ -124,12 +124,12 @@ src/entrypoints/options/index.html + main.ts
 | `src/services/feeds/` | RSS, USOM, alarm ve cache alt modülleri |
 | `src/services/integrations/vt/parse/` | VT yanıt ayrıştırma (stats, threat, relationships, …) |
 | `src/messaging/` | Typed protocol, sender guards, content-settings broadcast |
-| `src/shared/` | Preset, analytics, summary, normalize yardımcıları |
+| `src/shared/` | Preset, analytics, summary, UI yardımcıları (`ui-icons.ts`, `ui-toast.ts`), normalize |
 | `src/shared/storage-gateway.ts` | UI/messaging için ince `storageGet`/`storageSet` köprüsü |
 | `src/i18n/` | EN + TR mesaj tabloları (`messages/en.ts`, `messages/tr.ts`) |
 | `src/ui/` | Popup ve options DOM mantığı |
 | `src/content/` | Sayfa IoC rozetleri, tarama istemcisi, panel; BG iletişimi `send-to-background.ts` proxy üzerinden |
-| `public/styles/` | CSS token'ları ve yüzey stilleri |
+| `public/styles/` | CSS token'ları, paylaşılan yüzey/durum stilleri (`shared/soc-tokens.css`, `shared/states.css`) |
 
 ## Merkezi runtime hub'ları
 

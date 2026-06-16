@@ -1,5 +1,6 @@
 // Clipboard, toast ve temel DOM yardımcıları.
 
+import { showUiToast } from '@/shared/ui-toast';
 import { dom } from '@/ui/popup/state';
 
 // Bir DOM öğesinin tüm alt içeriğini temizler.
@@ -39,11 +40,11 @@ export function safeJoinValues(values: unknown[], fallback: string): string {
 
 // Kısa süreli panoya kopyalandı bildirimini gösterir.
 export function showCopyToast(message: string): void {
-  if (!dom.copyToast) {
-    return;
-  }
-  dom.copyToast.textContent = message || '';
-  dom.copyToast.hidden = false;
+  showUiToast({
+    message,
+    element: dom.copyToast,
+    inline: true,
+  });
 }
 
 // Metni panoya kopyalar; Clipboard API yoksa yedek yöntem kullanır.

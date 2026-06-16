@@ -58,7 +58,7 @@ flowchart TD
 | Popup / side panel | `src/ui/popup/` | Toolbar UI, scan, result (`scan/`, `state/`, `result/threat/`, …) |
 | Options | `src/ui/options/` | Ayarlar, analytics dashboard (`settings/`, `analytics/`) |
 | i18n | `src/i18n/` | EN + TR string tabloları (`messages/en.ts`, `messages/tr.ts`) |
-| Shared utils | `src/shared/` | Presets, `summary/`, `storage-gateway`, `rate-limits.ts`, core constants |
+| Shared utils | `src/shared/` | Presets, `summary/`, `storage-gateway`, `ui-icons.ts`, `ui-toast.ts`, `rate-limits.ts`, core constants |
 | Rate limit config | `src/shared/rate-limits.ts` | Storage anahtarı, varsayılan aralıklar, `clampIntervalMs` (UI erişimi) |
 | Rate limiter runtime | `src/services/rate-limiter/` | Throttle, scan queue (yalnızca background/services) |
 
@@ -88,6 +88,9 @@ flowchart TD
 | Popup sonuç render | `src/ui/popup/result/` (`threat/render-context.ts`, …) |
 | Options mount | `src/ui/options/mount.ts` + `mount-bindings.ts` |
 | Popup/sidepanel HTML | `src/entrypoints/popup/index.html` (sidepanel: `npm run sync:html`) |
+| UI ikonları (SVG) | `src/shared/ui-icons.ts` — popup `data-ui-icon`, content badge |
+| Toast geri bildirimi | `src/shared/ui-toast.ts` — popup `showCopyToast`, options `showToast` |
+| i18n DOM uygulama | `src/shared/summary/templates.ts` → `applyI18n()` |
 
 ## Paralel çalışma (conflict riski)
 

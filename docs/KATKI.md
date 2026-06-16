@@ -37,6 +37,7 @@ Güvenlik değişikliklerinde [GUVENLIK.md](./GUVENLIK.md) smoke test checklist'
 ### UI string / çeviri
 
 - [ ] `src/i18n/messages/en.ts` ve `src/i18n/messages/tr.ts` — her iki dil güncellendi
+- [ ] Erişilebilirlik metinleri (`aria-label`, `title`) hardcoded değil — `data-i18n-aria-label` / `data-i18n-title` + i18n anahtarı
 - [ ] Hardcoded string eklenmedi
 - [ ] Popup ve side panel aynı i18n kaynağını kullanıyor
 

@@ -102,7 +102,9 @@ src/
 ├── messaging/            # ProtocolMap, sender guards, broadcast
 ├── shared/
 │   ├── storage-gateway.ts  # UI/messaging storage köprüsü
-│   └── summary/            # Kopyalanabilir özet metni
+│   ├── ui-icons.ts         # SVG ikon fabrikası (popup + content badge)
+│   ├── ui-toast.ts         # Ortak toast API
+│   └── summary/            # Kopyalanabilir özet metni, applyI18n()
 ├── i18n/
 │   └── messages/         # en.ts, tr.ts
 ├── ui/

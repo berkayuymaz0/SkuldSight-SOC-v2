@@ -1,0 +1,21 @@
+:root {
+  /* SOC palette: emerald (primary) + sky cyan (secondary) */
+  --soc-accent: var(--vt-accent);
+  --soc-accent-2: var(--vt-accent-secondary);
+  --soc-accent-2-soft: var(--vt-accent-secondary-soft);
+  --soc-accent-2-edge: rgba(56, 189, 248, 0.26);
+  --soc-edge: rgba(148, 163, 184, 0.16);
+  --soc-bg: linear-gradient(
+    155deg,
+    rgba(30, 41, 59, 0.72) 0%,
+    rgba(15, 23, 42, 0.9) 100%
+  );
+  --soc-bar: linear-gradient(180deg, var(--soc-accent) 0%, var(--soc-accent-2) 100%);
+  --soc-label: var(--muted);
+  --soc-inset-bg: rgba(15, 23, 42, 0.55);
+  --soc-inset-border: rgba(148, 163, 184, 0.16);
+  --soc-inset-focus: rgba(56, 189, 248, 0.45);
+  --soc-track-bg: rgba(15, 23, 42, 0.45);
+  --soc-track-border: rgba(148, 163, 184, 0.12);
+  --soc-seg-active: rgba(148, 163, 184, 0.14);
+}

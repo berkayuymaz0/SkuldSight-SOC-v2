@@ -193,7 +193,7 @@ Stiller `public/styles/` altında katmanlıdır. Her extension sayfası CSS'i `<
 **Popup / side panel** (`src/entrypoints/popup/index.html` — side panel otomatik senkron):
 
 1. `tokens.css` → `base.css`
-2. `shared/` — `surface-tokens`, `utilities`, `buttons`, `forms`, `segments`, `toast`, `theme-light`
+2. `shared/` — `surface-tokens`, `soc-tokens`, `states`, `utilities`, `buttons`, `forms`, `segments`, `toast`, `theme-light`
 3. `popup/` — `base`, `shell`, `scan`, `feeds`, `result/card`, `result/threat`, `result/details`
 4. `popup/theme-overrides.css` (son)
 
@@ -210,11 +210,25 @@ Stiller `public/styles/` altında katmanlıdır. Her extension sayfası CSS'i `<
 
 | Katman | Dosya | Örnek değişkenler |
 |--------|-------|-------------------|
-| Marka primitifleri | `tokens.css` | `--vt-*` |
-| Semantik alias | `shared/surface-tokens.css` | `--bg`, `--text`, `--border` |
-| Popup yüzeyi | `popup/base.css` | `--soc-*` |
-| Light tema | `shared/theme-light.css` | `html[data-theme="light"]` token + ortak bileşen override'ları |
-| Yüzeye özgü light tema | `popup/theme-overrides.css`, `options/theme-overrides.css` | Popup/options'a özel light override'lar |
+| Marka primitifleri | `tokens.css` | `--vt-*`, `--type-label-size` (content script ile paylaşılan tipografi) |
+| Semantik alias | `shared/surface-tokens.css` | `--bg`, `--text`, `--border`, `--radius-lg` |
+| SOC yüzey paleti | `shared/soc-tokens.css` | `--soc-accent`, `--soc-edge`, `--soc-bg` (popup + options ortak) |
+| Durum stilleri | `shared/states.css` | `.ui-error`, `.ui-hint`, `.ui-empty` (+ `.error`, `.recent-empty` alias'ları) |
+| Yüzey primitifi | `shared/utilities.css` | `.ui-surface` / `.soc-surface`, `.ui-label`, `.glass` |
+| Light tema | `shared/theme-light.css` | `html[data-theme="light"]` token + ortak bileşen override'ları (`.btn-primary`, toast) |
+| Yüzeye özgü light tema | `popup/theme-overrides.css`, `options/theme-overrides.css` | Popup/options'a özel layout ve bileşen light tweak'leri |
+
+`popup/base.css` artık yalnızca popup'a özgü layout değişkenlerini tutar (`--pixel-size` vb.); `--soc-*` tokenları `soc-tokens.css`'e taşınmıştır.
+
+### Paylaşılan UI yardımcıları (TypeScript)
+
+| Modül | Rol |
+|-------|-----|
+| `src/shared/ui-icons.ts` | SVG ikon fabrikası; `data-ui-icon` yer tutucularını `hydrateUiIcons()` ile doldurur; content badge ikonları (`createContentBadgeIcon`) |
+| `src/shared/ui-toast.ts` | Ortak `showUiToast()` — popup inline `.copy-toast` ve options köşe `.toast` |
+| `src/shared/summary/templates.ts` | `applyI18n()` — `data-i18n`, `data-i18n-aria-label`, placeholder, title |
+
+Popup mount (`ui/popup/mount.ts`) açılışta `hydrateUiIcons()` çağırır. Yeni ikon eklerken `ui-icons.ts` içindeki `ICON_PATHS` kaydını güncelleyin; HTML'de inline SVG yerine `data-ui-icon="…"` kullanın.
 
 ### Side panel senkronu
 

@@ -132,3 +132,10 @@ html[data-theme="light"] .chart-card {
   background: rgba(252, 253, 255, 0.92);
   box-shadow: none;
 }
+
+html[data-theme="light"] .toast.toast--inline,
+html[data-theme="light"] .copy-toast {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.96);
+  border-color: var(--soc-track-border);
+}

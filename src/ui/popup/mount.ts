@@ -58,6 +58,7 @@ import {
   syncLangToggleLabel,
   updateScanQuotaHint,
 } from '@/ui/popup/ui-helpers';
+import { hydrateUiIcons } from '@/shared/ui-icons';
 import { invalidateVtStatusCache } from '@/ui/popup/helpers/vt-status-cache';
 
 /** Feed sekmelerinde visibilitychange ile yeniden yükleme arası minimum süre. */
@@ -287,6 +288,7 @@ function wireEventListeners(): void {
 export async function mountPopup(): Promise<void> {
   detectSidepanelSurface();
   bindDomRefs();
+  hydrateUiIcons();
   wireScanFileInput();
   wireEventListeners();
   await initLangAndUi();

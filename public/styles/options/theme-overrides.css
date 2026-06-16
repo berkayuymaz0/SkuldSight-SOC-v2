@@ -119,22 +119,3 @@ html[data-theme="light"] .ui-lang-select option {
 html[data-theme="light"] .btn-secondary {
   background: #e7edf5;
 }
-
-html[data-theme="light"] .btn-primary {
-  color: #f8fbff;
-  background: linear-gradient(180deg, #93c5fd, #60a5fa);
-  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.22);
-}
-
-html[data-theme="light"] .btn-primary:hover {
-  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.3);
-}
-
-html[data-theme="light"] .switch input:checked + .switch-track {
-  background: linear-gradient(180deg, #93c5fd, #60a5fa);
-  border-color: rgba(59, 130, 246, 0.55);
-}
-
-html[data-theme="light"] .switch input:focus-visible + .switch-track {
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
-}

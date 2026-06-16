@@ -27,4 +27,6 @@
   --vt-panel-error: #fca5a5;
   --vt-chip-mal: #f87171;
   --vt-chip-susp: #fbbf24;
+  --type-label-size: 0.64rem;
+  --type-label-tracking: 0.08em;
 }

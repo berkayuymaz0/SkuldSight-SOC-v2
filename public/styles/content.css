@@ -177,12 +177,12 @@ button.vt-ip-badge.vt-badge-has-score {
 
 .vt-domain-panel-chip.is-ratio {
   margin-left: auto;
-  color: #cbd5e1;
+  color: var(--vt-muted);
   border-color: rgba(148, 163, 184, 0.14);
 }
 
 .vt-domain-panel-chip.is-ratio strong {
-  color: #e2e8f0;
+  color: var(--vt-text);
 }
 
 .vt-domain-panel-chip.is-mal strong {
@@ -194,7 +194,7 @@ button.vt-ip-badge.vt-badge-has-score {
 }
 
 .vt-domain-panel-chip.is-und strong {
-  color: #cbd5e1;
+  color: var(--vt-muted);
 }
 
 .vt-panel-facts {
@@ -211,15 +211,15 @@ button.vt-ip-badge.vt-badge-has-score {
 }
 
 .vt-panel-fact-k {
-  color: #64748b;
-  font-size: 10px;
+  color: var(--vt-slate);
+  font-size: var(--type-label-size);
   font-weight: 600;
   white-space: nowrap;
 }
 
 .vt-panel-fact-v {
-  color: #e2e8f0;
-  font-size: 10px;
+  color: var(--vt-text);
+  font-size: var(--type-label-size);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -232,13 +232,13 @@ button.vt-ip-badge.vt-badge-has-score {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
-  font-size: 10px;
+  font-size: var(--type-label-size);
   line-height: 1.35;
-  color: #94a3b8;
+  color: var(--vt-muted);
 }
 
 .vt-panel-abuse-compact.is-note {
-  font-size: 10px;
+  font-size: var(--type-label-size);
   font-style: italic;
 }
 
@@ -255,14 +255,14 @@ button.vt-ip-badge.vt-badge-has-score {
 }
 
 .vt-panel-abuse-sum {
-  color: #e2e8f0;
+  color: var(--vt-text);
   font-weight: 600;
 }
 
 .vt-panel-abuse-cats {
   flex: 1 1 100%;
-  font-size: 9px;
-  color: #64748b;
+  font-size: 0.5625rem;
+  color: var(--vt-slate);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -282,9 +282,9 @@ button.vt-ip-badge.vt-badge-has-score {
   border: 1px solid rgba(148, 163, 184, 0.2);
   border-radius: 6px;
   background: rgba(148, 163, 184, 0.1);
-  color: #e2e8f0;
+  color: var(--vt-text);
   cursor: pointer;
-  font: 600 10px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font: 600 var(--type-label-size) system-ui, -apple-system, 'Segoe UI', sans-serif;
   letter-spacing: 0.02em;
 }
 
@@ -364,7 +364,7 @@ button.vt-hash-badge[data-vt-theme='light']:hover {
 }
 
 .vt-domain-panel[data-vt-theme='light'] .vt-panel-fact-k {
-  color: #64748b;
+  color: var(--vt-slate);
 }
 
 .vt-domain-panel[data-vt-theme='light'] .vt-panel-fact-v,
@@ -373,7 +373,7 @@ button.vt-hash-badge[data-vt-theme='light']:hover {
 }
 
 .vt-domain-panel[data-vt-theme='light'] .vt-panel-abuse-compact {
-  color: #64748b;
+  color: var(--vt-slate);
 }
 
 .vt-domain-panel[data-vt-theme='light'] .vt-domain-panel-copy {
