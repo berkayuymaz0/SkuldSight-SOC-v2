@@ -1,6 +1,7 @@
 // Options sayfası mount: form dinleyicileri ve storage senkronu.
 
 import { refreshDynamicDomRefs } from './state';
+import { bindNewsSourcesForm } from './news-sources';
 import { bindUiModePicker } from './settings';
 import { buildOptionsTemplates } from './templates';
 import { bindAllOptionsListeners } from './mount-bindings';
@@ -41,6 +42,7 @@ export async function mountOptions(): Promise<void> {
   bindOptionsThemeToggle();
   bindAllOptionsListeners();
   bindUiModePicker();
+  bindNewsSourcesForm();
 
   try {
     await loadInitialSettings();

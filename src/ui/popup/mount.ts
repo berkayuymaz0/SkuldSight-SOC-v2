@@ -1,9 +1,10 @@
 // Popup ve side panel mount — DOM ref'leri, storage hydrate, sekme geçişleri ve event dinleyicileri.
 
 import { lang, setLang, t } from '@/i18n';
+import { STORAGE_KEYS } from '@/shared/core';
 import { storageGet } from '@/shared/storage-gateway';
 import { normalizeCopySummaryFields } from '@/shared/ioc';
-import { loadNews, loadUsom, renderNews, renderUsom, setActiveTab, wireNewsSearch } from '@/ui/popup/feeds';
+import { loadNews, loadNewsSourceFilterPrefs, loadUsom, renderNews, renderUsom, setActiveTab, wireNewsSearch, applyNewsSourceFilterPrefs, invalidateNewsSourceFilterCache } from '@/ui/popup/feeds';
 import {
   closeResult,
   consumePendingContextScan,
@@ -111,6 +112,7 @@ async function initLangAndUi(): Promise<void> {
     setActiveTab(savedTab, false);
   }
   await runAutoConnectionTest();
+  await loadNewsSourceFilterPrefs();
 }
 /** Tarama, sekme, haber/USOM feed'leri ve storage değişikliklerini handler'lara bağlar. */
 function wireEventListeners(): void {
@@ -209,6 +211,7 @@ function wireEventListeners(): void {
       syncLangToggleLabel();
       void applyPopupLang().then(async () => {
         syncFileActionButtonLabel();
+        invalidateNewsSourceFilterCache();
         await updateQueueBadge();
         if (popupState.lastResultPayload && (!dom.batchWrap || dom.batchWrap.hidden)) {
           renderResult(popupState.lastResultPayload, { preserveScroll: true });
@@ -237,6 +240,12 @@ function wireEventListeners(): void {
     }
     if (area === 'local' && changes.vtBatchUseAbuse) {
       popupState.batchUseAbuse = changes.vtBatchUseAbuse.newValue !== false;
+    }
+    if (area === 'local' && changes[STORAGE_KEYS.newsSourcePrefs]) {
+      applyNewsSourceFilterPrefs(changes[STORAGE_KEYS.newsSourcePrefs].newValue);
+      if (popupState.activeTab === 'news') {
+        void loadNews(true);
+      }
     }
     if (area === 'local' && changes[CONTEXT_SCAN_RESULT_KEY]) {
       const row = changes[CONTEXT_SCAN_RESULT_KEY].newValue as { payload?: ScanResultPayload } | undefined;

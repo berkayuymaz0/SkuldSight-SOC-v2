@@ -28,6 +28,7 @@ import {
   refreshVtIntegrationStatus,
 } from './integration-status';
 import { notifySetupChecklistRefresh } from './onboarding';
+import { applyNewsSourcePrefsFromStorage } from './news-sources';
 import {
   ANALYTICS_KEY,
   COPY_SUMMARY_FIELDS_KEY,
@@ -201,6 +202,9 @@ function bindStorageListener(): void {
     }
     if (changes[SCAN_PRESETS_KEY]) {
       renderPresetInputs(normalizeScanPresetsStorage(changes[SCAN_PRESETS_KEY].newValue));
+    }
+    if (changes[STORAGE_KEYS.newsSourcePrefs]) {
+      applyNewsSourcePrefsFromStorage(changes[STORAGE_KEYS.newsSourcePrefs].newValue);
     }
     if (changes[ANALYTICS_KEY] || changes.vtBatchHistory) {
       scheduleAnalyticsRefresh(false);

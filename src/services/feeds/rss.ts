@@ -5,22 +5,38 @@ import type { FeedItem } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/core';
 import { APP_NAME, showNotification } from '@/services/notifications';
 import { isNotifyNewsEnabled } from '@/services/settings-uimode';
+import {
+  NEWS_SOURCE_CATALOG,
+  feedSourceNameFromUrl,
+  type NewsSourceCategory,
+  type NewsSourceDefinition,
+  type NewsSourcePrefs,
+} from '@/shared/news-sources';
 
-import { buildSeenKeyMap, fetchTextWithTimeout, NEWS_FETCH_TIMEOUT_MS } from './cache';
+import { buildSeenKeyMap } from './cache';
+import { fetchCatalogFeedText } from './news/fetch';
+import { parseFeedItems } from './news/parse';
+import { getNewsSourcePrefs, resolveActiveNewsSources } from './news/preferences';
+import { clearNewsCache } from './news/storage';
 
-/** Canonical HTTPS endpoints; Dark Reading RSS is behind Cloudflare (no usable XML for extensions). */
-export const NEWS_FEED_URLS = [
-  'https://www.bleepingcomputer.com/feed/',
-  'https://cyberscoop.com/feed/',
-  'https://krebsonsecurity.com/feed/',
-  'https://www.securityweek.com/feed/',
-  'https://feeds.feedburner.com/TheHackersNews',
-] as const;
+export {
+  getNewsSourcePrefs,
+  saveNewsSourcePrefs,
+  resolveActiveNewsSources,
+  defaultNewsSourcePrefs,
+  sanitizeNewsSourcePrefs,
+} from './news/preferences';
+export { NEWS_SOURCE_CATALOG, feedSourceNameFromUrl };
+export { parseFeedItems, normalizeFeedLink } from './news/parse';
+export type { NewsSourceDefinition, NewsSourcePrefs, NewsSourceCategory };
 
 export const NEWS_CACHE_KEY = STORAGE_KEYS.newsCache;
 export const NEWS_CACHE_AT_KEY = STORAGE_KEYS.newsFetchedAt;
 export const NEWS_CACHE_TTL_MS = 10 * 60 * 1000;
-export const NEWS_MAX_ITEMS = 20;
+/** Kaynak başına önbelleğe alınacak en fazla haber sayısı. */
+export const NEWS_MAX_ITEMS_PER_SOURCE = 8;
+/** Birleşik önbellek üst sınırı. */
+export const NEWS_MAX_ITEMS = 120;
 /** Limit parallel RSS fetches to reduce connection pressure on slow hosts. */
 export const NEWS_FEED_FETCH_CONCURRENCY = 3;
 
@@ -33,182 +49,28 @@ export interface FeedPayload {
   warning?: string;
 }
 
-// RSS/Atom XML metnindeki entity ve CDATA bölümlerini düz metne çevirir.
-function decodeXmlEntities(text: unknown): string {
-  if (text == null) {
-    return '';
-  }
-  return String(text)
-    .replace(/<!\[CDATA\[(.*?)\]\]>/gs, '$1')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&#8217;/g, "'")
-    .replace(/&#8216;/g, "'")
-    .replace(/&#8220;/g, '"')
-    .replace(/&#8221;/g, '"')
-    .replace(/&#8230;/g, '...')
-    .replace(/&#(\d+);/g, (_, n: string) => {
-      const num = Number(n);
-      return Number.isFinite(num) ? String.fromCharCode(num) : '';
-    });
+/** Haber öğesi için benzersiz karşılaştırma anahtarı üretir (link veya başlık). */
+export function uniqueNewsKey(item: FeedItem | null | undefined): string {
+  const link = item?.link ? String(item.link).trim() : '';
+  const title = item?.title ? String(item.title).trim() : '';
+  return (link || title).slice(0, 1200);
 }
 
-// RSS item bloğundan belirtilen etiketin iç metnini ayıklar.
-function extractRssTag(block: string, tagName: string): string {
-  const re = new RegExp(`<${tagName}[^>]*>([\\s\\S]*?)</${tagName}>`, 'i');
-  const m = String(block || '').match(re);
-  return m ? decodeXmlEntities(m[1]).replace(/<[^>]+>/g, '').trim() : '';
+/** Haber önbelleğini temizler. */
+export { clearNewsCache } from './news/storage';
+
+/** Aktif kullanıcı tercihlerine göre çekilecek kaynak listesini döndürür. */
+export async function getActiveNewsSources(): Promise<NewsSourceDefinition[]> {
+  const prefs = await getNewsSourcePrefs();
+  return resolveActiveNewsSources(prefs);
 }
 
-// Feed URL'sinden kullanıcıya gösterilecek kaynak adını türetir.
-export function feedSourceFromUrl(feedUrl: string): string {
-  const u = String(feedUrl || '').toLowerCase();
-  if (u.includes('bleepingcomputer.com')) {
-    return 'BleepingComputer';
-  }
-  if (u.includes('cyberscoop.com')) {
-    return 'CyberScoop';
-  }
-  if (u.includes('krebsonsecurity.com')) {
-    return 'Krebs on Security';
-  }
-  if (u.includes('thehackernews.com') || u.includes('thehackersnews')) {
-    return 'The Hacker News';
-  }
-  if (u.includes('securityweek.com') || u.includes('feedburner.com/securityweek')) {
-    return 'SecurityWeek';
-  }
-  return 'News';
-}
-
-// Atom entry bloğundan alternate link href değerini çıkarır.
-function extractAtomLink(block: string): string {
-  const s = String(block || '');
-  const relFirst =
-    /<link[^>]*\brel=["']alternate["'][^>]*\bhref=["']([^"']+)["'][^>]*\/?>/i;
-  const mRel = s.match(relFirst);
-  if (mRel?.[1]) {
-    return decodeXmlEntities(mRel[1]).trim();
-  }
-  const hrefFirst =
-    /<link[^>]*\bhref=["']([^"']+)["'][^>]*\brel=["']alternate["'][^>]*\/?>/i;
-  const mHrefRel = s.match(hrefFirst);
-  if (mHrefRel?.[1]) {
-    return decodeXmlEntities(mHrefRel[1]).trim();
-  }
-  const hrefRe = /<link[^>]*\bhref=["']([^"']+)["'][^>]*\/?>/i;
-  const hrefMatch = s.match(hrefRe);
-  return hrefMatch?.[1] ? decodeXmlEntities(hrefMatch[1]).trim() : '';
-}
-
-// RSS item'dan kalıcı makale bağlantısını (link veya guid) çözümler.
-function rssItemPermalink(block: string): string {
-  const link = extractRssTag(block, 'link');
-  if (link) {
-    return normalizeFeedLink(link);
-  }
-  const guid = extractRssTag(block, 'guid');
-  if (guid && /^https?:\/\//i.test(guid)) {
-    return normalizeFeedLink(guid);
-  }
-  return '';
-}
-
-// Feed bağlantısını yalnızca http/https şemalarına izin vererek normalize eder.
-export function normalizeFeedLink(rawLink: string): string {
-  const href = String(rawLink || '').trim();
-  if (!href) {
-    return '';
-  }
-  try {
-    const parsed = new URL(href);
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.href.slice(0, 1000);
-    }
-  } catch {
-    // ignore invalid URLs
-  }
-  return '';
-}
-
-// RSS veya Atom XML'ini FeedItem listesine dönüştürür.
-export function parseFeedItems(xmlText: string, feedUrl: string): FeedItem[] {
-  const xml = String(xmlText || '');
-  const source = feedSourceFromUrl(feedUrl);
-  const items: FeedItem[] = [];
-  const itemBlocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
-  if (itemBlocks.length > 0) {
-    for (let i = 0; i < itemBlocks.length && items.length < NEWS_MAX_ITEMS; i++) {
-      const block = itemBlocks[i]!;
-      const title = extractRssTag(block, 'title');
-      const link = rssItemPermalink(block);
-      const pubDate = extractRssTag(block, 'pubDate');
-      if (!title || !link) {
-        continue;
-      }
-      items.push({
-        title: title.slice(0, 300),
-        link,
-        pubDate: pubDate.slice(0, 120),
-        source,
-      });
-    }
-    return items;
-  }
-  const entryBlocks = xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
-  for (let i = 0; i < entryBlocks.length && items.length < NEWS_MAX_ITEMS; i++) {
-    const block = entryBlocks[i]!;
-    const title = extractRssTag(block, 'title');
-    const link = normalizeFeedLink(extractAtomLink(block));
-    const pubDate = extractRssTag(block, 'published') || extractRssTag(block, 'updated');
-    if (!title || !link) {
-      continue;
-    }
-    items.push({
-      title: title.slice(0, 300),
-      link,
-      pubDate: pubDate.slice(0, 120),
-      source,
-    });
-  }
-  return items;
-}
-
-// Tüm haber feed'lerini paralel (sınırlı eşzamanlılıkla) çekip birleştirir ve önbelleğe yazar.
-export async function fetchNewsFeedNow(): Promise<FeedPayload> {
-  const urls = NEWS_FEED_URLS;
-  const settled: PromiseSettledResult<FeedItem[]>[] = [];
-  for (let offset = 0; offset < urls.length; offset += NEWS_FEED_FETCH_CONCURRENCY) {
-    const chunk = urls.slice(offset, offset + NEWS_FEED_FETCH_CONCURRENCY);
-    const part = await Promise.allSettled(
-      chunk.map(async (url) => {
-        const text = await fetchTextWithTimeout(url, NEWS_FETCH_TIMEOUT_MS);
-        return parseFeedItems(text, url);
-      }),
-    );
-    settled.push(...part);
-  }
-  const merged: FeedItem[] = [];
-  const errors: string[] = [];
-  for (let i = 0; i < settled.length; i++) {
-    const row = settled[i]!;
-    if (row.status === 'fulfilled') {
-      merged.push(...(row.value || []));
-    } else {
-      errors.push(
-        row.reason && row.reason.message
-          ? String(row.reason.message)
-          : 'feed failed',
-      );
-    }
-  }
+/** FeedItem listesini tekilleştirir ve yayın tarihine göre sıralar. */
+export function dedupeNewsItems(items: FeedItem[]): FeedItem[] {
   const seen: Record<string, boolean> = {};
-  const items = merged
+  return items
     .filter((it) => {
-      const key = String(`${it.link || ''}|${it.title || ''}`).trim();
+      const key = uniqueNewsKey(it);
       if (!key || seen[key]) {
         return false;
       }
@@ -219,12 +81,89 @@ export async function fetchNewsFeedNow(): Promise<FeedPayload> {
       const ta = Date.parse(a.pubDate || '') || 0;
       const tb = Date.parse(b.pubDate || '') || 0;
       return tb - ta;
-    })
-    .slice(0, NEWS_MAX_ITEMS);
+    });
+}
+
+/** Her kaynaktan en güncel N haberi koruyarak birleşik listeyi oluşturur. */
+export function mergeNewsFeedItems(
+  items: FeedItem[],
+  perSource = NEWS_MAX_ITEMS_PER_SOURCE,
+  maxTotal = NEWS_MAX_ITEMS,
+): FeedItem[] {
+  const sorted = dedupeNewsItems(items);
+  const perSourceCounts = new Map<string, number>();
+  const merged: FeedItem[] = [];
+  for (const item of sorted) {
+    const source = String(item.source || 'News').trim() || 'News';
+    const count = perSourceCounts.get(source) ?? 0;
+    if (count >= perSource) {
+      continue;
+    }
+    perSourceCounts.set(source, count + 1);
+    merged.push(item);
+    if (merged.length >= maxTotal) {
+      break;
+    }
+  }
+  return merged;
+}
+
+function formatPartialFetchWarning(errors: string[]): string {
+  if (errors.length === 0) {
+    return '';
+  }
+  const shown = errors.slice(0, 2).join('; ');
+  const more = errors.length > 2 ? ` (+${String(errors.length - 2)} more)` : '';
+  return `Some feeds failed: ${shown}${more}`;
+}
+
+// Tüm aktif haber feed'lerini paralel (sınırlı eşzamanlılıkla) çekip birleştirir ve önbelleğe yazar.
+export async function fetchNewsFeedNow(): Promise<FeedPayload> {
+  const sources = await getActiveNewsSources();
+  const fetchedAt = Date.now();
+  if (!sources.length) {
+    await localStorage.setItem(NEWS_CACHE_KEY, []);
+    await localStorage.setItem(NEWS_CACHE_AT_KEY, fetchedAt);
+    return { ok: true, items: [], fetchedAt, cached: false, warning: '' };
+  }
+
+  const previousCache = ((await localStorage.getItem(NEWS_CACHE_KEY)) ?? []) as FeedItem[];
+  const settled: PromiseSettledResult<FeedItem[]>[] = [];
+  for (let offset = 0; offset < sources.length; offset += NEWS_FEED_FETCH_CONCURRENCY) {
+    const chunk = sources.slice(offset, offset + NEWS_FEED_FETCH_CONCURRENCY);
+    const part = await Promise.allSettled(
+      chunk.map(async (source) => {
+        const text = await fetchCatalogFeedText(source);
+        return parseFeedItems(text, source.url);
+      }),
+    );
+    settled.push(...part);
+  }
+
+  const merged: FeedItem[] = [];
+  const errors: string[] = [];
+  for (let i = 0; i < settled.length; i++) {
+    const row = settled[i]!;
+    const source = sources[i]!;
+    if (row.status === 'fulfilled') {
+      merged.push(...(row.value || []));
+    } else {
+      errors.push(
+        row.reason && row.reason.message
+          ? String(row.reason.message)
+          : `[${source.name}] feed failed`,
+      );
+      merged.push(
+        ...previousCache.filter((item) => String(item.source || '').trim() === source.name),
+      );
+    }
+  }
+
+  const items = mergeNewsFeedItems(merged);
+  const warning = formatPartialFetchWarning(errors);
   if (!items.length && errors.length) {
     throw new Error(errors[0] || 'No news items parsed from feeds');
   }
-  const fetchedAt = Date.now();
   if (items.length > 0) {
     await localStorage.setItem(NEWS_CACHE_KEY, items);
     await localStorage.setItem(NEWS_CACHE_AT_KEY, fetchedAt);
@@ -234,7 +173,7 @@ export async function fetchNewsFeedNow(): Promise<FeedPayload> {
     items,
     fetchedAt,
     cached: false,
-    warning: '',
+    warning,
   };
 }
 
@@ -282,13 +221,6 @@ export async function getNewsPayload(forceRefresh = false): Promise<FeedPayload>
     }
     throw err;
   }
-}
-
-// Haber öğesi için benzersiz karşılaştırma anahtarı üretir (link veya başlık).
-export function uniqueNewsKey(item: FeedItem | null | undefined): string {
-  const link = item?.link ? String(item.link).trim() : '';
-  const title = item?.title ? String(item.title).trim() : '';
-  return (link || title).slice(0, 1200);
 }
 
 // Önceki haber listesine göre yeni gelen öğe sayısını hesaplar.

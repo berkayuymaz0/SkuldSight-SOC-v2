@@ -57,6 +57,7 @@ UI katmanı `@/services/storage` import etmemelidir ([MODUL_SINIRLARI.md](./MODU
 | `newsReadMap` | `vtNewsReadMap` | Okunmuş haber işaretleri |
 | `newsCache` | `vtNewsCache` | RSS cache |
 | `newsFetchedAt` | `vtNewsFetchedAt` | RSS son fetch zamanı |
+| `newsSourcePrefs` | `vtNewsSourcePrefs` | Aktif/sıralı haber kaynak tercihleri |
 | `usomCache` | `vtUsomCache` | USOM cache |
 | `usomFetchedAt` | `vtUsomFetchedAt` | USOM son fetch zamanı |
 | `popupActiveTab` | `vtPopupActiveTab` | Popup aktif sekme |
@@ -82,11 +83,11 @@ API key içermez; content script'e gönderilmez.
 
 | Anahtar | Açıklama |
 |---------|----------|
-| `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `general` / `data`) |
+| `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `general` / `news-sources` / `data`) |
 | `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse`) |
 | `vtOptionsSetupDismissed` | Kurulum checklist banner'ı kapatıldı mı |
 
-Sekme konumu ayrıca URL hash ile paylaşılabilir (`#integrations/vt`, `#general`, …). Kaynak: `src/ui/options/tabs.ts`.
+Sekme konumu ayrıca URL hash ile paylaşılabilir (`#integrations/vt`, `#general`, `#news-sources`, …). Kaynak: `src/ui/options/tabs.ts`.
 
 ## Content settings
 
@@ -130,7 +131,9 @@ Temizleme: `CLEAR_HISTORY_SECTION` mesajı (`section: 'batch' | 'general'`).
 
 | Anahtar | TTL kaynağı |
 |---------|-------------|
-| `vtNewsCache` / `vtNewsFetchedAt` | `services/feeds/rss.ts` |
+| `vtNewsCache` / `vtNewsFetchedAt` | `services/feeds/rss.ts` — TTL: `NEWS_CACHE_TTL_MS` (10 dk) |
+| `vtNewsReadMap` | Popup okundu/yeni rozet durumu |
+| `vtNewsSourcePrefs` | Aktif/devre dışı haber kaynak tercihleri |
 | `vtUsomCache` / `vtUsomFetchedAt` | `services/feeds/usom.ts` |
 
 Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden yönetilir (`NEWS_AUTO_REFRESH_ALARM`, `USOM_AUTO_REFRESH_ALARM`).

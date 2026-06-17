@@ -7,6 +7,7 @@ import {
   collectNewNewsSources,
   getNewsPayload,
   NEWS_CACHE_KEY,
+  NEWS_CACHE_TTL_MS,
   notifyNewNewsItems,
   type FeedPayload,
 } from './rss';
@@ -60,7 +61,7 @@ export async function refreshUsomWithOptionalNotification(
 export function ensureNewsAutoRefreshAlarm(): void {
   try {
     chrome.alarms.create(NEWS_AUTO_REFRESH_ALARM, {
-      periodInMinutes: 10,
+      periodInMinutes: NEWS_CACHE_TTL_MS / 60_000,
     });
   } catch {
     // alarms may be unavailable in some contexts

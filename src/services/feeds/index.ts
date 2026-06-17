@@ -6,22 +6,31 @@ export { sleep } from '@/services/http-client';
 export { NEWS_FETCH_TIMEOUT_MS, fetchTextWithTimeout, buildSeenKeyMap } from './cache';
 
 export {
-  NEWS_FEED_URLS,
+  NEWS_SOURCE_CATALOG,
   NEWS_CACHE_KEY,
   NEWS_CACHE_AT_KEY,
   NEWS_CACHE_TTL_MS,
   NEWS_MAX_ITEMS,
+  NEWS_MAX_ITEMS_PER_SOURCE,
   NEWS_FEED_FETCH_CONCURRENCY,
-  feedSourceFromUrl,
+  feedSourceNameFromUrl,
   normalizeFeedLink,
   parseFeedItems,
-  fetchNewsFeedNow,
   getNewsPayload,
+  getNewsSourcePrefs,
+  saveNewsSourcePrefs,
+  clearNewsCache,
+  resolveActiveNewsSources,
+  defaultNewsSourcePrefs,
+  sanitizeNewsSourcePrefs,
   uniqueNewsKey,
+  dedupeNewsItems,
+  mergeNewsFeedItems,
   countNewNewsItems,
   collectNewNewsSources,
   notifyNewNewsItems,
 } from './rss';
+export type { NewsSourceDefinition, NewsSourcePrefs, NewsSourceCategory } from './rss';
 export type { FeedPayload } from './rss';
 
 export {

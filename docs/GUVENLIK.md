@@ -36,8 +36,10 @@ Extension sayfaları için CSP [`wxt.config.ts`](../wxt.config.ts) içinde tanı
 
 - `https://www.virustotal.com`
 - `https://api.abuseipdb.com`
-- RSS: cyberscoop, bleepingcomputer, feedburner, thehackernews, securityweek, krebsonsecurity
+- RSS feed host'ları: katalogdan otomatik (`newsSourceAllowedOrigins()` → `wxt.config.ts`). Tam liste: [NEWS_SOURCES.md](./NEWS_SOURCES.md).
 - `https://siberguvenlik.gov.tr`
+
+News kaynak yönetimi yalnızca onaylı katalog (`src/shared/news-sources.ts`) üzerinden çalışır; kullanıcı serbest URL ekleyemez. RSS host izinleri katalogdan otomatik türetilir (`newsSourceAllowedOrigins`). Detay: [NEWS_SOURCES.md](./NEWS_SOURCES.md).
 
 Yeni HTTP endpoint eklerken **hem CSP hem host_permissions** güncellenmelidir.
 

@@ -77,6 +77,10 @@ flowchart TD
 | Rate limit config | `src/shared/rate-limits.ts` |
 | Özet satırı | `src/shared/summary/build-line.ts` |
 | Copy-summary alan matrisi | `src/shared/copy-summary.ts` |
+| News source katalog | `src/shared/news-sources.ts` |
+| News fetch/parse/cache | `src/services/feeds/news/`, `src/services/feeds/rss.ts` |
+| News popup UI | `src/ui/popup/feeds/news.ts`, `news-search-ui.ts`, `news-tag-style.ts` |
+| News options UI | `src/ui/options/news-sources.ts` |
 | Storage (UI) | `src/shared/storage-gateway.ts` |
 | Storage (services) | `src/services/storage.ts` |
 | BG mesaj handler kaydı | `src/background/handlers/messages.ts` |
@@ -87,7 +91,7 @@ flowchart TD
 | Content → BG proxy | `src/content/send-to-background.ts` → `sendToBackground()` |
 | Popup sonuç render | `src/ui/popup/result/` (`threat/render-context.ts`, …) |
 | Options mount | `src/ui/options/mount.ts` + `mount-bindings.ts` |
-| Options sekmeler / hash | `src/ui/options/tabs.ts` — `#integrations/vt`, `#general`, … |
+| Options sekmeler / hash | `src/ui/options/tabs.ts` — `#integrations/vt`, `#general`, `#news-sources`, … |
 | Entegrasyon durum şeridi | `src/ui/options/integration-status.ts` |
 | Popup → options açma | `src/ui/popup/helpers/theme-lang.ts` → `openOptions(hash?)` |
 | Popup/sidepanel HTML | `src/entrypoints/popup/index.html` (sidepanel: `npm run sync:html`) |

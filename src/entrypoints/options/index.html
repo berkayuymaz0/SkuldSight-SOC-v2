@@ -104,6 +104,17 @@
           </span>
           <span class="options-tab-label" data-i18n="optTabGeneral">General</span>
         </button>
+        <button type="button" id="tab-news-sources" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-news-sources" data-tab="news-sources">
+          <span class="options-tab-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 5c5 0 7 2 7 7v7H5V5z" />
+              <path d="M12 5c4.5 0 7 2.5 7 7v7h-7" />
+              <circle cx="6" cy="19" r="1.25" fill="currentColor" stroke="none" />
+              <circle cx="13" cy="19" r="1.25" fill="currentColor" stroke="none" />
+            </svg>
+          </span>
+          <span class="options-tab-label" data-i18n="optTabNewsSources">News sources</span>
+        </button>
         <button type="button" id="tab-data" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-data" data-tab="data">
           <span class="options-tab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -779,6 +790,34 @@
             </form>
           </section>
         </div>
+      </section>
+    </div>
+
+    <div id="panel-news-sources" class="tab-panel" role="tabpanel" aria-labelledby="tab-news-sources" hidden>
+      <section class="section section-news-sources" aria-labelledby="title-news-sources">
+        <div class="section-head">
+          <h1 id="title-news-sources" class="section-title" data-i18n="optTabNewsSources">News sources</h1>
+          <p class="section-sub" data-i18n="optNewsSourcesSub">Enable or disable approved RSS feeds. Only catalog sources with manifest permissions are available.</p>
+        </div>
+
+        <section class="card glass card-news-sources" aria-labelledby="title-news-sources-list">
+          <div class="card-head">
+            <h2 id="title-news-sources-list" data-i18n="optNewsSourcesListTitle">Approved feeds</h2>
+            <p class="sub" data-i18n="optNewsSourcesListSub">Changes apply after save. Background refresh uses active sources only.</p>
+            <p id="news-sources-active-count" class="news-sources-active-count" aria-live="polite">—</p>
+          </div>
+          <form id="news-sources-form" class="form news-sources-form">
+            <div class="news-sources-bulk-actions">
+              <button type="button" id="btn-enable-all-news-sources" class="btn btn-secondary btn-sm" data-i18n="optNewsSourcesEnableAll">Enable all</button>
+              <button type="button" id="btn-disable-all-news-sources" class="btn btn-secondary btn-sm" data-i18n="optNewsSourcesDisableAll">Disable all</button>
+            </div>
+            <ul id="news-sources-list" class="news-sources-list" role="list"></ul>
+            <div class="actions actions-split">
+              <button type="button" id="btn-reset-news-sources" class="btn btn-secondary" data-i18n="optNewsSourcesReset">Reset to defaults</button>
+              <button type="submit" class="btn btn-primary" data-i18n="optNewsSourcesSave">Save sources</button>
+            </div>
+          </form>
+        </section>
       </section>
     </div>
 
