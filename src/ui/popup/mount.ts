@@ -242,7 +242,10 @@ function wireEventListeners(): void {
       popupState.batchUseAbuse = changes.vtBatchUseAbuse.newValue !== false;
     }
     if (area === 'local' && changes[STORAGE_KEYS.newsSourcePrefs]) {
-      applyNewsSourceFilterPrefs(changes[STORAGE_KEYS.newsSourcePrefs].newValue);
+      const newsSourcePrefsChange = changes[STORAGE_KEYS.newsSourcePrefs];
+      if (newsSourcePrefsChange) {
+        applyNewsSourceFilterPrefs(newsSourcePrefsChange.newValue);
+      }
       if (popupState.activeTab === 'news') {
         void loadNews(true);
       }

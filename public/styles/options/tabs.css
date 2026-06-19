@@ -342,10 +342,6 @@
   }
 }
 
-.options-tab {
-  position: relative;
-}
-
 .options-tab-alert {
   position: absolute;
   top: 0.55rem;

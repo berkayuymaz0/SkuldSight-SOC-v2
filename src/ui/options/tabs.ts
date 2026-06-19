@@ -53,6 +53,9 @@ function moveTabFocus(current: HTMLButtonElement, direction: 1 | -1, tabs: HTMLB
     return;
   }
   const next = tabs[(idx + direction + tabs.length) % tabs.length];
+  if (!next) {
+    return;
+  }
   void trySetActiveOptionsTab(next.dataset.tab ?? 'analytics');
   focusTabButton(next);
 }

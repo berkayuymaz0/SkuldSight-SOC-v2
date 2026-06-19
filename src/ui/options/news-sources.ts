@@ -192,7 +192,8 @@ export async function loadNewsSourcePrefsToForm(): Promise<void> {
 
 /** Form submit ile tercihleri kaydeder. */
 export async function saveNewsSourcePrefsFromForm(): Promise<void> {
-  const submitBtn = dom.newsSourcesForm?.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const submitBtn =
+    dom.newsSourcesForm?.querySelector<HTMLButtonElement>('button[type="submit"]') ?? null;
   setButtonBusy(submitBtn, true);
   try {
     await storageSet({
@@ -202,7 +203,7 @@ export async function saveNewsSourcePrefsFromForm(): Promise<void> {
     });
     resetFormDirtyState('news-sources-form');
     showToast(t('optNewsSourcesSaved'));
-    void sendMessage('REFRESH_NEWS').catch(() => {
+    void sendMessage('REFRESH_NEWS', undefined).catch(() => {
       // background refresh is best-effort after save
     });
   } catch (err) {

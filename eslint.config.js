@@ -167,6 +167,33 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/messaging/**/*.{ts,tsx}'],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+      },
+    },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/services', '@/services/*'],
+              message: 'messaging/ cannot import services/',
+            },
+            {
+              group: ['@/ui', '@/ui/*'],
+              message: 'messaging/ cannot import ui/',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/entrypoints/**/*.{ts,tsx}'],
     languageOptions: {
       parser: tseslint.parser,

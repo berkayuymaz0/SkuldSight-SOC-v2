@@ -25,8 +25,10 @@ Her PR merge öncesi şu komutlar **hatasız** geçmelidir:
 
 ```bash
 npm test
+npm run test:coverage
 npm run typecheck
 npm run lint
+npm run lint:css
 npm run build
 ```
 

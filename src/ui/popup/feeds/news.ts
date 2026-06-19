@@ -2,7 +2,7 @@
 
 import { t } from '@/i18n';
 
-import { uniqueNewsKey } from '@/services/feeds/rss';
+import { uniqueNewsKey, type NewsKeyInput } from '@/shared/news-key';
 import { STORAGE_KEYS } from '@/shared/core';
 import {
   defaultNewsSourcePrefs,
@@ -89,8 +89,8 @@ function syncNewsSourceFilterOptions(): void {
 }
 
 /** Kullanıcı habere tıkladığında okundu olarak işaretler ve yeni rozetini kaldırır. */
-function markNewsItemRead(item: Record<string, unknown>): void {
-  const key = uniqueNewsKey(item as { link?: string; title?: string });
+function markNewsItemRead(item: NewsKeyInput): void {
+  const key = uniqueNewsKey(item);
   if (!key || popupState.newsReadMap[key]) {
     return;
   }
@@ -157,7 +157,7 @@ export function renderNews(payload: FeedPayload | null): void {
     items.forEach((item) => {
       const li = document.createElement('li');
       li.className = 'news-item';
-      const itemKey = uniqueNewsKey(item as { link?: string; title?: string });
+      const itemKey = uniqueNewsKey(item);
       const isRead = !!(itemKey && popupState.newsReadMap[itemKey]);
       const isNew = !!(itemKey && popupState.newsNewKeys[itemKey] && !isRead);
       if (isRead) {
@@ -235,14 +235,14 @@ export async function loadNews(forceRefresh: boolean, autoRefresh = false): Prom
     ) {
       const prevKeys: Record<string, boolean> = {};
       (popupState.lastNewsPayload.items as Array<Record<string, unknown>>).forEach((item) => {
-        const key = uniqueNewsKey(item as { link?: string; title?: string });
+        const key = uniqueNewsKey(item);
         if (key) {
           prevKeys[key] = true;
         }
       });
       Object.keys(popupState.newsNewKeys).forEach((k) => delete popupState.newsNewKeys[k]);
       (res.items as Array<Record<string, unknown>>).forEach((item) => {
-        const key = uniqueNewsKey(item as { link?: string; title?: string });
+        const key = uniqueNewsKey(item);
         if (key && !prevKeys[key]) {
           popupState.newsNewKeys[key] = true;
         }

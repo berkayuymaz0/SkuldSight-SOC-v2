@@ -8,7 +8,7 @@ import {
   NEWS_SOURCE_CATALOG,
   newsSourceAllowedOrigins,
 } from '@/shared/news-sources';
-import { newsSourceTagHueForCatalogEntry } from '@/ui/popup/feeds/news-tag-style';
+import { newsSourceTagHueForCatalogEntry } from '@/shared/news-tag-hue';
 
 describe('news catalog', () => {
   it('has unique ids and https urls', () => {

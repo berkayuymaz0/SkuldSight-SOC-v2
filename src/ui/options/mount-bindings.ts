@@ -191,8 +191,9 @@ function bindStorageListener(): void {
     if (changes.vtContentIocBadges && dom.contentIocBadges) {
       dom.contentIocBadges.checked = changes.vtContentIocBadges.newValue !== false;
     }
-    if (changes[STORAGE_KEYS.scanFullUrls] && dom.scanFullUrls) {
-      dom.scanFullUrls.checked = changes[STORAGE_KEYS.scanFullUrls].newValue === true;
+    const scanFullUrlsChange = changes[STORAGE_KEYS.scanFullUrls];
+    if (scanFullUrlsChange && dom.scanFullUrls) {
+      dom.scanFullUrls.checked = scanFullUrlsChange.newValue === true;
     }
     if (changes.vtDomainBadgeBlacklist && dom.blacklist) {
       dom.blacklist.value = String(changes.vtDomainBadgeBlacklist.newValue || '');
@@ -203,8 +204,9 @@ function bindStorageListener(): void {
     if (changes[SCAN_PRESETS_KEY]) {
       renderPresetInputs(normalizeScanPresetsStorage(changes[SCAN_PRESETS_KEY].newValue));
     }
-    if (changes[STORAGE_KEYS.newsSourcePrefs]) {
-      applyNewsSourcePrefsFromStorage(changes[STORAGE_KEYS.newsSourcePrefs].newValue);
+    const newsSourcePrefsChange = changes[STORAGE_KEYS.newsSourcePrefs];
+    if (newsSourcePrefsChange) {
+      applyNewsSourcePrefsFromStorage(newsSourcePrefsChange.newValue);
     }
     if (changes[ANALYTICS_KEY] || changes.vtBatchHistory) {
       scheduleAnalyticsRefresh(false);

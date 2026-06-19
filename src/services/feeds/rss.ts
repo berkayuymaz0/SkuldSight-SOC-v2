@@ -13,6 +13,8 @@ import {
   type NewsSourcePrefs,
 } from '@/shared/news-sources';
 
+import { uniqueNewsKey } from '@/shared/news-key';
+
 import { buildSeenKeyMap } from './cache';
 import { fetchCatalogFeedText } from './news/fetch';
 import { parseFeedItems } from './news/parse';
@@ -49,12 +51,7 @@ export interface FeedPayload {
   warning?: string;
 }
 
-/** Haber öğesi için benzersiz karşılaştırma anahtarı üretir (link veya başlık). */
-export function uniqueNewsKey(item: FeedItem | null | undefined): string {
-  const link = item?.link ? String(item.link).trim() : '';
-  const title = item?.title ? String(item.title).trim() : '';
-  return (link || title).slice(0, 1200);
-}
+export { uniqueNewsKey } from '@/shared/news-key';
 
 /** Haber önbelleğini temizler. */
 export { clearNewsCache } from './news/storage';

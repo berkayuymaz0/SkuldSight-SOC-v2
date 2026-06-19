@@ -51,4 +51,33 @@ describe('vt parse stats', () => {
       }),
     ).toBe('suspicious');
   });
+
+  it('coerces invalid stat fields and hyphenated keys', () => {
+    const stats = extractStats({
+      data: {
+        attributes: {
+          last_analysis_stats: {
+            malicious: 'n/a',
+            suspicious: null,
+            undetected: undefined,
+            harmless: 0,
+            failure: '',
+            'confirmed-timeout': 2,
+            'type-unsupported': 1,
+          },
+        },
+      },
+    });
+    expect(stats).toEqual({
+      malicious: 0,
+      suspicious: 0,
+      undetected: 0,
+      harmless: 0,
+      timeout: 0,
+      failure: 0,
+      confirmedTimeout: 2,
+      typeUnsupported: 1,
+    });
+    expect(threatLevel(stats)).toBe('clean');
+  });
 });
