@@ -2,7 +2,14 @@
 
 import { t } from '@/i18n';
 
-import { storageSet } from '@/shared/storage-gateway';
+import { uniqueNewsKey } from '@/services/feeds/rss';
+import { STORAGE_KEYS } from '@/shared/core';
+import {
+  defaultNewsSourcePrefs,
+  resolveActiveNewsSourceNames,
+  sanitizeNewsSourcePrefs,
+} from '@/shared/news-sources';
+import { storageGet, storageSet } from '@/shared/storage-gateway';
 
 import { dom, NEWS_READ_MAP_KEY, popupState, type FeedPayload } from '@/ui/popup/state';
 
@@ -15,55 +22,47 @@ import {
 
 import { formatNewsDate, normalizeExternalHttpUrl, setNewsStatus } from './shared';
 import { syncNewsSourceFilterUi } from './news-search-ui';
+import { applyNewsSourceTagStyle } from './news-tag-style';
 
-const NEWS_SOURCE_CLASS_BY_NAME: Record<string, string> = {
-  BleepingComputer: 'bleepingcomputer',
-  CyberScoop: 'cyberscoop',
-  'Krebs on Security': 'krebs-on-security',
-  'The Hacker News': 'the-hacker-news',
-  SecurityWeek: 'securityweek',
-};
-/** Haber kaynağı adına göre CSS sınıf adı üretir. */
-function newsSourceClassName(source: string): string {
-  const name = String(source || '').trim();
-  const slug = NEWS_SOURCE_CLASS_BY_NAME[name] || 'news';
-  return `news-item-source news-item-source--${slug}`;
+let enabledNewsSourceNames: string[] = resolveActiveNewsSourceNames(defaultNewsSourcePrefs());
+let cachedNewsSourceFilterSig = '';
+
+/** Kaynak filtresi önbelleğini sıfırlar (dil değişimi vb.). */
+export function invalidateNewsSourceFilterCache(): void {
+  cachedNewsSourceFilterSig = '';
 }
-/** Haber kaydını okundu/yeni rozeti için benzersiz anahtarla tanımlar. */
-function newsItemKey(item: Record<string, unknown>): string {
-  const link = item?.link ? String(item.link).trim() : '';
-  const title = item?.title ? String(item.title).trim() : '';
-  return (link || title).slice(0, 1200);
-}
+
 /** Okunmuş haber anahtarlarını storage'a yazar. */
 function saveNewsReadMap(): void {
   void storageSet({ [NEWS_READ_MAP_KEY]: popupState.newsReadMap });
 }
-let cachedNewsSourceKeys = '';
 
-/** Feed maddelerinden benzersiz kaynak adlarını sıralı döndürür. */
-function collectNewsSourceNames(allItems: Array<Record<string, unknown>>): string[] {
-  const seen: Record<string, boolean> = {};
-  allItems.forEach((item) => {
-    const src = String(item?.source ?? '').trim();
-    if (src) {
-      seen[src] = true;
-    }
-  });
-  return Object.keys(seen).sort();
+/** Options'taki aktif kaynak tercihlerini popup filtre listesine uygular. */
+export function applyNewsSourceFilterPrefs(raw: unknown): void {
+  enabledNewsSourceNames = resolveActiveNewsSourceNames(sanitizeNewsSourcePrefs(raw));
+  invalidateNewsSourceFilterCache();
+  if (popupState.lastNewsPayload) {
+    renderNews(popupState.lastNewsPayload);
+  }
 }
 
-/** Kaynak select option'larını yalnızca kaynak kümesi değişince yeniden kurar. */
-function syncNewsSourceFilterOptions(allItems: Array<Record<string, unknown>>): void {
+/** Storage'dan haber kaynağı tercihlerini yükler. */
+export async function loadNewsSourceFilterPrefs(): Promise<void> {
+  const data = await storageGet([STORAGE_KEYS.newsSourcePrefs]);
+  applyNewsSourceFilterPrefs(data[STORAGE_KEYS.newsSourcePrefs]);
+}
+
+/** Kaynak select option'larını aktif katalog tercihleriyle kurar. */
+function syncNewsSourceFilterOptions(): void {
   if (!dom.newsSourceFilter) {
     return;
   }
-  const sources = collectNewsSourceNames(allItems);
+  const sources = [...enabledNewsSourceNames];
   const signature = sources.join('\0');
   const current = dom.newsSourceFilter.value || popupState.newsSourceValue || 'all';
 
-  if (signature !== cachedNewsSourceKeys) {
-    cachedNewsSourceKeys = signature;
+  if (signature !== cachedNewsSourceFilterSig) {
+    cachedNewsSourceFilterSig = signature;
     clearElement(dom.newsSourceFilter);
     const optAll = document.createElement('option');
     optAll.value = 'all';
@@ -91,7 +90,7 @@ function syncNewsSourceFilterOptions(allItems: Array<Record<string, unknown>>): 
 
 /** Kullanıcı habere tıkladığında okundu olarak işaretler ve yeni rozetini kaldırır. */
 function markNewsItemRead(item: Record<string, unknown>): void {
-  const key = newsItemKey(item);
+  const key = uniqueNewsKey(item as { link?: string; title?: string });
   if (!key || popupState.newsReadMap[key]) {
     return;
   }
@@ -101,6 +100,20 @@ function markNewsItemRead(item: Record<string, unknown>): void {
   }
   saveNewsReadMap();
 }
+
+function resolveNewsEmptyMessage(filterVal: string, q: string, scopedCount: number): string {
+  if (enabledNewsSourceNames.length === 0) {
+    return t('newsEmptyNoSources');
+  }
+  if (q || filterVal !== 'all') {
+    return t('newsEmptyFiltered');
+  }
+  if (scopedCount === 0) {
+    return t('newsEmpty');
+  }
+  return t('newsEmpty');
+}
+
 /** Siber haber listesini kaynak filtresi, arama ve okundu/yeni durumuyla çizer. */
 export function renderNews(payload: FeedPayload | null): void {
   if (!dom.newsList || !dom.newsEmpty || !dom.newsUpdatedAt) {
@@ -110,9 +123,14 @@ export function renderNews(payload: FeedPayload | null): void {
   const allItems = (payload && Array.isArray(payload.items) ? payload.items : []) as Array<
     Record<string, unknown>
   >;
-  syncNewsSourceFilterOptions(allItems);
+  syncNewsSourceFilterOptions();
+  const enabledSet = new Set(enabledNewsSourceNames);
+  const scopedItems =
+    enabledNewsSourceNames.length > 0
+      ? allItems.filter((item) => enabledSet.has(String(item.source || '').trim()))
+      : [];
   const filterVal = dom.newsSourceFilter ? dom.newsSourceFilter.value : 'all';
-  const searched = (allItems as Array<Record<string, unknown>>).filter(
+  const searched = scopedItems.filter(
     (item) => filterVal === 'all' || String(item.source || '') === filterVal,
   );
   const q = popupState.newsSearchValue.trim().toLowerCase();
@@ -132,13 +150,14 @@ export function renderNews(payload: FeedPayload | null): void {
   clearElement(dom.newsList);
   if (!items.length) {
     dom.newsEmpty.hidden = false;
+    dom.newsEmpty.textContent = resolveNewsEmptyMessage(filterVal, q, scopedItems.length);
   } else {
     dom.newsEmpty.hidden = true;
     const newsRows: HTMLLIElement[] = [];
     items.forEach((item) => {
       const li = document.createElement('li');
       li.className = 'news-item';
-      const itemKey = newsItemKey(item);
+      const itemKey = uniqueNewsKey(item as { link?: string; title?: string });
       const isRead = !!(itemKey && popupState.newsReadMap[itemKey]);
       const isNew = !!(itemKey && popupState.newsNewKeys[itemKey] && !isRead);
       if (isRead) {
@@ -160,7 +179,7 @@ export function renderNews(payload: FeedPayload | null): void {
       date.textContent = formatNewsDate(item.pubDate || '');
       const source = document.createElement('span');
       const sourceName = String(item.source || '').trim();
-      source.className = newsSourceClassName(sourceName);
+      applyNewsSourceTagStyle(source, sourceName);
       source.textContent = sourceName;
       if (isNew) {
         const badge = document.createElement('span');
@@ -183,12 +202,13 @@ export function renderNews(payload: FeedPayload | null): void {
   } else {
     dom.newsUpdatedAt.textContent = '';
   }
-  if (payload?.warning && (payload.cached || payload.stale)) {
-    setNewsStatus(t('newsUsingCache'), false);
+  if (payload?.warning) {
+    setNewsStatus(payload.warning, false);
   } else {
     setNewsStatus('', false);
   }
 }
+
 /** Background'dan haber feed'ini çeker; yeni gelen maddeleri yeni rozetiyle işaretler. */
 export async function loadNews(forceRefresh: boolean, autoRefresh = false): Promise<void> {
   if (popupState.newsLoading) {
@@ -215,14 +235,14 @@ export async function loadNews(forceRefresh: boolean, autoRefresh = false): Prom
     ) {
       const prevKeys: Record<string, boolean> = {};
       (popupState.lastNewsPayload.items as Array<Record<string, unknown>>).forEach((item) => {
-        const key = newsItemKey(item);
+        const key = uniqueNewsKey(item as { link?: string; title?: string });
         if (key) {
           prevKeys[key] = true;
         }
       });
       Object.keys(popupState.newsNewKeys).forEach((k) => delete popupState.newsNewKeys[k]);
       (res.items as Array<Record<string, unknown>>).forEach((item) => {
-        const key = newsItemKey(item);
+        const key = uniqueNewsKey(item as { link?: string; title?: string });
         if (key && !prevKeys[key]) {
           popupState.newsNewKeys[key] = true;
         }

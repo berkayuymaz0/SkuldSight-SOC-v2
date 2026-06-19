@@ -146,40 +146,10 @@ html[data-theme="light"] .usom-copy-btn {
   border-color: rgba(15, 23, 42, 0.2);
 }
 
-html[data-theme="light"] .news-item-source--bleepingcomputer {
-  color: #c2410c;
-  background: rgba(251, 146, 60, 0.2);
-  border-color: rgba(234, 88, 12, 0.35);
-}
-
-html[data-theme="light"] .news-item-source--cyberscoop {
-  color: #1d4ed8;
-  background: rgba(59, 130, 246, 0.14);
-  border-color: rgba(37, 99, 235, 0.32);
-}
-
-html[data-theme="light"] .news-item-source--krebs-on-security {
-  color: #b91c1c;
-  background: rgba(248, 113, 113, 0.16);
-  border-color: rgba(220, 38, 38, 0.3);
-}
-
-html[data-theme="light"] .news-item-source--the-hacker-news {
-  color: #047857;
-  background: rgba(52, 211, 153, 0.16);
-  border-color: rgba(5, 150, 105, 0.32);
-}
-
-html[data-theme="light"] .news-item-source--securityweek {
-  color: #6d28d9;
-  background: rgba(167, 139, 250, 0.18);
-  border-color: rgba(124, 58, 237, 0.32);
-}
-
-html[data-theme="light"] .news-item-source--news {
-  color: #475569;
-  background: rgba(148, 163, 184, 0.2);
-  border-color: rgba(100, 116, 139, 0.35);
+html[data-theme="light"] .news-item-source {
+  color: hsl(var(--news-tag-h, 210) 62% 32%);
+  background: hsl(var(--news-tag-h, 210) 68% 90% / 0.78);
+  border-color: hsl(var(--news-tag-h, 210) 50% 42% / 0.35);
 }
 
 html[data-theme="light"] .news-item-badge-new {

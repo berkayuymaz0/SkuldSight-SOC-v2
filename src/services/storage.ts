@@ -92,6 +92,7 @@ export interface StorageSchema {
   [STORAGE_KEYS.newsReadMap]: Record<string, unknown>;
   [STORAGE_KEYS.newsCache]: FeedItem[];
   [STORAGE_KEYS.newsFetchedAt]: number;
+  [STORAGE_KEYS.newsSourcePrefs]: { order: string[]; disabled: string[] };
   [STORAGE_KEYS.usomCache]: UsomItem[];
   [STORAGE_KEYS.usomFetchedAt]: number;
   [STORAGE_KEYS.popupActiveTab]: string;

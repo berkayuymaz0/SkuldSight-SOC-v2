@@ -12,7 +12,9 @@ import {
 } from '@/shared/storage-keys';
 import { STORAGE_KEYS } from '@/shared/core';
 
+import { hydrateNewsSourcePrefs } from './news-sources';
 import { renderAnalytics } from './analytics';
+import { resetFormDirtyState } from './form-dirty';
 import { refreshAllIntegrationStatus } from './integration-status';
 import { notifySetupChecklistRefresh } from './onboarding';
 import {
@@ -57,6 +59,7 @@ export async function loadInitialSettings(): Promise<void> {
     ABUSE_API_KEY_SAVED_AT,
     SCAN_PRESETS_KEY,
     COPY_SUMMARY_FIELDS_KEY,
+    STORAGE_KEYS.newsSourcePrefs,
     ...OPTIONS_DASHBOARD_KEYS,
   ];
 
@@ -68,6 +71,8 @@ export async function loadInitialSettings(): Promise<void> {
   }
   applyOptionsTheme(data.vtPopupTheme === 'light' ? 'light' : 'dark');
   applyOptionsLang();
+  hydrateNewsSourcePrefs(data[STORAGE_KEYS.newsSourcePrefs]);
+  resetFormDirtyState('news-sources-form');
 
   await loadStoredApiKeys(data);
 

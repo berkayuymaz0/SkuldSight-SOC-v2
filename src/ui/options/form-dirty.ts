@@ -14,6 +14,7 @@ const TRACKED_FORM_IDS = [
   'abuse-presets-form',
   'blacklist-form',
   'copy-summary-form',
+  'news-sources-form',
 ] as const;
 
 const snapshots = new Map<string, string>();
@@ -128,13 +129,23 @@ export async function confirmDiscardUnsavedChanges(): Promise<boolean> {
   if (dirtyForms.size === 0) {
     return true;
   }
-  return showConfirm({
+  const ok = await showConfirm({
     title: t('optUnsavedTitle'),
     body: t('optUnsavedBody'),
     confirmLabel: t('optUnsavedDiscard'),
     cancelLabel: t('optConfirmCancel'),
     danger: true,
   });
+  if (!ok) {
+    return false;
+  }
+  for (const id of [...dirtyForms]) {
+    const form = document.getElementById(id) as HTMLFormElement | null;
+    if (form) {
+      restoreFormFromSnapshot(form);
+    }
+  }
+  return true;
 }
 
 function restoreFormFromSnapshot(form: HTMLFormElement): void {
@@ -163,6 +174,9 @@ function restoreFormFromSnapshot(form: HTMLFormElement): void {
       el.value = value;
     }
   });
+  if (id === 'news-sources-form') {
+    form.dispatchEvent(new Event('news-sources-revert', { bubbles: true }));
+  }
   clearDirty(id);
 }
 

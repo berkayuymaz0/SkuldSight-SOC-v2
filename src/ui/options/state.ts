@@ -100,6 +100,12 @@ export interface OptionsDom {
   unsavedBar: HTMLElement | null;
   unsavedSave: HTMLButtonElement | null;
   unsavedRevert: HTMLButtonElement | null;
+  newsSourcesForm: HTMLFormElement | null;
+  newsSourcesList: HTMLUListElement | null;
+  newsSourcesActiveCount: HTMLElement | null;
+  btnResetNewsSources: HTMLButtonElement | null;
+  btnEnableAllNewsSources: HTMLButtonElement | null;
+  btnDisableAllNewsSources: HTMLButtonElement | null;
 }
 
 export interface OptionsState {
@@ -194,6 +200,12 @@ export const dom: OptionsDom = {
   unsavedBar: document.getElementById('unsaved-bar'),
   unsavedSave: document.getElementById('btn-unsaved-save') as HTMLButtonElement | null,
   unsavedRevert: document.getElementById('btn-unsaved-revert') as HTMLButtonElement | null,
+  newsSourcesForm: document.getElementById('news-sources-form') as HTMLFormElement | null,
+  newsSourcesList: document.getElementById('news-sources-list') as HTMLUListElement | null,
+  newsSourcesActiveCount: document.getElementById('news-sources-active-count'),
+  btnResetNewsSources: document.getElementById('btn-reset-news-sources') as HTMLButtonElement | null,
+  btnEnableAllNewsSources: document.getElementById('btn-enable-all-news-sources') as HTMLButtonElement | null,
+  btnDisableAllNewsSources: document.getElementById('btn-disable-all-news-sources') as HTMLButtonElement | null,
 };
 
 export const state: OptionsState = {

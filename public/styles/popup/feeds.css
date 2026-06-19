@@ -270,42 +270,9 @@
   margin-left: auto;
   border: 1px solid transparent;
   flex-shrink: 0;
-}
-
-.news-item-source--bleepingcomputer {
-  color: #fdba74;
-  background: rgba(251, 146, 60, 0.16);
-  border-color: rgba(251, 146, 60, 0.42);
-}
-
-.news-item-source--cyberscoop {
-  color: #93c5fd;
-  background: rgba(59, 130, 246, 0.16);
-  border-color: rgba(59, 130, 246, 0.42);
-}
-
-.news-item-source--krebs-on-security {
-  color: #fca5a5;
-  background: rgba(248, 113, 113, 0.14);
-  border-color: rgba(248, 113, 113, 0.4);
-}
-
-.news-item-source--the-hacker-news {
-  color: #6ee7b7;
-  background: rgba(52, 211, 153, 0.14);
-  border-color: rgba(52, 211, 153, 0.4);
-}
-
-.news-item-source--securityweek {
-  color: #c4b5fd;
-  background: rgba(167, 139, 250, 0.16);
-  border-color: rgba(167, 139, 250, 0.42);
-}
-
-.news-item-source--news {
-  color: #cbd5e1;
-  background: rgba(148, 163, 184, 0.14);
-  border-color: rgba(148, 163, 184, 0.38);
+  color: hsl(var(--news-tag-h, 210) 72% 72%);
+  background: hsl(var(--news-tag-h, 210) 52% 38% / 0.22);
+  border-color: hsl(var(--news-tag-h, 210) 58% 52% / 0.45);
 }
 
 .usom-head {

@@ -13,6 +13,7 @@ export const STORAGE_KEYS = {
   newsReadMap: 'vtNewsReadMap',
   newsCache: 'vtNewsCache',
   newsFetchedAt: 'vtNewsFetchedAt',
+  newsSourcePrefs: 'vtNewsSourcePrefs',
   usomCache: 'vtUsomCache',
   usomFetchedAt: 'vtUsomFetchedAt',
   popupActiveTab: 'vtPopupActiveTab',

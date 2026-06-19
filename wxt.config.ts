@@ -1,10 +1,29 @@
 import { defineConfig } from 'wxt';
 
+import { newsSourceAllowedOrigins } from './src/shared/news-sources';
+
 // Content script badge/panel CSS — docs/GELISTIRME.md#dev-yapılandırması
 const CONTENT_SCRIPT_CSS = ['styles/tokens.css', 'styles/content.css'] as const;
 
+const STATIC_CONNECT_ORIGINS = [
+  'https://www.virustotal.com',
+  'https://api.abuseipdb.com',
+  'https://siberguvenlik.gov.tr',
+] as const;
+
+const NEWS_CONNECT_ORIGINS = newsSourceAllowedOrigins();
+const CONNECT_SRC = ["'self'", ...STATIC_CONNECT_ORIGINS, ...NEWS_CONNECT_ORIGINS].join(' ');
+
 const CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://www.virustotal.com https://api.abuseipdb.com https://cyberscoop.com https://www.cyberscoop.com https://www.bleepingcomputer.com https://feeds.feedburner.com https://thehackernews.com https://securityweek.com https://www.securityweek.com https://krebsonsecurity.com https://siberguvenlik.gov.tr; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; frame-ancestors 'none';";
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ${CONNECT_SRC}; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; frame-ancestors 'none';`;
+
+const INTEGRATION_HOST_PERMISSIONS = [
+  'https://www.virustotal.com/*',
+  'https://api.abuseipdb.com/*',
+  'https://siberguvenlik.gov.tr/*',
+] as const;
+
+const NEWS_HOST_PERMISSIONS = NEWS_CONNECT_ORIGINS.map((origin) => `${origin}/*`);
 
 export default defineConfig({
   srcDir: 'src',
@@ -70,19 +89,7 @@ export default defineConfig({
       'alarms',
       'sidePanel',
     ],
-    host_permissions: [
-      'https://securityweek.com/*',
-      'https://www.securityweek.com/*',
-      'https://cyberscoop.com/*',
-      'https://www.bleepingcomputer.com/*',
-      'https://feeds.feedburner.com/*',
-      'https://thehackernews.com/*',
-      'https://krebsonsecurity.com/*',
-      'https://www.virustotal.com/*',
-      'https://www.cyberscoop.com/*',
-      'https://siberguvenlik.gov.tr/*',
-      'https://api.abuseipdb.com/*',
-    ],
+    host_permissions: [...NEWS_HOST_PERMISSIONS, ...INTEGRATION_HOST_PERMISSIONS],
     web_accessible_resources: [],
     content_security_policy: {
       extension_pages: CSP,
