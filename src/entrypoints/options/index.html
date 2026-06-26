@@ -104,6 +104,15 @@
           </span>
           <span class="options-tab-label" data-i18n="optTabGeneral">General</span>
         </button>
+        <button type="button" id="tab-page-badges" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-page-badges" data-tab="page-badges">
+          <span class="options-tab-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="3.25" />
+              <path d="M11 2v2.5M11 17.5V20M2 11h2.5M17.5 11H20M4.4 4.4l1.8 1.8M17.8 17.8l1.8 1.8M4.4 17.6l1.8-1.8M17.8 6.2l1.8-1.8" />
+            </svg>
+          </span>
+          <span class="options-tab-label" data-i18n="optTabPageBadges">Page badges</span>
+        </button>
         <button type="button" id="tab-news-sources" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-news-sources" data-tab="news-sources">
           <span class="options-tab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -568,7 +577,6 @@
         <nav class="general-anchor-nav" aria-label="General sections">
           <a class="general-anchor-link" href="#anchor-ui-mode" data-i18n="optAnchorUiMode">UI mode</a>
           <a class="general-anchor-link" href="#anchor-behavior" data-i18n="optAnchorBehavior">Behavior</a>
-          <a class="general-anchor-link" href="#anchor-blacklist" data-i18n="optAnchorBlacklist">Blacklist</a>
           <a class="general-anchor-link" href="#anchor-copy-summary" data-i18n="optAnchorCopySummary">Copy summary</a>
         </nav>
 
@@ -617,24 +625,6 @@
             </div>
             <form id="general-form" class="form behavior-form">
               <div class="behavior-switches">
-                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="content-ioc-badges">
-                  <span class="setting-icon setting-icon--iocs" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="11" cy="11" r="3.25" />
-                      <path d="M11 2v2.5M11 17.5V20M2 11h2.5M17.5 11H20M4.4 4.4l1.8 1.8M17.8 17.8l1.8 1.8M4.4 17.6l1.8-1.8M17.8 6.2l1.8-1.8" />
-                    </svg>
-                  </span>
-                  <span class="pro-mode-copy">
-                    <span class="pro-mode-title" data-i18n="optContentIocBadges">Enable on-page IOC detection (badges)</span>
-                    <span class="field-hint" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text with scan badges.</span>
-                  </span>
-                  <span class="switch" aria-hidden="true">
-                    <input type="checkbox" id="content-ioc-badges" checked />
-                    <span class="switch-track">
-                      <span class="switch-thumb"></span>
-                    </span>
-                  </span>
-                </label>
                 <label class="pro-mode-toggle mini-toggle" for="notify-queued">
                   <span class="setting-icon setting-icon--queue" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
@@ -690,33 +680,6 @@
               </div>
               <div class="actions">
                 <button type="submit" class="btn btn-primary" data-i18n="optSaveBehavior">Save behavior</button>
-              </div>
-            </form>
-          </section>
-
-          <section id="anchor-blacklist" class="card glass card-blacklist scroll-anchor" aria-labelledby="title-blacklist">
-            <div class="card-head">
-              <h2 id="title-blacklist" data-i18n="optBlacklistTitle">Domain badge blacklist</h2>
-              <p class="sub" data-i18n="optBlacklistSub">Pages matching these rules will not show inline VT badges.</p>
-            </div>
-            <form id="blacklist-form" class="form blacklist-form">
-              <div class="blacklist-panel">
-                <textarea
-                  id="domain-badge-blacklist"
-                  class="blacklist-input"
-                  rows="6"
-                  spellcheck="false"
-                  aria-labelledby="title-blacklist"
-                  aria-describedby="blacklist-hint-text"
-                  data-i18n-placeholder="optBlacklistPlaceholder"
-                  placeholder="one.example.com&#10;*.internal.local&#10;https://news.site.com/private"
-                ></textarea>
-                <p id="blacklist-hint-text" class="blacklist-hint" data-i18n="optBlacklistHint">
-                  One rule per line. Supports domain, *.wildcard, URL prefix, or /path prefix.
-                </p>
-              </div>
-              <div class="actions">
-                <button type="submit" class="btn btn-primary" data-i18n="optSaveBlacklist">Save blacklist</button>
               </div>
             </form>
           </section>
@@ -790,6 +753,72 @@
             </form>
           </section>
         </div>
+      </section>
+    </div>
+
+    <div id="panel-page-badges" class="tab-panel" role="tabpanel" aria-labelledby="tab-page-badges" hidden>
+      <section class="section section-page-badges" aria-labelledby="title-page-badges">
+        <div class="section-head">
+          <h1 id="title-page-badges" class="section-title" data-i18n="optTabPageBadges">Page badges</h1>
+          <p class="section-sub" data-i18n="optPageBadgesSub">Control on-page IOC highlighting and which pages are excluded.</p>
+        </div>
+
+        <form id="page-badges-form" class="form page-badges-form">
+          <div class="settings-stack">
+            <section class="card glass card-page-badges-detection" aria-labelledby="title-page-badges-detection">
+              <div class="card-head">
+                <h2 id="title-page-badges-detection" data-i18n="optContentIocBadges">Enable on-page IOC detection (badges)</h2>
+                <p class="sub" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text with scan badges.</p>
+              </div>
+              <div class="behavior-switches">
+                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="content-ioc-badges">
+                  <span class="setting-icon setting-icon--iocs" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="11" cy="11" r="3.25" />
+                      <path d="M11 2v2.5M11 17.5V20M2 11h2.5M17.5 11H20M4.4 4.4l1.8 1.8M17.8 17.8l1.8 1.8M4.4 17.6l1.8-1.8M17.8 6.2l1.8-1.8" />
+                    </svg>
+                  </span>
+                  <span class="pro-mode-copy">
+                    <span class="pro-mode-title" data-i18n="optContentIocBadges">Enable on-page IOC detection (badges)</span>
+                    <span class="field-hint" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text with scan badges.</span>
+                  </span>
+                  <span class="switch" aria-hidden="true">
+                    <input type="checkbox" id="content-ioc-badges" checked />
+                    <span class="switch-track">
+                      <span class="switch-thumb"></span>
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </section>
+
+            <section class="card glass card-blacklist" aria-labelledby="title-blacklist">
+              <div class="card-head">
+                <h2 id="title-blacklist" data-i18n="optBlacklistTitle">Domain badge blacklist</h2>
+                <p class="sub" data-i18n="optBlacklistSub">Pages matching these rules will not show inline VT badges.</p>
+              </div>
+              <div class="blacklist-panel">
+                <textarea
+                  id="domain-badge-blacklist"
+                  class="blacklist-input"
+                  rows="6"
+                  spellcheck="false"
+                  aria-labelledby="title-blacklist"
+                  aria-describedby="blacklist-hint-text"
+                  data-i18n-placeholder="optBlacklistPlaceholder"
+                  placeholder="one.example.com&#10;*.internal.local&#10;https://news.site.com/private"
+                ></textarea>
+                <p id="blacklist-hint-text" class="blacklist-hint" data-i18n="optBlacklistHint">
+                  One rule per line. Supports domain, *.wildcard, URL prefix, or /path prefix.
+                </p>
+              </div>
+            </section>
+          </div>
+
+          <div class="actions">
+            <button type="submit" class="btn btn-primary" data-i18n="optSavePageBadges">Save page badge settings</button>
+          </div>
+        </form>
       </section>
     </div>
 

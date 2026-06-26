@@ -36,7 +36,7 @@ export interface OptionsDom {
   abusePresetsForm: HTMLFormElement | null;
   btnResetVtPresets: HTMLButtonElement | null;
   btnResetAbusePresets: HTMLButtonElement | null;
-  blacklistForm: HTMLFormElement | null;
+  pageBadgesForm: HTMLFormElement | null;
   copySummaryForm: HTMLFormElement | null;
   btnCopySummaryTemplateReset: HTMLButtonElement | null;
   btnCopyPresetMinimal: HTMLButtonElement | null;
@@ -134,7 +134,7 @@ export const dom: OptionsDom = {
   abusePresetsForm: document.getElementById('abuse-presets-form') as HTMLFormElement | null,
   btnResetVtPresets: document.getElementById('btn-reset-vt-presets') as HTMLButtonElement | null,
   btnResetAbusePresets: document.getElementById('btn-reset-abuse-presets') as HTMLButtonElement | null,
-  blacklistForm: document.getElementById('blacklist-form') as HTMLFormElement | null,
+  pageBadgesForm: document.getElementById('page-badges-form') as HTMLFormElement | null,
   copySummaryForm: document.getElementById('copy-summary-form') as HTMLFormElement | null,
   btnCopySummaryTemplateReset: document.getElementById(
     'btn-copy-summary-template-reset',

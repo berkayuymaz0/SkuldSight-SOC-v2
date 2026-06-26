@@ -329,7 +329,6 @@ function bindForms(): void {
       [NOTIFY_QUEUED_KEY]: !!dom.notifyQueued?.checked,
       [NOTIFY_NEWS_KEY]: !!dom.notifyNews?.checked,
       [NOTIFY_CONTEXT_KEY]: !!dom.notifyContext?.checked,
-      vtContentIocBadges: dom.contentIocBadges ? dom.contentIocBadges.checked : true,
     })
       .then(() => {
         showToast(t('toastBehaviorSaved'));
@@ -339,18 +338,19 @@ function bindForms(): void {
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
-  dom.blacklistForm?.addEventListener('submit', (e) => {
+  dom.pageBadgesForm?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const submitBtn = dom.blacklistForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
+    const submitBtn = dom.pageBadgesForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
     setButtonBusy(submitBtn, true);
     void storageSet({
+      vtContentIocBadges: dom.contentIocBadges ? dom.contentIocBadges.checked : true,
       vtDomainBadgeBlacklist: dom.blacklist ? String(dom.blacklist.value || '').trim() : '',
     })
       .then(() => {
-        showToast(t('toastBlacklistSaved'));
-        resetFormDirtyState('blacklist-form');
+        showToast(t('toastPageBadgesSaved'));
+        resetFormDirtyState('page-badges-form');
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrBlacklistSave'))))
+      .catch(() => showToast(chromeErrorMessage(t('toastErrPageBadgesSave'))))
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
