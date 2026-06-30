@@ -12,7 +12,16 @@ describe('backfillCustomVerdictOnPayload', () => {
       ok: true,
       ioc: 'example.com',
       iocKind: 'domain',
-      stats: { malicious: 1, suspicious: 0, undetected: 70, harmless: 0 },
+      stats: {
+        malicious: 1,
+        suspicious: 0,
+        undetected: 70,
+        harmless: 0,
+        timeout: 0,
+        failure: 0,
+        confirmedTimeout: 0,
+        typeUnsupported: 0,
+      },
       threatLevel: 'malicious',
     };
     backfillCustomVerdictOnPayload(payload);

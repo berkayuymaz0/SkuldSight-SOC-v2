@@ -258,9 +258,10 @@ function wireEventListeners(): void {
       popupState.batchUseAbuse = changes.vtBatchUseAbuse.newValue !== false;
     }
     if (area === 'local' && changes[STORAGE_KEYS.heimdallEnabled]) {
-      applyHeimdallSettingFromStorage(
-        isHeimdallEnabled(changes[STORAGE_KEYS.heimdallEnabled].newValue),
-      );
+      const heimdallChange = changes[STORAGE_KEYS.heimdallEnabled];
+      if (heimdallChange) {
+        applyHeimdallSettingFromStorage(isHeimdallEnabled(heimdallChange.newValue));
+      }
     }
     if (area === 'local' && changes[STORAGE_KEYS.newsSourcePrefs]) {
       const newsSourcePrefsChange = changes[STORAGE_KEYS.newsSourcePrefs];

@@ -199,7 +199,7 @@ function renderCustomVerdictSection(payload: ScanResultPayload): void {
       dom.resultCustomVerdictMeta.textContent = '';
     }
     clearElement(dom.resultCustomVerdictReasons);
-    if (dom.resultCustomVerdictEmpty) {
+    if (dom.resultCustomVerdictEmpty && dom.resultCustomVerdictBlock) {
       dom.resultCustomVerdictEmpty.hidden = false;
       if (!dom.resultCustomVerdictBlock.contains(dom.resultCustomVerdictEmpty)) {
         dom.resultCustomVerdictBlock.appendChild(dom.resultCustomVerdictEmpty);
