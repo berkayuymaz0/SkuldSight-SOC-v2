@@ -78,6 +78,8 @@ export const applyUiModePayloadSchema = z.object({
   mode: z.enum(['popup', 'sidepanel']),
 });
 
+export const clearScanCachePayloadSchema = z.undefined().optional();
+
 // ── Response schemas ─────────────────────────────────────────────────────────
 
 export { contentSettingsSchema } from '@/core/schemas/content-settings';
@@ -199,6 +201,7 @@ export interface ProtocolMap {
   TEST_VT_CONNECTION(data?: ApiKeyPayload): TestConnectionResponse;
   TEST_ABUSE_CONNECTION(data?: ApiKeyPayload): TestConnectionResponse;
   APPLY_UI_MODE(data: ApplyUiModePayload): ApplyUiModeResponse;
+  CLEAR_SCAN_CACHE(): OkResponse;
 }
 
 export const { sendMessage, onMessage } = defineExtensionMessaging<ProtocolMap>();
@@ -222,6 +225,7 @@ export const payloadSchemas = {
   TEST_VT_CONNECTION: apiKeyPayloadSchema,
   TEST_ABUSE_CONNECTION: apiKeyPayloadSchema,
   APPLY_UI_MODE: applyUiModePayloadSchema,
+  CLEAR_SCAN_CACHE: clearScanCachePayloadSchema,
 } as const satisfies Record<BackgroundMessageType, z.ZodTypeAny>;
 
 /** Gelen mesaj verisini ilgili payload şemasıyla doğrular; uyuşmazlıkta hata fırlatır. */

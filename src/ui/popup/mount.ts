@@ -62,9 +62,7 @@ import {
 import { hydrateUiIcons } from '@/shared/ui-icons';
 import { invalidateVtStatusCache } from '@/ui/popup/helpers/vt-status-cache';
 import { getHeimdallEnabled, setHeimdallEnabled } from '@/ui/popup/result/threat/render-context';
-import { isHeimdallEnabled } from '@/services/settings-heimdall';
-import { backfillCustomVerdictOnPayload } from '@/services/scan/presets-runtime';
-import type { ScanPayload } from '@/services/integrations/vt';
+import { backfillCustomVerdictOnPayload, isHeimdallEnabled } from '@/shared/heimdall';
 
 /** Feed sekmelerinde visibilitychange ile yeniden yükleme arası minimum süre. */
 const FEED_VISIBILITY_REFETCH_MS = 60_000;
@@ -76,7 +74,7 @@ function shouldRefetchFeedOnVisible(lastFetchAt: number): boolean {
 function applyHeimdallSettingFromStorage(enabled: boolean): void {
   setHeimdallEnabled(enabled);
   if (enabled && popupState.lastResultPayload?.ok) {
-    backfillCustomVerdictOnPayload(popupState.lastResultPayload as ScanPayload);
+    backfillCustomVerdictOnPayload(popupState.lastResultPayload);
   }
   if (popupState.lastResultPayload) {
     renderResult(popupState.lastResultPayload, { preserveScroll: true });

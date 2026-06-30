@@ -10,6 +10,7 @@ import {
 } from '@/services/integrations/abuse/abuse-parse';
 import { fetchVtQuotas, testVtApiConnection } from '@/services/integrations/vt';
 import { requestVtReanalysis, type VtReanalyzeMessage } from '@/services/scan/reanalyze';
+import { clearScanCache } from '@/services/scan/scan-cache';
 import { applyUiMode } from '@/services/settings-uimode';
 
 import type { MessageHandlerRegistrar } from './message-handler-registry';
@@ -100,5 +101,10 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     const mode = data.mode === 'sidepanel' ? 'sidepanel' : 'popup';
     await applyUiMode(mode);
     return { ok: true, mode };
+  });
+
+  register('CLEAR_SCAN_CACHE', async () => {
+    clearScanCache();
+    return { ok: true as const };
   });
 }

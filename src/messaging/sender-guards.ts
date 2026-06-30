@@ -38,6 +38,7 @@ export const MESSAGE_CONTEXT_MATRIX: Record<string, SenderContext[]> = {
   TEST_VT_CONNECTION: ['popup', 'options'],
   TEST_ABUSE_CONNECTION: ['options'],
   APPLY_UI_MODE: ['popup', 'options'],
+  CLEAR_SCAN_CACHE: ['options'],
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

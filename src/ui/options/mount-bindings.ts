@@ -19,8 +19,8 @@ import {
   storagePayloadFromPresets,
 } from '@/shared/presets';
 import { STORAGE_KEYS } from '@/shared/core';
-import { isHeimdallEnabled } from '@/services/settings-heimdall';
-import { clearScanCache } from '@/services/scan/scan-cache';
+import { isHeimdallEnabled } from '@/shared/heimdall';
+import { sendMessage } from '@/messaging/protocol';
 
 import { refreshAnalytics, renderAnalytics } from './analytics';
 import { showConfirm } from './confirm-dialog';
@@ -371,7 +371,7 @@ function bindForms(): void {
       [STORAGE_KEYS.heimdallEnabled]: !!dom.heimdallEnabled?.checked,
     })
       .then(() => {
-        clearScanCache();
+        void sendMessage('CLEAR_SCAN_CACHE');
         showToast(t('toastHeimdallSaved'));
         resetFormDirtyState('heimdall-form');
       })

@@ -17,7 +17,7 @@ import { renderAnalytics } from './analytics';
 import { resetFormDirtyState } from './form-dirty';
 import { refreshAllIntegrationStatus } from './integration-status';
 import { notifySetupChecklistRefresh } from './onboarding';
-import { isHeimdallEnabled } from '@/services/settings-heimdall';
+import { isHeimdallEnabled } from '@/shared/heimdall';
 import {
   ANALYTICS_KEY,
   COPY_SUMMARY_FIELDS_KEY,

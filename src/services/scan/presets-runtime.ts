@@ -1,5 +1,6 @@
 // Preset profili, VT ilişki önizlemesi ve payload zenginleştirme yardımcıları.
 
+import type { ScanResultPayload } from '@/core/schemas/ui-scan-payload';
 import { scoreIoc } from '@/core/scoring/engine';
 import type { IntegrationSignals } from '@/core/scoring/types';
 import type { DetectedIoc } from '@/core/ioc/detect';
@@ -24,6 +25,7 @@ import {
   type VtStats,
 } from '@/services/integrations/vt';
 import { storageGet } from '@/services/storage';
+import { backfillCustomVerdictOnPayload as backfillCustomVerdictOnPayloadShared } from '@/shared/heimdall';
 import { STORAGE_KEYS } from '@/shared/core';
 import {
   normalizeScanPresetsStorage,
@@ -138,21 +140,9 @@ export function wireCustomVerdict(
   payload.customVerdict = scoreIoc(buildIntegrationSignals(stats, payload, abuse));
 }
 
-function abuseEnrichmentFromPayload(payload: ScanPayload): AbuseEnrichmentResult | null {
-  const abuse = payload.abuseipdb;
-  if (!abuse || typeof abuse !== 'object') {
-    return null;
-  }
-  return abuse as AbuseEnrichmentResult;
-}
-
-/** Mevcut scan payload'a Heimdall verdict ekler (ayar açıldığında UI backfill). */
+/** Scan pipeline payload'ına Heimdall verdict ekler (shared backfill delegasyonu). */
 export function backfillCustomVerdictOnPayload(payload: ScanPayload): void {
-  if (!payload?.ok || payload.customVerdict) {
-    return;
-  }
-  const stats = payload.stats ?? extractStats(null);
-  wireCustomVerdict(payload, stats, abuseEnrichmentFromPayload(payload), true);
+  backfillCustomVerdictOnPayloadShared(payload as ScanResultPayload);
 }
 
 // VT ham yanıtından hero, tehdit bağlamı, sandbox ve engine breakdown alanlarını payload'a ekler.

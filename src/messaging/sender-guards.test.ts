@@ -95,6 +95,7 @@ describe('sender-guards', () => {
         'TEST_VT_CONNECTION',
         'TEST_ABUSE_CONNECTION',
         'APPLY_UI_MODE',
+        'CLEAR_SCAN_CACHE',
       ];
       for (const type of guarded) {
         expect(MESSAGE_CONTEXT_MATRIX[type]?.length).toBeGreaterThan(0);
