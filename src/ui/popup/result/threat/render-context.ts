@@ -27,6 +27,16 @@ export {
 export { renderEngineThreatBlock, renderHeroFromPayload } from './render-hero-engine';
 import { syncVtReanalyzeButton } from './render-vt-reanalyze';
 
+let heimdallEnabled = false;
+
+export function setHeimdallEnabled(enabled: boolean): void {
+  heimdallEnabled = enabled;
+}
+
+export function getHeimdallEnabled(): boolean {
+  return heimdallEnabled;
+}
+
 function updateHybridVerdict(payload: ScanResultPayload): void {
   if (!dom.resultVerdict) {
     return;
@@ -158,10 +168,29 @@ function appendCustomScoreMeter(parent: HTMLElement, score: number, level: strin
 }
 
 function renderCustomVerdictSection(payload: ScanResultPayload): void {
+  if (!heimdallEnabled) {
+    if (dom.resultCustomVerdictCard) {
+      dom.resultCustomVerdictCard.hidden = true;
+    }
+    setProviderPill(dom.resultCustomVerdictPill, '', '');
+    if (dom.resultCustomVerdictMeta) {
+      dom.resultCustomVerdictMeta.hidden = true;
+      dom.resultCustomVerdictMeta.textContent = '';
+    }
+    clearElement(dom.resultCustomVerdictReasons);
+    if (dom.resultCustomVerdictBlock) {
+      clearElement(dom.resultCustomVerdictBlock);
+    }
+    if (dom.resultCustomVerdictEmpty) {
+      dom.resultCustomVerdictEmpty.hidden = true;
+    }
+    return;
+  }
+
   const cv = payload.customVerdict;
   const hasData = hasCustomVerdictData(payload);
   if (dom.resultCustomVerdictCard) {
-    dom.resultCustomVerdictCard.hidden = !hasData;
+    dom.resultCustomVerdictCard.hidden = false;
   }
   if (!hasData || !dom.resultCustomVerdictBlock) {
     setProviderPill(dom.resultCustomVerdictPill, '', '');
@@ -171,7 +200,10 @@ function renderCustomVerdictSection(payload: ScanResultPayload): void {
     }
     clearElement(dom.resultCustomVerdictReasons);
     if (dom.resultCustomVerdictEmpty) {
-      dom.resultCustomVerdictEmpty.hidden = true;
+      dom.resultCustomVerdictEmpty.hidden = false;
+      if (!dom.resultCustomVerdictBlock.contains(dom.resultCustomVerdictEmpty)) {
+        dom.resultCustomVerdictBlock.appendChild(dom.resultCustomVerdictEmpty);
+      }
     }
     return;
   }
@@ -192,6 +224,7 @@ function renderCustomVerdictSection(payload: ScanResultPayload): void {
   }
   const reasons = Array.isArray(cv!.reasons) ? cv!.reasons : [];
   if (reasons.length && dom.resultCustomVerdictReasons) {
+    clearElement(dom.resultCustomVerdictReasons);
     reasons.forEach((reason) => {
       const li = document.createElement('li');
       li.className = 'result-extra-li';
@@ -303,7 +336,7 @@ export function renderThreatDashboard(payload: ScanResultPayload): void {
   syncAbuseCardVisibility(payload);
   syncVtReanalyzeButton(payload);
   renderCustomVerdictSection(payload);
-  const hasCustom = hasCustomVerdictData(payload);
+  const hasCustom = heimdallEnabled;
   const hasVt = renderResultChart(payload.stats, payload);
   const hasVtPanel = hasVt || !!payload.vtUnavailable;
   const hasAbuseData = isIp && !!payload.abuseipdb;

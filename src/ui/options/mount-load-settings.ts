@@ -17,6 +17,7 @@ import { renderAnalytics } from './analytics';
 import { resetFormDirtyState } from './form-dirty';
 import { refreshAllIntegrationStatus } from './integration-status';
 import { notifySetupChecklistRefresh } from './onboarding';
+import { isHeimdallEnabled } from '@/services/settings-heimdall';
 import {
   ANALYTICS_KEY,
   COPY_SUMMARY_FIELDS_KEY,
@@ -53,6 +54,7 @@ export async function loadInitialSettings(): Promise<void> {
     NOTIFY_CONTEXT_KEY,
     'vtContentIocBadges',
     STORAGE_KEYS.scanFullUrls,
+    STORAGE_KEYS.heimdallEnabled,
     'vtDomainBadgeBlacklist',
     'vtPopupTheme',
     ABUSE_API_KEY,
@@ -103,6 +105,11 @@ export async function loadInitialSettings(): Promise<void> {
   if (dom.blacklist) {
     dom.blacklist.value = String(data.vtDomainBadgeBlacklist || '');
   }
+  if (dom.heimdallEnabled) {
+    dom.heimdallEnabled.checked = isHeimdallEnabled(data[STORAGE_KEYS.heimdallEnabled]);
+  }
+  resetFormDirtyState('page-badges-form');
+  resetFormDirtyState('heimdall-form');
 
   setCopySummaryFieldsToForm(data[COPY_SUMMARY_FIELDS_KEY]);
   renderPresetInputs(normalizeScanPresetsStorage(data[SCAN_PRESETS_KEY]));

@@ -61,12 +61,26 @@ import {
 } from '@/ui/popup/ui-helpers';
 import { hydrateUiIcons } from '@/shared/ui-icons';
 import { invalidateVtStatusCache } from '@/ui/popup/helpers/vt-status-cache';
+import { getHeimdallEnabled, setHeimdallEnabled } from '@/ui/popup/result/threat/render-context';
+import { isHeimdallEnabled } from '@/services/settings-heimdall';
+import { backfillCustomVerdictOnPayload } from '@/services/scan/presets-runtime';
+import type { ScanPayload } from '@/services/integrations/vt';
 
 /** Feed sekmelerinde visibilitychange ile yeniden yükleme arası minimum süre. */
 const FEED_VISIBILITY_REFETCH_MS = 60_000;
 
 function shouldRefetchFeedOnVisible(lastFetchAt: number): boolean {
   return !lastFetchAt || Date.now() - lastFetchAt >= FEED_VISIBILITY_REFETCH_MS;
+}
+
+function applyHeimdallSettingFromStorage(enabled: boolean): void {
+  setHeimdallEnabled(enabled);
+  if (enabled && popupState.lastResultPayload?.ok) {
+    backfillCustomVerdictOnPayload(popupState.lastResultPayload as ScanPayload);
+  }
+  if (popupState.lastResultPayload) {
+    renderResult(popupState.lastResultPayload, { preserveScroll: true });
+  }
 }
 /** Kayıtlı dil, tema, tarama preset'i ve bekleyen sayfa-içi taramayı storage'dan yükler. */
 async function initLangAndUi(): Promise<void> {
@@ -80,6 +94,7 @@ async function initLangAndUi(): Promise<void> {
     CONTEXT_SCAN_RESULT_KEY,
     COPY_SUMMARY_FIELDS_KEY,
     'vtBatchUseAbuse',
+    STORAGE_KEYS.heimdallEnabled,
   ]);
 
   const v = data.vtUiLang === 'tr' ? 'tr' : 'en';
@@ -98,6 +113,7 @@ async function initLangAndUi(): Promise<void> {
     data[POPUP_ACTIVE_TAB_KEY] === 'news' ? 'news' : data[POPUP_ACTIVE_TAB_KEY] === 'usom' ? 'usom' : 'scan';
   const pendingRow = data[CONTEXT_SCAN_RESULT_KEY] as { payload?: ScanResultPayload } | undefined;
   popupState.copySummaryFields = normalizeCopySummaryFields(data[COPY_SUMMARY_FIELDS_KEY]);
+  setHeimdallEnabled(isHeimdallEnabled(data[STORAGE_KEYS.heimdallEnabled]));
   popupState.batchUseAbuse = data.vtBatchUseAbuse !== false;
   setPopupTheme(data.vtPopupTheme === 'light' ? 'light' : 'dark', false);
   resetScanPanelOnOpen();
@@ -241,6 +257,11 @@ function wireEventListeners(): void {
     if (area === 'local' && changes.vtBatchUseAbuse) {
       popupState.batchUseAbuse = changes.vtBatchUseAbuse.newValue !== false;
     }
+    if (area === 'local' && changes[STORAGE_KEYS.heimdallEnabled]) {
+      applyHeimdallSettingFromStorage(
+        isHeimdallEnabled(changes[STORAGE_KEYS.heimdallEnabled].newValue),
+      );
+    }
     if (area === 'local' && changes[STORAGE_KEYS.newsSourcePrefs]) {
       const newsSourcePrefsChange = changes[STORAGE_KEYS.newsSourcePrefs];
       if (newsSourcePrefsChange) {
@@ -287,6 +308,12 @@ function wireEventListeners(): void {
       void updateQueueBadge();
       void loadRecentList();
       void loadBatchHistoryList();
+      void storageGet([STORAGE_KEYS.heimdallEnabled]).then((data) => {
+        const nextEnabled = isHeimdallEnabled(data[STORAGE_KEYS.heimdallEnabled]);
+        if (nextEnabled !== getHeimdallEnabled()) {
+          applyHeimdallSettingFromStorage(nextEnabled);
+        }
+      });
       if (popupState.activeTab === 'news' && shouldRefetchFeedOnVisible(popupState.lastNewsFetchAt)) {
         void loadNews(false);
       }

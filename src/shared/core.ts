@@ -20,6 +20,7 @@ export const STORAGE_KEYS = {
   analytics: 'vtAnalytics',
   uiMode: 'vtUiMode',
   scanFullUrls: 'vtScanFullUrls',
+  heimdallEnabled: 'vtHeimdallEnabled',
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

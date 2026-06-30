@@ -26,6 +26,7 @@ import {
   presetToRuntimeFlags,
   type ScanPresetKind,
 } from '@/shared/presets';
+import { isHeimdallEnabled } from '@/services/settings-heimdall';
 
 import { buildAbuseOnlyIpPayload, gatherIpProviderData } from './ip-providers';
 import {
@@ -115,13 +116,20 @@ async function fetchUrlObject(
   return vtFetch(`/urls/${encodeURIComponent(fetchId)}`, { method: 'GET' }, meta);
 }
 
+async function readHeimdallEnabledFlag(): Promise<boolean> {
+  const data = await storageGet([STORAGE_KEYS.heimdallEnabled]);
+  return isHeimdallEnabled(data[STORAGE_KEYS.heimdallEnabled]);
+}
+
 // Sınıflandırılmış IoC için VT/Abuse sağlayıcılarını preset'e göre çağırır, skorlar ve ScanPayload birleştirir.
 export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Promise<ScanPayload> {
+  const settingsData = await storageGet([STORAGE_KEYS.scanFullUrls, STORAGE_KEYS.heimdallEnabled]);
+  const heimdallEnabled = isHeimdallEnabled(settingsData[STORAGE_KEYS.heimdallEnabled]);
+
   if (detected.kind === 'url') {
-    const data = await storageGet([STORAGE_KEYS.scanFullUrls]);
     detected = {
       kind: detected.kind,
-      value: prepareUrlForExternalScan(detected.value, data.vtScanFullUrls === true),
+      value: prepareUrlForExternalScan(detected.value, settingsData[STORAGE_KEYS.scanFullUrls] === true),
     };
   }
 
@@ -140,7 +148,7 @@ export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Pr
     scanFlags = presetToRuntimeFlags(presetProfile);
   }
 
-  const cacheKey = buildScanCacheKey(detected, presetProfile, opts);
+  const cacheKey = buildScanCacheKey(detected, presetProfile, opts, heimdallEnabled);
   const cached = getCachedScanResult(cacheKey);
   if (cached) {
     return cached;
@@ -156,7 +164,13 @@ export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Pr
       data = ipProviders.vtData;
       abuseEnrichment = ipProviders.abuseEnrichment;
       if (!data) {
-        const abuseOnly = buildAbuseOnlyIpPayload(detected, abuseEnrichment, ipProviders.vtError);
+        const heimdallForAbuseOnly = await readHeimdallEnabledFlag();
+        const abuseOnly = buildAbuseOnlyIpPayload(
+          detected,
+          abuseEnrichment,
+          ipProviders.vtError,
+          heimdallForAbuseOnly,
+        );
         setCachedScanResult(cacheKey, abuseOnly);
         return abuseOnly;
       }
@@ -199,7 +213,8 @@ export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Pr
   if (detected.kind === 'ip') {
     mergeAbuseIntoIpPayload(payload as AbuseIpPayload, abuseEnrichment);
   }
-  wireCustomVerdict(payload, stats, abuseEnrichment);
+  const heimdallAtScore = await readHeimdallEnabledFlag();
+  wireCustomVerdict(payload, stats, abuseEnrichment, heimdallAtScore);
 
   if (skipExtras) {
     setCachedScanResult(cacheKey, payload);

@@ -37,6 +37,7 @@ export interface OptionsDom {
   btnResetVtPresets: HTMLButtonElement | null;
   btnResetAbusePresets: HTMLButtonElement | null;
   pageBadgesForm: HTMLFormElement | null;
+  heimdallForm: HTMLFormElement | null;
   copySummaryForm: HTMLFormElement | null;
   btnCopySummaryTemplateReset: HTMLButtonElement | null;
   btnCopyPresetMinimal: HTMLButtonElement | null;
@@ -58,6 +59,7 @@ export interface OptionsDom {
   notifyNews: HTMLInputElement | null;
   notifyContext: HTMLInputElement | null;
   contentIocBadges: HTMLInputElement | null;
+  heimdallEnabled: HTMLInputElement | null;
   scanFullUrls: HTMLInputElement | null;
   blacklist: HTMLTextAreaElement | null;
   btnClearHistory: HTMLButtonElement | null;
@@ -135,6 +137,7 @@ export const dom: OptionsDom = {
   btnResetVtPresets: document.getElementById('btn-reset-vt-presets') as HTMLButtonElement | null,
   btnResetAbusePresets: document.getElementById('btn-reset-abuse-presets') as HTMLButtonElement | null,
   pageBadgesForm: document.getElementById('page-badges-form') as HTMLFormElement | null,
+  heimdallForm: document.getElementById('heimdall-form') as HTMLFormElement | null,
   copySummaryForm: document.getElementById('copy-summary-form') as HTMLFormElement | null,
   btnCopySummaryTemplateReset: document.getElementById(
     'btn-copy-summary-template-reset',
@@ -158,6 +161,7 @@ export const dom: OptionsDom = {
   notifyNews: document.getElementById('notify-news') as HTMLInputElement | null,
   notifyContext: document.getElementById('notify-context') as HTMLInputElement | null,
   contentIocBadges: document.getElementById('content-ioc-badges') as HTMLInputElement | null,
+  heimdallEnabled: document.getElementById('heimdall-enabled') as HTMLInputElement | null,
   scanFullUrls: document.getElementById('scan-full-urls') as HTMLInputElement | null,
   blacklist: document.getElementById('domain-badge-blacklist') as HTMLTextAreaElement | null,
   btnClearHistory: document.getElementById('btn-clear-history') as HTMLButtonElement | null,

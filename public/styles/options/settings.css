@@ -1161,3 +1161,39 @@ textarea.blacklist-input:focus {
     box-shadow: var(--shadow-sm);
   }
 }
+
+.section-head-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.feature-wip-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  background: rgba(251, 191, 36, 0.12);
+  color: #fcd34d;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+html[data-theme="light"] .feature-wip-badge {
+  color: #b45309;
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.32);
+}
+
+.heimdall-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+

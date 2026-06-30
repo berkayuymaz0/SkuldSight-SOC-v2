@@ -19,6 +19,8 @@ import {
   storagePayloadFromPresets,
 } from '@/shared/presets';
 import { STORAGE_KEYS } from '@/shared/core';
+import { isHeimdallEnabled } from '@/services/settings-heimdall';
+import { clearScanCache } from '@/services/scan/scan-cache';
 
 import { refreshAnalytics, renderAnalytics } from './analytics';
 import { showConfirm } from './confirm-dialog';
@@ -190,6 +192,7 @@ function bindStorageListener(): void {
     }
     if (changes.vtContentIocBadges && dom.contentIocBadges) {
       dom.contentIocBadges.checked = changes.vtContentIocBadges.newValue !== false;
+      resetFormDirtyState('page-badges-form');
     }
     const scanFullUrlsChange = changes[STORAGE_KEYS.scanFullUrls];
     if (scanFullUrlsChange && dom.scanFullUrls) {
@@ -197,6 +200,12 @@ function bindStorageListener(): void {
     }
     if (changes.vtDomainBadgeBlacklist && dom.blacklist) {
       dom.blacklist.value = String(changes.vtDomainBadgeBlacklist.newValue || '');
+      resetFormDirtyState('page-badges-form');
+    }
+    const heimdallEnabledChange = changes[STORAGE_KEYS.heimdallEnabled];
+    if (heimdallEnabledChange && dom.heimdallEnabled) {
+      dom.heimdallEnabled.checked = isHeimdallEnabled(heimdallEnabledChange.newValue);
+      resetFormDirtyState('heimdall-form');
     }
     if (changes[COPY_SUMMARY_FIELDS_KEY]) {
       setCopySummaryFieldsToForm(changes[COPY_SUMMARY_FIELDS_KEY].newValue);
@@ -351,6 +360,22 @@ function bindForms(): void {
         resetFormDirtyState('page-badges-form');
       })
       .catch(() => showToast(chromeErrorMessage(t('toastErrPageBadgesSave'))))
+      .finally(() => setButtonBusy(submitBtn, false));
+  });
+
+  dom.heimdallForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const submitBtn = dom.heimdallForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
+    setButtonBusy(submitBtn, true);
+    void storageSet({
+      [STORAGE_KEYS.heimdallEnabled]: !!dom.heimdallEnabled?.checked,
+    })
+      .then(() => {
+        clearScanCache();
+        showToast(t('toastHeimdallSaved'));
+        resetFormDirtyState('heimdall-form');
+      })
+      .catch(() => showToast(chromeErrorMessage(t('toastErrHeimdallSave'))))
       .finally(() => setButtonBusy(submitBtn, false));
   });
 

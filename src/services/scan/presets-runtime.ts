@@ -11,6 +11,7 @@ import {
   extractMitreFromFileAttributes,
   extractReputation,
   extractSandboxVerdicts,
+  extractStats,
   extractThreatContext,
   extractThreatSeverity,
   formatAnalysisFreshness,
@@ -129,8 +130,29 @@ export function wireCustomVerdict(
   payload: ScanPayload,
   stats: VtStats,
   abuse: AbuseEnrichmentResult | null,
+  enabled: boolean,
 ): void {
+  if (!enabled) {
+    return;
+  }
   payload.customVerdict = scoreIoc(buildIntegrationSignals(stats, payload, abuse));
+}
+
+function abuseEnrichmentFromPayload(payload: ScanPayload): AbuseEnrichmentResult | null {
+  const abuse = payload.abuseipdb;
+  if (!abuse || typeof abuse !== 'object') {
+    return null;
+  }
+  return abuse as AbuseEnrichmentResult;
+}
+
+/** Mevcut scan payload'a Heimdall verdict ekler (ayar açıldığında UI backfill). */
+export function backfillCustomVerdictOnPayload(payload: ScanPayload): void {
+  if (!payload?.ok || payload.customVerdict) {
+    return;
+  }
+  const stats = payload.stats ?? extractStats(null);
+  wireCustomVerdict(payload, stats, abuseEnrichmentFromPayload(payload), true);
 }
 
 // VT ham yanıtından hero, tehdit bağlamı, sandbox ve engine breakdown alanlarını payload'a ekler.

@@ -18,6 +18,7 @@ export function buildScanCacheKey(
   detected: DetectedIoc,
   presetProfile: ScanPresetKind | null,
   opts: ScanOptions,
+  heimdallEnabled = false,
 ): string {
   return [
     detected.kind,
@@ -26,6 +27,7 @@ export function buildScanCacheKey(
     opts.skipExtras ? '1' : '0',
     opts.includeAbuse === false ? '0' : '1',
     opts.skipPolling ? '1' : '0',
+    heimdallEnabled ? '1' : '0',
   ].join('|');
 }
 
@@ -56,4 +58,9 @@ export function setCachedScanResult(key: string, result: ScanPayload): void {
     }
     scanCache.delete(oldest);
   }
+}
+
+/** Tüm in-memory scan cache girdilerini temizler (Heimdall toggle vb.). */
+export function clearScanCache(): void {
+  scanCache.clear();
 }

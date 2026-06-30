@@ -62,10 +62,12 @@ vi.mock('./presets-runtime', () => ({
 }));
 
 import { handleScanInput, runScanPrepared, scanIoc } from './orchestrator';
+import { clearScanCache } from './scan-cache';
 
 describe('scan orchestrator', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearScanCache();
     storageGet.mockResolvedValue({});
     loadScanPresetProfile.mockResolvedValue('quick');
     vtFetch.mockResolvedValue({
@@ -103,7 +105,17 @@ describe('scan orchestrator', () => {
     );
     expect(loadScanPresetProfile).not.toHaveBeenCalled();
     expect(enrichScanPayload).toHaveBeenCalled();
-    expect(wireCustomVerdict).toHaveBeenCalled();
+    expect(wireCustomVerdict).toHaveBeenCalledWith(expect.anything(), expect.anything(), null, false);
+  });
+
+  it('runs domain scan with Heimdall when enabled in storage', async () => {
+    detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
+    storageGet.mockResolvedValue({ vtHeimdallEnabled: true });
+
+    const result = await runScanPrepared('example.com', { skipExtras: true });
+
+    expect(result.ok).toBe(true);
+    expect(wireCustomVerdict).toHaveBeenCalledWith(expect.anything(), expect.anything(), null, true);
   });
 
   it('reports queue metadata when scan queue has pending work', async () => {
@@ -134,8 +146,47 @@ describe('scan orchestrator', () => {
 
     const payload = await scanIoc({ kind: 'ip', value: '8.8.8.8' }, { skipExtras: true });
 
-    expect(buildAbuseOnlyIpPayload).toHaveBeenCalled();
+    expect(buildAbuseOnlyIpPayload).toHaveBeenCalledWith(
+      { kind: 'ip', value: '8.8.8.8' },
+      { enabled: true },
+      { errorKey: 'errorVtUnavailable' },
+      false,
+    );
     expect(payload.ok).toBe(true);
     expect(payload.vtUnavailable).toBe(true);
+  });
+
+  it('passes Heimdall enabled flag to abuse-only IP payload', async () => {
+    storageGet.mockResolvedValue({ vtHeimdallEnabled: true });
+    gatherIpProviderData.mockResolvedValue({
+      vtData: null,
+      abuseEnrichment: { ok: true, score: 0 },
+      vtError: null,
+    });
+
+    const { buildAbuseOnlyIpPayload } = await import('./ip-providers');
+    vi.mocked(buildAbuseOnlyIpPayload).mockReturnValue({
+      ok: true,
+      ioc: '1.1.1.1',
+      iocKind: 'ip',
+    });
+
+    await scanIoc({ kind: 'ip', value: '1.1.1.1' }, { skipExtras: true });
+
+    expect(buildAbuseOnlyIpPayload).toHaveBeenCalledWith(
+      { kind: 'ip', value: '1.1.1.1' },
+      { ok: true, score: 0 },
+      null,
+      true,
+    );
+  });
+
+  it('treats missing Heimdall storage key as disabled', async () => {
+    storageGet.mockResolvedValue({});
+    detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
+
+    await runScanPrepared('example.com', { skipExtras: true });
+
+    expect(wireCustomVerdict).toHaveBeenCalledWith(expect.anything(), expect.anything(), null, false);
   });
 });

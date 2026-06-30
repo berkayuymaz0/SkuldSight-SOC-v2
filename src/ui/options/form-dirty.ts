@@ -13,6 +13,7 @@ const TRACKED_FORM_IDS = [
   'vt-presets-form',
   'abuse-presets-form',
   'page-badges-form',
+  'heimdall-form',
   'copy-summary-form',
   'news-sources-form',
 ] as const;

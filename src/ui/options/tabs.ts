@@ -5,13 +5,13 @@ import { storageGet, storageSet } from '@/shared/storage-gateway';
 import { confirmDiscardUnsavedChanges } from './form-dirty';
 import { updateIntegrationTabBadge } from './integration-status';
 
-export type OptionsTabId = 'analytics' | 'integrations' | 'general' | 'page-badges' | 'news-sources' | 'data';
+export type OptionsTabId = 'analytics' | 'integrations' | 'heimdall' | 'general' | 'page-badges' | 'news-sources' | 'data';
 export type IntegrationTabId = 'vt' | 'abuse';
 
 export const OPTIONS_ACTIVE_TAB_KEY = 'vtOptionsActiveTab';
 export const OPTIONS_INTEGRATION_TAB_KEY = 'vtOptionsIntegrationTab';
 
-const VALID_TABS: OptionsTabId[] = ['analytics', 'integrations', 'general', 'page-badges', 'news-sources', 'data'];
+const VALID_TABS: OptionsTabId[] = ['analytics', 'integrations', 'heimdall', 'general', 'page-badges', 'news-sources', 'data'];
 const VALID_INTEGRATION_TABS: IntegrationTabId[] = ['vt', 'abuse'];
 
 let activeTab: OptionsTabId = 'analytics';

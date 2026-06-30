@@ -114,6 +114,7 @@ export function buildAbuseOnlyIpPayload(
   detected: DetectedIoc,
   abuse: AbuseEnrichmentResult | null,
   vtError: VtApiError | null,
+  heimdallEnabled = false,
 ): ScanPayload {
   const stats = extractStats(null);
   const payload: ScanPayload = {
@@ -133,6 +134,6 @@ export function buildAbuseOnlyIpPayload(
   }
   mergeAbuseIntoIpPayload(payload as AbuseIpPayload, abuse);
   (payload as { threatLevelVt?: string }).threatLevelVt = 'unknown';
-  wireCustomVerdict(payload, stats, abuse);
+  wireCustomVerdict(payload, stats, abuse, heimdallEnabled);
   return payload;
 }
