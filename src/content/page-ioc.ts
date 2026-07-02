@@ -5,12 +5,10 @@ import type { ContentSettings } from '@/content/content-settings';
 import { isPublicRoutableIp, normalizeCopySummaryFields } from '@/shared/ioc';
 
 import { createContentBadgeIcon } from '@/shared/ui-icons';
+import { IPV4_FULL_RE } from '@/core/ioc/patterns/ip';
 import { payloadToBadgeRisk } from '@/content/content-utils';
 import {
   BADGE_ATTR_BY_KIND,
-  COMBINED_IP_RE,
-  DOMAIN_TEXT_RE,
-  IPV4_FULL_RE,
   cs,
   type ContentIocKind,
   type ContentScanResult,
@@ -88,21 +86,6 @@ export function isCurrentPageBlacklisted(): boolean {
     }
   }
   return false;
-}
-
-/** Metinde yakalanan hostname'in gerçek bir domain adayı olup olmadığını doğrular (localhost/IP hariç). */
-export function isDomainCandidate(hostname: unknown): boolean {
-  const host = String(hostname ?? '').trim().toLowerCase();
-  if (!host || host.length > 253) {
-    return false;
-  }
-  if (host === 'localhost') {
-    return false;
-  }
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
-    return false;
-  }
-  return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host);
 }
 
 /** Tam eşleşen IPv4 adresi formatını doğrular. */
@@ -244,4 +227,3 @@ export function createBadge(kind: ContentIocKind, value: string): HTMLButtonElem
   return btn;
 }
 
-export { DOMAIN_TEXT_RE, COMBINED_IP_RE };

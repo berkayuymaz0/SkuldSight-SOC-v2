@@ -2,16 +2,9 @@
 
 import type { CopySummaryFields } from '@/shared/ioc';
 import type { SummaryPayload } from '@/shared/summary';
+import type { ContentIocKind } from '@/core/ioc/extract/types';
 
-export type ContentIocKind = 'domain' | 'ip' | 'url' | 'file';
-
-export interface IocRange {
-  start: number;
-  end: number;
-  value: string;
-  kind: ContentIocKind;
-  display?: string;
-}
+export type { ContentIocKind, IocRange } from '@/core/ioc/extract/types';
 
 export interface AbusePanelData {
   ok?: boolean;
@@ -72,22 +65,6 @@ export const MAX_TEXT_NODES_PER_FLUSH = 400;
 export const MAX_MUTATION_ROOTS_PER_FLUSH = 60;
 export const INLINE_SCAN_CACHE_MAX = 50;
 export const DOMAIN_SCAN_DEBOUNCE_MS = 120;
-
-export const DOMAIN_TEXT_RE =
-  /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\b/gi;
-
-export const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
-export const IPV4_FULL_RE = new RegExp(
-  '^(?:' + IPV4_OCTET + ')(?:\\.(?:' + IPV4_OCTET + ')){3}$',
-);
-export const COMBINED_IP_RE = new RegExp(
-  '\\b' +
-    IPV4_OCTET +
-    '(?:\\.' +
-    IPV4_OCTET +
-    '){3}\\b|\\b(?:(?:[A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}|(?:[A-Fa-f0-9]{1,4}:){1,7}:|(?:[A-Fa-f0-9]{1,4}:){1,6}:[A-Fa-f0-9]{1,4}|(?:[A-Fa-f0-9]{1,4}:){1,5}(?::[A-Fa-f0-9]{1,4}){1,2}|(?:[A-Fa-f0-9]{1,4}:){1,4}(?::[A-Fa-f0-9]{1,4}){1,3}|(?:[A-Fa-f0-9]{1,4}:){1,3}(?::[A-Fa-f0-9]{1,4}){1,4}|(?:[A-Fa-f0-9]{1,4}:){1,2}(?::[A-Fa-f0-9]{1,4}){1,5}|[A-Fa-f0-9]{1,4}:(?:(?::[A-Fa-f0-9]{1,4}){1,6})|:(?:(?::[A-Fa-f0-9]{1,4}){1,7}|:))\\b',
-  'g',
-);
 
 /** Modüller arası paylaşılan, değiştirilebilir content script çalışma zamanı durumu. */
 export const cs = {

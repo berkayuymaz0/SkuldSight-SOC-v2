@@ -16,6 +16,7 @@ import {
   URL_TOKEN_ATTR,
   cs,
 } from '@/content/state';
+import { textMayContainIoc } from '@/core/ioc/extract/registry';
 import { isCurrentPageBlacklisted } from '@/content/page-ioc';
 import { clearDomainDecorations, hideDomainPanel } from '@/content/panel/index';
 import {
@@ -66,14 +67,6 @@ function decorateTextNodeWithIocs(textNode: Text): boolean {
   return true;
 }
 
-/** Metin düğümünün IoC içerme ihtimali var mı diye hızlı ön filtre uygular (tam tarama öncesi). */
-function textNodeMayContainIoc(text: string): boolean {
-  const s = String(text || '');
-  return /https?:\/\/|hxxps?:\/\/|hxxp:\/\/|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:[a-z0-9-]+\.)+[a-z]{2,63}\b|[a-fA-F0-9]{32,64}|(?:[A-Fa-f0-9]{1,4}:){2,}|::[A-Fa-f0-9]/i.test(
-    s,
-  );
-}
-
 /** Verilen kök altındaki görünür metin düğümlerini tarayıp IoC badge'leri ekler. */
 function processVisibleTextIocs(root: Node | null): void {
   const base =
@@ -93,7 +86,7 @@ function processVisibleTextIocs(root: Node | null): void {
     if (!(n instanceof Text) || shouldSkipTextNode(n)) {
       continue;
     }
-    if (!textNodeMayContainIoc(n.nodeValue || '')) {
+    if (!textMayContainIoc(n.nodeValue || '')) {
       continue;
     }
     nodes.push(n);

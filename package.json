@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "npm run sync:html && wxt",
+    "fixture": "npx --yes serve fixtures -p 8765",
     "build": "npm run sync:html && wxt build",
     "sync:html": "node scripts/sync-sidepanel-html.mjs",
     "zip": "wxt zip",
@@ -21,6 +22,7 @@
     "@webext-core/storage": "^1.2.1",
     "ky": "^2.0.2",
     "p-queue": "^9.3.0",
+    "tldts": "^7.4.6",
     "zod": "^4.0.0"
   },
   "devDependencies": {

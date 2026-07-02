@@ -99,6 +99,28 @@ describe('detectIoc', () => {
       kind: 'domain',
       value: 'sub.example.co.uk',
     });
+    expect(detectIoc('user.github.io')).toEqual({
+      kind: 'domain',
+      value: 'user.github.io',
+    });
+  });
+
+  it('rejects file-extension and email false positives (extract parity)', () => {
+    expect(detectIoc('readme.txt')).toEqual({
+      kind: 'unknown',
+      value: 'readme.txt',
+      reason: 'no-match',
+    });
+    expect(detectIoc('report.pdf')).toEqual({
+      kind: 'unknown',
+      value: 'report.pdf',
+      reason: 'no-match',
+    });
+    expect(detectIoc('berkay.uymaz@gmail.com')).toEqual({
+      kind: 'unknown',
+      value: 'berkay.uymaz@gmail.com',
+      reason: 'no-match',
+    });
   });
 
   it('returns unknown for unmatched input', () => {

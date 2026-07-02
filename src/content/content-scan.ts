@@ -2,14 +2,12 @@
 
 import { sendToBackground } from '@/content/send-to-background';
 
-import { findFileHashesInText, findUrlsInText, overlapsAny } from '@/content/content-utils';
+import { collectIocRanges } from '@/core/ioc/extract/collect-ranges';
 import {
   applyBadgeRiskStateForAll,
   createBadge,
   ct,
   inlineCacheKey,
-  isDomainCandidate,
-  isSupportedPublicIP,
 } from '@/content/page-ioc';
 import {
   attachPanelHandlers,
@@ -23,9 +21,7 @@ import {
 } from '@/content/panel/index';
 import {
   BADGE_ATTR_BY_KIND,
-  COMBINED_IP_RE,
   DOMAIN_BTN_ATTR,
-  DOMAIN_TEXT_RE,
   DOMAIN_TOKEN_ATTR,
   HASH_BTN_ATTR,
   HASH_TOKEN_ATTR,
@@ -38,6 +34,8 @@ import {
   type ContentScanResult,
   type IocRange,
 } from '@/content/state';
+
+export { collectIocRanges };
 
 /** Service worker uykuya geçmiş olabilir; tarama öncesi kuyruk sorgusuyla uyandırır. */
 function wakeServiceWorkerThen(callback: () => void): void {
@@ -210,56 +208,6 @@ export function shouldSkipTextNode(node: Text | null): boolean {
     return true;
   }
   return false;
-}
-
-/** Metin parçasındaki URL, IP, domain ve dosya hash aralıklarını çakışmasız biçimde toplar. */
-export function collectIocRanges(original: string): IocRange[] {
-  const occupied: Array<{ start: number; end: number }> = [];
-  const ranges: IocRange[] = [];
-  function addRange(r: IocRange): void {
-    if (overlapsAny(r, occupied)) {
-      return;
-    }
-    occupied.push(r);
-    ranges.push(r);
-  }
-
-  findUrlsInText(original).forEach((u) => {
-    addRange({ start: u.start, end: u.end, value: u.value, kind: 'url' });
-  });
-
-  COMBINED_IP_RE.lastIndex = 0;
-  let m: RegExpExecArray | null = null;
-  while ((m = COMBINED_IP_RE.exec(original))) {
-    const ip = m[0];
-    if (!isSupportedPublicIP(ip)) {
-      continue;
-    }
-    addRange({ start: m.index, end: m.index + ip.length, value: ip, kind: 'ip' });
-  }
-
-  DOMAIN_TEXT_RE.lastIndex = 0;
-  while ((m = DOMAIN_TEXT_RE.exec(original))) {
-    const full = m[0];
-    const start = m.index;
-    const end = start + full.length;
-    const beforeCh = start > 0 ? original[start - 1] : '';
-    if (beforeCh === '@') {
-      continue;
-    }
-    const domain = full.toLowerCase();
-    if (!isDomainCandidate(domain)) {
-      continue;
-    }
-    addRange({ start, end, value: domain, kind: 'domain', display: full });
-  }
-
-  findFileHashesInText(original).forEach((h) => {
-    addRange({ start: h.start, end: h.end, value: h.value, kind: 'file' });
-  });
-
-  ranges.sort((a, b) => a.start - b.start);
-  return ranges;
 }
 
 /** IoC aralığı için tıklanabilir badge oluşturur ve tıklama olayını bağlar. */
