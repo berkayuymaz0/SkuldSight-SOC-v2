@@ -5,6 +5,7 @@ import { scoreIoc } from '@/core/scoring/engine';
 import type { IntegrationSignals } from '@/core/scoring/types';
 import type { DetectedIoc } from '@/core/ioc/detect';
 import { abuseThreatFromScore, type AbuseEnrichmentResult } from '@/services/integrations/abuse';
+import { usomThreatFromCriticality, type UsomLookupResult } from '@/services/feeds/usom-address';
 import {
   buildHeroSummary,
   extractEngineBreakdown,
@@ -102,6 +103,7 @@ export function buildIntegrationSignals(
   stats: VtStats,
   payload: ScanPayload,
   abuse: AbuseEnrichmentResult | null,
+  usom: UsomLookupResult | null = null,
 ): IntegrationSignals {
   const signals: IntegrationSignals = {
     vt: {
@@ -124,20 +126,29 @@ export function buildIntegrationSignals(
       threatLevel: abuseThreatFromScore(abuse.score),
     };
   }
+  if (usom && usom.ok && usom.listed) {
+    signals.usom = {
+      ok: true,
+      listed: true,
+      criticality: usom.criticality ?? null,
+      threatLevel: usomThreatFromCriticality(usom.criticality),
+    };
+  }
   return signals;
 }
 
-// VT/Abuse sinyallerinden custom verdict skorunu payload'a yazar.
+// VT/Abuse/USOM sinyallerinden custom verdict skorunu payload'a yazar.
 export function wireCustomVerdict(
   payload: ScanPayload,
   stats: VtStats,
   abuse: AbuseEnrichmentResult | null,
+  usom: UsomLookupResult | null,
   enabled: boolean,
 ): void {
   if (!enabled) {
     return;
   }
-  payload.customVerdict = scoreIoc(buildIntegrationSignals(stats, payload, abuse));
+  payload.customVerdict = scoreIoc(buildIntegrationSignals(stats, payload, abuse, usom));
 }
 
 /** Scan pipeline payload'ına Heimdall verdict ekler (shared backfill delegasyonu). */

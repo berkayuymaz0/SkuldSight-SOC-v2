@@ -214,7 +214,7 @@ export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Pr
     mergeAbuseIntoIpPayload(payload as AbuseIpPayload, abuseEnrichment);
   }
   const heimdallAtScore = await readHeimdallEnabledFlag();
-  wireCustomVerdict(payload, stats, abuseEnrichment, heimdallAtScore);
+  wireCustomVerdict(payload, stats, abuseEnrichment, null, heimdallAtScore);
 
   if (skipExtras) {
     setCachedScanResult(cacheKey, payload);

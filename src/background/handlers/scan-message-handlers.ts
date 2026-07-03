@@ -3,14 +3,19 @@
 import type { GetReturnType } from '@webext-core/messaging';
 
 import type { ProtocolMap } from '@/messaging/protocol';
-import { enrichAbuseForIp, testAbuseApiConnection } from '@/services/integrations/abuse';
+import { lookupUsomForIoc, mergeUsomIntoScanPayload } from '@/services/feeds/usom-address';
+import { enrichAbuseForIp, testAbuseApiConnection, type AbuseEnrichmentResult } from '@/services/integrations/abuse';
 import {
   abuseThreatFromScore,
   combineIpThreatLevel,
 } from '@/services/integrations/abuse/abuse-parse';
-import { fetchVtQuotas, testVtApiConnection } from '@/services/integrations/vt';
+import { extractStats, fetchVtQuotas, testVtApiConnection, type ScanPayload, type VtStats } from '@/services/integrations/vt';
 import { requestVtReanalysis, type VtReanalyzeMessage } from '@/services/scan/reanalyze';
+import { wireCustomVerdict } from '@/services/scan/presets-runtime';
 import { clearScanCache } from '@/services/scan/scan-cache';
+import { isHeimdallEnabled } from '@/services/settings-heimdall';
+import { storageGet } from '@/services/storage';
+import { STORAGE_KEYS } from '@/shared/core';
 import { applyUiMode } from '@/services/settings-uimode';
 
 import type { MessageHandlerRegistrar } from './message-handler-registry';
@@ -67,6 +72,60 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
       threatLevelAbuse,
       threatLevel,
     } as GetReturnType<ProtocolMap['ENRICH_ABUSE_FOR_IP']>;
+  });
+
+  register('ENRICH_USOM_FOR_IOC', async (data) => {
+    const ioc = String(data.ioc ?? '').trim();
+    const iocKind = data.iocKind;
+    if (!ioc || !iocKind) {
+      return { ok: false, error: 'missing_ioc' } as GetReturnType<ProtocolMap['ENRICH_USOM_FOR_IOC']>;
+    }
+
+    let usom;
+    try {
+      usom = await lookupUsomForIoc(ioc, iocKind);
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'lookup_failed',
+      } as GetReturnType<ProtocolMap['ENRICH_USOM_FOR_IOC']>;
+    }
+
+    const scratch: ScanPayload = {
+      ok: true,
+      ioc,
+      iocKind,
+      threatLevel: data.threatLevel ?? 'clean',
+      abuseipdb: data.abuseipdb as AbuseEnrichmentResult | undefined,
+    };
+    if (data.stats) {
+      scratch.stats = data.stats as VtStats;
+    }
+    if (data.threatLevelVt) {
+      scratch.threatLevelVt = data.threatLevelVt;
+    }
+
+    mergeUsomIntoScanPayload(scratch, usom);
+
+    const settings = await storageGet([STORAGE_KEYS.heimdallEnabled]);
+    const heimdallEnabled = isHeimdallEnabled(settings[STORAGE_KEYS.heimdallEnabled]);
+    const stats = scratch.stats ?? extractStats(null);
+    wireCustomVerdict(
+      scratch,
+      stats,
+      (scratch.abuseipdb as AbuseEnrichmentResult | null) ?? null,
+      usom,
+      heimdallEnabled,
+    );
+
+    return {
+      ok: true,
+      usom: usom as unknown as Record<string, unknown>,
+      threatLevel: scratch.threatLevel,
+      threatLevelUsom: scratch.threatLevelUsom,
+      threatLevelVt: scratch.threatLevelVt,
+      customVerdict: scratch.customVerdict,
+    } as GetReturnType<ProtocolMap['ENRICH_USOM_FOR_IOC']>;
   });
 
   register('TEST_VT_CONNECTION', async (data) => {

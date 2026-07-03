@@ -4,6 +4,7 @@ import { scoreIoc } from '@/core/scoring/engine';
 import type { IntegrationSignals } from '@/core/scoring/types';
 import type { ThreatLevel, VtStats } from '@/core/schemas/scan-result';
 import type { ScanResultPayload } from '@/core/schemas/ui-scan-payload';
+import { usomThreatFromCriticality } from '@/shared/feeds/usom-address';
 
 export function isHeimdallEnabled(value: unknown): boolean {
   return value === true;
@@ -74,6 +75,16 @@ function buildIntegrationSignals(
       score: Number.isFinite(score) ? score : 0,
       totalReports: Number((abuse as { totalReports?: unknown }).totalReports) || 0,
       threatLevel: abuseThreatFromScore(score),
+    };
+  }
+  const usom = payload.usom;
+  if (usom && typeof usom === 'object' && 'ok' in usom && usom.ok === true && usom.listed === true) {
+    const criticality = (usom as { criticality?: number | null }).criticality ?? null;
+    signals.usom = {
+      ok: true,
+      listed: true,
+      criticality,
+      threatLevel: usomThreatFromCriticality(criticality),
     };
   }
   return signals;

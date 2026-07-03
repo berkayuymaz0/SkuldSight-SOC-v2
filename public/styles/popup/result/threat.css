@@ -234,6 +234,14 @@
   text-align: right;
 }
 
+.result-threat-inline-summary.is-malicious {
+  color: var(--danger, #f87171);
+}
+
+.result-threat-inline-summary.is-clean {
+  color: var(--success, #4ade80);
+}
+
 .heimdall-score-meter {
   display: flex;
   flex-direction: column;
@@ -326,6 +334,92 @@
 .result-threat-card--abuse {
   border-color: rgba(185, 28, 28, 0.28);
   background: rgba(127, 29, 29, 0.12);
+}
+
+.result-threat-card--usom {
+  border-color: rgba(180, 83, 9, 0.28);
+  background: rgba(120, 53, 15, 0.12);
+}
+
+.result-provider-logo--usom {
+  font-size: 0.42rem;
+  color: #ffedd5;
+  background: linear-gradient(135deg, #9a3412, #ea580c);
+}
+
+.usom-detail-grid {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+
+.usom-detail-row {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, 30%) 1fr;
+  gap: 0.35rem 0.5rem;
+  font-size: 0.72rem;
+}
+
+.usom-detail-label {
+  color: var(--muted);
+}
+
+.usom-detail-value {
+  word-break: break-word;
+}
+
+.result-usom-note,
+.result-usom-status {
+  font-size: 0.74rem;
+  margin: 0;
+}
+
+.result-usom-status.is-malicious {
+  color: var(--danger, #f87171);
+}
+
+.result-usom-status.is-clean {
+  color: var(--success, #4ade80);
+}
+
+.result-usom-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.result-usom-spinner {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 2px solid rgba(148, 163, 184, 0.3);
+  border-top-color: var(--accent, #f97316);
+  animation: usom-spin 0.75s linear infinite;
+}
+
+@keyframes usom-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.result-usom-foot {
+  margin-top: 0.55rem;
+}
+
+.result-usom-link {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent, #38bdf8);
+  text-decoration: none;
+}
+
+.result-usom-link:hover {
+  text-decoration: underline;
 }
 
 .result-threat-card-head {

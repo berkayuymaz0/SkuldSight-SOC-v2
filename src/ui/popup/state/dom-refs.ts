@@ -45,6 +45,9 @@ export const dom: PopupDom = {
   resultAbuseCard: null,
   resultAbusePill: null,
   resultAbuseInlineSummary: null,
+  resultUsomCard: null,
+  resultUsomPill: null,
+  resultUsomInlineSummary: null,
   resultEngineBlock: null,
   resultEngineSummary: null,
   resultEngineList: null,
@@ -82,6 +85,7 @@ export const dom: PopupDom = {
   copyToast: null,
   resultLink: null,
   resultAbuseBlock: null,
+  resultUsomBlock: null,
   errorMsg: null,
   noKeyHint: null,
   queueBadge: null,
@@ -118,6 +122,16 @@ export const dom: PopupDom = {
   usomList: null,
   usomEmpty: null,
   usomSearch: null,
+  usomSegAlerts: null,
+  usomSegAddresses: null,
+  usomViewAlerts: null,
+  usomViewAddresses: null,
+  usomAddrSearch: null,
+  usomAddrType: null,
+  btnUsomAddrSearch: null,
+  usomAddrStatus: null,
+  usomAddrList: null,
+  usomAddrEmpty: null,
   characterSprite: null,
   mascotBubble: null,
   mascotHost: null,
@@ -179,6 +193,9 @@ export function bindDomRefs(): void {
   dom.resultAbuseCard = document.getElementById('result-abuse-card') as HTMLDetailsElement | null;
   dom.resultAbusePill = document.getElementById('result-abuse-pill');
   dom.resultAbuseInlineSummary = document.getElementById('result-abuse-inline-summary');
+  dom.resultUsomCard = document.getElementById('result-usom-card') as HTMLDetailsElement | null;
+  dom.resultUsomPill = document.getElementById('result-usom-pill');
+  dom.resultUsomInlineSummary = document.getElementById('result-usom-inline-summary');
   dom.resultEngineBlock = document.getElementById('result-engine-block');
   dom.resultEngineSummary = document.getElementById('result-engine-summary');
   dom.resultEngineList = document.getElementById('result-engine-list') as HTMLUListElement | null;
@@ -216,6 +233,7 @@ export function bindDomRefs(): void {
   dom.copyToast = document.getElementById('copy-toast');
   dom.resultLink = document.getElementById('result-link') as HTMLAnchorElement | null;
   dom.resultAbuseBlock = document.getElementById('result-abuse-block');
+  dom.resultUsomBlock = document.getElementById('result-usom-block');
   dom.errorMsg = document.getElementById('error-msg');
   dom.noKeyHint = document.getElementById('no-key-hint');
   dom.queueBadge = document.getElementById('queue-badge');
@@ -252,6 +270,16 @@ export function bindDomRefs(): void {
   dom.usomList = document.getElementById('usom-list') as HTMLUListElement | null;
   dom.usomEmpty = document.getElementById('usom-empty');
   dom.usomSearch = document.getElementById('usom-search') as HTMLInputElement | null;
+  dom.usomSegAlerts = document.getElementById('usom-seg-alerts') as HTMLButtonElement | null;
+  dom.usomSegAddresses = document.getElementById('usom-seg-addresses') as HTMLButtonElement | null;
+  dom.usomViewAlerts = document.getElementById('usom-view-alerts');
+  dom.usomViewAddresses = document.getElementById('usom-view-addresses');
+  dom.usomAddrSearch = document.getElementById('usom-addr-search') as HTMLInputElement | null;
+  dom.usomAddrType = document.getElementById('usom-addr-type') as HTMLSelectElement | null;
+  dom.btnUsomAddrSearch = document.getElementById('btn-usom-addr-search') as HTMLButtonElement | null;
+  dom.usomAddrStatus = document.getElementById('usom-addr-status');
+  dom.usomAddrList = document.getElementById('usom-addr-list') as HTMLUListElement | null;
+  dom.usomAddrEmpty = document.getElementById('usom-addr-empty');
   dom.characterSprite = document.querySelector('.Character_spritesheet');
   dom.mascotBubble = document.getElementById('mascot-bubble');
   dom.mascotHost = document.querySelector('.header-mascot');

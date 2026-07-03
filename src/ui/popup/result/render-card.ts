@@ -22,6 +22,7 @@ import {
   sanitizeVtPermalink,
   showVtReanalyzeStatus,
 } from './threat';
+import { maybeEnrichScanWithUsom } from './threat/enrich-usom';
 
 let pivotScanHandler: ((ioc: string) => void) | null = null;
 /** İlişki önizlemesindeki IoC'ye tıklanınca tarama girişine yazılacak handler'ı kaydeder. */
@@ -392,4 +393,5 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
   if (opts.preserveScroll !== true) {
     scrollResultIntoView({ force: true });
   }
+  maybeEnrichScanWithUsom(payload);
 }

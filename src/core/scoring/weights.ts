@@ -12,4 +12,8 @@ export const DEFAULT_WEIGHTS: Weights = {
     score: 1,
     reports: 0.1,
   },
+  usom: {
+    listed: 1,
+    criticality: 0.15,
+  },
 };

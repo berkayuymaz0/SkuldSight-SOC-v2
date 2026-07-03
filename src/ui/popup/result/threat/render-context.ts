@@ -16,6 +16,12 @@ import {
   syncAbuseCardVisibility,
   updateAbuseInlineSummary,
 } from './render-abuse';
+import {
+  isUsomApplicablePayload,
+  renderUsomBlock,
+  syncUsomCardVisibility,
+  updateUsomInlineSummary,
+} from './render-usom';
 import { engineTotals, threatLabelFromLevel } from './render-context-shared';
 export { threatLabelFromLevel } from './render-context-shared';
 export {
@@ -330,32 +336,44 @@ function renderResultChart(
   return true;
 }
 
-/** VT grafiği, AbuseIPDB kartı ve özel kararı birleştiren ana tehdit panelini günceller. */
+/** VT grafiği, AbuseIPDB/USOM kartları ve özel kararı birleştiren ana tehdit panelini günceller. */
 export function renderThreatDashboard(payload: ScanResultPayload): void {
   const isIp = isIpScanPayload(payload);
+  const isUsom = isUsomApplicablePayload(payload);
   syncAbuseCardVisibility(payload);
+  syncUsomCardVisibility(payload);
   syncVtReanalyzeButton(payload);
   renderCustomVerdictSection(payload);
   const hasCustom = heimdallEnabled;
   const hasVt = renderResultChart(payload.stats, payload);
   const hasVtPanel = hasVt || !!payload.vtUnavailable;
   const hasAbuseData = isIp && !!payload.abuseipdb;
+  const hasUsomPanel = isUsom;
   if (!dom.resultThreatDashboard) {
     updateHybridVerdict(payload);
     if (isIp) {
       renderAbuseBlock(payload);
     }
+    if (isUsom) {
+      renderUsomBlock(payload);
+    }
     updateAbuseInlineSummary(payload);
+    updateUsomInlineSummary(payload);
     return;
   }
   if (dom.resultVtDetails) {
     dom.resultVtDetails.hidden = !hasVtPanel;
   }
-  dom.resultThreatDashboard.hidden = !hasCustom && !hasVtPanel && !hasAbuseData;
+  dom.resultThreatDashboard.hidden = !hasCustom && !hasVtPanel && !hasAbuseData && !hasUsomPanel;
   dom.resultThreatDashboard.classList.toggle('is-ip-hybrid', isIp && hasAbuseData);
+  dom.resultThreatDashboard.classList.toggle('is-usom-scan', isUsom);
   updateHybridVerdict(payload);
   updateAbuseInlineSummary(payload);
+  updateUsomInlineSummary(payload);
   if (isIp) {
     renderAbuseBlock(payload);
+  }
+  if (isUsom) {
+    renderUsomBlock(payload);
   }
 }

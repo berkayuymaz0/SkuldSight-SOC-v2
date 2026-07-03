@@ -45,8 +45,9 @@ Tüm entegrasyon çağrıları [`src/services/scan/orchestrator.ts`](../src/serv
 3. `enqueueScan()` — global scan kuyruğu (`p-queue`)
 4. VT fetch + parse
 5. İsteğe bağlı Abuse enrichment (`includeAbuse`, preset flags)
-6. `scoreIoc()` — Heimdall `customVerdict`
-7. Sonuç → port/UI
+6. İsteğe bağlı USOM zararlı bağlantı enrichment — **tek taramada UI tarafında asenkron** (`ENRICH_USOM_FOR_IOC`); batch/skipExtras'ta atlanır
+7. `scoreIoc()` — Heimdall `customVerdict`
+8. Sonuç → port/UI
 
 Preset sistemi (`quick`, `detailed`, `analyst`) hangi VT relationship preview ve Abuse flag'lerinin aktif olacağını belirler (`src/shared/presets.ts`).
 
@@ -139,6 +140,16 @@ Kaynak: `src/ui/options/` — sekme tabanlı arayüz (Analytics, Integrations, G
 - `ENRICH_ABUSE_FOR_IP` mesajı veya scan pipeline `includeAbuse` flag'i
 - `assertPublicRoutableIp()` — private IP'lere istek gönderilmez
 - Varsayılan olarak rate limit **kapalı**; kullanıcı etkinleştirmeli
+
+## USOM zararlı bağlantılar
+
+- Keyless API: `https://siberguvenlik.gov.tr/api/address/index` — sabitler `src/shared/feeds/usom-address.ts`
+- Servis katmanı: `src/services/feeds/usom-address.ts` (`lookupUsomForIoc`, `searchUsomAddresses`)
+- **ip**, **domain**, **url** IoC türlerinde tek tarama sonrası UI `ENRICH_USOM_FOR_IOC` ile asenkron zenginleştirme yapılır (VT sonucu hemen gösterilir)
+- Batch tarama (`skipExtras: true`) sırasında USOM sorgusu **atlanır** (250 satıra kadar ek API yükünü önler)
+- Listelenmiş IOC için üst düzey `threatLevel` yükseltilir (asla düşürülmez); Heimdall sinyali enrich yanıtında güncellenir
+- Popup USOM sekmesinde segmentli arama: `SEARCH_USOM_ADDRESSES` mesajı ([MESAJLASMA.md](./MESAJLASMA.md))
+- Tarama sonrası zenginleştirme: `ENRICH_USOM_FOR_IOC` mesajı ([MESAJLASMA.md](./MESAJLASMA.md))
 
 ## IoC normalizasyonu
 

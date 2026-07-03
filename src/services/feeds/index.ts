@@ -50,6 +50,23 @@ export {
 export type { UsomPayload, UsomDetailQuery, UsomDetailResult } from './usom';
 
 export {
+  USOM_ADDRESS_INDEX_URL,
+  USOM_ADDRESS_PORTAL_URL,
+  normalizeUsomAddress,
+  searchUsomAddresses,
+  lookupUsomForIoc,
+  mergeUsomIntoScanPayload,
+  usomThreatFromCriticality,
+} from './usom-address';
+export type {
+  UsomAddress,
+  UsomAddressType,
+  UsomAddressSearchQuery,
+  UsomAddressSearchResult,
+  UsomLookupResult,
+} from './usom-address';
+
+export {
   NEWS_AUTO_REFRESH_ALARM,
   USOM_AUTO_REFRESH_ALARM,
   refreshNewsWithOptionalNotification,

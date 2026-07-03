@@ -329,6 +329,27 @@
                 </div>
               </div>
             </details>
+            <details
+              id="result-usom-card"
+              class="result-threat-card result-threat-card--usom result-threat-collapsible"
+              hidden
+            >
+              <summary class="result-threat-collapsible-summary" id="result-usom-heading">
+                <span class="result-threat-summary-main">
+                  <span class="result-provider-brand">
+                    <span class="result-provider-logo result-provider-logo--usom" aria-hidden="true">USOM</span>
+                    <span class="result-provider-title" data-i18n="usomBlockTitle">USOM</span>
+                  </span>
+                  <span id="result-usom-pill" class="result-provider-pill" hidden></span>
+                </span>
+                <span id="result-usom-inline-summary" class="result-threat-inline-summary" aria-live="polite"></span>
+              </summary>
+              <div class="result-threat-collapsible-body">
+                <div id="result-usom-wrap" class="result-usom-inner">
+                  <div id="result-usom-block" class="result-usom-block"></div>
+                </div>
+              </div>
+            </details>
           </div>
         </div>
         <div id="result-card-body" class="result-card-body scroll-area">
@@ -492,6 +513,26 @@
       <section class="usom-panel soc-surface" aria-labelledby="usom-panel-title">
         <div class="usom-head">
           <h2 id="usom-panel-title" class="usom-panel-title" data-i18n="usomPanelTitle">USOM alerts</h2>
+        </div>
+        <div class="usom-view-segments soc-segments" role="tablist" data-i18n-aria-label="usomViewAria">
+          <button
+            type="button"
+            id="usom-seg-alerts"
+            class="usom-view-seg soc-seg is-active"
+            data-usom-view="alerts"
+            aria-pressed="true"
+            data-i18n="usomSegAlerts"
+          >Alerts</button>
+          <button
+            type="button"
+            id="usom-seg-addresses"
+            class="usom-view-seg soc-seg"
+            data-usom-view="addresses"
+            aria-pressed="false"
+            data-i18n="usomSegAddresses"
+          >Malicious links</button>
+        </div>
+        <div id="usom-view-alerts" class="usom-view">
           <div class="usom-actions">
             <input
               type="search"
@@ -511,11 +552,40 @@
               <span data-ui-icon="refresh" aria-hidden="true"></span>
             </button>
           </div>
+          <p id="usom-updated-at" class="usom-updated-at"></p>
+          <p id="usom-status" class="usom-status" hidden></p>
+          <ul id="usom-list" class="usom-list scroll-area"></ul>
+          <p id="usom-empty" class="usom-empty" data-i18n="usomEmpty" hidden>No alerts available.</p>
         </div>
-        <p id="usom-updated-at" class="usom-updated-at"></p>
-        <p id="usom-status" class="usom-status" hidden></p>
-        <ul id="usom-list" class="usom-list scroll-area"></ul>
-        <p id="usom-empty" class="usom-empty" data-i18n="usomEmpty" hidden>No alerts available.</p>
+        <div id="usom-view-addresses" class="usom-view" hidden>
+          <div class="usom-addr-actions">
+            <input
+              type="search"
+              id="usom-addr-search"
+              class="usom-search usom-addr-search"
+              data-i18n-placeholder="usomAddrSearchPlaceholder"
+              placeholder="Search malicious links..."
+              data-i18n-aria-label="usomAddrSearchAria"
+            />
+            <select id="usom-addr-type" class="usom-addr-type" data-i18n-aria-label="usomAddrTypeFilter">
+              <option value="" data-i18n="usomAddrTypeAll">All types</option>
+              <option value="domain">domain</option>
+              <option value="url">url</option>
+              <option value="ip">ip</option>
+              <option value="ip6">ip6</option>
+              <option value="ip6net">ip6net</option>
+            </select>
+            <button
+              type="button"
+              id="btn-usom-addr-search"
+              class="btn btn-secondary btn-small"
+              data-i18n="usomAddrSearchBtn"
+            >Search</button>
+          </div>
+          <p id="usom-addr-status" class="usom-status" hidden></p>
+          <ul id="usom-addr-list" class="usom-list usom-addr-list scroll-area"></ul>
+          <p id="usom-addr-empty" class="usom-empty" data-i18n="usomAddrEmpty" hidden>No results.</p>
+        </div>
       </section>
     </section>
   </div>

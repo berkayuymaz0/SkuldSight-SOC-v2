@@ -4,7 +4,7 @@ import { lang, setLang, t } from '@/i18n';
 import { STORAGE_KEYS } from '@/shared/core';
 import { storageGet } from '@/shared/storage-gateway';
 import { normalizeCopySummaryFields } from '@/shared/ioc';
-import { loadNews, loadNewsSourceFilterPrefs, loadUsom, renderNews, renderUsom, setActiveTab, wireNewsSearch, applyNewsSourceFilterPrefs, invalidateNewsSourceFilterCache } from '@/ui/popup/feeds';
+import { loadNews, loadNewsSourceFilterPrefs, loadUsom, renderNews, renderUsom, setActiveTab, wireNewsSearch, applyNewsSourceFilterPrefs, invalidateNewsSourceFilterCache, searchUsomAddressesUi, setUsomView, syncUsomViewUi } from '@/ui/popup/feeds';
 import {
   closeResult,
   consumePendingContextScan,
@@ -185,6 +185,14 @@ function wireEventListeners(): void {
   dom.btnNewsRefresh?.addEventListener('click', () => void loadNews(true));
   dom.btnUsomRefresh?.addEventListener('click', () => void loadUsom(true));
 
+  syncUsomViewUi();
+  dom.usomSegAlerts?.addEventListener('click', () => {
+    setUsomView('alerts');
+    void loadUsom(false);
+  });
+  dom.usomSegAddresses?.addEventListener('click', () => setUsomView('addresses'));
+  dom.btnUsomAddrSearch?.addEventListener('click', () => void searchUsomAddressesUi());
+
   wireNewsSearch();
 
   let usomSearchDebounce: number | null = null;
@@ -199,6 +207,22 @@ function wireEventListeners(): void {
         renderUsom(popupState.lastUsomPayload);
       }
     }, 120);
+  });
+
+  dom.usomAddrSearch?.addEventListener('input', () => {
+    popupState.usomAddrQuery = String(dom.usomAddrSearch?.value || '');
+  });
+  dom.usomAddrSearch?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      popupState.usomAddrQuery = String(dom.usomAddrSearch?.value || '');
+      void searchUsomAddressesUi();
+    }
+  });
+  dom.usomAddrType?.addEventListener('change', () => {
+    const val = String(dom.usomAddrType?.value || '');
+    popupState.usomAddrType =
+      val === 'domain' || val === 'url' || val === 'ip' || val === 'ip6' || val === 'ip6net' ? val : '';
   });
 
   if (dom.mascotHost && dom.mascotBubble) {

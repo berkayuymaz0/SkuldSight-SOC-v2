@@ -1,6 +1,7 @@
 // VT parse, tarama sonucu ve geçmiş kaydı için paylaşılan tipler ile boyut limitleri.
 
 import type { ThreatLevel } from '@/core/schemas/scan-result';
+import type { UsomLookupResult } from '@/services/feeds/usom-address';
 import type { HeroChip } from '@/shared/ioc';
 
 export const MAX_HISTORY_REL_ITEMS = 5;
@@ -148,6 +149,8 @@ export interface ScanPayload {
   mitreTechniques?: MitreTechniques;
   details?: DetailRow[];
   abuseipdb?: AbuseHistorySummary;
+  usom?: UsomLookupResult;
+  threatLevelUsom?: ThreatLevel;
   [key: string]: unknown;
 }
 

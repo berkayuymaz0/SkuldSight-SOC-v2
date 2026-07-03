@@ -61,6 +61,12 @@ vi.mock('./presets-runtime', () => ({
   wireCustomVerdict: (...args: unknown[]) => wireCustomVerdict(...args),
 }));
 
+vi.mock('@/services/feeds/usom-address', () => ({
+  lookupUsomForIoc: vi.fn(async () => ({ ok: true, applicable: true, listed: false })),
+  mergeUsomIntoScanPayload: vi.fn(),
+  usomThreatFromCriticality: vi.fn(() => 'clean'),
+}));
+
 import { handleScanInput, runScanPrepared, scanIoc } from './orchestrator';
 import { clearScanCache } from './scan-cache';
 
@@ -105,7 +111,28 @@ describe('scan orchestrator', () => {
     );
     expect(loadScanPresetProfile).not.toHaveBeenCalled();
     expect(enrichScanPayload).toHaveBeenCalled();
-    expect(wireCustomVerdict).toHaveBeenCalledWith(expect.anything(), expect.anything(), null, false);
+    expect(wireCustomVerdict).toHaveBeenCalledWith(expect.anything(), expect.anything(), null, null, false);
+  });
+
+  it('does not block scan on USOM lookup', async () => {
+    detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
+    const { lookupUsomForIoc, mergeUsomIntoScanPayload } = await import('@/services/feeds/usom-address');
+
+    await runScanPrepared('example.com', {});
+
+    expect(lookupUsomForIoc).not.toHaveBeenCalled();
+    expect(mergeUsomIntoScanPayload).not.toHaveBeenCalled();
+    expect(wireCustomVerdict).toHaveBeenCalledWith(expect.anything(), expect.anything(), null, null, false);
+  });
+
+  it('skips USOM lookup when skipExtras is true', async () => {
+    detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
+    const { lookupUsomForIoc, mergeUsomIntoScanPayload } = await import('@/services/feeds/usom-address');
+
+    await runScanPrepared('example.com', { skipExtras: true });
+
+    expect(lookupUsomForIoc).not.toHaveBeenCalled();
+    expect(mergeUsomIntoScanPayload).not.toHaveBeenCalled();
   });
 
   it('runs domain scan with Heimdall when enabled in storage', async () => {
@@ -115,7 +142,7 @@ describe('scan orchestrator', () => {
     const result = await runScanPrepared('example.com', { skipExtras: true });
 
     expect(result.ok).toBe(true);
-    expect(wireCustomVerdict).toHaveBeenCalledWith(expect.anything(), expect.anything(), null, true);
+    expect(wireCustomVerdict).toHaveBeenCalledWith(expect.anything(), expect.anything(), null, null, true);
   });
 
   it('reports queue metadata when scan queue has pending work', async () => {
@@ -187,6 +214,6 @@ describe('scan orchestrator', () => {
 
     await runScanPrepared('example.com', { skipExtras: true });
 
-    expect(wireCustomVerdict).toHaveBeenCalledWith(expect.anything(), expect.anything(), null, false);
+    expect(wireCustomVerdict).toHaveBeenCalledWith(expect.anything(), expect.anything(), null, null, false);
   });
 });

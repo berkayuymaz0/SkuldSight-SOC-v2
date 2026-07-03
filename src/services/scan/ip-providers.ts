@@ -33,6 +33,7 @@ export interface IpProviderData {
 
 export interface IpScanOptions {
   includeAbuse?: boolean;
+  skipExtras?: boolean;
 }
 
 // VirusTotal IP adresi raporunu çeker.
@@ -73,7 +74,11 @@ export async function gatherIpProviderData(
     throw err;
   }
 
-  const out: IpProviderData = { vtData: null, vtError: null, abuseEnrichment: null };
+  const out: IpProviderData = {
+    vtData: null,
+    vtError: null,
+    abuseEnrichment: null,
+  };
   const tasks: Promise<void>[] = [];
 
   if (vtAvailable) {
@@ -134,6 +139,6 @@ export function buildAbuseOnlyIpPayload(
   }
   mergeAbuseIntoIpPayload(payload as AbuseIpPayload, abuse);
   (payload as { threatLevelVt?: string }).threatLevelVt = 'unknown';
-  wireCustomVerdict(payload, stats, abuse, heimdallEnabled);
+  wireCustomVerdict(payload, stats, abuse, null, heimdallEnabled);
   return payload;
 }

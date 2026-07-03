@@ -2,6 +2,28 @@
 
 export type BasicThreatLevel = 'malicious' | 'suspicious' | 'clean';
 
+// İki tehdit seviyesini birleştirir; asla düşürmez (malicious > suspicious > clean).
+export function combineThreatLevels(
+  a: BasicThreatLevel | string | undefined,
+  b: BasicThreatLevel | string | undefined,
+): BasicThreatLevel {
+  const norm = (level: BasicThreatLevel | string | undefined): BasicThreatLevel => {
+    if (level === 'malicious' || level === 'suspicious' || level === 'clean') {
+      return level;
+    }
+    return 'clean';
+  };
+  const left = norm(a);
+  const right = norm(b);
+  if (left === 'malicious' || right === 'malicious') {
+    return 'malicious';
+  }
+  if (left === 'suspicious' || right === 'suspicious') {
+    return 'suspicious';
+  }
+  return 'clean';
+}
+
 export function vtThreatFromStats(
   stats: Record<string, number | undefined> | { malicious?: number; suspicious?: number } | undefined,
 ): BasicThreatLevel {

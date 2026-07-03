@@ -9,6 +9,7 @@ import {
   getUsomPayload,
   refreshNewsWithOptionalNotification,
   refreshUsomWithOptionalNotification,
+  searchUsomAddresses,
   type UsomDetailQuery,
 } from '@/services/feeds';
 
@@ -38,5 +39,10 @@ export function registerFeedMessageHandlers(register: MessageHandlerRegistrar): 
   register('GET_USOM_DETAIL', async (data) => {
     const payload = await fetchUsomDetail(data as UsomDetailQuery);
     return payload as GetReturnType<ProtocolMap['GET_USOM_DETAIL']>;
+  });
+
+  register('SEARCH_USOM_ADDRESSES', async (data) => {
+    const payload = await searchUsomAddresses(data ?? {});
+    return payload as GetReturnType<ProtocolMap['SEARCH_USOM_ADDRESSES']>;
   });
 }

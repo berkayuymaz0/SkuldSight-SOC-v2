@@ -8,6 +8,7 @@ import { loadNews } from './news';
 import { syncNewsSearchExpanded } from './news-search-ui';
 
 import { loadUsom } from './usom';
+import { searchUsomAddressesUi, setUsomView, syncUsomViewUi } from './usom-address';
 
 /** Tarama/haber/USOM sekmesini değiştirir; maskot animasyonu ve ilgili feed yüklemesini tetikler. */
 export function setActiveTab(nextTab: string, persist = true): void {
@@ -80,7 +81,10 @@ export function setActiveTab(nextTab: string, persist = true): void {
     void loadNews(false);
   }
   if (popupState.activeTab === 'usom') {
-    void loadUsom(false);
+    syncUsomViewUi();
+    if (popupState.usomView === 'alerts') {
+      void loadUsom(false);
+    }
   }
   if (persist) {
     void storageSet({ [POPUP_ACTIVE_TAB_KEY]: popupState.activeTab });

@@ -24,9 +24,17 @@ export interface AbuseSignals {
   threatLevel?: ThreatLevel;
 }
 
+export interface UsomSignals {
+  ok?: boolean;
+  listed?: boolean;
+  criticality?: number | null;
+  threatLevel?: ThreatLevel;
+}
+
 export interface IntegrationSignals {
   vt?: VtSignals;
   abuse?: AbuseSignals;
+  usom?: UsomSignals;
 }
 
 export interface Weights {
@@ -38,5 +46,9 @@ export interface Weights {
   abuse: {
     score: number;
     reports: number;
+  };
+  usom: {
+    listed: number;
+    criticality: number;
   };
 }

@@ -56,6 +56,7 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `GET_USOM` | popup, options | — | UsomFeedResponse | USOM uyarı cache |
 | `REFRESH_USOM` | popup, options | `{ autoRefresh? }` | UsomFeedResponse | USOM yenile |
 | `GET_USOM_DETAIL` | popup, options | `{ id?, slug? }` | `{ ok, item? }` | Tek USOM kaydı detayı |
+| `SEARCH_USOM_ADDRESSES` | popup, options | `{ q?, type?, criticality?, page? }` | `UsomAddressSearchResponse` | USOM zararlı bağlantı araması |
 | `GET_RECENT_HISTORY` | popup, options | — | `{ ok, items }` | Son taramalar |
 | `GET_BATCH_HISTORY` | popup, options | — | `{ ok, items }` | Batch özet geçmişi |
 | `SAVE_BATCH_HISTORY` | popup, options | `{ summary }` | `{ ok }` | Batch özeti kaydet |
@@ -63,6 +64,7 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `VT_REANALYZE` | popup, options | `{ iocKind, ioc, vtObjectId?, waitForCompletion? }` | VtReanalyzeResponse | VT yeniden analiz |
 | `GET_VT_QUOTAS` | popup, options | `{ key? }` | Quota bilgisi | VT API kota sorgusu |
 | `ENRICH_ABUSE_FOR_IP` | popup, options | `{ ip }` | AbuseEnrichmentResponse | IP için Abuse zenginleştirme |
+| `ENRICH_USOM_FOR_IOC` | popup, options | `{ ioc, iocKind, threatLevel?, threatLevelVt?, stats?, abuseipdb? }` | `EnrichUsomResponse` | IOC için USOM zararlı bağlantı zenginleştirmesi (tarama sonrası) |
 | `TEST_VT_CONNECTION` | popup, options | `{ key? }` | `{ ok, error? }` | VT API bağlantı testi |
 | `TEST_ABUSE_CONNECTION` | **options only** | `{ key? }` | `{ ok, error? }` | Abuse API bağlantı testi |
 | `APPLY_UI_MODE` | popup, options | `{ mode }` | `{ ok, mode }` | Popup ↔ side panel modu |

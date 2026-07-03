@@ -8,9 +8,13 @@ import {
   batchSummarySchema,
   contentSettingsSchema,
   enrichAbuseResponseSchema,
+  enrichUsomForIocPayloadSchema,
+  enrichUsomResponseSchema,
   getVtQuotasResponseSchema,
   newsFeedResponseSchema,
   scanResultSchema,
+  usomAddressSearchPayloadSchema,
+  usomAddressSearchResponseSchema,
   usomFeedResponseSchema,
 } from '@/core/schemas';
 import { usomItemSchema } from '@/core/schemas/feeds';
@@ -44,6 +48,8 @@ export const getUsomDetailPayloadSchema = z.object({
   id: z.number().optional(),
   slug: z.string().optional(),
 });
+
+export const searchUsomAddressesPayloadSchema = usomAddressSearchPayloadSchema;
 
 export const getRecentHistoryPayloadSchema = z.undefined().optional();
 export const getBatchHistoryPayloadSchema = z.undefined().optional();
@@ -93,7 +99,7 @@ export const getQueueResponseSchema = z.object({
   pending: z.number(),
 });
 
-export { newsFeedResponseSchema, usomFeedResponseSchema, usomItemSchema, feedItemSchema } from '@/core/schemas/feeds';
+export { newsFeedResponseSchema, usomFeedResponseSchema, usomItemSchema, feedItemSchema, usomAddressSearchResponseSchema } from '@/core/schemas/feeds';
 
 export const getUsomDetailResponseSchema = z.object({
   ok: z.boolean(),
@@ -101,6 +107,8 @@ export const getUsomDetailResponseSchema = z.object({
   source: z.string().optional(),
   error: z.string().optional(),
 });
+
+export const searchUsomAddressesResponseSchema = usomAddressSearchResponseSchema;
 
 export const historyEntrySchema = z.record(z.string(), z.unknown());
 
@@ -128,6 +136,10 @@ export const vtReanalyzeResponseSchema = z.object({
 });
 
 export { enrichAbuseResponseSchema } from '@/core/schemas/abuse-response';
+export {
+  enrichUsomForIocPayloadSchema,
+  enrichUsomResponseSchema,
+} from '@/core/schemas/scan-result';
 
 export const testConnectionResponseSchema = z.object({
   ok: z.boolean(),
@@ -154,6 +166,7 @@ export type GetNewsPayload = z.infer<typeof getNewsPayloadSchema>;
 export type AutoRefreshPayload = z.infer<typeof autoRefreshPayloadSchema>;
 export type GetUsomPayload = z.infer<typeof getUsomPayloadSchema>;
 export type GetUsomDetailPayload = z.infer<typeof getUsomDetailPayloadSchema>;
+export type SearchUsomAddressesPayload = z.infer<typeof searchUsomAddressesPayloadSchema>;
 export type GetRecentHistoryPayload = z.infer<typeof getRecentHistoryPayloadSchema>;
 export type GetBatchHistoryPayload = z.infer<typeof getBatchHistoryPayloadSchema>;
 export type SaveBatchHistoryPayload = z.infer<typeof saveBatchHistoryPayloadSchema>;
@@ -161,6 +174,7 @@ export type ClearHistorySectionPayload = z.infer<typeof clearHistorySectionPaylo
 export type VtReanalyzePayload = z.infer<typeof vtReanalyzePayloadSchema>;
 export type ApiKeyPayload = z.infer<typeof apiKeyPayloadSchema>;
 export type EnrichAbuseForIpPayload = z.infer<typeof enrichAbuseForIpPayloadSchema>;
+export type EnrichUsomForIocPayload = z.infer<typeof enrichUsomForIocPayloadSchema>;
 export type ApplyUiModePayload = z.infer<typeof applyUiModePayloadSchema>;
 
 export type ContentSettings = z.infer<typeof contentSettingsSchema>;
@@ -169,11 +183,13 @@ export type GetQueueResponse = z.infer<typeof getQueueResponseSchema>;
 export type NewsFeedResponse = z.infer<typeof newsFeedResponseSchema>;
 export type UsomFeedResponse = z.infer<typeof usomFeedResponseSchema>;
 export type GetUsomDetailResponse = z.infer<typeof getUsomDetailResponseSchema>;
+export type UsomAddressSearchResponse = z.infer<typeof usomAddressSearchResponseSchema>;
 export type HistoryResponse = z.infer<typeof historyResponseSchema>;
 export type OkResponse = z.infer<typeof okResponseSchema>;
 export type GetVtQuotasResponse = z.infer<typeof getVtQuotasResponseSchema>;
 export type VtReanalyzeResponse = z.infer<typeof vtReanalyzeResponseSchema>;
 export type EnrichAbuseResponse = z.infer<typeof enrichAbuseResponseSchema>;
+export type EnrichUsomResponse = z.infer<typeof enrichUsomResponseSchema>;
 export type TestConnectionResponse = z.infer<typeof testConnectionResponseSchema>;
 export type ApplyUiModeResponse = z.infer<typeof applyUiModeResponseSchema>;
 export type UnauthorizedResponse = z.infer<typeof unauthorizedResponseSchema>;
@@ -191,6 +207,7 @@ export interface ProtocolMap {
   GET_USOM(): UsomFeedResponse;
   REFRESH_USOM(data?: AutoRefreshPayload): UsomFeedResponse;
   GET_USOM_DETAIL(data: GetUsomDetailPayload): GetUsomDetailResponse;
+  SEARCH_USOM_ADDRESSES(data?: SearchUsomAddressesPayload): UsomAddressSearchResponse;
   GET_RECENT_HISTORY(): HistoryResponse;
   GET_BATCH_HISTORY(): HistoryResponse;
   SAVE_BATCH_HISTORY(data: SaveBatchHistoryPayload): OkResponse;
@@ -198,6 +215,7 @@ export interface ProtocolMap {
   VT_REANALYZE(data: VtReanalyzePayload): VtReanalyzeResponse;
   GET_VT_QUOTAS(data?: ApiKeyPayload): GetVtQuotasResponse;
   ENRICH_ABUSE_FOR_IP(data: EnrichAbuseForIpPayload): EnrichAbuseResponse;
+  ENRICH_USOM_FOR_IOC(data: EnrichUsomForIocPayload): EnrichUsomResponse;
   TEST_VT_CONNECTION(data?: ApiKeyPayload): TestConnectionResponse;
   TEST_ABUSE_CONNECTION(data?: ApiKeyPayload): TestConnectionResponse;
   APPLY_UI_MODE(data: ApplyUiModePayload): ApplyUiModeResponse;
@@ -215,6 +233,7 @@ export const payloadSchemas = {
   GET_USOM: getUsomPayloadSchema,
   REFRESH_USOM: autoRefreshPayloadSchema,
   GET_USOM_DETAIL: getUsomDetailPayloadSchema,
+  SEARCH_USOM_ADDRESSES: searchUsomAddressesPayloadSchema,
   GET_RECENT_HISTORY: getRecentHistoryPayloadSchema,
   GET_BATCH_HISTORY: getBatchHistoryPayloadSchema,
   SAVE_BATCH_HISTORY: saveBatchHistoryPayloadSchema,
@@ -222,6 +241,7 @@ export const payloadSchemas = {
   VT_REANALYZE: vtReanalyzePayloadSchema,
   GET_VT_QUOTAS: apiKeyPayloadSchema,
   ENRICH_ABUSE_FOR_IP: enrichAbuseForIpPayloadSchema,
+  ENRICH_USOM_FOR_IOC: enrichUsomForIocPayloadSchema,
   TEST_VT_CONNECTION: apiKeyPayloadSchema,
   TEST_ABUSE_CONNECTION: apiKeyPayloadSchema,
   APPLY_UI_MODE: applyUiModePayloadSchema,
