@@ -2,7 +2,6 @@
 
 import { sendToBackground } from '@/content/send-to-background';
 
-import { collectIocRanges } from '@/core/ioc/extract/collect-ranges';
 import {
   applyBadgeRiskStateForAll,
   createBadge,
@@ -35,7 +34,7 @@ import {
   type IocRange,
 } from '@/content/state';
 
-export { collectIocRanges };
+export { collectIocRanges } from '@/core/ioc/extract/collect-ranges';
 
 /** Service worker uykuya geçmiş olabilir; tarama öncesi kuyruk sorgusuyla uyandırır. */
 function wakeServiceWorkerThen(callback: () => void): void {

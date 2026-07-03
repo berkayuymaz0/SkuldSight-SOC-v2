@@ -18,7 +18,7 @@ Scan IPs, domains, URLs and file hashes via VirusTotal and AbuseIPDB, run batch 
   <img src="https://img.shields.io/badge/Add%20to%20Chrome-Install-34A853?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Add to Chrome" height="40" />
 </a>
 
-[Features](#-features) · [Install](#-install) · [Configuration](#-configuration) · [Project structure](#-project-structure) · [Security](#-security) · [Development](#-development)
+[Features](#-features) · [Install](#-install) · [Configuration](#-configuration) · [Project structure](#-project-structure) · [IoC detection](#-ioc-detection-pipeline) · [Security](#-security) · [Development](#-development)
 
 </div>
 
@@ -146,7 +146,7 @@ Built with WXT — entrypoints, manifest, and CSP are generated from [`wxt.confi
 src/
   entrypoints/     # WXT: background, popup, sidepanel, options, content
   background/      # Service worker wiring (init + handlers/)
-  core/            # Chrome-free: ioc, scoring (Heimdall), zod schemas
+  core/            # Chrome-free: ioc (detect + extract + validate), scoring, schemas
   services/
     integrations/  # vt/, abuse/, _template/ (client + parse per provider)
     rate-limiter/  # Per-integration throttle + global scan queue
@@ -179,6 +179,95 @@ Unlike v1 (plain MV3 with manual `importScripts` ordering), v2.0 uses WXT entryp
 WXT bundles TypeScript, resolves imports, and emits `.output/chrome-mv3/` (or `-dev/` with HMR). No manual script load order to maintain.
 
 </details>
+
+---
+
+## IoC detection pipeline
+
+SkuldSight uses **two complementary pipelines** to recognize indicators. Both share the same validation rules under `src/core/ioc/validate/` so popup classification and on-page badges stay consistent.
+
+```mermaid
+flowchart TB
+  subgraph classify [Classify — single token]
+    Input1[Popup / batch / context menu]
+    Norm[normalizeIocInput]
+    Detect[detectIoc]
+    Input1 --> Norm --> Detect
+  end
+
+  subgraph extract [Extract — page text]
+    Input2[Text node]
+    Refang[refangTextWithMap]
+    Registry[DEFAULT_EXTRACTORS]
+    Badges[IocRange badges]
+    Input2 --> Refang --> Registry --> Badges
+  end
+
+  subgraph validate [Shared validate]
+    VDomain[domain PSL]
+    VUrl[url]
+    VIp[ip]
+    VFile[file]
+  end
+
+  Detect --> validate
+  Registry --> validate
+```
+
+### Classify (single token)
+
+Used when you paste or type **one indicator** in the popup, batch file, or context menu.
+
+1. `normalizeIocInput` strips quotes and refangs common defangs (`hxxps://`, `evil[.]com`).
+2. `detectIoc` classifies the token as URL, IP, file hash, or domain (or `unknown`).
+
+Entry point: [`src/core/ioc/detect.ts`](src/core/ioc/detect.ts) · wired through [`src/services/scan/orchestrator.ts`](src/services/scan/orchestrator.ts).
+
+### Extract (page text)
+
+Used by the **content script** to find indicators in visible page text and render badges.
+
+1. **Refang** — `refangTextWithMap` normalizes defanged text while preserving original character offsets for display.
+2. **Extractor registry** — plugins run in priority order; each produces candidates from regex/heuristics.
+3. **Occupied ranges** — higher-priority matches block overlapping lower-priority ones (e.g. URL hostname does not also get a domain badge).
+4. **Validate** — PSL domain check (`tldts`), public-routable IP filter, URL/hash format rules.
+
+Entry point: [`src/core/ioc/extract/collect-ranges.ts`](src/core/ioc/extract/collect-ranges.ts) · consumed by [`src/content/observe.ts`](src/content/observe.ts).
+
+### Extractor priority
+
+| Priority | Kind | Scannable | Role |
+|----------|------|-----------|------|
+| 10 | email | no | Marks range as occupied only — prevents local-part false positives |
+| 20 | url | yes | HTTP(S) and defang URLs |
+| 30 | ip | yes | Public routable IPv4/IPv6 only (badge path) |
+| 40 | domain | yes | PSL-validated domains |
+| 50 | file | yes | MD5 / SHA1 / SHA256 |
+
+### Module layout (`src/core/ioc/`)
+
+```
+core/ioc/
+  detect.ts           # classify (popup / batch)
+  normalize.ts        # refang for page extract
+  validate/           # shared rules: domain, url, ip, file
+  extract/            # registry + per-kind extractors
+  patterns/           # shared regex constants
+```
+
+### Supported types today
+
+| Kind | Classify | Page badge | Notes |
+|------|----------|------------|-------|
+| url | yes | yes | |
+| ip | yes | yes | Private/reserved IPs blocked before external lookup |
+| domain | yes | yes | Public Suffix List validation; rejects `readme.txt`-style FPs |
+| file | yes | yes | MD5, SHA1, SHA256 |
+| email | no | no | Occupied only — stops domain badges inside addresses |
+
+### Tests
+
+Golden cases live in [`src/core/ioc/extract/collect-ranges.test.ts`](src/core/ioc/extract/collect-ranges.test.ts) and [`src/core/ioc/detect.test.ts`](src/core/ioc/detect.test.ts) to keep classify and extract behavior aligned.
 
 ---
 

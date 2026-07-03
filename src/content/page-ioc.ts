@@ -5,7 +5,6 @@ import type { ContentSettings } from '@/content/content-settings';
 import { isPublicRoutableIp, normalizeCopySummaryFields } from '@/shared/ioc';
 
 import { createContentBadgeIcon } from '@/shared/ui-icons';
-import { IPV4_FULL_RE } from '@/core/ioc/patterns/ip';
 import { payloadToBadgeRisk } from '@/content/content-utils';
 import {
   BADGE_ATTR_BY_KIND,
@@ -86,18 +85,6 @@ export function isCurrentPageBlacklisted(): boolean {
     }
   }
   return false;
-}
-
-/** Tam eşleşen IPv4 adresi formatını doğrular. */
-export function isIPv4(ip: string): boolean {
-  return IPV4_FULL_RE.test(ip);
-}
-
-/** Tam eşleşen IPv6 adresi formatını doğrular. */
-export function isIPv6(ip: string): boolean {
-  return /^((?:[A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}|(?:[A-Fa-f0-9]{1,4}:){1,7}:|(?:[A-Fa-f0-9]{1,4}:){1,6}:[A-Fa-f0-9]{1,4}|(?:[A-Fa-f0-9]{1,4}:){1,5}(?::[A-Fa-f0-9]{1,4}){1,2}|(?:[A-Fa-f0-9]{1,4}:){1,4}(?::[A-Fa-f0-9]{1,4}){1,3}|(?:[A-Fa-f0-9]{1,4}:){1,3}(?::[A-Fa-f0-9]{1,4}){1,4}|(?:[A-Fa-f0-9]{1,4}:){1,2}(?::[A-Fa-f0-9]{1,4}){1,5}|[A-Fa-f0-9]{1,4}:(?:(?::[A-Fa-f0-9]{1,4}){1,6})|:(?:(?::[A-Fa-f0-9]{1,4}){1,7}|:))$/.test(
-    ip,
-  );
 }
 
 /** Özel/yerel ağ IP'lerini eleyerek yalnızca kamuya yönlendirilebilir adresleri kabul eder. */
