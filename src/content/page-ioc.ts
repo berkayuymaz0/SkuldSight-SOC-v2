@@ -8,6 +8,7 @@ import { createContentBadgeIcon } from '@/shared/ui-icons';
 import { payloadToBadgeRisk } from '@/content/content-utils';
 import {
   BADGE_ATTR_BY_KIND,
+  OVERLAY_ATTR,
   cs,
   type ContentIocKind,
   type ContentScanResult,
@@ -30,7 +31,8 @@ export function syncContentLang(isTr: boolean): void {
 /** Popup'tan gelen açık/koyu tema tercihini badge ve panele uygular. */
 export function applyContentTheme(theme: string): void {
   cs.contentTheme = theme === 'light' ? 'light' : 'dark';
-  document
+  const root = cs.overlayRoot ?? document;
+  root
     .querySelectorAll('.vt-domain-badge, .vt-ip-badge, .vt-url-badge, .vt-hash-badge')
     .forEach((btn) => {
       btn.setAttribute('data-vt-theme', cs.contentTheme);
@@ -140,26 +142,23 @@ export function applyBadgeRiskState(
   }
 }
 
-/** Aynı IoC değerine sahip sayfadaki tüm badge'lerin risk durumunu toplu günceller. */
+/** Aynı IoC değerine sahip overlay badge'lerin risk durumunu toplu günceller. */
 export function applyBadgeRiskStateForAll(
   kind: ContentIocKind,
   value: string,
   payload: ContentScanResult,
 ): void {
-  const attrs = BADGE_ATTR_BY_KIND[kind];
-  if (!attrs) {
-    return;
-  }
   const norm = String(value || '').toLowerCase();
-  document.querySelectorAll(`[${attrs.btn}="1"]`).forEach((el) => {
-    if (!(el instanceof HTMLButtonElement)) {
-      return;
+  for (let i = 0; i < cs.iocHits.length; i++) {
+    const hit = cs.iocHits[i]!;
+    if (hit.kind !== kind) {
+      continue;
     }
-    const v = String(el.getAttribute(attrs.val) || '').toLowerCase();
-    if (v === norm) {
-      applyBadgeRiskState(el, payload);
+    if (String(hit.value || '').toLowerCase() !== norm) {
+      continue;
     }
-  });
+    applyBadgeRiskState(hit.badge, payload);
+  }
 }
 
 const BADGE_KIND_META: Record<
@@ -192,6 +191,17 @@ const BADGE_KIND_META: Record<
   },
 };
 
+/** Tüm overlay badge'lerinin ekleneceği sabit kök konteynerini oluşturur veya mevcut olanı döndürür. */
+export function ensureOverlayRoot(): HTMLElement {
+  if (cs.overlayRoot && cs.overlayRoot.isConnected) {
+    return cs.overlayRoot;
+  }
+  cs.overlayRoot = document.createElement('div');
+  cs.overlayRoot.setAttribute(OVERLAY_ATTR, '1');
+  document.documentElement.appendChild(cs.overlayRoot);
+  return cs.overlayRoot;
+}
+
 /** Tespit edilen IoC için tıklanabilir inline badge düğmesi oluşturur (başlangıçta "bekliyor" durumunda). */
 export function createBadge(kind: ContentIocKind, value: string): HTMLButtonElement | null {
   const meta = BADGE_KIND_META[kind];
@@ -199,7 +209,6 @@ export function createBadge(kind: ContentIocKind, value: string): HTMLButtonElem
   if (!meta || !attrs) {
     return null;
   }
-  cs.badgeCount += 1;
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.setAttribute(attrs.btn, '1');

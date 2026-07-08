@@ -1,23 +1,33 @@
-// DOM mutation observer — dinamik sayfa içeriğinde yeni IoC'leri otomatik tarar ve badge ekler.
+// DOM observer that scans dynamic page content and renders overlay badges.
 
 import {
   DOMAIN_BTN_ATTR,
   DOMAIN_SCAN_DEBOUNCE_MS,
-  DOMAIN_TOKEN_ATTR,
   HASH_BTN_ATTR,
-  HASH_TOKEN_ATTR,
   IP_BTN_ATTR,
-  IP_TOKEN_ATTR,
-  MAX_BADGES,
   MAX_MUTATION_ROOTS_PER_FLUSH,
   MAX_TEXT_NODES_PER_FLUSH,
-  TOKEN_ATTR_BY_KIND,
+  OVERLAY_ATTR,
+  SCROLL_SCAN_DEBOUNCE_MS,
   URL_BTN_ATTR,
-  URL_TOKEN_ATTR,
   cs,
+  reclaimBadgeBudget,
+  pruneDetachedHits,
+  pruneHiddenHits,
+  canAcceptMoreBadgesNow,
+  removeHit,
+  removeHitsForTextNode,
+  type IocHit,
 } from '@/content/state';
+import {
+  beginVisibilityStyleCache,
+  endVisibilityStyleCache,
+  isAnchorRenderable,
+  isTextNodeInViewport,
+  setBadgeVisible,
+} from '@/content/badge-visibility';
 import { textMayContainIoc } from '@/core/ioc/extract/registry';
-import { isCurrentPageBlacklisted } from '@/content/page-ioc';
+import { ensureOverlayRoot, isCurrentPageBlacklisted } from '@/content/page-ioc';
 import { clearDomainDecorations, hideDomainPanel } from '@/content/panel/index';
 import {
   collectIocRanges,
@@ -25,50 +35,192 @@ import {
   shouldSkipTextNode,
 } from '@/content/content-scan';
 
-/** Tek bir metin düğümündeki IoC'leri span+badge ile sarmalayarak DOM'a yerleştirir. */
-function decorateTextNodeWithIocs(textNode: Text): boolean {
-  if (cs.badgeCount >= MAX_BADGES) {
+function textNodeSnapshot(textNode: Text): string {
+  return String(textNode.nodeValue || '');
+}
+
+function hasHitForRange(textNode: Text, start: number, end: number, snapshot: string): boolean {
+  for (let i = 0; i < cs.iocHits.length; i++) {
+    const hit = cs.iocHits[i]!;
+    if (
+      hit.textNode === textNode &&
+      hit.start === start &&
+      hit.end === end &&
+      hit.snapshot === snapshot
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function removeStaleHitsForTextNode(textNode: Text, snapshot: string): void {
+  for (let i = cs.iocHits.length - 1; i >= 0; i--) {
+    const hit = cs.iocHits[i]!;
+    if (hit.textNode === textNode && hit.snapshot !== snapshot) {
+      removeHit(hit);
+    }
+  }
+}
+
+function isInCodeBlock(textNode: Text): boolean {
+  return !!textNode.parentElement?.closest('code, pre');
+}
+
+/** Pick the first non-empty client rect that can host an overlay badge. */
+export function pickFirstRenderableRect(
+  textNode: Text,
+  rects: ArrayLike<DOMRect>,
+): DOMRect | null {
+  for (let i = 0; i < rects.length; i++) {
+    const candidate = rects[i]!;
+    if (candidate.width === 0 && candidate.height === 0) {
+      continue;
+    }
+    if (isAnchorRenderable(textNode, candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/** Align one overlay badge to Range rect and hide it if not renderable. */
+function positionBadge(hit: IocHit): boolean {
+  const { textNode, start, end, badge } = hit;
+  if (!textNode.isConnected) {
+    removeHit(hit);
     return false;
   }
-  const original = String(textNode.nodeValue || '');
-  const ranges = collectIocRanges(original);
-  if (!ranges.length) {
+  const text = String(textNode.nodeValue || '');
+  if (start < 0 || end > text.length || start >= end) {
+    removeHit(hit);
     return false;
   }
-  let lastIndex = 0;
-  const frag = document.createDocumentFragment();
-  for (let i = 0; i < ranges.length; i++) {
-    if (cs.badgeCount >= MAX_BADGES) {
-      break;
-    }
-    const r = ranges[i]!;
-    if (r.start > lastIndex) {
-      frag.appendChild(document.createTextNode(original.slice(lastIndex, r.start)));
-    }
-    const displayText = r.display || original.slice(r.start, r.end);
-    const tokenAttr = TOKEN_ATTR_BY_KIND[r.kind];
-    const wrap = document.createElement('span');
-    if (tokenAttr) {
-      wrap.setAttribute(tokenAttr, '1');
-    }
-    wrap.style.whiteSpace = 'nowrap';
-    wrap.appendChild(document.createTextNode(displayText));
-    const btn = createBadgeForRange(r);
-    if (btn) {
-      wrap.appendChild(btn);
-    }
-    frag.appendChild(wrap);
-    lastIndex = r.end;
+  const range = document.createRange();
+  try {
+    range.setStart(textNode, start);
+    range.setEnd(textNode, end);
+  } catch {
+    removeHit(hit);
+    return false;
   }
-  if (lastIndex < original.length) {
-    frag.appendChild(document.createTextNode(original.slice(lastIndex)));
+  const rects = range.getClientRects();
+  if (!rects.length) {
+    setBadgeVisible(badge, false);
+    return false;
   }
-  textNode.parentNode?.replaceChild(frag, textNode);
+  const renderRect = pickFirstRenderableRect(textNode, rects);
+  if (!renderRect) {
+    setBadgeVisible(badge, false);
+    return false;
+  }
+  badge.style.left = `${renderRect.right + 2}px`;
+  badge.style.top = `${renderRect.top}px`;
+  setBadgeVisible(badge, true);
   return true;
 }
 
-/** Verilen kök altındaki görünür metin düğümlerini tarayıp IoC badge'leri ekler. */
+function cancelBadgeSyncRaf(): void {
+  if (cs.badgeSyncRafId !== null) {
+    window.cancelAnimationFrame(cs.badgeSyncRafId);
+    cs.badgeSyncRafId = null;
+  }
+}
+
+function syncAllBadges(): void {
+  if (!cs.contentIocBadgesEnabled) {
+    return;
+  }
+  // Reclaim during the coalesced sync tick so scroll does not pay O(n) prune per event.
+  reclaimBadgeBudget();
+  beginVisibilityStyleCache();
+  try {
+    for (let i = cs.iocHits.length - 1; i >= 0; i--) {
+      positionBadge(cs.iocHits[i]!);
+    }
+  } finally {
+    endVisibilityStyleCache();
+  }
+}
+
+/** Schedule badge position/visibility sync in animation frame. */
+export function scheduleBadgeSync(): void {
+  if (!cs.contentIocBadgesEnabled || cs.iocHits.length === 0) {
+    return;
+  }
+  if (cs.badgeSyncRafId !== null) {
+    window.cancelAnimationFrame(cs.badgeSyncRafId);
+  }
+  cs.badgeSyncRafId = window.requestAnimationFrame(() => {
+    cs.badgeSyncRafId = null;
+    syncAllBadges();
+  });
+}
+
+function pruneHitsInSubtree(node: Node): void {
+  if (node.nodeType === Node.TEXT_NODE) {
+    removeHitsForTextNode(node as Text);
+    return;
+  }
+  if (node.nodeType === Node.ELEMENT_NODE) {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      if (walker.currentNode instanceof Text) {
+        removeHitsForTextNode(walker.currentNode);
+      }
+    }
+  }
+}
+
+/** Record IoCs for one text node as overlay hits, without mutating page text. */
+function recordIocsForTextNode(textNode: Text): boolean {
+  if (!canAcceptMoreBadgesNow()) {
+    return false;
+  }
+  if (shouldSkipTextNode(textNode)) {
+    return false;
+  }
+  const snapshot = textNodeSnapshot(textNode);
+  removeStaleHitsForTextNode(textNode, snapshot);
+  const ranges = collectIocRanges(snapshot);
+  if (!ranges.length) {
+    return false;
+  }
+  const overlay = ensureOverlayRoot();
+  let created = false;
+  for (let i = 0; i < ranges.length; i++) {
+    if (!canAcceptMoreBadgesNow()) {
+      break;
+    }
+    const r = ranges[i]!;
+    if (hasHitForRange(textNode, r.start, r.end, snapshot)) {
+      continue;
+    }
+    const btn = createBadgeForRange(r);
+    if (!btn) {
+      continue;
+    }
+    overlay.appendChild(btn);
+    const hit: IocHit = {
+      textNode,
+      start: r.start,
+      end: r.end,
+      kind: r.kind,
+      value: r.value,
+      badge: btn,
+      snapshot,
+    };
+    cs.iocHits.push(hit);
+    positionBadge(hit);
+    created = true;
+  }
+  return created;
+}
+
+/** Scan visible text nodes under root and add overlay IoC badges. */
 function processVisibleTextIocs(root: Node | null): void {
+  pruneDetachedHits();
+  pruneHiddenHits();
   const base =
     root && root.nodeType === Node.ELEMENT_NODE
       ? (root as Element)
@@ -76,6 +228,11 @@ function processVisibleTextIocs(root: Node | null): void {
   if (!base) {
     return;
   }
+  if (cs.overlayRoot && (base === cs.overlayRoot || cs.overlayRoot.contains(base))) {
+    return;
+  }
+  const docRoot = document.body || document.documentElement;
+  const viewportOnlyScan = base === docRoot;
   const walker = document.createTreeWalker(base, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   while (walker.nextNode()) {
@@ -89,17 +246,23 @@ function processVisibleTextIocs(root: Node | null): void {
     if (!textMayContainIoc(n.nodeValue || '')) {
       continue;
     }
+    if (viewportOnlyScan && !isTextNodeInViewport(n)) {
+      continue;
+    }
+    if (!viewportOnlyScan && isInCodeBlock(n) && !isTextNodeInViewport(n)) {
+      continue;
+    }
     nodes.push(n);
   }
   for (let i = 0; i < nodes.length; i++) {
-    if (cs.badgeCount >= MAX_BADGES) {
+    if (!canAcceptMoreBadgesNow()) {
       break;
     }
-    decorateTextNodeWithIocs(nodes[i]!);
+    recordIocsForTextNode(nodes[i]!);
   }
 }
 
-/** Debounce sonrası biriken mutation köklerini işler; badge limiti aşılırsa kalanı sonraki tura bırakır. */
+/** Flush queued mutation roots; defer remaining roots to next cycle on cap. */
 function flushPendingDomainScan(): void {
   cs.domainScanDebounceTimer = null;
   if (!cs.contentIocBadgesEnabled || isCurrentPageBlacklisted()) {
@@ -113,13 +276,14 @@ function flushPendingDomainScan(): void {
   }
   if (cs.pendingMutationRoots.size === 0) {
     processVisibleTextIocs(docRoot);
+    scheduleBadgeSync();
     return;
   }
   const roots = Array.from(cs.pendingMutationRoots);
   cs.pendingMutationRoots.clear();
   const flushCount = Math.min(roots.length, MAX_MUTATION_ROOTS_PER_FLUSH);
   for (let i = 0; i < flushCount; i++) {
-    if (cs.badgeCount >= MAX_BADGES) {
+    if (!canAcceptMoreBadgesNow()) {
       break;
     }
     const el = roots[i];
@@ -131,6 +295,7 @@ function flushPendingDomainScan(): void {
     }
     processVisibleTextIocs(el);
   }
+  scheduleBadgeSync();
   if (roots.length > flushCount) {
     for (let i = flushCount; i < roots.length; i++) {
       cs.pendingMutationRoots.add(roots[i]!);
@@ -139,7 +304,7 @@ function flushPendingDomainScan(): void {
   }
 }
 
-/** Zamanlanmış debounce ve idle callback taramalarını iptal eder. */
+/** Cancel scheduled debounce and idle-callback scans. */
 export function cancelScheduledDomainScan(): void {
   if (cs.domainScanDebounceTimer !== null) {
     window.clearTimeout(cs.domainScanDebounceTimer);
@@ -151,7 +316,28 @@ export function cancelScheduledDomainScan(): void {
   }
 }
 
-/** DOM değişikliklerinden sonra IoC taramasını idle callback veya timeout ile erteler. */
+/** Debounced domain rescan during scroll (less frequent than sync). */
+function scheduleScrollDomainScan(): void {
+  if (!cs.contentIocBadgesEnabled || isCurrentPageBlacklisted()) {
+    return;
+  }
+  if (cs.scrollScanDebounceTimer !== null) {
+    window.clearTimeout(cs.scrollScanDebounceTimer);
+  }
+  cs.scrollScanDebounceTimer = window.setTimeout(() => {
+    cs.scrollScanDebounceTimer = null;
+    scheduleDomainScan();
+  }, SCROLL_SCAN_DEBOUNCE_MS);
+}
+
+function cancelScrollScanDebounce(): void {
+  if (cs.scrollScanDebounceTimer !== null) {
+    window.clearTimeout(cs.scrollScanDebounceTimer);
+    cs.scrollScanDebounceTimer = null;
+  }
+}
+
+/** Defer IoC scanning after DOM changes via idle callback or timeout. */
 function scheduleDomainScan(): void {
   if (!cs.contentIocBadgesEnabled || isCurrentPageBlacklisted()) {
     return;
@@ -171,64 +357,98 @@ function scheduleDomainScan(): void {
   cs.domainScanDebounceTimer = window.setTimeout(run, DOMAIN_SCAN_DEBOUNCE_MS);
 }
 
-/** Düğümün uzantının kendi badge/sarmalayıcı dekorasyonu olup olmadığını kontrol eder (sonsuz döngüyü önler). */
+function isInsideOverlay(node: Node): boolean {
+  if (!cs.overlayRoot) {
+    return false;
+  }
+  return node === cs.overlayRoot || cs.overlayRoot.contains(node);
+}
+
+/** Returns whether node belongs to extension-owned overlay decorations. */
 function isOwnVtDecoration(node: Node): boolean {
+  if (isInsideOverlay(node)) {
+    return true;
+  }
   if (!(node instanceof Element) || !node.hasAttribute) {
     return false;
   }
   return (
-    node.hasAttribute(DOMAIN_TOKEN_ATTR) ||
-    node.hasAttribute(IP_TOKEN_ATTR) ||
-    node.hasAttribute(URL_TOKEN_ATTR) ||
-    node.hasAttribute(HASH_TOKEN_ATTR) ||
     node.hasAttribute(DOMAIN_BTN_ATTR) ||
     node.hasAttribute(IP_BTN_ATTR) ||
     node.hasAttribute(URL_BTN_ATTR) ||
-    node.hasAttribute(HASH_BTN_ATTR)
+    node.hasAttribute(HASH_BTN_ATTR) ||
+    node.hasAttribute(OVERLAY_ATTR)
   );
 }
 
-/** MutationObserver callback'i — değişen alt ağaçları pending listesine ekler ve taramayı planlar. */
+/** MutationObserver callback: queue changed subtrees and schedule scans. */
 function onMutationForDomains(mutations: MutationRecord[]): void {
   let dirty = false;
+  let needsSync = false;
   for (let i = 0; i < mutations.length; i++) {
     const m = mutations[i]!;
+    if (isInsideOverlay(m.target)) {
+      continue;
+    }
     if (m.type === 'characterData') {
-      const parent = m.target instanceof Text ? m.target.parentElement : null;
-      if (parent) {
-        cs.pendingMutationRoots.add(parent);
-        dirty = true;
+      if (m.target instanceof Text) {
+        const textNode = m.target;
+        const hadHits = cs.iocHits.some((hit) => hit.textNode === textNode);
+        if (hadHits) {
+          removeHitsForTextNode(textNode);
+        }
+        const parent = textNode.parentElement;
+        if (parent && !isInsideOverlay(parent)) {
+          cs.pendingMutationRoots.add(parent);
+          dirty = true;
+        }
       }
       continue;
     }
-    if (m.type !== 'childList' || !m.addedNodes || m.addedNodes.length === 0) {
+    if (m.type === 'attributes') {
+      needsSync = true;
       continue;
     }
-    for (let j = 0; j < m.addedNodes.length; j++) {
-      const node = m.addedNodes[j]!;
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        if (isOwnVtDecoration(node)) {
-          continue;
+    if (m.type === 'childList') {
+      if (m.removedNodes && m.removedNodes.length > 0) {
+        for (let j = 0; j < m.removedNodes.length; j++) {
+          pruneHitsInSubtree(m.removedNodes[j]!);
         }
-        cs.pendingMutationRoots.add(node as Element);
-        dirty = true;
-      } else if (node.nodeType === Node.TEXT_NODE && node.parentElement) {
-        if (isOwnVtDecoration(node.parentElement)) {
-          continue;
+        needsSync = true;
+      }
+      if (!m.addedNodes || m.addedNodes.length === 0) {
+        continue;
+      }
+      for (let j = 0; j < m.addedNodes.length; j++) {
+        const node = m.addedNodes[j]!;
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          if (isOwnVtDecoration(node)) {
+            continue;
+          }
+          cs.pendingMutationRoots.add(node as Element);
+          dirty = true;
+        } else if (node.nodeType === Node.TEXT_NODE && node.parentElement) {
+          if (isOwnVtDecoration(node.parentElement)) {
+            continue;
+          }
+          cs.pendingMutationRoots.add(node.parentElement);
+          dirty = true;
         }
-        cs.pendingMutationRoots.add(node.parentElement);
-        dirty = true;
       }
     }
   }
   if (dirty) {
     scheduleDomainScan();
+  } else if (needsSync) {
+    scheduleBadgeSync();
   }
 }
 
-/** MutationObserver'ı durdurur ve bekleyen tarama kuyruğunu temizler. */
+/** Stop MutationObserver and clear pending scan state. */
 export function stopDomainObserver(): void {
   cancelScheduledDomainScan();
+  cancelScrollScanDebounce();
+  cancelBadgeSyncRaf();
   cs.pendingMutationRoots.clear();
   if (!cs.observer) {
     return;
@@ -237,24 +457,28 @@ export function stopDomainObserver(): void {
   cs.observer = null;
 }
 
-/** Sayfadaki mevcut metni tarar ve DOM değişikliklerini dinlemeye başlar. */
+/** Scan current page text and start observing DOM changes. */
 export function startDomainObserver(): void {
   if (cs.observer || !cs.contentIocBadgesEnabled || isCurrentPageBlacklisted()) {
     return;
   }
   cs.pendingMutationRoots.clear();
   cancelScheduledDomainScan();
+  ensureOverlayRoot();
   const docRoot = document.body || document.documentElement;
   processVisibleTextIocs(docRoot);
+  scheduleBadgeSync();
   cs.observer = new MutationObserver(onMutationForDomains);
   cs.observer.observe(document.documentElement || document.body, {
     childList: true,
     subtree: true,
     characterData: true,
+    attributes: true,
+    attributeFilter: ['style', 'class'],
   });
 }
 
-/** Badge ayarı veya kara liste değişince observer'ı başlatır ya da tüm dekorasyonları kaldırır. */
+/** Start or stop observer based on settings and blacklist state. */
 export function applyContentIocSettings(): void {
   if (!cs.contentIocBadgesEnabled || isCurrentPageBlacklisted()) {
     stopDomainObserver();
@@ -264,7 +488,7 @@ export function applyContentIocSettings(): void {
   startDomainObserver();
 }
 
-/** Escape, scroll ve dış tıklama ile detay panelinin kapanmasını sağlayan global dinleyicileri kaydeder. */
+/** Register global listeners for panel close and badge resync. */
 export function registerContentUiListeners(): void {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -276,8 +500,18 @@ export function registerContentUiListeners(): void {
     'scroll',
     () => {
       hideDomainPanel();
+      scheduleBadgeSync();
+      scheduleScrollDomainScan();
     },
     true,
+  );
+
+  window.addEventListener(
+    'resize',
+    () => {
+      scheduleBadgeSync();
+    },
+    { passive: true },
   );
 
   document.addEventListener(

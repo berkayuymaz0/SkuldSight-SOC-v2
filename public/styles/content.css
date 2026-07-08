@@ -79,6 +79,38 @@ button.vt-ip-badge.vt-badge-has-score {
   padding: 0 5px;
 }
 
+[data-vt-badge-overlay] {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483646;
+  overflow: visible;
+}
+
+[data-vt-badge-overlay] button.vt-domain-badge,
+[data-vt-badge-overlay] button.vt-ip-badge,
+[data-vt-badge-overlay] button.vt-url-badge,
+[data-vt-badge-overlay] button.vt-hash-badge {
+  position: absolute;
+  margin-left: 0;
+  vertical-align: unset;
+  pointer-events: auto;
+  transform: translateY(-1px);
+}
+
+[data-vt-badge-overlay] button.vt-domain-badge[hidden],
+[data-vt-badge-overlay] button.vt-ip-badge[hidden],
+[data-vt-badge-overlay] button.vt-url-badge[hidden],
+[data-vt-badge-overlay] button.vt-hash-badge[hidden],
+[data-vt-badge-overlay] button.vt-domain-badge.vt-badge-anchor-hidden,
+[data-vt-badge-overlay] button.vt-ip-badge.vt-badge-anchor-hidden,
+[data-vt-badge-overlay] button.vt-url-badge.vt-badge-anchor-hidden,
+[data-vt-badge-overlay] button.vt-hash-badge.vt-badge-anchor-hidden {
+  display: none !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
 .vt-domain-panel {
   position: fixed;
   z-index: 2147483647;

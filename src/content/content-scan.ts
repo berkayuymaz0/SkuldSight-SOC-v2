@@ -1,4 +1,4 @@
-// Content script tarama istemcisi — badge tıklamasında background'a tek IoC taraması gönderir ve sonucu panelde gösterir.
+// Content-script scan client for badge click -> single IoC scan + panel render.
 
 import { sendToBackground } from '@/content/send-to-background';
 
@@ -20,14 +20,7 @@ import {
 } from '@/content/panel/index';
 import {
   BADGE_ATTR_BY_KIND,
-  DOMAIN_BTN_ATTR,
-  DOMAIN_TOKEN_ATTR,
-  HASH_BTN_ATTR,
-  HASH_TOKEN_ATTR,
-  IP_BTN_ATTR,
-  IP_TOKEN_ATTR,
-  URL_BTN_ATTR,
-  URL_TOKEN_ATTR,
+  OVERLAY_ATTR,
   cs,
   type ContentIocKind,
   type ContentScanResult,
@@ -36,14 +29,14 @@ import {
 
 export { collectIocRanges } from '@/core/ioc/extract/collect-ranges';
 
-/** Service worker uykuya geçmiş olabilir; tarama öncesi kuyruk sorgusuyla uyandırır. */
+/** Wake service worker before scan by issuing a lightweight queue request. */
 function wakeServiceWorkerThen(callback: () => void): void {
   void sendToBackground('GET_QUEUE').finally(() => {
     callback();
   });
 }
 
-/** Inline IoC badge'ine tıklandığında önbellekten panel gösterir veya yeni tarama başlatır. */
+/** On badge click, show cached panel immediately or start a new scan. */
 export function onBadgeClick(ev: Event): void {
   ev.preventDefault();
   ev.stopPropagation();
@@ -63,7 +56,7 @@ export function onBadgeClick(ev: Event): void {
   showCachedOrScanPanel(kind!, value, btn);
 }
 
-/** Önbellekte sonuç varsa anında panel açar; yoksa background taramasını tetikler. */
+/** Use cached result when available, otherwise trigger background scan. */
 function showCachedOrScanPanel(
   iocKind: ContentIocKind,
   value: string,
@@ -84,7 +77,7 @@ function showCachedOrScanPanel(
   runInlineScan(iocKind, value, anchorBtn);
 }
 
-/** Background'a tek IoC taraması gönderir; port üzerinden sonucu dinler ve paneli günceller. */
+/** Send single IoC scan to background and update panel from port responses. */
 function runInlineScan(
   iocKind: ContentIocKind,
   value: string,
@@ -166,7 +159,7 @@ function runInlineScan(
   });
 }
 
-/** Metin düğümünün IoC taramasından hariç tutulup tutulmayacağını belirler (script, input, mevcut badge vb.). */
+/** Returns whether text node must be excluded from IoC scanning. */
 export function shouldSkipTextNode(node: Text | null): boolean {
   if (!node || !node.parentElement) {
     return true;
@@ -177,39 +170,21 @@ export function shouldSkipTextNode(node: Text | null): boolean {
   const p = node.parentElement;
   if (
     p.closest(
-      'script,style,noscript,textarea,input,select,option,button,code,pre,[contenteditable="true"]',
+      'script,style,noscript,textarea,input,select,option,button,[contenteditable="true"]',
     )
   ) {
     return true;
   }
-  if (p.closest(`[${DOMAIN_TOKEN_ATTR}="1"]`)) {
+  if (p.closest(`[${OVERLAY_ATTR}="1"]`)) {
     return true;
   }
-  if (p.closest(`[${IP_TOKEN_ATTR}="1"]`)) {
-    return true;
-  }
-  if (p.closest(`[${URL_TOKEN_ATTR}="1"]`)) {
-    return true;
-  }
-  if (p.closest(`[${HASH_TOKEN_ATTR}="1"]`)) {
-    return true;
-  }
-  if (p.closest(`[${DOMAIN_BTN_ATTR}="1"]`)) {
-    return true;
-  }
-  if (p.closest(`[${IP_BTN_ATTR}="1"]`)) {
-    return true;
-  }
-  if (p.closest(`[${URL_BTN_ATTR}="1"]`)) {
-    return true;
-  }
-  if (p.closest(`[${HASH_BTN_ATTR}="1"]`)) {
+  if (p.closest('[data-vt-domain-panel="1"]')) {
     return true;
   }
   return false;
 }
 
-/** IoC aralığı için tıklanabilir badge oluşturur ve tıklama olayını bağlar. */
+/** Create clickable badge for IoC range and attach click handler. */
 export function createBadgeForRange(r: IocRange): HTMLButtonElement | null {
   const btn = createBadge(r.kind, r.value);
   if (btn) {

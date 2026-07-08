@@ -59,8 +59,12 @@ Paste **hundreds of indicators** — one per line — and watch them resolve liv
 On-page detection highlights **IPs, domains, URLs, and hashes** as you browse HTTPS pages. Hover any badge for an instant reputation summary — no copy-paste, no tab switching.
 
 - Auto-detects indicators in page text as you read.
+- Non-destructive **overlay badges** (page DOM text is left intact).
 - Inline hover panel with the same VT + AbuseIPDB summary.
 - Toggle the whole feature off in Settings when you don't need it.
+
+> [!NOTE]
+> **Update (overlay badges):** Page IoC badges no longer wrap page text in token spans. Hits are tracked as text-node ranges and rendered in a fixed overlay; viewport / sticky occlusion checks hide clipped badges; scroll/resize sync is rAF-coalesced for smoother scrolling. See [`src/content/observe.ts`](src/content/observe.ts) and [`src/content/badge-visibility.ts`](src/content/badge-visibility.ts).
 
 ### Know your threat landscape
 
@@ -157,7 +161,7 @@ src/
   shared/          # Presets, summary/, storage-gateway, core constants
   i18n/            # messages/en.ts + tr.ts
   ui/              # Popup + options DOM logic
-  content/         # page-ioc, content-scan, panel/
+  content/         # page-ioc, observe, badge-visibility, content-scan, panel/
 public/
   styles/          # Shared CSS (tokens, popup, options, content)
 wxt.config.ts      # Manifest, CSP, permissions
@@ -267,7 +271,7 @@ core/ioc/
 
 ### Tests
 
-Golden cases live in [`src/core/ioc/extract/collect-ranges.test.ts`](src/core/ioc/extract/collect-ranges.test.ts) and [`src/core/ioc/detect.test.ts`](src/core/ioc/detect.test.ts) to keep classify and extract behavior aligned.
+Golden cases live in [`src/core/ioc/extract/collect-ranges.test.ts`](src/core/ioc/extract/collect-ranges.test.ts) and [`src/core/ioc/detect.test.ts`](src/core/ioc/detect.test.ts) to keep classify and extract behavior aligned. Overlay badge visibility / budget helpers: [`src/content/badge-visibility.test.ts`](src/content/badge-visibility.test.ts).
 
 ---
 

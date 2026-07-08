@@ -2,15 +2,7 @@
 
 import { shortenHash } from '@/content/content-utils';
 import {
-  DOMAIN_BTN_ATTR,
-  DOMAIN_TOKEN_ATTR,
-  HASH_BTN_ATTR,
-  HASH_TOKEN_ATTR,
   INLINE_SCAN_CACHE_MAX,
-  IP_BTN_ATTR,
-  IP_TOKEN_ATTR,
-  URL_BTN_ATTR,
-  URL_TOKEN_ATTR,
   cs,
   type ContentIocKind,
   type ContentScanResult,
@@ -52,20 +44,25 @@ export function hideDomainPanel(): void {
   cs.panelLastScanResult = null;
 }
 
-/** Sayfadaki tüm IoC badge'lerini, sarmalayıcı span'leri ve paneli kaldırır. */
+/** Sayfadaki tüm overlay IoC badge'lerini ve paneli kaldırır. */
 export function clearDomainDecorations(): void {
-  cs.badgeCount = 0;
+  for (let i = 0; i < cs.iocHits.length; i++) {
+    cs.iocHits[i]!.badge.remove();
+  }
+  cs.iocHits.length = 0;
   cs.inlineScanCache.clear();
-  [DOMAIN_BTN_ATTR, IP_BTN_ATTR, URL_BTN_ATTR, HASH_BTN_ATTR].forEach((attr) => {
-    document.querySelectorAll(`[${attr}="1"]`).forEach((el) => {
-      el.remove();
-    });
-  });
-  [DOMAIN_TOKEN_ATTR, IP_TOKEN_ATTR, URL_TOKEN_ATTR, HASH_TOKEN_ATTR].forEach((attr) => {
-    document.querySelectorAll(`[${attr}="1"]`).forEach((el) => {
-      el.replaceWith(document.createTextNode(el.textContent || ''));
-    });
-  });
+  if (cs.overlayRoot) {
+    cs.overlayRoot.remove();
+    cs.overlayRoot = null;
+  }
+  if (cs.badgeSyncRafId !== null) {
+    window.cancelAnimationFrame(cs.badgeSyncRafId);
+    cs.badgeSyncRafId = null;
+  }
+  if (cs.scrollScanDebounceTimer !== null) {
+    window.clearTimeout(cs.scrollScanDebounceTimer);
+    cs.scrollScanDebounceTimer = null;
+  }
   hideDomainPanel();
 }
 

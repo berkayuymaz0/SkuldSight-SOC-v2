@@ -80,7 +80,7 @@ export default defineConfig({
     version: '2.0.0',
     minimum_chrome_version: '102',
     description:
-      'Chrome MV3 extension for SOC analysts: scan IPs, domains, URLs & hashes via VirusTotal, with AbuseIPDB, batch scans & on-page IOC badges.',
+      'SOC analysts: scan IPs, domains, URLs & hashes via VirusTotal, with AbuseIPDB, batch scans & on-page IOC badges.',
     permissions: [
       'storage',
       'contextMenus',
