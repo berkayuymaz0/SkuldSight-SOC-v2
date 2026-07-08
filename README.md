@@ -18,7 +18,7 @@ Scan IPs, domains, URLs and file hashes via VirusTotal and AbuseIPDB, run batch 
   <img src="https://img.shields.io/badge/Add%20to%20Chrome-Install-34A853?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Add to Chrome" height="40" />
 </a>
 
-[Features](#-features) · [Install](#-install) · [Configuration](#-configuration) · [Project structure](#-project-structure) · [IoC detection](#-ioc-detection-pipeline) · [Security](#-security) · [Development](#-development)
+[Features](#-features) · [Install](#-install) · [Configuration](#-configuration) · [Project structure](#-project-structure) · [IoC detection](#-ioc-detection-pipeline) · [On-page badges](#-on-page-badge-pipeline) · [Security](#-security) · [Development](#-development)
 
 </div>
 
@@ -56,15 +56,14 @@ Paste **hundreds of indicators** — one per line — and watch them resolve liv
 
 ### IOC badges, right on the page
 
-On-page detection highlights **IPs, domains, URLs, and hashes** as you browse HTTPS pages. Hover any badge for an instant reputation summary — no copy-paste, no tab switching.
+On-page detection highlights **IPs, domains, URLs, and hashes** as you browse HTTPS pages. Click any badge for an instant reputation panel — no copy-paste, no tab switching.
 
 - Auto-detects indicators in page text as you read.
-- Non-destructive **overlay badges** (page DOM text is left intact).
-- Inline hover panel with the same VT + AbuseIPDB summary.
+- Non-destructive **overlay badges** — page DOM text is left intact.
+- Inline panel with the same VT + AbuseIPDB summary.
 - Toggle the whole feature off in Settings when you don't need it.
 
-> [!NOTE]
-> **Update (overlay badges):** Page IoC badges no longer wrap page text in token spans. Hits are tracked as text-node ranges and rendered in a fixed overlay; viewport / sticky occlusion checks hide clipped badges; scroll/resize sync is rAF-coalesced for smoother scrolling. See [`src/content/observe.ts`](src/content/observe.ts) and [`src/content/badge-visibility.ts`](src/content/badge-visibility.ts).
+Details: [On-page badge pipeline](#-on-page-badge-pipeline).
 
 ### Know your threat landscape
 
@@ -271,7 +270,123 @@ core/ioc/
 
 ### Tests
 
-Golden cases live in [`src/core/ioc/extract/collect-ranges.test.ts`](src/core/ioc/extract/collect-ranges.test.ts) and [`src/core/ioc/detect.test.ts`](src/core/ioc/detect.test.ts) to keep classify and extract behavior aligned. Overlay badge visibility / budget helpers: [`src/content/badge-visibility.test.ts`](src/content/badge-visibility.test.ts).
+Golden cases live in [`src/core/ioc/extract/collect-ranges.test.ts`](src/core/ioc/extract/collect-ranges.test.ts) and [`src/core/ioc/detect.test.ts`](src/core/ioc/detect.test.ts) to keep classify and extract behavior aligned.
+
+---
+
+## On-page badge pipeline
+
+After extract produces `IocRange`s, the **content script** turns them into clickable overlay badges without mutating page text. Older versions wrapped matches in token `<span>`s; the current path keeps live text nodes and paints badges in a fixed overlay root.
+
+```mermaid
+flowchart TB
+  subgraph observe [Observe and scan]
+    MutObs[MutationObserver]
+    Queue[pendingMutationRoots]
+    IdleScan[requestIdleCallback flush]
+    Walker[Visible text nodes]
+    Collect[collectIocRanges]
+    MutObs --> Queue --> IdleScan --> Walker --> Collect
+  end
+
+  subgraph overlay [Overlay registry]
+    Hits[IocHit textNode + offsets]
+    Root[data-vt-badge-overlay]
+    Collect --> Hits
+    Hits --> Root
+  end
+
+  subgraph sync [Position and visibility]
+    Scroll[scroll / resize]
+    Raf[scheduleBadgeSync rAF]
+    Position[pickFirstRenderableRect]
+    Vis[isAnchorRenderable]
+    Scroll --> Raf --> Position --> Vis
+    Hits --> Raf
+  end
+
+  subgraph panel [Inline scan panel]
+    Click[badge click]
+    Cache[inlineScanCache]
+    Bg[background SCAN_SINGLE]
+    Click --> Cache
+    Click --> Bg
+  end
+
+  Root --> Click
+```
+
+### Scan and observe
+
+Used when badges are enabled and the page is not blacklisted.
+
+1. **Bootstrap** — `startDomainObserver` scans `document.body`, creates the overlay root, then attaches a `MutationObserver` (`childList`, `subtree`, `characterData`, plus `style`/`class`).
+2. **Queue mutations** — changed subtrees land in `pendingMutationRoots`; self-owned overlay nodes are ignored to avoid feedback loops.
+3. **Idle flush** — `requestIdleCallback` (or a 120ms timeout fallback) processes up to `MAX_MUTATION_ROOTS_PER_FLUSH` roots and `MAX_TEXT_NODES_PER_FLUSH` text nodes per tick.
+4. **Viewport gate** — full-document walks prefer in-viewport text; `code`/`pre` blocks also require a visible rect before extract runs.
+5. **Record hits** — for each `IocRange`, create a badge button, append it to the overlay root, and store an `IocHit` (`textNode`, `start`/`end`, `snapshot`, `badge`).
+
+Entry point: [`src/content/observe.ts`](src/content/observe.ts) · ranges from [`collectIocRanges`](src/core/ioc/extract/collect-ranges.ts).
+
+### Overlay model (non-destructive)
+
+Each hit is a live text-node range, not a rewritten DOM fragment:
+
+| Piece | Role |
+|-------|------|
+| `IocHit` | Anchors a badge to `textNode` + character offsets + text `snapshot` |
+| Overlay root | Fixed layer (`data-vt-badge-overlay`) — `pointer-events: none` except badges |
+| `snapshot` | Invalidates hits when the text node’s value changes |
+| `MAX_BADGES` (120) | Hard cap; detached / hidden hits are reclaimed to free slots |
+
+Clearing decorations removes the overlay root and hit registry without touching host page text. See [`src/content/state.ts`](src/content/state.ts) and [`src/content/panel/mount.ts`](src/content/panel/mount.ts).
+
+### Position and visibility
+
+Scroll and resize do **not** rescan every frame. They schedule a coalesced sync:
+
+1. **`scheduleBadgeSync`** — cancels any pending `requestAnimationFrame` and queues one `syncAllBadges` tick.
+2. **`reclaimBadgeBudget`** — runs once per sync tick (not per scroll event).
+3. **`positionBadge`** — builds a `Range`, reads `getClientRects`, and places the badge at the **first** renderable rect (`pickFirstRenderableRect`).
+4. **`isAnchorRenderable`** — parent must be renderable; rect in viewport; not clipped by overflow ancestors; near the top, sticky/fixed headers are probed via `elementsFromPoint`.
+
+Scroll also debounces a lighter domain rescan (`SCROLL_SCAN_DEBOUNCE_MS`) so newly visible text can gain badges after you stop moving.
+
+Visibility helpers: [`src/content/badge-visibility.ts`](src/content/badge-visibility.ts).
+
+### Click → panel → risk paint
+
+1. Badge click opens the inline panel (`ensureDomainPanel`) next to the button.
+2. Cached hits show immediately via `inlineScanCache`; otherwise the content script wakes the service worker and posts `SCAN_SINGLE` on a dedicated port.
+3. On success, `applyBadgeRiskStateForAll` updates **matching `iocHits` only** (same kind + value), not a document-wide query.
+
+Wired through [`src/content/content-scan.ts`](src/content/content-scan.ts) and [`src/content/page-ioc.ts`](src/content/page-ioc.ts).
+
+### Module layout (`src/content/`)
+
+```
+content/
+  observe.ts            # MutationObserver, scan flush, rAF badge sync
+  badge-visibility.ts   # viewport, clip, sticky occlusion
+  state.ts              # IocHit registry, caps, reclaim helpers
+  page-ioc.ts           # overlay root, badge factory, risk paint, settings
+  content-scan.ts       # skip rules, badge click → SCAN_SINGLE
+  panel/                # mount, position, result HTML
+```
+
+### Caps and timing
+
+| Constant | Default | Purpose |
+|----------|---------|---------|
+| `MAX_BADGES` | 120 | Max overlay buttons / hits |
+| `MAX_TEXT_NODES_PER_FLUSH` | 400 | Text nodes scanned per flush |
+| `MAX_MUTATION_ROOTS_PER_FLUSH` | 60 | Mutation roots per flush |
+| `DOMAIN_SCAN_DEBOUNCE_MS` | 120 | Idle / timeout scan scheduling |
+| `SCROLL_SCAN_DEBOUNCE_MS` | 180 | Rescan after scroll settles |
+
+### Tests
+
+Overlay visibility, first-rect selection, rAF coalescing, budget reclaim, and scoped risk updates: [`src/content/badge-visibility.test.ts`](src/content/badge-visibility.test.ts).
 
 ---
 
