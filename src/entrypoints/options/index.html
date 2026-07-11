@@ -820,12 +820,8 @@
         <form id="page-badges-form" class="form page-badges-form">
           <div class="settings-stack">
             <section class="card glass card-page-badges-detection" aria-labelledby="title-page-badges-detection">
-              <div class="card-head">
-                <h2 id="title-page-badges-detection" data-i18n="optContentIocBadges">Enable on-page IOC highlighting</h2>
-                <p class="sub" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text. Hover the mark to open a scan button.</p>
-              </div>
               <div class="behavior-switches">
-                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="content-ioc-badges">
+                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint page-ioc-master-toggle" for="content-ioc-badges">
                   <span class="setting-icon setting-icon--iocs" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                       <circle cx="11" cy="11" r="3.25" />
@@ -833,11 +829,11 @@
                     </svg>
                   </span>
                   <span class="pro-mode-copy">
-                    <span class="pro-mode-title" data-i18n="optContentIocBadges">Enable on-page IOC highlighting</span>
+                    <span id="title-page-badges-detection" class="pro-mode-title" data-i18n="optContentIocBadges">Enable on-page IOC highlighting</span>
                     <span class="field-hint" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text. Hover the mark to open a scan button.</span>
                   </span>
                   <span class="switch" aria-hidden="true">
-                    <input type="checkbox" id="content-ioc-badges" checked />
+                    <input type="checkbox" id="content-ioc-badges" name="vtContentIocBadges" checked />
                     <span class="switch-track">
                       <span class="switch-thumb"></span>
                     </span>
@@ -846,26 +842,93 @@
               </div>
             </section>
 
-            <section class="card glass card-blacklist" aria-labelledby="title-blacklist">
+            <section class="card glass card-page-ioc-appearance" aria-labelledby="title-page-ioc-appearance">
               <div class="card-head">
-                <h2 id="title-blacklist" data-i18n="optBlacklistTitle">Page exclusion list</h2>
-                <p class="sub" data-i18n="optBlacklistSub">Pages matching these rules will not show on-page IOC highlights.</p>
+                <h2 id="title-page-ioc-appearance" data-i18n="optPageIocAppearanceTitle">Detection &amp; appearance</h2>
+                <p class="sub" data-i18n="optPageIocAppearanceSub">Choose which indicator types to mark, how strong the highlight looks, and whether the hover scan chip appears.</p>
               </div>
-              <div class="blacklist-panel">
-                <textarea
-                  id="domain-badge-blacklist"
-                  class="blacklist-input"
-                  rows="6"
-                  spellcheck="false"
-                  aria-labelledby="title-blacklist"
-                  aria-describedby="blacklist-hint-text"
-                  data-i18n-placeholder="optBlacklistPlaceholder"
-                  placeholder="one.example.com&#10;*.internal.local&#10;https://news.site.com/private"
-                ></textarea>
-                <p id="blacklist-hint-text" class="blacklist-hint" data-i18n="optBlacklistHint">
-                  One rule per line. Supports domain, *.wildcard, URL prefix, or /path prefix.
+
+              <fieldset class="page-ioc-kinds">
+                <legend data-i18n="optPageIocKindsLegend">Indicator types</legend>
+                <div class="page-ioc-kinds-grid">
+                  <label class="page-ioc-kind-option" for="page-ioc-kind-ip">
+                    <input type="checkbox" id="page-ioc-kind-ip" name="vtContentIocKindIp" checked />
+                    <span data-i18n="optPageIocKindIp">IP</span>
+                  </label>
+                  <label class="page-ioc-kind-option" for="page-ioc-kind-domain">
+                    <input type="checkbox" id="page-ioc-kind-domain" name="vtContentIocKindDomain" checked />
+                    <span data-i18n="optPageIocKindDomain">Domain</span>
+                  </label>
+                  <label class="page-ioc-kind-option" for="page-ioc-kind-url">
+                    <input type="checkbox" id="page-ioc-kind-url" name="vtContentIocKindUrl" checked />
+                    <span data-i18n="optPageIocKindUrl">URL</span>
+                  </label>
+                  <label class="page-ioc-kind-option" for="page-ioc-kind-file">
+                    <input type="checkbox" id="page-ioc-kind-file" name="vtContentIocKindFile" checked />
+                    <span data-i18n="optPageIocKindFile">Hash</span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <div class="page-ioc-appearance-grid">
+                <div class="page-ioc-appearance-field">
+                  <label class="field-label" for="page-ioc-density" data-i18n="optPageIocDensityLabel">Highlight density</label>
+                  <select id="page-ioc-density" name="vtContentIocDensity" class="page-ioc-select">
+                    <option value="subtle" data-i18n="optPageIocDensitySubtle">Subtle</option>
+                    <option value="normal" selected data-i18n="optPageIocDensityNormal">Normal</option>
+                    <option value="strong" data-i18n="optPageIocDensityStrong">Strong</option>
+                  </select>
+                </div>
+                <div class="page-ioc-appearance-field">
+                  <label class="field-label" for="page-ioc-chip" data-i18n="optPageIocChipLabel">Hover scan chip</label>
+                  <select id="page-ioc-chip" name="vtContentIocChip" class="page-ioc-select">
+                    <option value="hover" selected data-i18n="optPageIocChipHover">Show on hover</option>
+                    <option value="off" data-i18n="optPageIocChipOff">Off (context menu only)</option>
+                  </select>
+                </div>
+              </div>
+            </section>
+
+            <section class="card glass card-page-ioc-lists" aria-labelledby="title-page-ioc-lists">
+              <div class="card-head">
+                <h2 id="title-page-ioc-lists" data-i18n="optBlacklistTitle">Page exclusion list</h2>
+                <p id="page-ioc-lists-sub" class="sub" data-i18n="optBlacklistSub">Pages matching these rules will not show on-page IOC highlights.</p>
+              </div>
+
+              <div class="page-ioc-mode-toggle" role="radiogroup" aria-label="List mode">
+                <label class="page-ioc-mode-option">
+                  <input type="radio" name="page-ioc-list-mode" id="page-ioc-mode-blacklist" value="blacklist" checked />
+                  <span data-i18n="optPageIocModeBlacklist">Blacklist</span>
+                </label>
+                <label class="page-ioc-mode-option">
+                  <input type="radio" name="page-ioc-list-mode" id="page-ioc-mode-whitelist" value="whitelist" />
+                  <span data-i18n="optPageIocModeWhitelist">Whitelist</span>
+                </label>
+              </div>
+
+              <div class="page-ioc-lists-panel">
+                <div class="page-ioc-rule-row">
+                  <input
+                    type="text"
+                    id="page-ioc-rule-input"
+                    class="page-ioc-rule-input"
+                    spellcheck="false"
+                    autocomplete="off"
+                    data-i18n-placeholder="optPageIocRulePlaceholder"
+                    placeholder="example.com or *.internal.local"
+                  />
+                  <button type="button" id="page-ioc-rule-add" class="btn btn-secondary btn-sm" data-i18n="optPageIocRuleAdd">Add</button>
+                </div>
+                <p id="page-ioc-lists-empty" class="page-ioc-lists-empty" data-i18n="optBlacklistEmpty">No rules — highlighting runs on all pages.</p>
+                <div id="page-ioc-tags" class="page-ioc-tags" role="list" aria-live="polite"></div>
+                <p id="page-ioc-lists-hint" class="blacklist-hint" data-i18n="optBlacklistHint">
+                  Supports domain, *.wildcard, URL prefix, or /path prefix.
                 </p>
               </div>
+
+              <input type="hidden" id="page-ioc-list-mode-value" name="vtContentIocListMode" value="blacklist" />
+              <input type="hidden" id="page-ioc-blacklist-value" name="vtDomainBadgeBlacklist" value="" />
+              <input type="hidden" id="page-ioc-whitelist-value" name="vtDomainBadgeWhitelist" value="" />
             </section>
           </div>
 

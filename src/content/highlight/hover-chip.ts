@@ -213,7 +213,7 @@ function processPointer(x: number, y: number): void {
 }
 
 function onPointerMove(ev: MouseEvent): void {
-  if (!cs.contentIocBadgesEnabled || cs.iocMarks.length === 0) {
+  if (!cs.contentIocBadgesEnabled || cs.contentIocChip === 'off' || cs.iocMarks.length === 0) {
     return;
   }
   const target = ev.target;

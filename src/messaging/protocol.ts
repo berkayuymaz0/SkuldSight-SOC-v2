@@ -23,8 +23,13 @@ import { usomItemSchema } from '@/core/schemas/feeds';
 export const CONTENT_SETTINGS_KEYS = [
   'vtUiLang',
   'vtDomainBadgeBlacklist',
+  'vtDomainBadgeWhitelist',
+  'vtContentIocListMode',
   'vtPopupTheme',
   'vtContentIocBadges',
+  'vtContentIocKinds',
+  'vtContentIocDensity',
+  'vtContentIocChip',
   'vtCopySummaryFields',
 ] as const;
 

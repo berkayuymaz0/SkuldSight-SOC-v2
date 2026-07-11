@@ -68,6 +68,12 @@ import {
   mergeAbuseRateLimits,
   readVtRateLimitsFromForm,
   readAbuseRateLimitsFromForm,
+  getPageIocListPayload,
+  setPageIocListsFromStorage,
+  refreshPageIocListsI18n,
+  getPageIocAppearancePayload,
+  hasAnyPageIocKindEnabled,
+  setPageIocAppearanceFromStorage,
 } from './settings';
 
 function scheduleAnalyticsRefresh(force?: boolean): void {
@@ -153,6 +159,7 @@ function bindStorageListener(): void {
         dom.uiLang.value = nextLang;
       }
       applyOptionsLang();
+      refreshPageIocListsI18n();
       scheduleAnalyticsRefresh(true);
     }
     if (changes.vtPopupTheme) {
@@ -198,8 +205,42 @@ function bindStorageListener(): void {
     if (scanFullUrlsChange && dom.scanFullUrls) {
       dom.scanFullUrls.checked = scanFullUrlsChange.newValue === true;
     }
-    if (changes.vtDomainBadgeBlacklist && dom.blacklist) {
-      dom.blacklist.value = String(changes.vtDomainBadgeBlacklist.newValue || '');
+    if (
+      changes.vtContentIocKinds ||
+      changes.vtContentIocDensity ||
+      changes.vtContentIocChip
+    ) {
+      const current = getPageIocAppearancePayload();
+      setPageIocAppearanceFromStorage({
+        kinds: changes.vtContentIocKinds
+          ? changes.vtContentIocKinds.newValue
+          : current.vtContentIocKinds,
+        density: changes.vtContentIocDensity
+          ? changes.vtContentIocDensity.newValue
+          : current.vtContentIocDensity,
+        chip: changes.vtContentIocChip
+          ? changes.vtContentIocChip.newValue
+          : current.vtContentIocChip,
+      });
+      resetFormDirtyState('page-badges-form');
+    }
+    if (
+      changes.vtDomainBadgeBlacklist ||
+      changes.vtDomainBadgeWhitelist ||
+      changes.vtContentIocListMode
+    ) {
+      const current = getPageIocListPayload();
+      setPageIocListsFromStorage({
+        mode: changes.vtContentIocListMode
+          ? changes.vtContentIocListMode.newValue
+          : current.vtContentIocListMode,
+        blacklist: changes.vtDomainBadgeBlacklist
+          ? changes.vtDomainBadgeBlacklist.newValue
+          : current.vtDomainBadgeBlacklist,
+        whitelist: changes.vtDomainBadgeWhitelist
+          ? changes.vtDomainBadgeWhitelist.newValue
+          : current.vtDomainBadgeWhitelist,
+      });
       resetFormDirtyState('page-badges-form');
     }
     const heimdallEnabledChange = changes[STORAGE_KEYS.heimdallEnabled];
@@ -230,6 +271,7 @@ function bindForms(): void {
       .then(() => {
         setLang(nextLang);
         applyOptionsLang();
+        refreshPageIocListsI18n();
         scheduleAnalyticsRefresh(true);
         showToast(t('toastSaved'));
       })
@@ -349,17 +391,22 @@ function bindForms(): void {
 
   dom.pageBadgesForm?.addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!hasAnyPageIocKindEnabled()) {
+      showToast(t('toastPageIocKindsEmpty'), 'warn');
+      return;
+    }
     const submitBtn = dom.pageBadgesForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
     setButtonBusy(submitBtn, true);
     void storageSet({
       vtContentIocBadges: dom.contentIocBadges ? dom.contentIocBadges.checked : true,
-      vtDomainBadgeBlacklist: dom.blacklist ? String(dom.blacklist.value || '').trim() : '',
+      ...getPageIocListPayload(),
+      ...getPageIocAppearancePayload(),
     })
       .then(() => {
         showToast(t('toastPageBadgesSaved'));
         resetFormDirtyState('page-badges-form');
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrPageBadgesSave'))))
+      .catch(() => showToast(chromeErrorMessage(t('toastErrPageBadgesSave')), 'error'))
       .finally(() => setButtonBusy(submitBtn, false));
   });
 

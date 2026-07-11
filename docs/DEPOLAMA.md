@@ -96,7 +96,12 @@ Content script ve popup tarafından paylaşılan UI ayarları. **API key içerme
 | Anahtar | Tip | Açıklama |
 |---------|-----|----------|
 | `vtUiLang` | string | UI dili (`en` / `tr`) |
-| `vtDomainBadgeBlacklist` | string | Sayfa içi IoC highlight hariç tutma listesi |
+| `vtDomainBadgeBlacklist` | string | Sayfa içi IoC blacklist kuralları (newline) |
+| `vtDomainBadgeWhitelist` | string | Sayfa içi IoC whitelist kuralları (newline) |
+| `vtContentIocListMode` | string | `blacklist` veya `whitelist` (varsayılan: blacklist) |
+| `vtContentIocKinds` | object | `{ ip, domain, url, file }` — sayfa içi tür filtreleri |
+| `vtContentIocDensity` | string | `subtle` / `normal` / `strong` highlight yoğunluğu |
+| `vtContentIocChip` | string | `hover` veya `off` — hover tarama chip’i |
 | `vtPopupTheme` | string | Popup tema |
 | `vtContentIocBadges` | boolean | Sayfa içi IoC highlight etkin mi |
 | `vtCopySummaryFields` | unknown | Özet panosu alan seçimi |

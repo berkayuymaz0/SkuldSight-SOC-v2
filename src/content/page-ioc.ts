@@ -12,6 +12,40 @@ import {
   type IocMark,
 } from '@/content/state';
 import { moveMarksForValue, type IocMarkState } from '@/content/highlight/marks';
+import {
+  normalizeContentIocListMode,
+  parsePageListRules,
+  shouldBlockOnPageIoc as shouldBlockOnPageIocPure,
+} from '@/content/page-ioc-gate';
+import {
+  normalizeContentIocChipMode,
+  normalizeContentIocDensity,
+  normalizeContentIocKinds,
+} from '@/content/page-ioc-prefs';
+
+export {
+  parsePageListRules,
+  serializePageListRules,
+  pageMatchesRules,
+  shouldBlockOnPageIoc as shouldBlockOnPageIocForLocation,
+  normalizeContentIocListMode,
+  type ContentIocListMode,
+  type PageLocationParts,
+} from '@/content/page-ioc-gate';
+
+export {
+  normalizeContentIocKinds,
+  normalizeContentIocDensity,
+  normalizeContentIocChipMode,
+  isContentIocKindEnabled,
+  DEFAULT_CONTENT_IOC_KINDS,
+  type ContentIocKinds,
+  type ContentIocDensity,
+  type ContentIocChipMode,
+} from '@/content/page-ioc-prefs';
+
+/** @deprecated Prefer parsePageListRules. */
+export const parseBlacklistRules = parsePageListRules;
 
 /** Content script arayüzünde i18n çeviri kısayolu. */
 export function ct(key: string, vars?: Record<string, string | number>): string {
@@ -74,51 +108,23 @@ export function applyContentTheme(theme: string): void {
   refreshVisibleChip();
 }
 
-/** Kullanıcının satır satır girdiği kara liste kurallarını ayrıştırır (# ile başlayan yorumları atlar). */
-export function parseBlacklistRules(raw: unknown): string[] {
-  return String(raw ?? '')
-    .split(/\r?\n/)
-    .map((line) => line.trim().toLowerCase())
-    .filter((line) => !!line && line.indexOf('#') !== 0);
+/** True when on-page IoC must be blocked for the current document URL. */
+export function shouldBlockOnPageIoc(): boolean {
+  return shouldBlockOnPageIocPure({
+    mode: cs.contentIocListMode,
+    blacklistRules: cs.blacklistRules,
+    whitelistRules: cs.whitelistRules,
+    location: {
+      href: String(location.href || ''),
+      host: String(location.hostname || ''),
+      path: String(location.pathname || ''),
+    },
+  });
 }
 
-/** Geçerli sayfa URL'si veya host'u kara listede mi kontrol eder (wildcard ve path kuralları desteklenir). */
+/** @deprecated Use shouldBlockOnPageIoc. */
 export function isCurrentPageBlacklisted(): boolean {
-  if (!cs.blacklistRules || cs.blacklistRules.length === 0) {
-    return false;
-  }
-  const href = String(location.href || '').toLowerCase();
-  const host = String(location.hostname || '').toLowerCase();
-  const path = String(location.pathname || '').toLowerCase();
-  for (let i = 0; i < cs.blacklistRules.length; i++) {
-    const rule = cs.blacklistRules[i]!;
-    if (rule === '*') {
-      return true;
-    }
-    if (rule.indexOf('://') >= 0) {
-      if (href.indexOf(rule) === 0) {
-        return true;
-      }
-      continue;
-    }
-    if (rule[0] === '/') {
-      if (path.indexOf(rule) === 0) {
-        return true;
-      }
-      continue;
-    }
-    if (rule.indexOf('*.') === 0) {
-      const suffix = rule.slice(2);
-      if (host === suffix || host.endsWith('.' + suffix)) {
-        return true;
-      }
-      continue;
-    }
-    if (host === rule || host.endsWith('.' + rule)) {
-      return true;
-    }
-  }
-  return false;
+  return shouldBlockOnPageIoc();
 }
 
 /** Background'dan gelen tüm content script ayarlarını uygular. */
@@ -126,9 +132,18 @@ export function applyContentSettings(data?: ContentSettings | null): void {
   const settings = data ?? {};
   syncContentLang(settings.vtUiLang === 'tr');
   applyContentTheme(settings.vtPopupTheme === 'light' ? 'light' : 'dark');
+  cs.contentIocListMode = normalizeContentIocListMode(settings.vtContentIocListMode);
   cs.blacklistRules.length = 0;
-  cs.blacklistRules.push(...parseBlacklistRules(settings.vtDomainBadgeBlacklist));
+  cs.blacklistRules.push(...parsePageListRules(settings.vtDomainBadgeBlacklist));
+  cs.whitelistRules.length = 0;
+  cs.whitelistRules.push(...parsePageListRules(settings.vtDomainBadgeWhitelist));
   cs.contentIocBadgesEnabled = settings.vtContentIocBadges !== false;
+  Object.assign(cs.contentIocKinds, normalizeContentIocKinds(settings.vtContentIocKinds));
+  cs.contentIocDensity = normalizeContentIocDensity(settings.vtContentIocDensity);
+  cs.contentIocChip = normalizeContentIocChipMode(settings.vtContentIocChip);
+  if (document.documentElement) {
+    document.documentElement.dataset.vtIocDensity = cs.contentIocDensity;
+  }
   cs.contentCopySummaryFields =
     settings.vtCopySummaryFields && typeof settings.vtCopySummaryFields === 'object'
       ? normalizeCopySummaryFields(settings.vtCopySummaryFields)

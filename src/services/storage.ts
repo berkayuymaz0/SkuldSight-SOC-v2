@@ -79,8 +79,18 @@ export interface ApiKeys {
 export interface ContentSettings {
   vtUiLang?: string;
   vtDomainBadgeBlacklist?: string;
+  vtDomainBadgeWhitelist?: string;
+  vtContentIocListMode?: 'blacklist' | 'whitelist';
   vtPopupTheme?: string;
   vtContentIocBadges?: boolean;
+  vtContentIocKinds?: {
+    ip?: boolean;
+    domain?: boolean;
+    url?: boolean;
+    file?: boolean;
+  };
+  vtContentIocDensity?: 'subtle' | 'normal' | 'strong';
+  vtContentIocChip?: 'hover' | 'off';
   vtCopySummaryFields?: unknown;
 }
 
@@ -111,8 +121,18 @@ export interface StorageSchema {
   [NOTIFY_CONTEXT_KEY]: boolean;
   vtUiLang: string;
   vtDomainBadgeBlacklist: string;
+  vtDomainBadgeWhitelist: string;
+  vtContentIocListMode: 'blacklist' | 'whitelist';
   vtPopupTheme: string;
   vtContentIocBadges: boolean;
+  vtContentIocKinds: {
+    ip: boolean;
+    domain: boolean;
+    url: boolean;
+    file: boolean;
+  };
+  vtContentIocDensity: 'subtle' | 'normal' | 'strong';
+  vtContentIocChip: 'hover' | 'off';
 }
 
 export const localStorage = defineExtensionStorage<StorageSchema>(chrome.storage.local);

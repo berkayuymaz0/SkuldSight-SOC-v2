@@ -141,6 +141,11 @@ Aşımda `errorContentScanRateLimit` döner.
 
 - `vtUiLang`
 - `vtDomainBadgeBlacklist`
+- `vtDomainBadgeWhitelist`
+- `vtContentIocListMode`
+- `vtContentIocKinds`
+- `vtContentIocDensity`
+- `vtContentIocChip`
 - `vtPopupTheme`
 - `vtContentIocBadges`
 - `vtCopySummaryFields`

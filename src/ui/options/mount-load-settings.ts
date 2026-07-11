@@ -38,6 +38,10 @@ import {
   storageGet,
   syncUiModeInputs,
   updateAllRateLimitLabels,
+  initPageIocListsUi,
+  setPageIocListsFromStorage,
+  refreshPageIocListsI18n,
+  setPageIocAppearanceFromStorage,
 } from './settings';
 
 /** Sayfa açılışında storage'dan tüm ayarları okuyup UI'ya uygular. */
@@ -56,6 +60,11 @@ export async function loadInitialSettings(): Promise<void> {
     STORAGE_KEYS.scanFullUrls,
     STORAGE_KEYS.heimdallEnabled,
     'vtDomainBadgeBlacklist',
+    'vtDomainBadgeWhitelist',
+    'vtContentIocListMode',
+    'vtContentIocKinds',
+    'vtContentIocDensity',
+    'vtContentIocChip',
     'vtPopupTheme',
     ABUSE_API_KEY,
     ABUSE_API_KEY_SAVED_AT,
@@ -73,6 +82,7 @@ export async function loadInitialSettings(): Promise<void> {
   }
   applyOptionsTheme(data.vtPopupTheme === 'light' ? 'light' : 'dark');
   applyOptionsLang();
+  initPageIocListsUi();
   hydrateNewsSourcePrefs(data[STORAGE_KEYS.newsSourcePrefs]);
   resetFormDirtyState('news-sources-form');
 
@@ -102,9 +112,17 @@ export async function loadInitialSettings(): Promise<void> {
   if (dom.scanFullUrls) {
     dom.scanFullUrls.checked = data[STORAGE_KEYS.scanFullUrls] === true;
   }
-  if (dom.blacklist) {
-    dom.blacklist.value = String(data.vtDomainBadgeBlacklist || '');
-  }
+  setPageIocListsFromStorage({
+    mode: data.vtContentIocListMode,
+    blacklist: data.vtDomainBadgeBlacklist,
+    whitelist: data.vtDomainBadgeWhitelist,
+  });
+  setPageIocAppearanceFromStorage({
+    kinds: data.vtContentIocKinds,
+    density: data.vtContentIocDensity,
+    chip: data.vtContentIocChip,
+  });
+  refreshPageIocListsI18n();
   if (dom.heimdallEnabled) {
     dom.heimdallEnabled.checked = isHeimdallEnabled(data[STORAGE_KEYS.heimdallEnabled]);
   }

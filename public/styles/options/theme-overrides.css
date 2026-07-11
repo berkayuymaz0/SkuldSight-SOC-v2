@@ -145,17 +145,56 @@ html[data-theme="light"] .preset-line + .preset-line {
   border-top-color: rgba(15, 23, 42, 0.08);
 }
 
+html[data-theme="light"] .page-ioc-kind-option {
+  background: rgba(241, 245, 249, 0.9);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="light"] .page-ioc-kind-option:has(input:checked) {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+  color: #065f46;
+}
+
+html[data-theme="light"] .page-ioc-select {
+  background: rgba(252, 253, 255, 0.98);
+}
+
+html[data-theme="light"] .page-ioc-lists-panel,
 html[data-theme="light"] .blacklist-panel {
   background: rgba(255, 255, 255, 0.78);
   border-color: rgba(15, 23, 42, 0.1);
 }
 
+html[data-theme="light"] .page-ioc-mode-toggle {
+  background: rgba(241, 245, 249, 0.9);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="light"] .page-ioc-mode-option input:checked + span {
+  background: rgba(14, 165, 233, 0.16);
+  color: #0c4a6e;
+}
+
+html[data-theme="light"] .page-ioc-rule-input,
 html[data-theme="light"] textarea.blacklist-input {
   background: rgba(252, 253, 255, 0.98);
 }
 
+html[data-theme="light"] .page-ioc-rule-input:focus,
 html[data-theme="light"] textarea.blacklist-input:focus {
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.14);
+}
+
+html[data-theme="light"] .page-ioc-tag {
+  background: rgba(241, 245, 249, 0.95);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+}
+
+html[data-theme="light"] .page-ioc-tag-remove {
+  background: rgba(15, 23, 42, 0.06);
+  color: #64748b;
 }
 
 html[data-theme="light"] .ui-lang-select option {

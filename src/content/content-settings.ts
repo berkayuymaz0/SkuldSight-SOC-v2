@@ -2,7 +2,17 @@
 export interface ContentSettings {
   vtUiLang?: string;
   vtDomainBadgeBlacklist?: string;
+  vtDomainBadgeWhitelist?: string;
+  vtContentIocListMode?: 'blacklist' | 'whitelist';
   vtPopupTheme?: string;
   vtContentIocBadges?: boolean;
+  vtContentIocKinds?: {
+    ip?: boolean;
+    domain?: boolean;
+    url?: boolean;
+    file?: boolean;
+  };
+  vtContentIocDensity?: 'subtle' | 'normal' | 'strong';
+  vtContentIocChip?: 'hover' | 'off';
   vtCopySummaryFields?: unknown;
 }

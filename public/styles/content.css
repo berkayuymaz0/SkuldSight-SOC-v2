@@ -1,25 +1,52 @@
 /* SkuldSight SOC — CSS Highlight IoC marks, hover chip & inline panel */
 
 /* Non-destructive IoC paint (CSS Custom Highlight API) */
+:root {
+  --vt-hl-pending-bg: rgba(56, 189, 248, 0.18);
+  --vt-hl-pending-line: rgba(56, 189, 248, 0.75);
+  --vt-hl-clean-bg: rgba(34, 197, 94, 0.16);
+  --vt-hl-suspicious-bg: rgba(234, 179, 8, 0.2);
+  --vt-hl-malicious-bg: rgba(239, 68, 68, 0.24);
+  --vt-hl-unknown-bg: rgba(148, 163, 184, 0.16);
+}
+
+:root[data-vt-ioc-density='subtle'] {
+  --vt-hl-pending-bg: rgba(56, 189, 248, 0.08);
+  --vt-hl-pending-line: rgba(56, 189, 248, 0.4);
+  --vt-hl-clean-bg: rgba(34, 197, 94, 0.08);
+  --vt-hl-suspicious-bg: rgba(234, 179, 8, 0.1);
+  --vt-hl-malicious-bg: rgba(239, 68, 68, 0.12);
+  --vt-hl-unknown-bg: rgba(148, 163, 184, 0.08);
+}
+
+:root[data-vt-ioc-density='strong'] {
+  --vt-hl-pending-bg: rgba(56, 189, 248, 0.32);
+  --vt-hl-pending-line: rgba(56, 189, 248, 0.95);
+  --vt-hl-clean-bg: rgba(34, 197, 94, 0.28);
+  --vt-hl-suspicious-bg: rgba(234, 179, 8, 0.34);
+  --vt-hl-malicious-bg: rgba(239, 68, 68, 0.4);
+  --vt-hl-unknown-bg: rgba(148, 163, 184, 0.28);
+}
+
 ::highlight(vt-ioc-pending) {
-  background-color: rgba(56, 189, 248, 0.18);
-  text-decoration: underline dotted rgba(56, 189, 248, 0.75);
+  background-color: var(--vt-hl-pending-bg);
+  text-decoration: underline dotted var(--vt-hl-pending-line);
 }
 
 ::highlight(vt-ioc-clean) {
-  background-color: rgba(34, 197, 94, 0.16);
+  background-color: var(--vt-hl-clean-bg);
 }
 
 ::highlight(vt-ioc-suspicious) {
-  background-color: rgba(234, 179, 8, 0.2);
+  background-color: var(--vt-hl-suspicious-bg);
 }
 
 ::highlight(vt-ioc-malicious) {
-  background-color: rgba(239, 68, 68, 0.24);
+  background-color: var(--vt-hl-malicious-bg);
 }
 
 ::highlight(vt-ioc-unknown) {
-  background-color: rgba(148, 163, 184, 0.16);
+  background-color: var(--vt-hl-unknown-bg);
 }
 
 /* Single demand-driven hover action button */

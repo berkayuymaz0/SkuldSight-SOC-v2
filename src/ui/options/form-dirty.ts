@@ -23,21 +23,39 @@ let dirtyForms = new Set<string>();
 let barVisible = false;
 
 function serializeForm(form: HTMLFormElement): string {
-  const fd = new FormData(form);
   const entries: string[] = [];
-  fd.forEach((value, key) => {
-    entries.push(`${key}=${String(value)}`);
-  });
+  const seen = new Set<string>();
+
   form.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((el) => {
-    if (!el.name && el.id) {
-      entries.push(`${el.id}=${el.checked ? '1' : '0'}`);
+    const key = el.name || el.id;
+    if (!key || seen.has(key)) {
+      return;
     }
+    seen.add(key);
+    entries.push(`${key}=${el.checked ? '1' : '0'}`);
   });
-  form.querySelectorAll<HTMLInputElement>('input:not([name])').forEach((el) => {
-    if (el.id) {
-      entries.push(`${el.id}=${el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value}`);
+
+  form.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked').forEach((el) => {
+    if (!el.name || seen.has(el.name)) {
+      return;
     }
+    seen.add(el.name);
+    entries.push(`${el.name}=${el.value}`);
   });
+
+  form
+    .querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      'input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]), select, textarea',
+    )
+    .forEach((el) => {
+      const key = el.name || el.id;
+      if (!key || seen.has(key)) {
+        return;
+      }
+      seen.add(key);
+      entries.push(`${key}=${String(el.value)}`);
+    });
+
   return entries.sort().join('|');
 }
 
@@ -102,9 +120,6 @@ export function initFormDirtyTracking(): void {
         clearDirty(id);
       }
     });
-    form.addEventListener('submit', () => {
-      window.setTimeout(() => clearDirty(id), 0);
-    });
   });
 
   window.addEventListener('beforeunload', (e) => {
@@ -163,13 +178,25 @@ function restoreFormFromSnapshot(form: HTMLFormElement): void {
     }
     const key = pair.slice(0, eq);
     const value = pair.slice(eq + 1);
-    const byName = form.querySelector<HTMLInputElement>(`[name="${key}"]`);
-    const byId = form.querySelector<HTMLInputElement>(`#${CSS.escape(key)}`);
-    const el = byName ?? byId;
+    const byName = form.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[name="${CSS.escape(key)}"]`);
+    const byId = form.querySelector<HTMLInputElement | HTMLSelectElement>(`#${CSS.escape(key)}`);
+    if (byName.length > 0) {
+      byName.forEach((el) => {
+        if (el instanceof HTMLInputElement && el.type === 'checkbox') {
+          el.checked = value === '1' || value === 'on';
+        } else if (el instanceof HTMLInputElement && el.type === 'radio') {
+          el.checked = el.value === value;
+        } else {
+          el.value = value;
+        }
+      });
+      return;
+    }
+    const el = byId;
     if (!el) {
       return;
     }
-    if (el.type === 'checkbox') {
+    if (el instanceof HTMLInputElement && el.type === 'checkbox') {
       el.checked = value === '1' || value === 'on';
     } else {
       el.value = value;
@@ -177,6 +204,9 @@ function restoreFormFromSnapshot(form: HTMLFormElement): void {
   });
   if (id === 'news-sources-form') {
     form.dispatchEvent(new Event('news-sources-revert', { bubbles: true }));
+  }
+  if (id === 'page-badges-form') {
+    form.dispatchEvent(new Event('page-ioc-lists-revert', { bubbles: true }));
   }
   clearDirty(id);
 }

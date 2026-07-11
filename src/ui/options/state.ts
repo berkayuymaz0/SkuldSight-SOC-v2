@@ -61,7 +61,6 @@ export interface OptionsDom {
   contentIocBadges: HTMLInputElement | null;
   heimdallEnabled: HTMLInputElement | null;
   scanFullUrls: HTMLInputElement | null;
-  blacklist: HTMLTextAreaElement | null;
   btnClearHistory: HTMLButtonElement | null;
   btnClearBatch: HTMLButtonElement | null;
   btnTestApi: HTMLButtonElement | null;
@@ -163,7 +162,6 @@ export const dom: OptionsDom = {
   contentIocBadges: document.getElementById('content-ioc-badges') as HTMLInputElement | null,
   heimdallEnabled: document.getElementById('heimdall-enabled') as HTMLInputElement | null,
   scanFullUrls: document.getElementById('scan-full-urls') as HTMLInputElement | null,
-  blacklist: document.getElementById('domain-badge-blacklist') as HTMLTextAreaElement | null,
   btnClearHistory: document.getElementById('btn-clear-history') as HTMLButtonElement | null,
   btnClearBatch: document.getElementById('btn-clear-batch') as HTMLButtonElement | null,
   btnTestApi: document.getElementById('btn-test-api') as HTMLButtonElement | null,

@@ -11,12 +11,14 @@ import {
 } from '@/content/state';
 import { isTextNodeInViewport, estimateVisibleCharWindow, isDomRangeInViewport } from '@/content/badge-visibility';
 import { textMayContainIoc } from '@/core/ioc/extract/registry';
-import { inlineCacheKey, isCurrentPageBlacklisted } from '@/content/page-ioc';
+import { inlineCacheKey, shouldBlockOnPageIoc } from '@/content/page-ioc';
+import { isContentIocKindEnabled } from '@/content/page-ioc-prefs';
 import { clearDomainDecorations, hideDomainPanel } from '@/content/panel/index';
 import { collectIocRanges, shouldSkipTextNode } from '@/content/content-scan';
 import {
   addMark,
   canAcceptMoreMarksNow,
+  clearAllMarks,
   ensureHighlights,
   hasMarkForRange,
   pruneDetachedMarks,
@@ -91,6 +93,9 @@ function recordIocsForTextNode(textNode: Text): boolean {
       break;
     }
     const r = ranges[i]!;
+    if (!isContentIocKindEnabled(cs.contentIocKinds, r.kind)) {
+      continue;
+    }
     if (visibleWindow && !rangeOverlapsWindow(r, visibleWindow.lo, visibleWindow.hi)) {
       continue;
     }
@@ -178,7 +183,7 @@ function pruneMarksInSubtree(node: Node): void {
 }
 
 function tearDownOnPageIocIfGated(): boolean {
-  if (cs.contentIocBadgesEnabled && !isCurrentPageBlacklisted()) {
+  if (cs.contentIocBadgesEnabled && !shouldBlockOnPageIoc()) {
     return false;
   }
   cs.pendingMutationRoots.clear();
@@ -366,7 +371,7 @@ export function stopDomainObserver(): void {
 
 /** Scan current page text and start observing DOM changes. */
 export function startDomainObserver(): void {
-  if (cs.observer || !cs.contentIocBadgesEnabled || isCurrentPageBlacklisted()) {
+  if (cs.observer || !cs.contentIocBadgesEnabled || shouldBlockOnPageIoc()) {
     return;
   }
   if (!supportsHighlightApi) {
@@ -388,7 +393,7 @@ export function startDomainObserver(): void {
 
 /** Start or stop observer based on settings and blacklist state. */
 export function applyContentIocSettings(): void {
-  if (!cs.contentIocBadgesEnabled || isCurrentPageBlacklisted()) {
+  if (!cs.contentIocBadgesEnabled || shouldBlockOnPageIoc()) {
     stopDomainObserver();
     clearDomainDecorations();
     return;
@@ -397,6 +402,13 @@ export function applyContentIocSettings(): void {
     stopDomainObserver();
     clearDomainDecorations();
     return;
+  }
+  // Restart so kind / density / chip preference changes take effect immediately.
+  stopDomainObserver();
+  clearAllMarks();
+  hideHoverChip();
+  if (cs.contentIocChip === 'off') {
+    // Chip disabled — marks still paint; scan via context menu / panel only.
   }
   startDomainObserver();
 }

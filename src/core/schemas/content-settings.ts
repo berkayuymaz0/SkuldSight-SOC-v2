@@ -2,12 +2,28 @@
 
 import { z } from 'zod';
 
+export const contentIocKindsSchema = z
+  .object({
+    ip: z.boolean(),
+    domain: z.boolean(),
+    url: z.boolean(),
+    file: z.boolean(),
+  })
+  .partial()
+  .optional();
+
 export const contentSettingsSchema = z.object({
   vtUiLang: z.string().optional(),
   vtDomainBadgeBlacklist: z.string().optional(),
+  vtDomainBadgeWhitelist: z.string().optional(),
+  vtContentIocListMode: z.enum(['blacklist', 'whitelist']).optional(),
   vtPopupTheme: z.string().optional(),
   vtContentIocBadges: z.boolean().optional(),
+  vtContentIocKinds: contentIocKindsSchema,
+  vtContentIocDensity: z.enum(['subtle', 'normal', 'strong']).optional(),
+  vtContentIocChip: z.enum(['hover', 'off']).optional(),
   vtCopySummaryFields: z.unknown().optional(),
 });
 
 export type ContentSettings = z.infer<typeof contentSettingsSchema>;
+export type ContentIocListMode = NonNullable<ContentSettings['vtContentIocListMode']>;

@@ -41,6 +41,17 @@ export {
   t,
 } from './shared';
 export { bindUiModePicker, syncUiModeInputs } from './ui-mode';
+export {
+  initPageIocListsUi,
+  setPageIocListsFromStorage,
+  getPageIocListPayload,
+  refreshPageIocListsI18n,
+} from './page-ioc-lists';
+export {
+  setPageIocAppearanceFromStorage,
+  getPageIocAppearancePayload,
+  hasAnyPageIocKindEnabled,
+} from './page-ioc-appearance';
 
 export { dayKeyFromTs as dayKey } from '@/shared/core';
 export { normalizeScanPresetsStorage } from '@/shared/presets';

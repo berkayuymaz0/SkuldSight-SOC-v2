@@ -136,7 +136,7 @@ Release öncesi veya güvenlik değişikliği sonrası:
 
 - [ ] HTTPS sayfada IoC highlight görünüyor (Options'ta etkin, Chrome 105+)
 - [ ] Hover chip tıklaması tarama başlatıyor
-- [ ] Sayfa hariç tutma listesi (blacklist) çalışıyor
+- [ ] Blacklist / whitelist modları ve sayfa listesi çalışıyor
 - [ ] Rate limit aşımında hata (`errorContentScanRateLimit`)
 
 ### Options

@@ -26,15 +26,28 @@ export function applyOptionsTheme(theme: string): void {
   document.documentElement.setAttribute('data-theme', th);
 }
 /** Kısa süreli kayıt veya işlem sonucu bildirimi gösterir. */
-export function showToast(message?: string): void {
+export function showToast(
+  message?: string,
+  tone: 'success' | 'error' | 'warn' = 'success',
+): void {
+  const root = dom.toast;
+  if (root) {
+    root.classList.remove('toast--error', 'toast--warn');
+    if (tone === 'error') {
+      root.classList.add('toast--error');
+    } else if (tone === 'warn') {
+      root.classList.add('toast--warn');
+    }
+  }
   showUiToast({
     message: message || t('toastSaved'),
-    element: dom.toast,
+    element: root,
     textElement: dom.toastText,
     duration: 2200,
     onHide: () => {
       state.toastTimerId = 0;
       state.toastHideTimerId = 0;
+      root?.classList.remove('toast--error', 'toast--warn');
     },
   });
 }
