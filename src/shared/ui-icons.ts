@@ -131,7 +131,7 @@ export function createMoonIcon(): SVGSVGElement {
 
 export type ContentBadgeKind = 'domain' | 'url' | 'file' | 'ip';
 
-/** Content script badge üzerinde gösterilecek küçük SVG simgesi (16×16 viewBox). */
+/** Content script hover chip üzerinde gösterilecek küçük SVG simgesi (16×16 viewBox). */
 export function createContentBadgeIcon(kind: ContentBadgeKind | string): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', 'vt-badge-glyph');

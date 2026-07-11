@@ -54,7 +54,7 @@ flowchart TD
 | Integrations | `src/services/integrations/` | VT, Abuse, yeni provider |
 | Rate limiter | `src/services/rate-limiter/` | Throttle, scan queue |
 | Background | `src/background/` | SW wiring, handlers, notifications |
-| Content script | `src/content/` | Badge, panel, sayfa IoC; BG iletişimi `send-to-background.ts` proxy üzerinden |
+| Content script | `src/content/` | Highlight, hover chip, panel, sayfa IoC; BG iletişimi `send-to-background.ts` proxy üzerinden |
 | Popup / side panel | `src/ui/popup/` | Toolbar UI, scan, result (`scan/`, `state/`, `result/threat/`, …) |
 | Options | `src/ui/options/` | Sekmeli ayarlar, entegrasyon durumu, analytics (`settings/`, `analytics/`, `tabs.ts`, …) |
 | i18n | `src/i18n/` | EN + TR string tabloları (`messages/en.ts`, `messages/tr.ts`) |
@@ -95,7 +95,7 @@ flowchart TD
 | Entegrasyon durum şeridi | `src/ui/options/integration-status.ts` |
 | Popup → options açma | `src/ui/popup/helpers/theme-lang.ts` → `openOptions(hash?)` |
 | Popup/sidepanel HTML | `src/entrypoints/popup/index.html` (sidepanel: `npm run sync:html`) |
-| UI ikonları (SVG) | `src/shared/ui-icons.ts` — popup `data-ui-icon`, content badge |
+| UI ikonları (SVG) | `src/shared/ui-icons.ts` — popup `data-ui-icon`, content hover chip |
 | Toast geri bildirimi | `src/shared/ui-toast.ts` — popup `showCopyToast`, options `showToast` |
 | i18n DOM uygulama | `src/shared/summary/templates.ts` → `applyI18n()` |
 

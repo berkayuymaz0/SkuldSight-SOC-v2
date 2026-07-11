@@ -2,7 +2,7 @@
 
 ## Proje özeti
 
-**SkuldSight SOC**, SOC analistleri için geliştirilmiş bir **Chrome Manifest V3 tarayıcı eklentisidir**. Tek bir IoC (IP, domain, URL, dosya hash) veya toplu (batch) listeler üzerinde tehdit istihbaratı sorgular; sayfa üzerinde IoC rozetleri gösterir; güvenlik haberleri (RSS) ve USOM uyarılarını sunar.
+**SkuldSight SOC**, SOC analistleri için geliştirilmiş bir **Chrome Manifest V3 tarayıcı eklentisidir**. Tek bir IoC (IP, domain, URL, dosya hash) veya toplu (batch) listeler üzerinde tehdit istihbaratı sorgular; sayfa üzerinde IoC vurgusu (CSS Highlight + hover chip) gösterir; güvenlik haberleri (RSS) ve USOM uyarılarını sunar.
 
 Sunucu tarafı yoktur; tüm iş mantığı tarayıcı içinde çalışır. Kaynak kodu **WXT + TypeScript** ile geliştirilir.
 
@@ -12,7 +12,7 @@ Sunucu tarafı yoktur; tüm iş mantığı tarayıcı içinde çalışır. Kayna
 |---------|----------|
 | Tekil tarama | Popup, side panel, context menu veya content script üzerinden IoC sorgusu |
 | Batch tarama | Çok satırlı IoC listesi, kuyruk ve satır bazlı sonuç |
-| On-page badge | HTTPS sayfalarda IoC tespiti ve hızlı tarama rozeti |
+| On-page IoC | HTTPS sayfalarda CSS Highlight ile IoC vurgusu ve hover chip ile tarama |
 | VirusTotal | Birincil tehdit istihbaratı kaynağı (v3 API) |
 | AbuseIPDB | IP zenginleştirme (isteğe bağlı, API key gerekir) |
 | Haber feed'leri | Cyberscoop, BleepingComputer, The Hacker News, vb. |
@@ -43,9 +43,9 @@ Bağımlılıklar: [`package.json`](../package.json)
 | Popup | `src/entrypoints/popup/` | Ana analist arayüzü |
 | Side panel | `src/entrypoints/sidepanel.html` | Popup ile aynı UI (`popup/main.ts`) |
 | Options | `src/entrypoints/options/` | Sekmeli ayarlar: Analytics, Integrations (VT/Abuse), General, Data |
-| Content script | `src/entrypoints/content.ts` | HTTPS sayfalarda IoC rozetleri |
+| Content script | `src/entrypoints/content.ts` | HTTPS sayfalarda IoC highlight + hover chip |
 
-Minimum Chrome sürümü: **102** (`wxt.config.ts`).
+Minimum Chrome sürümü: **105** (`wxt.config.ts`).
 
 ## Dış bağımlılıklar (API)
 
@@ -102,7 +102,7 @@ src/
 ├── messaging/            # ProtocolMap, sender guards, broadcast
 ├── shared/
 │   ├── storage-gateway.ts  # UI/messaging storage köprüsü
-│   ├── ui-icons.ts         # SVG ikon fabrikası (popup + content badge)
+│   ├── ui-icons.ts         # SVG ikon fabrikası (popup + hover chip)
 │   ├── ui-toast.ts         # Ortak toast API
 │   └── summary/            # Kopyalanabilir özet metni, applyI18n()
 ├── i18n/
@@ -114,13 +114,16 @@ src/
     ├── bootstrap.ts          # Dynamic import giriş noktası
     ├── index.ts              # Kurulum orchestrator
     ├── send-to-background.ts # Hafif BG proxy (Zod/protocol barrel yok)
-    ├── page-ioc.ts           # Badge + ayar uygulama
-    ├── content-scan.ts         # Tek IoC tarama istemcisi
-    ├── observe.ts              # DOM gözlem + ayar dinleyicileri
+    ├── page-ioc.ts           # Ayar + mark verdict
+    ├── highlight/            # CSS Highlight registry, marks, hover chip
+    ├── observe.ts            # DOM gözlem + mark kayıt
+    ├── inline-scan.ts        # Chip → SCAN_SINGLE
+    ├── content-scan.ts       # Skip kuralları + re-export
+    ├── badge-visibility.ts   # Viewport / clip tarama kapısı
     ├── content-settings.ts   # Content ayar tipleri
     ├── content-utils.ts      # Metin/IoC yardımcıları
     ├── state.ts              # Content script durumu
-    └── panel/                # Overlay panel (mount, render, events)
+    └── panel/                # Sayfa-içi panel (mount, render, events)
 ```
 
 Kök dosyalar (`scan.ts`, `feeds.ts`, `state.ts` vb.) geriye dönük uyumluluk için ince barrel re-export sağlar; yeni kod alt klasörleri doğrudan import etmelidir.

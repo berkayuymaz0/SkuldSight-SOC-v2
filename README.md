@@ -4,7 +4,7 @@
 
 **Threat intel, analyst-grade — right in your browser.**
 
-Scan IPs, domains, URLs and file hashes via VirusTotal and AbuseIPDB, run batch triage, get on-page IOC badges, follow security news and USOM alerts. Built for SOC workflows.
+Scan IPs, domains, URLs and file hashes via VirusTotal and AbuseIPDB, run batch triage, get on-page IOC highlights, follow security news and USOM alerts. Built for SOC workflows.
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/mjdpoecgbpenpkadhnkkogifbmmfkjnn?style=for-the-badge&logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store&color=4285F4)](https://chromewebstore.google.com/detail/skuldsight-soc/mjdpoecgbpenpkadhnkkogifbmmfkjnn)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-1f6feb?style=for-the-badge&logo=googlechrome&logoColor=white)
@@ -18,7 +18,7 @@ Scan IPs, domains, URLs and file hashes via VirusTotal and AbuseIPDB, run batch 
   <img src="https://img.shields.io/badge/Add%20to%20Chrome-Install-34A853?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Add to Chrome" height="40" />
 </a>
 
-[Features](#-features) · [Install](#-install) · [Configuration](#-configuration) · [Project structure](#-project-structure) · [IoC detection](#-ioc-detection-pipeline) · [On-page badges](#-on-page-badge-pipeline) · [Security](#-security) · [Development](#-development)
+[Features](#-features) · [Install](#-install) · [Configuration](#-configuration) · [Project structure](#-project-structure) · [IoC detection](#-ioc-detection-pipeline) · [On-page IOC](#on-page-ioc-marking-pipeline) · [Security](#-security) · [Development](#-development)
 
 </div>
 
@@ -26,7 +26,7 @@ Scan IPs, domains, URLs and file hashes via VirusTotal and AbuseIPDB, run batch 
 
 ## Why SkuldSight
 
-> SOC analysts validate dozens of indicators a day — copy a hash, open a tab, paste, repeat. SkuldSight collapses that loop into one place: lookups from the toolbar popup, side panel, or context menu; batch triage; on-page badges; and a local analytics dashboard, with VirusTotal engine results and optional AbuseIPDB enrichment, all without leaving the page you're investigating.
+> SOC analysts validate dozens of indicators a day — copy a hash, open a tab, paste, repeat. SkuldSight collapses that loop into one place: lookups from the toolbar popup, side panel, or context menu; batch triage; on-page IOC highlights; and a local analytics dashboard, with VirusTotal engine results and optional AbuseIPDB enrichment, all without leaving the page you're investigating.
 
 - **One-click IoC lookup** from the popup, side panel, or context menu.
 - **Direct-to-source** — scans go straight to VirusTotal / AbuseIPDB; API keys live in your browser only.
@@ -54,16 +54,16 @@ Paste **hundreds of indicators** — one per line — and watch them resolve liv
 - Live progress counter and per-row status (`PENDING` → verdict).
 - Export results to CSV for incident logs.
 
-### IOC badges, right on the page
+### IOC marks, right on the page
 
-On-page detection highlights **IPs, domains, URLs, and hashes** as you browse HTTPS pages. Click any badge for an instant reputation panel — no copy-paste, no tab switching.
+On-page detection highlights **IPs, domains, URLs, and hashes** as you browse HTTPS pages. Hover a mark for a scan chip, then open the reputation panel — no copy-paste, no tab switching.
 
 - Auto-detects indicators in page text as you read.
-- Non-destructive **overlay badges** — page DOM text is left intact.
+- Non-destructive **CSS Highlight** marking — page DOM text is left intact.
 - Inline panel with the same VT + AbuseIPDB summary.
 - Toggle the whole feature off in Settings when you don't need it.
 
-Details: [On-page badge pipeline](#-on-page-badge-pipeline).
+Details: [On-page IOC marking pipeline](#on-page-ioc-marking-pipeline).
 
 ### Know your threat landscape
 
@@ -160,7 +160,7 @@ src/
   shared/          # Presets, summary/, storage-gateway, core constants
   i18n/            # messages/en.ts + tr.ts
   ui/              # Popup + options DOM logic
-  content/         # page-ioc, observe, badge-visibility, content-scan, panel/
+  content/         # highlight/, observe, page-ioc, inline-scan, panel/
 public/
   styles/          # Shared CSS (tokens, popup, options, content)
 wxt.config.ts      # Manifest, CSP, permissions
@@ -177,7 +177,7 @@ Unlike v1 (plain MV3 with manual `importScripts` ordering), v2.0 uses WXT entryp
 - `popup/` — toolbar popup UI
 - `sidepanel.html` — same UI as popup, docked in Chrome's side panel
 - `options/` — tabbed settings (analytics, integrations, general, data), API keys
-- `content.ts` — HTTPS page IOC badges
+- `content.ts` — HTTPS page IOC highlights + hover chip
 
 WXT bundles TypeScript, resolves imports, and emits `.output/chrome-mv3/` (or `-dev/` with HMR). No manual script load order to maintain.
 
@@ -187,7 +187,7 @@ WXT bundles TypeScript, resolves imports, and emits `.output/chrome-mv3/` (or `-
 
 ## IoC detection pipeline
 
-SkuldSight uses **two complementary pipelines** to recognize indicators. Both share the same validation rules under `src/core/ioc/validate/` so popup classification and on-page badges stay consistent.
+SkuldSight uses **two complementary pipelines** to recognize indicators. Both share the same validation rules under `src/core/ioc/validate/` so popup classification and on-page highlights stay consistent.
 
 ```mermaid
 flowchart TB
@@ -202,8 +202,8 @@ flowchart TB
     Input2[Text node]
     Refang[refangTextWithMap]
     Registry[DEFAULT_EXTRACTORS]
-    Badges[IocRange badges]
-    Input2 --> Refang --> Registry --> Badges
+    Ranges[IocRange marks]
+    Input2 --> Refang --> Registry --> Ranges
   end
 
   subgraph validate [Shared validate]
@@ -228,11 +228,11 @@ Entry point: [`src/core/ioc/detect.ts`](src/core/ioc/detect.ts) · wired through
 
 ### Extract (page text)
 
-Used by the **content script** to find indicators in visible page text and render badges.
+Used by the **content script** to find indicators in visible page text and register highlight marks.
 
 1. **Refang** — `refangTextWithMap` normalizes defanged text while preserving original character offsets for display.
 2. **Extractor registry** — plugins run in priority order; each produces candidates from regex/heuristics.
-3. **Occupied ranges** — higher-priority matches block overlapping lower-priority ones (e.g. URL hostname does not also get a domain badge).
+3. **Occupied ranges** — higher-priority matches block overlapping lower-priority ones (e.g. URL hostname does not also get a domain mark).
 4. **Validate** — PSL domain check (`tldts`), public-routable IP filter, URL/hash format rules.
 
 Entry point: [`src/core/ioc/extract/collect-ranges.ts`](src/core/ioc/extract/collect-ranges.ts) · consumed by [`src/content/observe.ts`](src/content/observe.ts).
@@ -243,7 +243,7 @@ Entry point: [`src/core/ioc/extract/collect-ranges.ts`](src/core/ioc/extract/col
 |----------|------|-----------|------|
 | 10 | email | no | Marks range as occupied only — prevents local-part false positives |
 | 20 | url | yes | HTTP(S) and defang URLs |
-| 30 | ip | yes | Public routable IPv4/IPv6 only (badge path) |
+| 30 | ip | yes | Public routable IPv4/IPv6 only (on-page path) |
 | 40 | domain | yes | PSL-validated domains |
 | 50 | file | yes | MD5 / SHA1 / SHA256 |
 
@@ -260,13 +260,13 @@ core/ioc/
 
 ### Supported types today
 
-| Kind | Classify | Page badge | Notes |
-|------|----------|------------|-------|
+| Kind | Classify | On-page | Notes |
+|------|----------|---------|-------|
 | url | yes | yes | |
 | ip | yes | yes | Private/reserved IPs blocked before external lookup |
 | domain | yes | yes | Public Suffix List validation; rejects `readme.txt`-style FPs |
 | file | yes | yes | MD5, SHA1, SHA256 |
-| email | no | no | Occupied only — stops domain badges inside addresses |
+| email | no | no | Occupied only — stops domain marks inside addresses |
 
 ### Tests
 
@@ -274,9 +274,9 @@ Golden cases live in [`src/core/ioc/extract/collect-ranges.test.ts`](src/core/io
 
 ---
 
-## On-page badge pipeline
+## On-page IOC marking pipeline
 
-After extract produces `IocRange`s, the **content script** turns them into clickable overlay badges without mutating page text. Older versions wrapped matches in token `<span>`s; the current path keeps live text nodes and paints badges in a fixed overlay root.
+After extract produces `IocRange`s, the **content script** paints matches with the **CSS Custom Highlight API** (no page-DOM mutation) and shows a single **hover chip** for scan actions. Older versions used overlay badge buttons or wrapped matches in token `<span>`s.
 
 ```mermaid
 flowchart TB
@@ -289,104 +289,68 @@ flowchart TB
     MutObs --> Queue --> IdleScan --> Walker --> Collect
   end
 
-  subgraph overlay [Overlay registry]
-    Hits[IocHit textNode + offsets]
-    Root[data-vt-badge-overlay]
-    Collect --> Hits
-    Hits --> Root
+  subgraph mark [CSS Highlight registry]
+    Marks[IocMark textNode + Range + state]
+    Reg["CSS.highlights vt-ioc-*"]
+    Collect --> Marks --> Reg
   end
 
-  subgraph sync [Position and visibility]
-    Scroll[scroll / resize]
-    Raf[scheduleBadgeSync rAF]
-    Position[pickFirstRenderableRect]
-    Vis[isAnchorRenderable]
-    Scroll --> Raf --> Position --> Vis
-    Hits --> Raf
+  subgraph act [Hover chip action]
+    Move[mousemove rAF]
+    Hit[markAtPoint caret hit-test]
+    Chip[single hover chip]
+    Panel[inline scan panel]
+    Move --> Hit --> Chip --> Panel
   end
 
-  subgraph panel [Inline scan panel]
-    Click[badge click]
-    Cache[inlineScanCache]
-    Bg[background SCAN_SINGLE]
-    Click --> Cache
-    Click --> Bg
-  end
-
-  Root --> Click
+  Panel -->|verdict| Marks
 ```
 
 ### Scan and observe
 
-Used when badges are enabled and the page is not blacklisted.
+Used when on-page IOC highlighting is enabled, the page is not blacklisted, and `CSS.highlights` is available.
 
-1. **Bootstrap** — `startDomainObserver` scans `document.body`, creates the overlay root, then attaches a `MutationObserver` (`childList`, `subtree`, `characterData`, plus `style`/`class`).
-2. **Queue mutations** — changed subtrees land in `pendingMutationRoots`; self-owned overlay nodes are ignored to avoid feedback loops.
+1. **Bootstrap** — `startDomainObserver` registers highlight buckets, scans `document.body`, then attaches a `MutationObserver` (`childList`, `subtree`, `characterData`).
+2. **Queue mutations** — changed subtrees land in `pendingMutationRoots`; extension-owned chip/panel nodes are ignored.
 3. **Idle flush** — `requestIdleCallback` (or a 120ms timeout fallback) processes up to `MAX_MUTATION_ROOTS_PER_FLUSH` roots and `MAX_TEXT_NODES_PER_FLUSH` text nodes per tick.
 4. **Viewport gate** — full-document walks prefer in-viewport text; `code`/`pre` blocks also require a visible rect before extract runs.
-5. **Record hits** — for each `IocRange`, create a badge button, append it to the overlay root, and store an `IocHit` (`textNode`, `start`/`end`, `snapshot`, `badge`).
+5. **Record marks** — for each `IocRange`, create a live `Range`, add it to the `pending` (or cached verdict) Highlight, and store an `IocMark`.
 
-Entry point: [`src/content/observe.ts`](src/content/observe.ts) · ranges from [`collectIocRanges`](src/core/ioc/extract/collect-ranges.ts).
+Entry point: [`src/content/observe.ts`](src/content/observe.ts) · marks in [`src/content/highlight/`](src/content/highlight/) · ranges from [`collectIocRanges`](src/core/ioc/extract/collect-ranges.ts).
 
-### Overlay model (non-destructive)
-
-Each hit is a live text-node range, not a rewritten DOM fragment:
+### Highlight model (non-destructive)
 
 | Piece | Role |
 |-------|------|
-| `IocHit` | Anchors a badge to `textNode` + character offsets + text `snapshot` |
-| Overlay root | Fixed layer (`data-vt-badge-overlay`) — `pointer-events: none` except badges |
-| `snapshot` | Invalidates hits when the text node’s value changes |
-| `MAX_BADGES` (120) | Hard cap; detached / hidden hits are reclaimed to free slots |
+| `IocMark` | Anchors a CSS Highlight range to `textNode` + offsets + `snapshot` + `state` |
+| `CSS.highlights` | Browser paints `::highlight(vt-ioc-*)` without layout shifts |
+| Hover chip | Single demand-driven button; opens the existing inline panel |
+| `snapshot` | Invalidates marks when the text node’s value changes |
+| `MAX_MARKS` (600) | Cap on registered ranges; detached marks are reclaimed |
 
-Clearing decorations removes the overlay root and hit registry without touching host page text. See [`src/content/state.ts`](src/content/state.ts) and [`src/content/panel/mount.ts`](src/content/panel/mount.ts).
+Clearing decorations clears highlight registries and removes the chip/panel without touching host page text. See [`src/content/state.ts`](src/content/state.ts).
 
-### Position and visibility
+### Interaction
 
-Scroll and resize do **not** rescan every frame. They schedule a coalesced sync:
-
-1. **`scheduleBadgeSync`** — cancels any pending `requestAnimationFrame` and queues one `syncAllBadges` tick.
-2. **`reclaimBadgeBudget`** — runs once per sync tick (not per scroll event).
-3. **`positionBadge`** — builds a `Range`, reads `getClientRects`, and places the badge at the **first** renderable rect (`pickFirstRenderableRect`).
-4. **`isAnchorRenderable`** — parent must be renderable; rect in viewport; not clipped by overflow ancestors; near the top, sticky/fixed headers are probed via `elementsFromPoint`.
-
-Scroll also debounces a lighter domain rescan (`SCROLL_SCAN_DEBOUNCE_MS`) so newly visible text can gain badges after you stop moving.
-
-Visibility helpers: [`src/content/badge-visibility.ts`](src/content/badge-visibility.ts).
-
-### Click → panel → risk paint
-
-1. Badge click opens the inline panel (`ensureDomainPanel`) next to the button.
-2. Cached hits show immediately via `inlineScanCache`; otherwise the content script wakes the service worker and posts `SCAN_SINGLE` on a dedicated port.
-3. On success, `applyBadgeRiskStateForAll` updates **matching `iocHits` only** (same kind + value), not a document-wide query.
-
-Wired through [`src/content/content-scan.ts`](src/content/content-scan.ts) and [`src/content/page-ioc.ts`](src/content/page-ioc.ts).
-
-### Module layout (`src/content/`)
-
-```
-content/
-  observe.ts            # MutationObserver, scan flush, rAF badge sync
-  badge-visibility.ts   # viewport, clip, sticky occlusion
-  state.ts              # IocHit registry, caps, reclaim helpers
-  page-ioc.ts           # overlay root, badge factory, risk paint, settings
-  content-scan.ts       # skip rules, badge click → SCAN_SINGLE
-  panel/                # mount, position, result HTML
-```
+- Hover over a marked IoC → caret hit-test resolves the mark → chip appears near the text.
+- Chip click → `SCAN_SINGLE` via the existing inline panel (API only on demand).
+- Native page clicks (SOAR links, etc.) are not captured by highlights.
+- Right-click **Scan selection** context menu remains available.
 
 ### Caps and timing
 
 | Constant | Default | Purpose |
 |----------|---------|---------|
-| `MAX_BADGES` | 120 | Max overlay buttons / hits |
+| `MAX_MARKS` | 600 | Max CSS Highlight ranges |
 | `MAX_TEXT_NODES_PER_FLUSH` | 400 | Text nodes scanned per flush |
 | `MAX_MUTATION_ROOTS_PER_FLUSH` | 60 | Mutation roots per flush |
 | `DOMAIN_SCAN_DEBOUNCE_MS` | 120 | Idle / timeout scan scheduling |
 | `SCROLL_SCAN_DEBOUNCE_MS` | 180 | Rescan after scroll settles |
+| `HOVER_CHIP_GRACE_MS` | 350 | Delay before hiding the chip |
 
 ### Tests
 
-Overlay visibility, first-rect selection, rAF coalescing, budget reclaim, and scoped risk updates: [`src/content/badge-visibility.test.ts`](src/content/badge-visibility.test.ts).
+Hit-test mapping, mark state transitions, and snapshot pruning: [`src/content/badge-visibility.test.ts`](src/content/badge-visibility.test.ts).
 
 ---
 

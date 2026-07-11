@@ -1,114 +1,110 @@
-/* SkuldSight SOC — domain badge & inline panel (aligned with extension tokens) */
+/* SkuldSight SOC — CSS Highlight IoC marks, hover chip & inline panel */
 
-button.vt-domain-badge,
-button.vt-ip-badge,
-button.vt-url-badge,
-button.vt-hash-badge {
+/* Non-destructive IoC paint (CSS Custom Highlight API) */
+::highlight(vt-ioc-pending) {
+  background-color: rgba(56, 189, 248, 0.18);
+  text-decoration: underline dotted rgba(56, 189, 248, 0.75);
+}
+
+::highlight(vt-ioc-clean) {
+  background-color: rgba(34, 197, 94, 0.16);
+}
+
+::highlight(vt-ioc-suspicious) {
+  background-color: rgba(234, 179, 8, 0.2);
+}
+
+::highlight(vt-ioc-malicious) {
+  background-color: rgba(239, 68, 68, 0.24);
+}
+
+::highlight(vt-ioc-unknown) {
+  background-color: rgba(148, 163, 184, 0.16);
+}
+
+/* Single demand-driven hover action button */
+button.vt-ioc-chip {
+  position: fixed;
+  z-index: 2147483646;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  margin-left: 4px;
-  padding: 0 4px;
-  min-width: 18px;
-  height: 16px;
-  line-height: 1;
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  margin: 0;
+  padding: 0;
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
   border-radius: 999px;
   cursor: pointer;
-  vertical-align: middle;
   -webkit-user-select: none;
   user-select: none;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    color 0.15s ease;
+  pointer-events: auto;
   color: var(--vt-badge-fg);
-  background: linear-gradient(155deg, var(--vt-badge-bg-start) 0%, var(--vt-badge-bg-end) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 1px 4px rgba(0, 0, 0, 0.2);
+  background: var(--vt-badge-bg-end);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
 }
 
-button.vt-domain-badge .vt-badge-glyph,
-button.vt-ip-badge .vt-badge-glyph,
-button.vt-url-badge .vt-badge-glyph,
-button.vt-hash-badge .vt-badge-glyph {
-  color: var(--vt-badge-accent);
+button.vt-ioc-chip[hidden] {
+  display: none !important;
 }
 
-button.vt-domain-badge:hover,
-button.vt-ip-badge:hover,
-button.vt-url-badge:hover,
-button.vt-hash-badge:hover {
-  background: linear-gradient(155deg, var(--vt-badge-bg-hover-start) 0%, var(--vt-badge-bg-hover-end) 100%);
-  border-color: rgba(56, 189, 248, 0.32);
+button.vt-ioc-chip:hover {
+  background: var(--vt-badge-bg-hover-end);
+  border-color: rgba(56, 189, 248, 0.45);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
 }
 
-button.vt-domain-badge:focus,
-button.vt-ip-badge:focus,
-button.vt-url-badge:focus,
-button.vt-hash-badge:focus {
+button.vt-ioc-chip:focus {
   outline: none;
 }
 
-button.vt-domain-badge:focus-visible,
-button.vt-ip-badge:focus-visible,
-button.vt-url-badge:focus-visible,
-button.vt-hash-badge:focus-visible {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 0 0 2px rgba(56, 189, 248, 0.35);
+button.vt-ioc-chip:focus-visible {
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+}
+
+button.vt-ioc-chip .vt-badge-glyph {
+  display: block;
+  pointer-events: none;
+  color: currentColor;
+}
+
+button.vt-ioc-chip[data-vt-state='pending'] {
+  background: #1e4d6b;
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+}
+
+button.vt-ioc-chip[data-vt-state='clean'] {
+  background: #1a7a45;
+  border-color: rgba(52, 211, 153, 0.35);
+  color: #ecfdf5;
+}
+
+button.vt-ioc-chip[data-vt-state='suspicious'] {
+  background: #9a7600;
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fffbeb;
+}
+
+button.vt-ioc-chip[data-vt-state='malicious'] {
+  background: #a61f1f;
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fff;
+}
+
+button.vt-ioc-chip[data-vt-state='unknown'] {
+  background: #6b7280;
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #f1f5f9;
 }
 
 .vt-badge-glyph {
   display: block;
-  flex-shrink: 0;
   pointer-events: none;
-}
-
-.vt-badge-score {
-  font: 700 8px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
-  letter-spacing: 0;
-  color: inherit;
-}
-
-button.vt-ip-badge.vt-badge-has-score {
-  min-width: 0;
-  padding: 0 5px;
-}
-
-[data-vt-badge-overlay] {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2147483646;
-  overflow: visible;
-}
-
-[data-vt-badge-overlay] button.vt-domain-badge,
-[data-vt-badge-overlay] button.vt-ip-badge,
-[data-vt-badge-overlay] button.vt-url-badge,
-[data-vt-badge-overlay] button.vt-hash-badge {
-  position: absolute;
-  margin-left: 0;
-  vertical-align: unset;
-  pointer-events: auto;
-  transform: translateY(-1px);
-}
-
-[data-vt-badge-overlay] button.vt-domain-badge[hidden],
-[data-vt-badge-overlay] button.vt-ip-badge[hidden],
-[data-vt-badge-overlay] button.vt-url-badge[hidden],
-[data-vt-badge-overlay] button.vt-hash-badge[hidden],
-[data-vt-badge-overlay] button.vt-domain-badge.vt-badge-anchor-hidden,
-[data-vt-badge-overlay] button.vt-ip-badge.vt-badge-anchor-hidden,
-[data-vt-badge-overlay] button.vt-url-badge.vt-badge-anchor-hidden,
-[data-vt-badge-overlay] button.vt-hash-badge.vt-badge-anchor-hidden {
-  display: none !important;
-  pointer-events: none !important;
-  visibility: hidden !important;
 }
 
 .vt-domain-panel {
@@ -339,28 +335,47 @@ button.vt-ip-badge.vt-badge-has-score {
   border-bottom-color: rgba(125, 211, 252, 0.55);
 }
 
-/* Light theme (data-vt-theme on badge / panel) */
-button.vt-domain-badge[data-vt-theme='light'],
-button.vt-ip-badge[data-vt-theme='light'],
-button.vt-url-badge[data-vt-theme='light'],
-button.vt-hash-badge[data-vt-theme='light'] {
-  background: linear-gradient(155deg, #3b82a8 0%, #2f6f94 100%);
+/* Light theme (data-vt-theme on chip / panel) */
+button.vt-ioc-chip[data-vt-theme='light'] {
+  background: #2f6f94;
   border-color: rgba(15, 23, 42, 0.12);
   color: #f0f9ff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
 }
 
-button.vt-domain-badge[data-vt-theme='light'] .vt-badge-glyph,
-button.vt-ip-badge[data-vt-theme='light'] .vt-badge-glyph,
-button.vt-url-badge[data-vt-theme='light'] .vt-badge-glyph,
-button.vt-hash-badge[data-vt-theme='light'] .vt-badge-glyph {
-  color: #e0f2fe;
+button.vt-ioc-chip[data-vt-theme='light']:hover {
+  background: #3779a3;
+  border-color: rgba(2, 132, 199, 0.35);
 }
 
-button.vt-domain-badge[data-vt-theme='light']:hover,
-button.vt-ip-badge[data-vt-theme='light']:hover,
-button.vt-url-badge[data-vt-theme='light']:hover,
-button.vt-hash-badge[data-vt-theme='light']:hover {
-  background: linear-gradient(155deg, #458bb5 0%, #3779a3 100%);
+button.vt-ioc-chip[data-vt-theme='light'][data-vt-state='pending'] {
+  background: #38bdf8;
+  border-color: rgba(2, 132, 199, 0.35);
+  color: #0c4a6e;
+}
+
+button.vt-ioc-chip[data-vt-theme='light'][data-vt-state='clean'] {
+  background: #22c55e;
+  border-color: rgba(21, 128, 61, 0.35);
+  color: #14532d;
+}
+
+button.vt-ioc-chip[data-vt-theme='light'][data-vt-state='suspicious'] {
+  background: #eab308;
+  border-color: rgba(161, 98, 7, 0.35);
+  color: #713f12;
+}
+
+button.vt-ioc-chip[data-vt-theme='light'][data-vt-state='malicious'] {
+  background: #ef4444;
+  border-color: rgba(185, 28, 28, 0.4);
+  color: #7f1d1d;
+}
+
+button.vt-ioc-chip[data-vt-theme='light'][data-vt-state='unknown'] {
+  background: #64748b;
+  border-color: rgba(51, 65, 85, 0.3);
+  color: #0f172a;
 }
 
 .vt-domain-panel[data-vt-theme='light'] {
@@ -417,85 +432,6 @@ button.vt-hash-badge[data-vt-theme='light']:hover {
 .vt-domain-panel[data-vt-theme='light'] .vt-domain-panel-link {
   color: #0369a1;
   border-bottom-color: rgba(2, 132, 199, 0.28);
-}
-
-button.vt-domain-badge.vt-badge-pending,
-button.vt-ip-badge.vt-badge-pending,
-button.vt-url-badge.vt-badge-pending,
-button.vt-hash-badge.vt-badge-pending {
-  background: linear-gradient(155deg, #1e4d6b 0%, #1a3d5c 100%);
-  border-color: rgba(56, 189, 248, 0.22);
-  color: #bae6fd;
-}
-
-button.vt-domain-badge.vt-badge-pending .vt-badge-glyph,
-button.vt-ip-badge.vt-badge-pending .vt-badge-glyph,
-button.vt-url-badge.vt-badge-pending .vt-badge-glyph,
-button.vt-hash-badge.vt-badge-pending .vt-badge-glyph {
-  color: #7dd3fc;
-}
-
-button.vt-domain-badge[data-vt-risk='clean'],
-button.vt-ip-badge[data-vt-risk='clean'],
-button.vt-url-badge[data-vt-risk='clean'],
-button.vt-hash-badge[data-vt-risk='clean'] {
-  background: linear-gradient(155deg, #1f8f4e 0%, #1a7a45 100%);
-  border-color: rgba(52, 211, 153, 0.25);
-  color: #ecfdf5;
-}
-
-button.vt-domain-badge[data-vt-risk='clean'] .vt-badge-glyph,
-button.vt-ip-badge[data-vt-risk='clean'] .vt-badge-glyph,
-button.vt-url-badge[data-vt-risk='clean'] .vt-badge-glyph,
-button.vt-hash-badge[data-vt-risk='clean'] .vt-badge-glyph {
-  color: #d1fae5;
-}
-
-button.vt-domain-badge[data-vt-risk='suspicious'],
-button.vt-ip-badge[data-vt-risk='suspicious'],
-button.vt-url-badge[data-vt-risk='suspicious'],
-button.vt-hash-badge[data-vt-risk='suspicious'] {
-  background: linear-gradient(155deg, #b38a00 0%, #9a7600 100%);
-  border-color: rgba(251, 191, 36, 0.35);
-  color: #fffbeb;
-}
-
-button.vt-domain-badge[data-vt-risk='suspicious'] .vt-badge-glyph,
-button.vt-ip-badge[data-vt-risk='suspicious'] .vt-badge-glyph,
-button.vt-url-badge[data-vt-risk='suspicious'] .vt-badge-glyph,
-button.vt-hash-badge[data-vt-risk='suspicious'] .vt-badge-glyph {
-  color: #fef3c7;
-}
-
-button.vt-domain-badge[data-vt-risk='malicious'],
-button.vt-ip-badge[data-vt-risk='malicious'],
-button.vt-url-badge[data-vt-risk='malicious'],
-button.vt-hash-badge[data-vt-risk='malicious'] {
-  background: linear-gradient(155deg, #c62828 0%, #a61f1f 100%);
-  border-color: rgba(248, 113, 113, 0.35);
-  color: #fff;
-}
-
-button.vt-domain-badge[data-vt-risk='malicious'] .vt-badge-glyph,
-button.vt-ip-badge[data-vt-risk='malicious'] .vt-badge-glyph,
-button.vt-url-badge[data-vt-risk='malicious'] .vt-badge-glyph,
-button.vt-hash-badge[data-vt-risk='malicious'] .vt-badge-glyph {
-  color: #fee2e2;
-}
-
-button.vt-domain-badge[data-vt-risk='unknown'],
-button.vt-ip-badge[data-vt-risk='unknown'],
-button.vt-url-badge[data-vt-risk='unknown'],
-button.vt-hash-badge[data-vt-risk='unknown'] {
-  background: #6b7280;
-  color: #f1f5f9;
-}
-
-button.vt-domain-badge[data-vt-risk='unknown'] .vt-badge-glyph,
-button.vt-ip-badge[data-vt-risk='unknown'] .vt-badge-glyph,
-button.vt-url-badge[data-vt-risk='unknown'] .vt-badge-glyph,
-button.vt-hash-badge[data-vt-risk='unknown'] .vt-badge-glyph {
-  color: #e2e8f0;
 }
 
 .vt-panel-abuse-link {

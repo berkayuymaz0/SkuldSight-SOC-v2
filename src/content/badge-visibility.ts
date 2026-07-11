@@ -1,73 +1,4 @@
-// Overlay badge visibility utilities: viewport, clipping, and sticky occlusion checks.
-
-const OVERLAY_SELECTOR = '[data-vt-badge-overlay], [data-vt-domain-panel]';
-
-/** Top-zone threshold where sticky-header exposure checks are required. */
-const STICKY_EXPOSE_ZONE_PX = 180;
-
-/** Shared container selectors (tables/code lines) to avoid false occlusion negatives. */
-const CONTENT_CELL_SELECTOR =
-  'td, th, [data-line], [data-code-line], .blob-code, .react-code-line, tr[data-position], pre, code';
-
-let styleCacheDepth = 0;
-let styleCache: WeakMap<Element, CSSStyleDeclaration> | null = null;
-
-/** Cache getComputedStyle results for one syncAllBadges tick. */
-export function beginVisibilityStyleCache(): void {
-  styleCacheDepth += 1;
-  if (!styleCache) {
-    styleCache = new WeakMap();
-  }
-}
-
-export function endVisibilityStyleCache(): void {
-  if (styleCacheDepth > 0) {
-    styleCacheDepth -= 1;
-  }
-  if (styleCacheDepth === 0) {
-    styleCache = null;
-  }
-}
-
-function getCachedComputedStyle(el: Element): CSSStyleDeclaration {
-  if (styleCache) {
-    const cached = styleCache.get(el);
-    if (cached) {
-      return cached;
-    }
-    const style = window.getComputedStyle(el);
-    styleCache.set(el, style);
-    return style;
-  }
-  return window.getComputedStyle(el);
-}
-
-function sharedContentContainer(anchor: Element, el: Element): boolean {
-  const a = anchor.closest(CONTENT_CELL_SELECTOR);
-  const b = el.closest(CONTENT_CELL_SELECTOR);
-  return !!a && a === b;
-}
-
-function isStickyOrFixedOccluder(el: Element, anchor: Element, x: number, y: number): boolean {
-  if (el.contains(anchor) || anchor.contains(el)) {
-    return false;
-  }
-  const style = getCachedComputedStyle(el);
-  if (style.position !== 'sticky' && style.position !== 'fixed') {
-    return false;
-  }
-  const bounds = el.getBoundingClientRect();
-  if (bounds.width === 0 || bounds.height === 0) {
-    return false;
-  }
-  return (
-    x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom
-  );
-}
-
-function rectMayBeUnderStickyHeader(rect: DOMRect): boolean {
-  return rect.top < STICKY_EXPOSE_ZONE_PX;
-}
+// Overlay / viewport helpers used by scan gates (clip + viewport only).
 
 /** Returns true when rect intersects viewport bounds. */
 export function isRectInViewport(rect: DOMRect, margin = 0): boolean {
@@ -91,23 +22,6 @@ export function isPointInViewport(x: number, y: number, inset = 0): boolean {
   );
 }
 
-/** Returns whether element and ancestors are currently renderable. */
-export function isElementRenderable(el: Element | null): boolean {
-  let node = el;
-  while (node && node !== document.documentElement) {
-    const style = getCachedComputedStyle(node);
-    if (style.display === 'none' || style.visibility === 'hidden') {
-      return false;
-    }
-    const opacity = Number.parseFloat(style.opacity);
-    if (Number.isFinite(opacity) && opacity === 0) {
-      return false;
-    }
-    node = node.parentElement;
-  }
-  return !!el?.isConnected;
-}
-
 function overflowClips(style: CSSStyleDeclaration): boolean {
   const axes = [style.overflow, style.overflowX, style.overflowY];
   for (let i = 0; i < axes.length; i++) {
@@ -123,7 +37,7 @@ function overflowClips(style: CSSStyleDeclaration): boolean {
 export function isRectVisibleInClipAncestors(anchor: Element, rect: DOMRect): boolean {
   let el: Element | null = anchor;
   while (el && el !== document.documentElement) {
-    const style = getCachedComputedStyle(el);
+    const style = window.getComputedStyle(el);
     if (overflowClips(style)) {
       const bounds = el.getBoundingClientRect();
       const intersects =
@@ -136,71 +50,6 @@ export function isRectVisibleInClipAncestors(anchor: Element, rect: DOMRect): bo
       }
     }
     el = el.parentElement;
-  }
-  return true;
-}
-
-function isOwnOverlayElement(el: Element): boolean {
-  return !!el.closest(OVERLAY_SELECTOR);
-}
-
-/** Check hit stack for anchor while skipping extension overlay elements. */
-export function isPointOverAnchor(anchor: Element, x: number, y: number): boolean {
-  const stack = document.elementsFromPoint(x, y);
-  for (let i = 0; i < stack.length; i++) {
-    const el = stack[i]!;
-    if (isOwnOverlayElement(el)) {
-      continue;
-    }
-    if (isStickyOrFixedOccluder(el, anchor, x, y)) {
-      return false;
-    }
-    if (el === anchor || anchor.contains(el) || el.contains(anchor)) {
-      return true;
-    }
-    if (sharedContentContainer(anchor, el)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Sample points over range to verify anchor is exposed (not hidden by sticky header). */
-export function isRectExposed(anchor: Element, rect: DOMRect): boolean {
-  const cy = rect.top + rect.height / 2;
-  const inset = Math.min(4, Math.max(1, rect.width / 4));
-  const sampleX = [rect.left + inset, rect.left + rect.width / 2, rect.right - inset];
-  for (let i = 0; i < sampleX.length; i++) {
-    const x = sampleX[i]!;
-    if (x < 0 || x > window.innerWidth || cy < 0 || cy > window.innerHeight) {
-      continue;
-    }
-    if (isPointOverAnchor(anchor, x, cy)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Validate whether a text-node range rect can render an overlay badge. */
-export function isAnchorRenderable(textNode: Text, rect: DOMRect): boolean {
-  const parent = textNode.parentElement;
-  if (!parent || !textNode.isConnected) {
-    return false;
-  }
-  if (!isElementRenderable(parent)) {
-    return false;
-  }
-  if (!isRectInViewport(rect)) {
-    return false;
-  }
-  if (!isRectVisibleInClipAncestors(parent, rect)) {
-    return false;
-  }
-  if (rectMayBeUnderStickyHeader(rect)) {
-    if (!isRectExposed(parent, rect)) {
-      return false;
-    }
   }
   return true;
 }
@@ -230,8 +79,91 @@ export function isTextNodeInViewport(textNode: Text): boolean {
   return false;
 }
 
-/** Apply badge visibility state via hidden attribute and marker class. */
-export function setBadgeVisible(badge: HTMLButtonElement, visible: boolean): void {
-  badge.hidden = !visible;
-  badge.classList.toggle('vt-badge-anchor-hidden', !visible);
+/**
+ * True when a Range's client rects intersect the viewport (optional margin)
+ * and remain visible through clipping ancestors when an anchor is available.
+ */
+export function isDomRangeInViewport(range: Range, margin = 0): boolean {
+  try {
+    const common = range.commonAncestorContainer;
+    const anchor =
+      common && common.nodeType === Node.ELEMENT_NODE
+        ? (common as Element)
+        : common?.parentElement ?? null;
+    const rects = range.getClientRects();
+    for (let i = 0; i < rects.length; i++) {
+      const rect = rects[i]!;
+      if (rect.width === 0 && rect.height === 0) {
+        continue;
+      }
+      if (!isRectInViewport(rect, margin)) {
+        continue;
+      }
+      if (anchor && !isRectVisibleInClipAncestors(anchor, rect)) {
+        continue;
+      }
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/**
+ * For large preformatted / multi-line text nodes, estimate the character
+ * offset window currently intersecting the viewport by mapping line rects.
+ * Returns null when geometry cannot be mapped reliably.
+ */
+export function estimateVisibleCharWindow(
+  textNode: Text,
+  text: string,
+  margin = 120,
+): { lo: number; hi: number } | null {
+  if (!textNode.isConnected || text.length === 0) {
+    return null;
+  }
+  const lineStarts: number[] = [0];
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) === 10 /* \n */) {
+      lineStarts.push(i + 1);
+    }
+  }
+  const probe = document.createRange();
+  try {
+    probe.selectNodeContents(textNode);
+  } catch {
+    return null;
+  }
+  const rects = probe.getClientRects();
+  // One client rect per line is the common <pre>/raw-file case.
+  if (rects.length < 2 || Math.abs(rects.length - lineStarts.length) > 2) {
+    return null;
+  }
+  let lo = text.length;
+  let hi = 0;
+  let any = false;
+  const n = Math.min(rects.length, lineStarts.length);
+  for (let i = 0; i < n; i++) {
+    const rect = rects[i]!;
+    if (rect.width === 0 && rect.height === 0) {
+      continue;
+    }
+    if (!isRectInViewport(rect, margin)) {
+      continue;
+    }
+    any = true;
+    const lineStart = lineStarts[i]!;
+    const lineEnd = i + 1 < lineStarts.length ? lineStarts[i + 1]! : text.length;
+    if (lineStart < lo) {
+      lo = lineStart;
+    }
+    if (lineEnd > hi) {
+      hi = lineEnd;
+    }
+  }
+  if (!any || lo >= hi) {
+    return null;
+  }
+  return { lo, hi };
 }

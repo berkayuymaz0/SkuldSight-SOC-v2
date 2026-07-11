@@ -1,5 +1,5 @@
 // Ziyaret edilen HTTPS sayfalarına enjekte edilen içerik scriptinin WXT giriş noktası.
-// Sayfa üzerinde IoC taraması, badge ve panel davranışını bootstrap modülü üzerinden başlatır.
+// Sayfa üzerinde IoC taraması, highlight chip ve panel davranışını bootstrap üzerinden başlatır.
 
 export default defineContentScript({
   matches: ['https://*/*'],

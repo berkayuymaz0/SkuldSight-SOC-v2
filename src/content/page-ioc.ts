@@ -1,22 +1,55 @@
-// Sayfa metninde IoC tespiti — badge oluşturma, risk renklendirme ve kullanıcı ayarlarının uygulanması.
+// Sayfa metninde IoC tespiti — highlight işaretleme, risk durumu ve kullanıcı ayarları.
 
 import { setLang, t } from '@/i18n';
 import type { ContentSettings } from '@/content/content-settings';
-import { isPublicRoutableIp, normalizeCopySummaryFields } from '@/shared/ioc';
+import { normalizeCopySummaryFields } from '@/shared/ioc';
 
-import { createContentBadgeIcon } from '@/shared/ui-icons';
-import { payloadToBadgeRisk } from '@/content/content-utils';
+import { payloadToBadgeRisk, inlineCacheKey } from '@/content/content-utils';
 import {
-  BADGE_ATTR_BY_KIND,
-  OVERLAY_ATTR,
   cs,
   type ContentIocKind,
   type ContentScanResult,
+  type IocMark,
 } from '@/content/state';
+import { moveMarksForValue, type IocMarkState } from '@/content/highlight/marks';
 
 /** Content script arayüzünde i18n çeviri kısayolu. */
 export function ct(key: string, vars?: Record<string, string | number>): string {
   return t(key, vars);
+}
+
+export { inlineCacheKey };
+
+function chipTitleForMark(mark: IocMark): string {
+  const vars: Record<string, string> = {};
+  if (mark.kind === 'domain') {
+    vars.host = mark.value;
+    return t('domainBadgeButtonTitle', vars);
+  }
+  if (mark.kind === 'ip') {
+    vars.ip = mark.value;
+    return t('ipBadgeButtonTitle', vars);
+  }
+  if (mark.kind === 'url') {
+    vars.url = mark.value;
+    return t('urlBadgeButtonTitle', vars);
+  }
+  vars.hash = mark.value;
+  return t('hashBadgeButtonTitle', vars);
+}
+
+/** Refresh visible chip labels/theme without importing hover-chip (avoids cycles). */
+function refreshVisibleChip(): void {
+  const mark = cs.hoverChipMark;
+  const chip = cs.hoverChip;
+  if (!mark || !chip || chip.hidden) {
+    return;
+  }
+  chip.setAttribute('data-vt-theme', cs.contentTheme);
+  chip.setAttribute('data-vt-state', mark.state);
+  const title = chipTitleForMark(mark);
+  chip.title = title;
+  chip.setAttribute('aria-label', title);
 }
 
 /** Kullanıcının seçtiği dili belleğe ve sayfa `<html lang>` özniteliğine yansıtır. */
@@ -26,20 +59,19 @@ export function syncContentLang(isTr: boolean): void {
   if (document.documentElement) {
     document.documentElement.lang = lang;
   }
+  refreshVisibleChip();
 }
 
-/** Popup'tan gelen açık/koyu tema tercihini badge ve panele uygular. */
+/** Popup'tan gelen açık/koyu tema tercihini chip ve panele uygular. */
 export function applyContentTheme(theme: string): void {
   cs.contentTheme = theme === 'light' ? 'light' : 'dark';
-  const root = cs.overlayRoot ?? document;
-  root
-    .querySelectorAll('.vt-domain-badge, .vt-ip-badge, .vt-url-badge, .vt-hash-badge')
-    .forEach((btn) => {
-      btn.setAttribute('data-vt-theme', cs.contentTheme);
-    });
+  if (cs.hoverChip) {
+    cs.hoverChip.setAttribute('data-vt-theme', cs.contentTheme);
+  }
   if (cs.domainPanel) {
     cs.domainPanel.setAttribute('data-vt-theme', cs.contentTheme);
   }
+  refreshVisibleChip();
 }
 
 /** Kullanıcının satır satır girdiği kara liste kurallarını ayrıştırır (# ile başlayan yorumları atlar). */
@@ -89,17 +121,7 @@ export function isCurrentPageBlacklisted(): boolean {
   return false;
 }
 
-/** Özel/yerel ağ IP'lerini eleyerek yalnızca kamuya yönlendirilebilir adresleri kabul eder. */
-export function isSupportedPublicIP(ip: string): boolean {
-  return isPublicRoutableIp(ip);
-}
-
-/** Aynı IoC için tekrar tarama yapılmasını önleyen satır-içi önbellek anahtarı üretir. */
-export function inlineCacheKey(kind: string, value: string): string {
-  return 'vt:scan:' + String(kind || '') + ':' + String(value || '').toLowerCase();
-}
-
-/** Background'dan gelen tüm content script ayarlarını (dil, tema, kara liste, badge açık/kapalı) uygular. */
+/** Background'dan gelen tüm content script ayarlarını uygular. */
 export function applyContentSettings(data?: ContentSettings | null): void {
   const settings = data ?? {};
   syncContentLang(settings.vtUiLang === 'tr');
@@ -113,113 +135,19 @@ export function applyContentSettings(data?: ContentSettings | null): void {
       : null;
 }
 
-/** VT tarama sonucuna göre tek bir badge'in risk rengini ve (IP için) AbuseIPDB skorunu günceller. */
-export function applyBadgeRiskState(
-  btn: HTMLButtonElement | null,
-  payload: ContentScanResult | null | undefined,
-): void {
-  if (!btn || !payload || !payload.ok) {
-    return;
+function riskToMarkState(risk: string): IocMarkState {
+  if (risk === 'malicious' || risk === 'suspicious' || risk === 'clean') {
+    return risk;
   }
-  const risk = payloadToBadgeRisk(payload);
-  btn.setAttribute('data-vt-risk', risk);
-  btn.classList.remove('vt-badge-pending');
-  if (btn.classList.contains('vt-ip-badge')) {
-    let scoreEl = btn.querySelector('.vt-badge-score');
-    const abuse = payload.abuseipdb;
-    if (abuse && abuse.ok === true && abuse.score != null && isFinite(abuse.score)) {
-      if (!scoreEl) {
-        scoreEl = document.createElement('span');
-        scoreEl.className = 'vt-badge-score';
-        btn.appendChild(scoreEl);
-      }
-      scoreEl.textContent = String(Math.round(abuse.score));
-      btn.classList.add('vt-badge-has-score');
-    } else {
-      scoreEl?.remove();
-      btn.classList.remove('vt-badge-has-score');
-    }
-  }
+  return 'unknown';
 }
 
-/** Aynı IoC değerine sahip overlay badge'lerin risk durumunu toplu günceller. */
-export function applyBadgeRiskStateForAll(
+/** Tarama sonucuna göre aynı değerdeki tüm highlight mark'larını verdict rengine taşır. */
+export function applyMarkRiskStateForAll(
   kind: ContentIocKind,
   value: string,
   payload: ContentScanResult,
 ): void {
-  const norm = String(value || '').toLowerCase();
-  for (let i = 0; i < cs.iocHits.length; i++) {
-    const hit = cs.iocHits[i]!;
-    if (hit.kind !== kind) {
-      continue;
-    }
-    if (String(hit.value || '').toLowerCase() !== norm) {
-      continue;
-    }
-    applyBadgeRiskState(hit.badge, payload);
-  }
+  const risk = payloadToBadgeRisk(payload);
+  moveMarksForValue(kind, value, riskToMarkState(risk));
 }
-
-const BADGE_KIND_META: Record<
-  ContentIocKind,
-  { cls: string; icon: string; titleKey: string; titleVar: string }
-> = {
-  domain: {
-    cls: 'vt-domain-badge',
-    icon: 'domain',
-    titleKey: 'domainBadgeButtonTitle',
-    titleVar: 'host',
-  },
-  ip: {
-    cls: 'vt-ip-badge',
-    icon: 'ip',
-    titleKey: 'ipBadgeButtonTitle',
-    titleVar: 'ip',
-  },
-  url: {
-    cls: 'vt-url-badge',
-    icon: 'url',
-    titleKey: 'urlBadgeButtonTitle',
-    titleVar: 'url',
-  },
-  file: {
-    cls: 'vt-hash-badge',
-    icon: 'file',
-    titleKey: 'hashBadgeButtonTitle',
-    titleVar: 'hash',
-  },
-};
-
-/** Tüm overlay badge'lerinin ekleneceği sabit kök konteynerini oluşturur veya mevcut olanı döndürür. */
-export function ensureOverlayRoot(): HTMLElement {
-  if (cs.overlayRoot && cs.overlayRoot.isConnected) {
-    return cs.overlayRoot;
-  }
-  cs.overlayRoot = document.createElement('div');
-  cs.overlayRoot.setAttribute(OVERLAY_ATTR, '1');
-  document.documentElement.appendChild(cs.overlayRoot);
-  return cs.overlayRoot;
-}
-
-/** Tespit edilen IoC için tıklanabilir inline badge düğmesi oluşturur (başlangıçta "bekliyor" durumunda). */
-export function createBadge(kind: ContentIocKind, value: string): HTMLButtonElement | null {
-  const meta = BADGE_KIND_META[kind];
-  const attrs = BADGE_ATTR_BY_KIND[kind];
-  if (!meta || !attrs) {
-    return null;
-  }
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.setAttribute(attrs.btn, '1');
-  btn.setAttribute(attrs.val, value);
-  btn.setAttribute('data-vt-kind', kind);
-  const titleVars: Record<string, string> = {};
-  titleVars[meta.titleVar] = value;
-  btn.title = ct(meta.titleKey, titleVars);
-  btn.className = meta.cls + ' vt-badge-pending';
-  btn.setAttribute('data-vt-theme', cs.contentTheme);
-  btn.appendChild(createContentBadgeIcon(meta.icon));
-  return btn;
-}
-

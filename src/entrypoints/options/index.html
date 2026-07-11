@@ -121,7 +121,7 @@
               <path d="M11 2v2.5M11 17.5V20M2 11h2.5M17.5 11H20M4.4 4.4l1.8 1.8M17.8 17.8l1.8 1.8M4.4 17.6l1.8-1.8M17.8 6.2l1.8-1.8" />
             </svg>
           </span>
-          <span class="options-tab-label" data-i18n="optTabPageBadges">Page badges</span>
+          <span class="options-tab-label" data-i18n="optTabPageBadges">On-page IOC</span>
         </button>
         <button type="button" id="tab-news-sources" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-news-sources" data-tab="news-sources">
           <span class="options-tab-icon" aria-hidden="true">
@@ -813,7 +813,7 @@
     <div id="panel-page-badges" class="tab-panel" role="tabpanel" aria-labelledby="tab-page-badges" hidden>
       <section class="section section-page-badges" aria-labelledby="title-page-badges">
         <div class="section-head">
-          <h1 id="title-page-badges" class="section-title" data-i18n="optTabPageBadges">Page badges</h1>
+          <h1 id="title-page-badges" class="section-title" data-i18n="optTabPageBadges">On-page IOC</h1>
           <p class="section-sub" data-i18n="optPageBadgesSub">Control on-page IOC highlighting and which pages are excluded.</p>
         </div>
 
@@ -821,8 +821,8 @@
           <div class="settings-stack">
             <section class="card glass card-page-badges-detection" aria-labelledby="title-page-badges-detection">
               <div class="card-head">
-                <h2 id="title-page-badges-detection" data-i18n="optContentIocBadges">Enable on-page IOC detection (badges)</h2>
-                <p class="sub" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text with scan badges.</p>
+                <h2 id="title-page-badges-detection" data-i18n="optContentIocBadges">Enable on-page IOC highlighting</h2>
+                <p class="sub" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text. Hover the mark to open a scan button.</p>
               </div>
               <div class="behavior-switches">
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="content-ioc-badges">
@@ -833,8 +833,8 @@
                     </svg>
                   </span>
                   <span class="pro-mode-copy">
-                    <span class="pro-mode-title" data-i18n="optContentIocBadges">Enable on-page IOC detection (badges)</span>
-                    <span class="field-hint" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text with scan badges.</span>
+                    <span class="pro-mode-title" data-i18n="optContentIocBadges">Enable on-page IOC highlighting</span>
+                    <span class="field-hint" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text. Hover the mark to open a scan button.</span>
                   </span>
                   <span class="switch" aria-hidden="true">
                     <input type="checkbox" id="content-ioc-badges" checked />
@@ -848,8 +848,8 @@
 
             <section class="card glass card-blacklist" aria-labelledby="title-blacklist">
               <div class="card-head">
-                <h2 id="title-blacklist" data-i18n="optBlacklistTitle">Domain badge blacklist</h2>
-                <p class="sub" data-i18n="optBlacklistSub">Pages matching these rules will not show inline VT badges.</p>
+                <h2 id="title-blacklist" data-i18n="optBlacklistTitle">Page exclusion list</h2>
+                <p class="sub" data-i18n="optBlacklistSub">Pages matching these rules will not show on-page IOC highlights.</p>
               </div>
               <div class="blacklist-panel">
                 <textarea
@@ -870,7 +870,7 @@
           </div>
 
           <div class="actions">
-            <button type="submit" class="btn btn-primary" data-i18n="optSavePageBadges">Save page badge settings</button>
+            <button type="submit" class="btn btn-primary" data-i18n="optSavePageBadges">Save on-page IOC settings</button>
           </div>
         </form>
       </section>

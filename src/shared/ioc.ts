@@ -123,7 +123,7 @@ export function abuseScoreToRiskTier(score: unknown): AbuseRiskTier {
   return 'critical';
 }
 
-// Tarama sonucundan durum rozetini (zararlı, şüpheli, temiz) üretir.
+// Tarama sonucundan durum rozetini (zararlı, şüpheli, temiz, bilinmeyen) üretir.
 export function payloadToBadgeRisk(payload: unknown): BadgeRisk {
   const p = payload as { ok?: boolean; threatLevel?: string } | null | undefined;
   if (!p || !p.ok) {
@@ -135,6 +135,9 @@ export function payloadToBadgeRisk(payload: unknown): BadgeRisk {
   }
   if (level === 'suspicious') {
     return 'suspicious';
+  }
+  if (level === 'unknown') {
+    return 'unknown';
   }
   return 'clean';
 }

@@ -96,9 +96,9 @@ Content script ve popup tarafından paylaşılan UI ayarları. **API key içerme
 | Anahtar | Tip | Açıklama |
 |---------|-----|----------|
 | `vtUiLang` | string | UI dili (`en` / `tr`) |
-| `vtDomainBadgeBlacklist` | string | Badge gösterilmeyecek domain listesi |
+| `vtDomainBadgeBlacklist` | string | Sayfa içi IoC highlight hariç tutma listesi |
 | `vtPopupTheme` | string | Popup tema |
-| `vtContentIocBadges` | boolean | Sayfa rozetleri etkin mi |
+| `vtContentIocBadges` | boolean | Sayfa içi IoC highlight etkin mi |
 | `vtCopySummaryFields` | unknown | Özet panosu alan seçimi |
 
 Bu anahtarlar `CONTENT_SETTINGS_KEYS` ile protocol katmanında da tanımlıdır; değişiklikler broadcast ile content script'lere iletilir.

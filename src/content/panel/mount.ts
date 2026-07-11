@@ -7,6 +7,9 @@ import {
   type ContentIocKind,
   type ContentScanResult,
 } from '@/content/state';
+import { clearAllMarks } from '@/content/highlight/marks';
+import { disposeHighlights } from '@/content/highlight/registry';
+import { disposeHoverChip } from '@/content/highlight/hover-chip';
 
 /** Panel başlığında gösterilecek IoC etiketini kısaltır (hash ve uzun URL'ler için). */
 export function panelDisplayLabel(iocKind: ContentIocKind, value: string): string {
@@ -22,7 +25,7 @@ export function panelDisplayLabel(iocKind: ContentIocKind, value: string): strin
 
 /** Detay paneli DOM öğesini oluşturur veya mevcut olanı döndürür (sayfa köküne eklenir). */
 export function ensureDomainPanel(): HTMLDivElement {
-  if (cs.domainPanel) {
+  if (cs.domainPanel && cs.domainPanel.isConnected) {
     return cs.domainPanel;
   }
   cs.domainPanel = document.createElement('div');
@@ -44,29 +47,20 @@ export function hideDomainPanel(): void {
   cs.panelLastScanResult = null;
 }
 
-/** Sayfadaki tüm overlay IoC badge'lerini ve paneli kaldırır. */
+/** Sayfadaki tüm IoC highlight mark'larını, hover chip'i ve paneli kaldırır. */
 export function clearDomainDecorations(): void {
-  for (let i = 0; i < cs.iocHits.length; i++) {
-    cs.iocHits[i]!.badge.remove();
-  }
-  cs.iocHits.length = 0;
-  cs.inlineScanCache.clear();
-  if (cs.overlayRoot) {
-    cs.overlayRoot.remove();
-    cs.overlayRoot = null;
-  }
-  if (cs.badgeSyncRafId !== null) {
-    window.cancelAnimationFrame(cs.badgeSyncRafId);
-    cs.badgeSyncRafId = null;
-  }
+  clearAllMarks();
+  disposeHoverChip();
+  disposeHighlights();
   if (cs.scrollScanDebounceTimer !== null) {
     window.clearTimeout(cs.scrollScanDebounceTimer);
     cs.scrollScanDebounceTimer = null;
   }
+  // Keep inlineScanCache so SPA blacklist hops / re-enable restore prior verdicts.
   hideDomainPanel();
 }
 
-/** Detay panelini tıklanan badge'in yakınına konumlandırır; ekran kenarı taşmalarını düzeltir. */
+/** Detay panelini tıklanan öğenin yakınına konumlandırır; ekran kenarı taşmalarını düzeltir. */
 export function positionPanelNear(el: Element): void {
   const panel = ensureDomainPanel();
   panel.hidden = false;

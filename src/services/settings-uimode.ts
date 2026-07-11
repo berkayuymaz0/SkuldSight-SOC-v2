@@ -21,7 +21,7 @@ import { logBackgroundError } from '@/shared/log-background-error';
 export { APP_NAME } from '@/services/notifications';
 
 export const UI_MODE_KEY = STORAGE_KEYS.uiMode;
-/** Latest external scan (context menu or content badge) for popup/side panel on open. */
+/** Latest external scan (context menu or on-page chip) for popup/side panel on open. */
 export const CONTEXT_SCAN_RESULT_KEY = STORAGE_KEYS.contextScanResult;
 
 const POPUP_PATH = '/popup.html';
@@ -113,7 +113,7 @@ async function closeGlobalSidePanel(): Promise<void> {
   }
 }
 
-// Context menü veya content badge kaynaklı taramaların popup açılışında gösterilmesi gerekip gerekmediğini belirler.
+// Context menü veya sayfa içi chip kaynaklı taramaların popup açılışında gösterilmesi gerekip gerekmediğini belirler.
 export function isExternalScanPersistSource(source: string): boolean {
   return source === 'context' || source === 'content';
 }
@@ -195,7 +195,7 @@ export async function notifyContextMenuScanOutcome(payload: ScanPayload | null |
   );
 }
 
-// Context veya content badge tarama sonucunu popup/sidepanel açılışında gösterilmek üzere storage'a yazar.
+// Context veya sayfa içi chip tarama sonucunu popup/sidepanel açılışında gösterilmek üzere storage'a yazar.
 export async function persistContextScanResult(
   payload: ScanPayload | null | undefined,
   rawIoc?: string | null,

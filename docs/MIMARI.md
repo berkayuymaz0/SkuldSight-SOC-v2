@@ -81,10 +81,12 @@ src/entrypoints/content.ts
        └─ import('@/content/bootstrap')   (dynamic import)
             └─ content/index.ts
                  ├─ content/send-to-background.ts  (hafif BG proxy — @/messaging yasak)
-                 ├─ content/page-ioc.ts            (badge + ayar uygulama)
-                 ├─ content/content-scan.ts        (tek IoC tarama istemcisi)
-                 ├─ content/observe.ts             (DOM gözlem + ayar dinleyicileri)
-                 └─ content/panel/                 (overlay panel mount/render/events)
+                 ├─ content/page-ioc.ts            (ayar + mark risk/verdict)
+                 ├─ content/content-scan.ts        (skip kuralları + re-export)
+                 ├─ content/inline-scan.ts         (tek IoC tarama istemcisi)
+                 ├─ content/observe.ts             (DOM gözlem + highlight kayıt)
+                 ├─ content/highlight/             (CSS Highlight registry, marks, hover chip)
+                 └─ content/panel/                 (sayfa-içi panel mount/render/events)
 ```
 
 ### Popup / side panel
@@ -135,7 +137,7 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/shared/storage-gateway.ts` | UI/messaging için ince `storageGet`/`storageSet` köprüsü |
 | `src/i18n/` | EN + TR mesaj tabloları (`messages/en.ts`, `messages/tr.ts`) |
 | `src/ui/` | Popup ve options DOM mantığı |
-| `src/content/` | Sayfa IoC rozetleri, tarama istemcisi, panel; BG iletişimi `send-to-background.ts` proxy üzerinden |
+| `src/content/` | Sayfa IoC highlight, hover chip, tarama istemcisi, panel; BG iletişimi `send-to-background.ts` proxy üzerinden |
 | `public/styles/` | CSS token'ları, paylaşılan yüzey/durum stilleri (`shared/soc-tokens.css`, `shared/states.css`) |
 
 ## Merkezi runtime hub'ları

@@ -1,4 +1,4 @@
-// Content script giriş noktası — MutationObserver, badge, panel ve messaging dinleyicilerini başlatır.
+// Content script giriş noktası — MutationObserver, highlight marks, panel ve messaging dinleyicilerini başlatır.
 
 export * from './panel/index';
 
@@ -7,6 +7,7 @@ import type { ContentSettings } from '@/content/content-settings';
 
 import { applyContentSettings } from '@/content/page-ioc';
 import { applyContentIocSettings, registerContentUiListeners } from '@/content/observe';
+import { cs } from '@/content/state';
 
 /** Background'dan kullanıcı ayarlarını çeker; hazır değilse kısa süre sonra yeniden dener. */
 async function loadContentSettings(retryCount = 0): Promise<void> {
@@ -25,6 +26,7 @@ async function loadContentSettings(retryCount = 0): Promise<void> {
     await new Promise((resolve) => window.setTimeout(resolve, 120));
     return loadContentSettings(retryCount + 1);
   }
+  // Fallback defaults after retries — enable on-page IoC (matches storage default).
   applyContentSettings({});
 }
 
@@ -40,8 +42,8 @@ export async function startContentScripts(): Promise<void> {
     applyContentIocSettings();
   });
 
-  applyContentSettings({});
-  applyContentIocSettings();
+  // Do not scan until settings arrive — avoids a default-on flash when the feature is off.
+  cs.contentIocBadgesEnabled = false;
   await loadContentSettings();
   applyContentIocSettings();
 }

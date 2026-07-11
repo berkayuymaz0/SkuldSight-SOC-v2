@@ -90,7 +90,7 @@ chromiumProfile: resolve('.wxt/chrome-profile'),
 
 ### `wxt.config.ts` — dev-only hook'lar
 
-#### Content script CSS (sayfa IoC badge'leri)
+#### Content script CSS (sayfa IoC highlight)
 
 Production build'de content script CSS manifest `content_scripts` üzerinden yüklenir:
 
@@ -100,7 +100,7 @@ Dev modda WXT MV3, content script'i manifest'e yazmak yerine `chrome.scripting.r
 
 Çözüm: `server:started` hook'u `reloadContentScript` çağrılarına aynı CSS dosyalarını ekler. `CONTENT_SCRIPT_CSS` sabiti production ve dev için tek kaynak olarak kullanılır.
 
-Sayfa üzerinde IoC badge'leri dev'de görünmüyorsa: `npm run dev` yeniden başlatın ve test HTTPS sekmesini yenileyin.
+Sayfa üzerinde IoC highlight'ları dev'de görünmüyorsa: `npm run dev` yeniden başlatın ve test HTTPS sekmesini yenileyin.
 
 #### Extension sayfaları CSP (HMR)
 
@@ -224,7 +224,7 @@ Stiller `public/styles/` altında katmanlıdır. Her extension sayfası CSS'i `<
 
 | Modül | Rol |
 |-------|-----|
-| `src/shared/ui-icons.ts` | SVG ikon fabrikası; `data-ui-icon` yer tutucularını `hydrateUiIcons()` ile doldurur; content badge ikonları (`createContentBadgeIcon`) |
+| `src/shared/ui-icons.ts` | SVG ikon fabrikası; `data-ui-icon` yer tutucularını `hydrateUiIcons()` ile doldurur; content hover chip ikonları (`createContentBadgeIcon`) |
 | `src/shared/ui-toast.ts` | Ortak `showUiToast()` — popup inline `.copy-toast` ve options köşe `.toast` |
 | `src/shared/summary/templates.ts` | `applyI18n()` — `data-i18n`, `data-i18n-aria-label`, placeholder, title |
 
@@ -258,8 +258,8 @@ Zip çıktısı WXT tarafından `.output/` altında üretilir. Release öncesi [
 | `@/` import hatası | `npm ci` ile `wxt prepare` çalıştığından emin olun |
 | Service worker güncellenmiyor | Extension'ı `chrome://extensions`'dan Reload edin veya `Alt+R` |
 | Dev'de ayarlar / geçmiş her seferinde sıfırlanıyor | [`web-ext.config.ts`](../web-ext.config.ts) mevcut mu; `.wxt/chrome-profile/` silinmemiş mi |
-| Dev'de sayfa IoC badge'leri yok (build'de çalışıyor) | `npm run dev` yeniden başlatın; HTTPS sekmesini yenileyin; [Dev yapılandırması](#dev-yapılandırması) |
-| Content badge görünmüyor (genel) | Options'ta `vtContentIocBadges` etkin mi; sayfa HTTPS mi |
+| Dev'de sayfa IoC highlight yok (build'de çalışıyor) | `npm run dev` yeniden başlatın; HTTPS sekmesini yenileyin; [Dev yapılandırması](#dev-yapılandırması) |
+| Content highlight görünmüyor (genel) | Options'ta on-page IoC etkin mi (`vtContentIocBadges`); sayfa HTTPS mi; Chrome 105+ mi |
 | `ENOENT: .wxt/chrome-profile/chrome-out.log` | `web-ext.config.ts` içinde profil klasörü oluşturuluyor; `npm run dev` tekrar deneyin |
 | Ayarlar reload sonrası `ws://localhost:3000` CSP hatası | Dev modunda beklenen WXT HMR davranışı; `wxt.config.ts` hook'u dev-only `connect-src` ekler — `npm run dev` ile yeniden başlatın |
 | Port 3000 kullanımda | Başka `npm run dev` sürecini kapatın veya WXT otomatik 3001+ seçer — CSP hook sunucu origin'ini build sırasında kullanır |

@@ -47,7 +47,7 @@ Yeni HTTP endpoint eklerken **hem CSP hem host_permissions** güncellenmelidir.
 
 WXT HMR, extension sayfalarında `ws://localhost:<port>` WebSocket bağlantısı açar. Bu yalnızca dev build'de geçerlidir: `build:manifestGenerated` hook'u `connect-src`'e dev sunucusunun `ws://` ve `http://` origin'lerini ekler. Production build (`npm run build`) CSP'si değişmez.
 
-Dev modda content script'ler `chrome.scripting` API ile kaydedilir; sayfa IoC badge CSS'i (`tokens.css`, `content.css`) `server:started` hook ile bu kayda eklenir. Kalıcı dev Chrome profili [`web-ext.config.ts`](../web-ext.config.ts) üzerinden yapılandırılır. Detay: [GELISTIRME.md](./GELISTIRME.md#dev-yapılandırması).
+Dev modda content script'ler `chrome.scripting` API ile kaydedilir; sayfa IoC highlight CSS'i (`tokens.css`, `content.css`) `server:started` hook ile bu kayda eklenir. Kalıcı dev Chrome profili [`web-ext.config.ts`](../web-ext.config.ts) üzerinden yapılandırılır. Detay: [GELISTIRME.md](./GELISTIRME.md#dev-yapılandırması).
 
 ## Chrome izinleri
 
@@ -134,9 +134,9 @@ Release öncesi veya güvenlik değişikliği sonrası:
 
 ### Content script
 
-- [ ] HTTPS sayfada IoC badge görünüyor (Options'ta etkin)
-- [ ] Badge tıklaması tarama başlatıyor
-- [ ] Domain blacklist çalışıyor
+- [ ] HTTPS sayfada IoC highlight görünüyor (Options'ta etkin, Chrome 105+)
+- [ ] Hover chip tıklaması tarama başlatıyor
+- [ ] Sayfa hariç tutma listesi (blacklist) çalışıyor
 - [ ] Rate limit aşımında hata (`errorContentScanRateLimit`)
 
 ### Options

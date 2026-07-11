@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isPointInViewport, isPointOverAnchor, isRectInViewport } from '@/content/badge-visibility';
-import { pickFirstRenderableRect, scheduleBadgeSync } from '@/content/observe';
-import { applyBadgeRiskStateForAll } from '@/content/page-ioc';
+import { isPointInViewport, isRectInViewport } from '@/content/badge-visibility';
+import { findMarkAtTextOffset } from '@/content/highlight/hit-test';
 import {
-  cs,
-  pruneHiddenHits,
-  removeHit,
-  canAcceptMoreBadgesNow,
-  MAX_BADGES,
-  type IocHit,
-} from '@/content/state';
+  canAcceptMoreMarksNow,
+  clearAllMarks,
+  moveMarkState,
+  moveMarksForValue,
+  pruneDetachedMarks,
+  pruneOffscreenMarks,
+  removeMark,
+  removeStaleMarksForTextNode,
+} from '@/content/highlight/marks';
+import { applyMarkRiskStateForAll } from '@/content/page-ioc';
+import { cs, MAX_MARKS, type IocMark } from '@/content/state';
 
 function mockRect(
   left: number,
@@ -31,12 +34,21 @@ function mockRect(
   } as DOMRect;
 }
 
-function mockElement(overrides: Partial<Element> = {}): Element {
+function mockMark(overrides: Partial<IocMark> = {}): IocMark {
+  const range = {
+    delete: vi.fn(),
+  } as unknown as Range;
   return {
-    closest: () => null,
-    contains: () => false,
+    textNode: { isConnected: true } as Text,
+    start: 0,
+    end: 8,
+    kind: 'domain',
+    value: 'evil.io',
+    snapshot: 'evil.io',
+    range,
+    state: 'pending',
     ...overrides,
-  } as unknown as Element;
+  };
 }
 
 describe('isRectInViewport', () => {
@@ -58,14 +70,6 @@ describe('isRectInViewport', () => {
 
   it('returns false when rect is fully below viewport', () => {
     expect(isRectInViewport(mockRect(10, 620, 20, 12))).toBe(false);
-  });
-
-  it('returns false when rect is fully left of viewport', () => {
-    expect(isRectInViewport(mockRect(-40, 10, 20, 12))).toBe(false);
-  });
-
-  it('returns false when rect is fully right of viewport', () => {
-    expect(isRectInViewport(mockRect(820, 10, 20, 12))).toBe(false);
   });
 
   it('respects margin when rect is near top edge', () => {
@@ -91,322 +95,183 @@ describe('isPointInViewport', () => {
     expect(isPointInViewport(400, -1)).toBe(false);
   });
 
-  it('returns false when point is outside bottom edge', () => {
-    expect(isPointInViewport(400, 601)).toBe(false);
-  });
-
   it('respects inset boundaries', () => {
     expect(isPointInViewport(5, 5, 5)).toBe(true);
     expect(isPointInViewport(4, 5, 5)).toBe(false);
-    expect(isPointInViewport(795, 595, 5)).toBe(true);
-    expect(isPointInViewport(796, 595, 5)).toBe(false);
   });
 });
 
-describe('isPointOverAnchor', () => {
-  beforeEach(() => {
-    vi.stubGlobal('window', {
-      getComputedStyle: () => ({ position: 'static' }),
-    });
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('returns true when anchor is in the elementsFromPoint stack', () => {
-    const anchor = mockElement();
-    vi.stubGlobal('document', {
-      elementsFromPoint: () => [anchor],
-    });
-    expect(isPointOverAnchor(anchor, 10, 10)).toBe(true);
-  });
-
-  it('returns true for elements sharing the same td container', () => {
-    const td = mockElement();
-    const syntax = mockElement({
-      closest: (sel: string) => (sel.includes('td') ? td : null),
-    });
-    const anchor = mockElement({
-      closest: (sel: string) => (sel.includes('td') ? td : null),
-    });
-    vi.stubGlobal('document', {
-      elementsFromPoint: () => [syntax],
-    });
-    expect(isPointOverAnchor(anchor, 10, 10)).toBe(true);
-  });
-
-  it('returns false when sticky header occludes the point', () => {
-    const anchor = mockElement();
-    const header = mockElement({
-      getBoundingClientRect: () => mockRect(0, 0, 800, 60),
-    });
-    vi.stubGlobal('window', {
-      getComputedStyle: () => ({ position: 'sticky' }),
-    });
-    vi.stubGlobal('document', {
-      elementsFromPoint: () => [header, anchor],
-    });
-    expect(isPointOverAnchor(anchor, 10, 20)).toBe(false);
-  });
-
-  it('ignores extension overlay elements before anchor in stack', () => {
-    const anchor = mockElement();
-    const overlayChild = mockElement({
-      closest: (sel: string) => (sel.includes('data-vt-badge-overlay') ? mockElement() : null),
-    });
-    vi.stubGlobal('document', {
-      elementsFromPoint: () => [overlayChild, anchor],
-    });
-    expect(isPointOverAnchor(anchor, 10, 10)).toBe(true);
+describe('findMarkAtTextOffset', () => {
+  it('returns the mark covering the caret offset', () => {
+    const textNode = {} as Text;
+    const marks = [
+      mockMark({ textNode, start: 0, end: 4, value: 'evil' }),
+      mockMark({ textNode, start: 5, end: 12, value: 'example' }),
+    ];
+    expect(findMarkAtTextOffset(textNode, 2, marks)?.value).toBe('evil');
+    expect(findMarkAtTextOffset(textNode, 3, marks)?.value).toBe('evil');
+    expect(findMarkAtTextOffset(textNode, 4, marks)).toBeNull(); // exclusive end
+    expect(findMarkAtTextOffset(textNode, 5, marks)?.value).toBe('example');
+    expect(findMarkAtTextOffset(textNode, 13, marks)).toBeNull();
   });
 });
 
-describe('removeHit', () => {
+describe('mark lifecycle', () => {
   afterEach(() => {
-    cs.iocHits.length = 0;
+    clearAllMarks();
   });
 
-  it('removes badge element and hit from registry', () => {
-    const remove = vi.fn();
-    const badge = { remove, hidden: false } as unknown as HTMLButtonElement;
-    const hit: IocHit = {
-      textNode: {} as Text,
-      start: 0,
-      end: 16,
-      kind: 'domain',
-      value: 'evil.example.com',
-      badge,
-      snapshot: 'evil.example.com',
-    };
-    cs.iocHits.push(hit);
-
-    removeHit(hit);
-
-    expect(cs.iocHits).toHaveLength(0);
-    expect(remove).toHaveBeenCalledOnce();
-  });
-});
-
-describe('pruneHiddenHits', () => {
-  afterEach(() => {
-    cs.iocHits.length = 0;
+  it('removeMark drops the entry from the registry', () => {
+    const mark = mockMark();
+    cs.iocMarks.push(mark);
+    removeMark(mark);
+    expect(cs.iocMarks).toHaveLength(0);
   });
 
-  it('removes only hidden hits from registry', () => {
-    const hiddenBadge = { remove: vi.fn(), hidden: true } as unknown as HTMLButtonElement;
-    const visibleBadge = { remove: vi.fn(), hidden: false } as unknown as HTMLButtonElement;
-    const hiddenHit: IocHit = {
-      textNode: {} as Text,
-      start: 0,
-      end: 8,
-      kind: 'domain',
-      value: 'hidden.io',
-      badge: hiddenBadge,
-      snapshot: 'hidden.io',
-    };
-    const visibleHit: IocHit = {
-      textNode: {} as Text,
-      start: 0,
-      end: 9,
-      kind: 'domain',
-      value: 'visible.io',
-      badge: visibleBadge,
-      snapshot: 'visible.io',
-    };
-    cs.iocHits.push(hiddenHit, visibleHit);
-
-    pruneHiddenHits();
-
-    expect(cs.iocHits).toHaveLength(1);
-    expect(cs.iocHits[0]).toBe(visibleHit);
-    expect(hiddenBadge.remove).toHaveBeenCalledOnce();
-    expect(visibleBadge.remove).not.toHaveBeenCalled();
-  });
-});
-
-describe('canAcceptMoreBadgesNow', () => {
-  afterEach(() => {
-    cs.iocHits.length = 0;
+  it('moveMarkState updates the mark state field', () => {
+    const mark = mockMark({ state: 'pending' });
+    cs.iocMarks.push(mark);
+    moveMarkState(mark, 'malicious');
+    expect(mark.state).toBe('malicious');
   });
 
-  it('prunes hidden hits when at cap to free slots', () => {
-    const hiddenBadge = { remove: vi.fn(), hidden: true } as unknown as HTMLButtonElement;
-    for (let i = 0; i < MAX_BADGES; i++) {
-      cs.iocHits.push({
-        textNode: {} as Text,
-        start: 0,
-        end: 1,
-        kind: 'domain',
-        value: `h${i}.io`,
-        badge: hiddenBadge,
-        snapshot: `h${i}.io`,
-      });
+  it('moveMarksForValue updates matching marks only', () => {
+    const a = mockMark({ value: 'evil.io', state: 'pending' });
+    const b = mockMark({ value: 'EVIL.IO', state: 'pending' });
+    const c = mockMark({ value: 'other.io', state: 'pending' });
+    cs.iocMarks.push(a, b, c);
+    moveMarksForValue('domain', 'evil.io', 'clean');
+    expect(a.state).toBe('clean');
+    expect(b.state).toBe('clean');
+    expect(c.state).toBe('pending');
+  });
+
+  it('pruneDetachedMarks removes disconnected text nodes', () => {
+    const live = mockMark({
+      textNode: { isConnected: true } as Text,
+      value: 'live.io',
+    });
+    const dead = mockMark({
+      textNode: { isConnected: false } as Text,
+      value: 'dead.io',
+    });
+    cs.iocMarks.push(live, dead);
+    pruneDetachedMarks();
+    expect(cs.iocMarks).toHaveLength(1);
+    expect(cs.iocMarks[0]).toBe(live);
+  });
+
+  it('removeStaleMarksForTextNode drops mismatched snapshots', () => {
+    const textNode = {} as Text;
+    const stale = mockMark({ textNode, snapshot: 'old', value: 'a.io' });
+    const fresh = mockMark({ textNode, snapshot: 'new', value: 'b.io' });
+    cs.iocMarks.push(stale, fresh);
+    removeStaleMarksForTextNode(textNode, 'new');
+    expect(cs.iocMarks).toHaveLength(1);
+    expect(cs.iocMarks[0]).toBe(fresh);
+  });
+
+  it('canAcceptMoreMarksNow prunes detached marks at capacity', () => {
+    for (let i = 0; i < MAX_MARKS; i++) {
+      cs.iocMarks.push(
+        mockMark({
+          textNode: { isConnected: false } as Text,
+          value: `h${i}.io`,
+          snapshot: `h${i}.io`,
+        }),
+      );
     }
-    expect(canAcceptMoreBadgesNow()).toBe(true);
-    expect(cs.iocHits).toHaveLength(0);
-  });
-});
-
-describe('pickFirstRenderableRect', () => {
-  beforeEach(() => {
-    vi.stubGlobal('window', {
-      innerWidth: 800,
-      innerHeight: 600,
-      getComputedStyle: () => ({
-        display: 'block',
-        visibility: 'visible',
-        opacity: '1',
-        overflow: 'visible',
-        overflowX: 'visible',
-        overflowY: 'visible',
-        position: 'static',
-      }),
-    });
-    vi.stubGlobal('document', {
-      documentElement: {},
-    });
+    expect(canAcceptMoreMarksNow()).toBe(true);
+    expect(cs.iocMarks).toHaveLength(0);
   });
 
-  afterEach(() => {
+  it('pruneOffscreenMarks drops marks outside the viewport', () => {
+    vi.stubGlobal('window', { innerWidth: 800, innerHeight: 600 });
+    const onscreen = mockMark({
+      value: 'on.io',
+      range: {
+        getClientRects: () => [mockRect(10, 10, 40, 12)],
+      } as unknown as Range,
+    });
+    const offscreen = mockMark({
+      value: 'off.io',
+      range: {
+        getClientRects: () => [mockRect(10, 2000, 40, 12)],
+      } as unknown as Range,
+    });
+    cs.iocMarks.push(onscreen, offscreen);
+    expect(pruneOffscreenMarks(0)).toBe(1);
+    expect(cs.iocMarks).toHaveLength(1);
+    expect(cs.iocMarks[0]).toBe(onscreen);
     vi.unstubAllGlobals();
   });
-
-  function connectedParent(): Element {
-    return {
-      closest: () => null,
-      contains: () => false,
-      parentElement: null,
-      isConnected: true,
-    } as unknown as Element;
-  }
-
-  it('returns the first non-empty renderable rect', () => {
-    const parent = connectedParent();
-    const textNode = { parentElement: parent, isConnected: true } as unknown as Text;
-    // Stay below STICKY_EXPOSE_ZONE_PX so exposure sampling is skipped.
-    const first = mockRect(10, 200, 40, 12);
-    const second = mockRect(10, 240, 40, 12);
-    expect(pickFirstRenderableRect(textNode, [first, second])).toBe(first);
-  });
-
-  it('skips empty rects before picking a renderable one', () => {
-    const parent = connectedParent();
-    const textNode = { parentElement: parent, isConnected: true } as unknown as Text;
-    const empty = mockRect(10, 200, 0, 0);
-    const next = mockRect(12, 220, 30, 10);
-    expect(pickFirstRenderableRect(textNode, [empty, next])).toBe(next);
-  });
 });
 
-describe('scheduleBadgeSync', () => {
+describe('applyMarkRiskStateForAll', () => {
   afterEach(() => {
-    cs.iocHits.length = 0;
-    cs.badgeSyncRafId = null;
-    cs.contentIocBadgesEnabled = true;
-    vi.unstubAllGlobals();
+    clearAllMarks();
   });
 
-  it('coalesces repeated schedules by cancelling the prior rAF', () => {
-    let nextId = 1;
-    const raf = vi.fn(() => nextId++);
-    const cancel = vi.fn();
-    vi.stubGlobal('window', {
-      requestAnimationFrame: raf,
-      cancelAnimationFrame: cancel,
-    });
-    cs.iocHits.push({
-      textNode: {} as Text,
-      start: 0,
-      end: 4,
-      kind: 'domain',
-      value: 'a.io',
-      badge: { remove: vi.fn(), hidden: false } as unknown as HTMLButtonElement,
-      snapshot: 'a.io',
-    });
+  it('moves matching marks to the verdict state', () => {
+    const matchA = mockMark({ value: 'evil.io', state: 'pending' });
+    const matchB = mockMark({ value: 'EVIL.IO', state: 'pending' });
+    const other = mockMark({ value: 'other.io', state: 'pending' });
+    cs.iocMarks.push(matchA, matchB, other);
 
-    scheduleBadgeSync();
-    expect(raf).toHaveBeenCalledTimes(1);
-    expect(cs.badgeSyncRafId).toBe(1);
-
-    scheduleBadgeSync();
-    expect(cancel).toHaveBeenCalledWith(1);
-    expect(raf).toHaveBeenCalledTimes(2);
-    expect(cs.badgeSyncRafId).toBe(2);
-  });
-});
-
-describe('applyBadgeRiskStateForAll', () => {
-  afterEach(() => {
-    cs.iocHits.length = 0;
-  });
-
-  function mockRiskBadge(): HTMLButtonElement & {
-    risk: string | null;
-  } {
-    const classes = new Set<string>(['vt-domain-badge', 'vt-badge-pending']);
-    const badge = {
-      risk: null as string | null,
-      setAttribute(name: string, value: string) {
-        if (name === 'data-vt-risk') {
-          badge.risk = value;
-        }
-      },
-      classList: {
-        remove: (c: string) => {
-          classes.delete(c);
-        },
-        contains: (c: string) => classes.has(c),
-        add: (c: string) => {
-          classes.add(c);
-        },
-      },
-      querySelector: () => null,
-    };
-    return badge as unknown as HTMLButtonElement & { risk: string | null };
-  }
-
-  it('updates only matching iocHits badges', () => {
-    const matchA = mockRiskBadge();
-    const matchB = mockRiskBadge();
-    const otherValue = mockRiskBadge();
-    cs.iocHits.push(
-      {
-        textNode: {} as Text,
-        start: 0,
-        end: 5,
-        kind: 'domain',
-        value: 'evil.io',
-        badge: matchA,
-        snapshot: 'evil.io',
-      },
-      {
-        textNode: {} as Text,
-        start: 0,
-        end: 5,
-        kind: 'domain',
-        value: 'EVIL.IO',
-        badge: matchB,
-        snapshot: 'EVIL.IO',
-      },
-      {
-        textNode: {} as Text,
-        start: 0,
-        end: 5,
-        kind: 'domain',
-        value: 'other.io',
-        badge: otherValue,
-        snapshot: 'other.io',
-      },
-    );
-
-    applyBadgeRiskStateForAll('domain', 'evil.io', {
+    applyMarkRiskStateForAll('domain', 'evil.io', {
       ok: true,
       threatLevel: 'malicious',
     } as never);
 
-    expect(matchA.risk).toBe('malicious');
-    expect(matchB.risk).toBe('malicious');
-    expect(otherValue.risk).toBeNull();
+    expect(matchA.state).toBe('malicious');
+    expect(matchB.state).toBe('malicious');
+    expect(other.state).toBe('pending');
+  });
+});
+
+describe('isPointerOverChipAffordance', () => {
+  afterEach(() => {
+    cs.hoverChip = null;
+    cs.hoverChipMark = null;
+  });
+
+  it('returns true when pointer is on the chip rect', async () => {
+    const { isPointerOverChipAffordance } = await import('@/content/highlight/hover-chip');
+    cs.hoverChip = {
+      hidden: false,
+      getBoundingClientRect: () => mockRect(100, 50, 24, 18),
+    } as unknown as HTMLButtonElement;
+    expect(isPointerOverChipAffordance(110, 55)).toBe(true);
+    expect(isPointerOverChipAffordance(10, 10)).toBe(false);
+  });
+
+  it('returns false when chip is hidden', async () => {
+    const { isPointerOverChipAffordance } = await import('@/content/highlight/hover-chip');
+    cs.hoverChip = {
+      hidden: true,
+      getBoundingClientRect: () => mockRect(100, 50, 24, 18),
+    } as unknown as HTMLButtonElement;
+    expect(isPointerOverChipAffordance(110, 55)).toBe(false);
+  });
+});
+
+describe('pointHitsMarkRect / markAtPoint', () => {
+  afterEach(() => {
+    clearAllMarks();
+  });
+
+  it('hits a mark via range client rects without caret API', async () => {
+    const { markAtPoint, pointHitsMarkRect } = await import('@/content/highlight/hit-test');
+    const mark = mockMark({
+      value: 'evil.io',
+      range: {
+        getClientRects: () => [mockRect(40, 40, 80, 14)],
+      } as unknown as Range,
+    });
+    cs.iocMarks.push(mark);
+    expect(pointHitsMarkRect(mark, 50, 45)).toBe(true);
+    expect(pointHitsMarkRect(mark, 10, 10)).toBe(false);
+    expect(markAtPoint(50, 45)?.value).toBe('evil.io');
+    expect(markAtPoint(10, 10)).toBeNull();
   });
 });
