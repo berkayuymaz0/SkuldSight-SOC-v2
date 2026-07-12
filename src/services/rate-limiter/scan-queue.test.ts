@@ -35,6 +35,26 @@ describe('scan-queue', () => {
     expect(queueDepth()).toBe(0);
   });
 
+  it('skips pending work when aborted before start', async () => {
+    const firstGate = createGate();
+    const order: number[] = [];
+    const first = enqueueScan(async () => {
+      order.push(1);
+      await firstGate.promise;
+      return 1;
+    });
+    const controller = new AbortController();
+    const second = enqueueScan(async () => {
+      order.push(2);
+      return 2;
+    }, { signal: controller.signal });
+    controller.abort();
+    await expect(second).rejects.toMatchObject({ name: 'AbortError' });
+    firstGate.resolve();
+    await first;
+    expect(order).toEqual([1]);
+  });
+
   it('resetScanQueueForTests is safe on idle queue', () => {
     resetScanQueueForTests();
     expect(queueDepth()).toBe(0);

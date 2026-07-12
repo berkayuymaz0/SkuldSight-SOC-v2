@@ -56,8 +56,9 @@ export function registerPortHandlers(): void {
           return;
         }
 
-        const fromContent = msg.source === 'content';
-        if (fromContent && !isTrustedContentSender(sender)) {
+        const fromContent = isTrustedContentSender(sender);
+        // Attribution / rate-limit gönderen bağlamından türetilir; istemci `source` alanına güvenilmez.
+        if (msg.source === 'content' && !fromContent) {
           try {
             port.postMessage({
               type: 'SCAN_RESULT',
@@ -94,10 +95,24 @@ export function registerPortHandlers(): void {
         }
 
         const src: ScanSource = fromContent ? 'content' : 'popup';
+        let disconnected = false;
+        const abortController = new AbortController();
+        port.onDisconnect.addListener(() => {
+          disconnected = true;
+          abortController.abort();
+        });
+
+        const forceRefresh = !!(msg as { forceRefresh?: boolean }).forceRefresh;
         void handleScanInputWithSource(String(msg.payload ?? ''), src, {
           stripNoise: !!msg.stripNoise,
+          signal: abortController.signal,
+          // Popup'tan gelen her Search taze sonuç ister; content inline cache kullanmaya devam eder.
+          bypassCache: !fromContent || forceRefresh,
         })
           .then((result) => {
+            if (disconnected || abortController.signal.aborted) {
+              return;
+            }
             try {
               port.postMessage({ type: 'SCAN_RESULT', result });
             } catch {
@@ -105,6 +120,9 @@ export function registerPortHandlers(): void {
             }
           })
           .catch((err) => {
+            if (disconnected || abortController.signal.aborted) {
+              return;
+            }
             try {
               port.postMessage({
                 type: 'SCAN_RESULT',
@@ -137,40 +155,56 @@ export function registerPortHandlers(): void {
       const includeAbuse = msg.includeAbuse !== false;
       const total = lines.length;
       let disconnected = false;
+      const abortController = new AbortController();
 
       port.onDisconnect.addListener(() => {
         disconnected = true;
+        abortController.abort();
       });
 
       void (async () => {
         const analyticsEntries: ReturnType<typeof analyticsEntryFromPayload>[] = [];
         const batchResultByLine = new Map<string, ScanRunResult>();
         for (let i = 0; i < lines.length; i++) {
-          if (disconnected) {
+          if (disconnected || abortController.signal.aborted) {
             break;
           }
           const line = lines[i];
           const prepared = strip ? normalizeIocInput(line) : String(line ?? '').trim();
           if (!prepared) {
-            port.postMessage({
-              type: 'BATCH_LINE',
-              index: i,
-              total,
-              status: 'empty',
-              raw: String(line ?? ''),
-            });
+            if (disconnected || abortController.signal.aborted) {
+              break;
+            }
+            try {
+              port.postMessage({
+                type: 'BATCH_LINE',
+                index: i,
+                total,
+                status: 'empty',
+                raw: String(line ?? ''),
+              });
+            } catch {
+              // Receiver disconnected.
+            }
             continue;
           }
           try {
             const cachedResult = batchResultByLine.get(prepared);
             if (cachedResult) {
-              port.postMessage({
-                type: 'BATCH_LINE',
-                index: i,
-                total,
-                line: prepared,
-                ...cachedResult,
-              });
+              if (disconnected || abortController.signal.aborted) {
+                break;
+              }
+              try {
+                port.postMessage({
+                  type: 'BATCH_LINE',
+                  index: i,
+                  total,
+                  line: prepared,
+                  ...cachedResult,
+                });
+              } catch {
+                // Receiver disconnected.
+              }
               continue;
             }
             const result = await runScanWithSideEffects(prepared, 'batch', {
@@ -178,35 +212,58 @@ export function registerPortHandlers(): void {
               skipRecent: true,
               skipAnalytics: true,
               includeAbuse,
+              signal: abortController.signal,
+              bypassCache: true,
             });
+            if (disconnected || abortController.signal.aborted) {
+              break;
+            }
             batchResultByLine.set(prepared, result);
             if (result.ok) {
               analyticsEntries.push(analyticsEntryFromPayload(result));
             }
-            port.postMessage({
-              type: 'BATCH_LINE',
-              index: i,
-              total,
-              line: prepared,
-              ...result,
-            });
+            try {
+              port.postMessage({
+                type: 'BATCH_LINE',
+                index: i,
+                total,
+                line: prepared,
+                ...result,
+              });
+            } catch {
+              // Receiver disconnected.
+            }
           } catch (err) {
-            port.postMessage({
-              type: 'BATCH_LINE',
-              index: i,
-              total,
-              line: prepared,
-              ok: false,
-              error: err instanceof Error ? err.message : 'Scan failed',
-            });
+            if (disconnected || abortController.signal.aborted) {
+              break;
+            }
+            try {
+              port.postMessage({
+                type: 'BATCH_LINE',
+                index: i,
+                total,
+                line: prepared,
+                ok: false,
+                error: err instanceof Error ? err.message : 'Scan failed',
+              });
+            } catch {
+              // Receiver disconnected.
+            }
           }
         }
-        if (disconnected) {
+        if (disconnected || abortController.signal.aborted) {
           return;
         }
         await recordScanStatsMany(analyticsEntries);
-        port.postMessage({ type: 'BATCH_DONE' });
+        try {
+          port.postMessage({ type: 'BATCH_DONE' });
+        } catch {
+          // Receiver disconnected.
+        }
       })().catch((err) => {
+        if (disconnected || abortController.signal.aborted) {
+          return;
+        }
         try {
           port.postMessage({
             type: 'BATCH_ERROR',

@@ -99,10 +99,13 @@ export interface ScanUiState {
   queueTimer: number | null;
   lastResultPayload: ScanResultPayload | null;
   singleScanTimer: number | null;
+  /** Timer'ın ait olduğu scanSessionId; stale sonuçların aktif timer'ı silmesini önler. */
+  singleScanTimerSessionId: number;
   scanSessionId: number;
   recentOpenRequestId: number;
   batchUseAbuse: boolean;
   batchPort: chrome.runtime.Port | null;
+  singleScanPort: chrome.runtime.Port | null;
   batchUserCancelled: boolean;
   vtReanalyzeStatusIocKey: string;
   scanPresets: import('@/shared').ScanPresetsMap;

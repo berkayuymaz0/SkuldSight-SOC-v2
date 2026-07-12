@@ -13,6 +13,7 @@ import { extractStats, fetchVtQuotas, testVtApiConnection, type ScanPayload, typ
 import { requestVtReanalysis, type VtReanalyzeMessage } from '@/services/scan/reanalyze';
 import { wireCustomVerdict } from '@/services/scan/presets-runtime';
 import { clearScanCache } from '@/services/scan/scan-cache';
+import { broadcastScanCacheCleared } from '@/messaging/broadcast';
 import { isHeimdallEnabled } from '@/services/settings-heimdall';
 import { storageGet } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/core';
@@ -164,6 +165,7 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
 
   register('CLEAR_SCAN_CACHE', async () => {
     clearScanCache();
+    broadcastScanCacheCleared();
     return { ok: true as const };
   });
 }

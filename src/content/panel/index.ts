@@ -6,6 +6,7 @@ export {
 } from './events';
 export {
   clearDomainDecorations,
+  clearInlineScanCache,
   ensureDomainPanel,
   hideDomainPanel,
   inlineScanCacheSet,

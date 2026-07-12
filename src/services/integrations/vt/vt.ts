@@ -52,6 +52,7 @@ export interface VtAnalysisPollOptions {
   maxAttempts?: number;
   intervalMs?: number;
   iocKind?: string;
+  signal?: AbortSignal;
   onProgress?: (progress: {
     status: string;
     attempt: number;
@@ -303,14 +304,24 @@ export async function pollVtAnalysis(
   const intervalMs =
     Number(options.intervalMs) > 0 ? Number(options.intervalMs) : VT_ANALYSIS_POLL_INTERVAL_MS;
   const meta: VtFetchMeta = { iocKind: options.iocKind ?? '' };
+  const signal = options.signal;
   let lastStatus = '';
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (signal?.aborted) {
+      const err = new Error('Scan aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
     if (attempt > 0) {
-      await sleep(intervalMs);
+      await sleep(intervalMs, signal);
     }
     let json: unknown;
     try {
-      json = await vtFetch(`/analyses/${encodeURIComponent(id)}`, { method: 'GET' }, meta);
+      json = await vtFetch(
+        `/analyses/${encodeURIComponent(id)}`,
+        { method: 'GET', signal },
+        meta,
+      );
     } catch (e) {
       const err = e as VtApiError;
       if (err?.vtStatus === 404 && attempt + 1 < maxAttempts) {
@@ -342,6 +353,11 @@ export async function vtFetch(
   meta?: VtFetchMeta,
 ): Promise<unknown> {
   return throttle('vt', async () => {
+    if (init?.signal?.aborted) {
+      const err = new Error('Scan aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
     const key = await getApiKey();
     const headers: Record<string, string> = {
       'x-apikey': key,
@@ -351,6 +367,7 @@ export async function vtFetch(
       method: init?.method ?? 'GET',
       headers,
       body: init?.body ?? undefined,
+      signal: init?.signal,
     });
     if (!response.ok) {
       throw makeVtApiError(response.status, text, meta);

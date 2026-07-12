@@ -70,6 +70,7 @@ export async function attachRelationshipPreview(
   data: unknown,
   cfg: { relationship: string; limit?: number } | null | undefined,
   targetKey = 'relationshipPreview',
+  signal?: AbortSignal,
 ): Promise<void> {
   const vtData = data as { data?: { id?: string } };
   const objId = vtData?.data?.id;
@@ -81,9 +82,12 @@ export async function attachRelationshipPreview(
     return;
   }
   try {
-    const relJson = await vtFetch(path, { method: 'GET' }, { iocKind: detected.kind });
+    const relJson = await vtFetch(path, { method: 'GET', signal }, { iocKind: detected.kind });
     payload[targetKey] = parseRelationshipPreviewResponse(detected.kind, cfg.relationship, relJson);
   } catch (e) {
+    if ((e as Error)?.name === 'AbortError' || signal?.aborted) {
+      throw e;
+    }
     const err = e as VtApiError;
     const relErr: Record<string, unknown> = {
       relationship: cfg.relationship,
@@ -207,6 +211,7 @@ export async function fetchFileMitreTechniques(
   payload: ScanPayload,
   attrs: Record<string, unknown> | undefined,
   fileId: string | undefined,
+  signal?: AbortSignal,
 ): Promise<void> {
   const fromObj = extractMitreFromFileAttributes(attrs);
   if (fromObj.ids.length > 0) {
@@ -217,13 +222,16 @@ export async function fetchFileMitreTechniques(
     try {
       const behJson = await vtFetch(
         `/files/${encodeURIComponent(fileId)}/behaviours?limit=5`,
-        { method: 'GET' },
+        { method: 'GET', signal },
         { iocKind: 'file' },
       );
       const beh = extractMitreFromBehavioursJson(behJson);
       beh.source = 'sandbox';
       payload.mitreTechniques = beh;
     } catch (e) {
+      if ((e as Error)?.name === 'AbortError' || signal?.aborted) {
+        throw e;
+      }
       const err = e as Error;
       payload.mitreTechniques = {
         error: err?.message ? String(err.message) : 'Request failed',

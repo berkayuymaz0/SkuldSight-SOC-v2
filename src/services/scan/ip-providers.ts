@@ -34,11 +34,16 @@ export interface IpProviderData {
 export interface IpScanOptions {
   includeAbuse?: boolean;
   skipExtras?: boolean;
+  signal?: AbortSignal;
 }
 
 // VirusTotal IP adresi raporunu çeker.
-export async function fetchIp(ip: string): Promise<unknown> {
-  return vtFetch(`/ip_addresses/${encodeURIComponent(ip)}`, { method: 'GET' }, { iocKind: 'ip' });
+export async function fetchIp(ip: string, signal?: AbortSignal): Promise<unknown> {
+  return vtFetch(
+    `/ip_addresses/${encodeURIComponent(ip)}`,
+    { method: 'GET', signal },
+    { iocKind: 'ip' },
+  );
 }
 
 // IP taramaları için AbuseIPDB sorgu bayraklarını preset'ten çözümler.
@@ -83,11 +88,14 @@ export async function gatherIpProviderData(
 
   if (vtAvailable) {
     tasks.push(
-      fetchIp(detected.value).then(
+      fetchIp(detected.value, opts.signal).then(
         (d) => {
           out.vtData = d;
         },
         (e) => {
+          if ((e as Error)?.name === 'AbortError' || opts.signal?.aborted) {
+            throw e;
+          }
           out.vtError = e as VtApiError;
         },
       ),
@@ -97,9 +105,20 @@ export async function gatherIpProviderData(
   if (abuseAvailable) {
     const abuseFlags = await resolveAbuseFlagsForIp(presetProfile);
     tasks.push(
-      enrichAbuseForIp(detected.value, { abuseFlags }).then((a) => {
-        out.abuseEnrichment = a;
-      }),
+      enrichAbuseForIp(detected.value, { abuseFlags, signal: opts.signal }).then(
+        (a) => {
+          out.abuseEnrichment = a;
+        },
+        (e) => {
+          if ((e as Error)?.name === 'AbortError' || opts.signal?.aborted) {
+            throw e;
+          }
+          out.abuseEnrichment = {
+            ok: false,
+            error: e instanceof Error ? e.message : 'AbuseIPDB request failed',
+          };
+        },
+      ),
     );
   } else if (includeAbuse) {
     out.abuseEnrichment = { ok: false, error: 'not_configured' };

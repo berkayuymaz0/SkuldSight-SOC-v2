@@ -24,7 +24,10 @@ export function registerContextMenuHandler(): void {
     if (!text) {
       return;
     }
-    void handleScanInputWithSource(text, 'context', { stripNoise: true }).catch((err) => {
+    void handleScanInputWithSource(text, 'context', {
+      stripNoise: true,
+      bypassCache: true,
+    }).catch((err) => {
       logBackgroundError('context-menu:scan', err);
       const errPayload = scanErrorResult(err);
       void persistContextScanResult(errPayload, text)

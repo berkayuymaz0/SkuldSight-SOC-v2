@@ -49,10 +49,13 @@ describe('sender-guards', () => {
   });
 
   describe('isTrustedRuntimeSender', () => {
-    it('accepts same-extension senders and rejects foreign ids', () => {
+    it('requires sender.id to match the extension id', () => {
       expect(isTrustedRuntimeSender(sender({ url: 'chrome-extension://x/popup.html' }))).toBe(true);
       expect(isTrustedRuntimeSender(sender({ id: 'other-extension' }))).toBe(false);
       expect(isTrustedRuntimeSender(undefined)).toBe(false);
+      expect(isTrustedRuntimeSender({ url: 'chrome-extension://x/popup.html' } as Runtime.MessageSender)).toBe(
+        false,
+      );
     });
   });
 

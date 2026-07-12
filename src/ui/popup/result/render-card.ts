@@ -140,6 +140,9 @@ export async function handleVtReanalyzeClick(): Promise<void> {
   if (!canVtReanalyze(payload)) {
     return;
   }
+  const sessionAtStart = popupState.scanSessionId;
+  const iocAtStart = String(payload!.ioc || '');
+  const iocKindAtStart = payload!.iocKind;
   if (dom.btnVtReanalyze) {
     dom.btnVtReanalyze.disabled = true;
     dom.btnVtReanalyze.setAttribute('aria-busy', 'true');
@@ -158,6 +161,13 @@ export async function handleVtReanalyzeClick(): Promise<void> {
       vtObjectId: payload!.vtObjectId || '',
       waitForCompletion: true,
     });
+    const stillSameResult =
+      sessionAtStart === popupState.scanSessionId &&
+      popupState.lastResultPayload?.ioc === iocAtStart &&
+      popupState.lastResultPayload?.iocKind === iocKindAtStart;
+    if (!stillSameResult) {
+      return;
+    }
     if (res?.ok && res.scan?.ok) {
       renderResult(res.scan);
       showVtReanalyzeStatus(t('vtReanalyzeComplete'), 'success');
@@ -174,9 +184,20 @@ export async function handleVtReanalyzeClick(): Promise<void> {
     const key = res?.errorKey || 'errorVtReanalyzeFailed';
     showVtReanalyzeStatus(t(key, res?.errorVars), 'error');
   } catch {
-    showVtReanalyzeStatus(t('errorVtReanalyzeFailed'), 'error');
+    if (
+      sessionAtStart === popupState.scanSessionId &&
+      popupState.lastResultPayload?.ioc === iocAtStart &&
+      popupState.lastResultPayload?.iocKind === iocKindAtStart
+    ) {
+      showVtReanalyzeStatus(t('errorVtReanalyzeFailed'), 'error');
+    }
   } finally {
-    if (dom.btnVtReanalyze) {
+    if (
+      sessionAtStart === popupState.scanSessionId &&
+      popupState.lastResultPayload?.ioc === iocAtStart &&
+      popupState.lastResultPayload?.iocKind === iocKindAtStart &&
+      dom.btnVtReanalyze
+    ) {
       dom.btnVtReanalyze.disabled = false;
       dom.btnVtReanalyze.removeAttribute('aria-busy');
     }

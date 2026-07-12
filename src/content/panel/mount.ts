@@ -99,3 +99,9 @@ export function inlineScanCacheSet(key: string, value: ContentScanResult): void 
     cs.inlineScanCache.delete(oldest);
   }
 }
+
+/** CLEAR_SCAN_CACHE / Heimdall sonrası sayfa içi verdict cache'ini sıfırlar. */
+export function clearInlineScanCache(): void {
+  cs.inlineScanCache.clear();
+  cs.inlineScanGeneration += 1;
+}

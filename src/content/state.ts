@@ -69,6 +69,9 @@ export interface IocMark {
 /** Mutable state shared across content modules. */
 export const cs = {
   inlineScanCache: new Map<string, ContentScanResult>(),
+  /** Bumps on each inline scan so stale port results cannot overwrite the panel. */
+  inlineScanGeneration: 0,
+  inlineScanPort: null as chrome.runtime.Port | null,
   domainPanel: null as HTMLDivElement | null,
   iocMarks: [] as IocMark[],
   hoverChip: null as HTMLButtonElement | null,

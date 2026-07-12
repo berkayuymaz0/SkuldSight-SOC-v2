@@ -2,11 +2,12 @@
 
 export * from './panel/index';
 
-import { CONTENT_SETTINGS_UPDATED, sendToBackground } from '@/content/send-to-background';
+import { CONTENT_SETTINGS_UPDATED, SCAN_CACHE_CLEARED, sendToBackground } from '@/content/send-to-background';
 import type { ContentSettings } from '@/content/content-settings';
 
 import { applyContentSettings } from '@/content/page-ioc';
 import { applyContentIocSettings, registerContentUiListeners } from '@/content/observe';
+import { clearInlineScanCache } from '@/content/panel/mount';
 import { cs } from '@/content/state';
 
 /** Background'dan kullanıcı ayarlarını çeker; hazır değilse kısa süre sonra yeniden dener. */
@@ -35,11 +36,17 @@ export async function startContentScripts(): Promise<void> {
   registerContentUiListeners();
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (!msg || msg.type !== CONTENT_SETTINGS_UPDATED) {
+    if (!msg || typeof msg !== 'object') {
       return;
     }
-    applyContentSettings(msg.settings);
-    applyContentIocSettings();
+    if (msg.type === CONTENT_SETTINGS_UPDATED) {
+      applyContentSettings(msg.settings);
+      applyContentIocSettings();
+      return;
+    }
+    if (msg.type === SCAN_CACHE_CLEARED) {
+      clearInlineScanCache();
+    }
   });
 
   // Do not scan until settings arrive — avoids a default-on flash when the feature is off.

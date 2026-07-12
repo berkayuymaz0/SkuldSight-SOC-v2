@@ -56,15 +56,31 @@ export async function runScanWithSideEffects(
 
   const result = await runScanPrepared(prepared, scanOpts);
 
+  // Terk edilmiş / abort edilmiş taramalar history ve analytics yazmasın.
+  if (scanOpts.signal?.aborted) {
+    return result;
+  }
+
   if (
     result.ok &&
     source !== 'batch' &&
     scanOpts.skipRecent !== true &&
     scanOpts.skipAnalytics !== true
   ) {
+    // Persist öncesi tekrar kontrol (disconnect TOCTOU penceresini daraltır).
+    if (scanOpts.signal?.aborted) {
+      return result;
+    }
     await persistSingleScanSuccess(result);
   } else if (result.ok && scanOpts.skipAnalytics !== true) {
+    if (scanOpts.signal?.aborted) {
+      return result;
+    }
     await recordScanStat(analyticsEntryFromPayload(result));
+  }
+
+  if (scanOpts.signal?.aborted) {
+    return result;
   }
 
   if (isExternalScanPersistSource(source)) {

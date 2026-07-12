@@ -96,8 +96,17 @@ interface AbuseApiPayload {
 }
 
 // Rate limit ve retry ile AbuseIPDB API çağrısı yapar; HTTP hatalarını AbuseHttpError olarak fırlatır.
-async function fetchAbuseJson(url: URL, apiKey: string): Promise<AbuseApiPayload> {
+async function fetchAbuseJson(
+  url: URL,
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<AbuseApiPayload> {
   return throttle('abuse', async () => {
+    if (signal?.aborted) {
+      const err = new Error('Scan aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
     const headers: Record<string, string> = { Accept: 'application/json' };
     const key = String(apiKey || '').trim();
     if (key) {
@@ -107,6 +116,7 @@ async function fetchAbuseJson(url: URL, apiKey: string): Promise<AbuseApiPayload
     const { response, text: rawText } = await integrationFetchWithRetry('abuse', url.toString(), {
       method: 'GET',
       headers,
+      signal,
     });
 
     let payload: AbuseApiPayload | null = null;
@@ -141,13 +151,14 @@ export async function runAbuseLookup(
   maxAgeInDays: number,
   overallDays: number,
   includeReports: boolean,
+  signal?: AbortSignal,
 ): Promise<AbuseLookupSuccess> {
   assertPublicRoutableIp(ip);
 
   const checkUrl = new URL('https://api.abuseipdb.com/api/v2/check');
   checkUrl.searchParams.set('ipAddress', ip);
   checkUrl.searchParams.set('maxAgeInDays', String(overallDays));
-  const checkPayload = await fetchAbuseJson(checkUrl, apiKey);
+  const checkPayload = await fetchAbuseJson(checkUrl, apiKey, signal);
   const checkData = checkPayload.data ?? {};
 
   let categoryBreakdown: AbuseLookupSuccess['categoryBreakdown'] = [];
@@ -157,13 +168,18 @@ export async function runAbuseLookup(
     typeof checkData.lastReportedAt === 'string' ? checkData.lastReportedAt : null;
 
   if (includeReports) {
+    if (signal?.aborted) {
+      const err = new Error('Scan aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
     const perPage = 100;
     const reportsUrl = new URL('https://api.abuseipdb.com/api/v2/reports');
     reportsUrl.searchParams.set('ipAddress', ip);
     reportsUrl.searchParams.set('maxAgeInDays', String(maxAgeInDays));
     reportsUrl.searchParams.set('perPage', String(perPage));
     reportsUrl.searchParams.set('page', '1');
-    const reportsPayload = await fetchAbuseJson(reportsUrl, apiKey);
+    const reportsPayload = await fetchAbuseJson(reportsUrl, apiKey, signal);
     const reportsData = reportsPayload.data ?? {};
     const pageResults = Array.isArray(reportsData.results) ? reportsData.results : [];
     const summary = buildAbuseCategorySummary(pageResults, ABUSE_CATEGORIES);
@@ -200,6 +216,7 @@ export async function runAbuseLookup(
 
 export interface EnrichAbuseForIpOptions {
   abuseFlags?: AbuseFlags;
+  signal?: AbortSignal;
 }
 
 // IP taraması için AbuseIPDB zenginleştirmesini preset bayraklarıyla çalıştırır.
@@ -233,8 +250,12 @@ export async function enrichAbuseForIp(
       flags.maxAgeInDays,
       flags.overallDays,
       flags.includeReports,
+      opts.signal,
     );
   } catch (e) {
+    if ((e as Error)?.name === 'AbortError' || opts.signal?.aborted) {
+      throw e;
+    }
     const err = e as AbuseHttpError;
     return {
       ok: false,

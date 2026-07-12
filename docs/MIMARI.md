@@ -94,10 +94,10 @@ src/entrypoints/content.ts
 ```
 src/entrypoints/popup/index.html + main.ts
   └─ ui/popup/init.ts
-       ├─ ui/popup/scan/          (tekil + batch tarama)
+       ├─ ui/popup/scan/          (tekil + batch; scan-lifecycle, port-client, single-scan)
        ├─ ui/popup/feeds/         (haber + USOM sekmeleri)
-       ├─ ui/popup/state/         (tip + DOM ref + popupState)
-       └─ ui/popup/result/        (sonuç kartı + threat alt modülleri)
+       ├─ ui/popup/state/         (tip + DOM ref + popupState; scanSessionId)
+       └─ ui/popup/result/        (sonuç kartı + threat/enrich-usom)
 
 src/entrypoints/sidepanel.html
   └─ aynı popup/main.ts (paylaşımlı UI)
@@ -158,21 +158,23 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 
 ## Tarama akışı (tekil IoC)
 
-1. UI veya content script, `vt-single` port üzerinden `SCAN_SINGLE` mesajı gönderir (veya popup doğrudan port açar).
-2. `background/handlers/ports.ts` göndereni doğrular (`canConnectPort`, `isValidSingleScanMessage`).
-3. Content kaynaklı taramalarda tab bazlı rate limit uygulanır (`checkContentScanRateLimit`).
-4. `services/scan/orchestrator.ts` → `detectIoc()` ile IoC türü belirlenir.
-5. Private IP guard: `assertPublicRoutableIp()` (IP türünde).
-6. Rate limiter kuyruğuna alınır (`enqueueScan` → `p-queue`).
-7. VirusTotal API çağrısı; isteğe bağlı Abuse zenginleştirme.
-8. `scoreIoc()` ile Heimdall `customVerdict` hesaplanır.
-9. Sonuç port üzerinden `SCAN_RESULT` olarak döner; analytics ve history güncellenir.
+1. UI veya content script, `vt-single` port üzerinden `SCAN_SINGLE` mesajı gönderir.
+2. `background/handlers/ports.ts` göndereni doğrular (`canConnectPort`, `isValidSingleScanMessage`); content için rate limit `isTrustedContentSender` ile.
+3. Port `onDisconnect` → `AbortController.abort()`; `signal` orchestrator / VT / Abuse'a iletilir.
+4. Popup taramaları `bypassCache` ile in-memory scan cache'i atlar; UI `scanSessionId` + `scan-lifecycle.cancelInFlightScans` stale sonuçları yok sayar.
+5. `services/scan/orchestrator.ts` → `detectIoc()` ile IoC türü belirlenir.
+6. Private IP guard: `assertPublicRoutableIp()` (IP türünde).
+7. Rate limiter kuyruğuna alınır (`enqueueScan` → `p-queue`).
+8. VirusTotal API çağrısı; isteğe bağlı Abuse zenginleştirme.
+9. `scoreIoc()` ile Heimdall `customVerdict` hesaplanır (USOM UI'da asenkron enrich sonrası güncellenebilir).
+10. Sonuç port üzerinden `SCAN_RESULT` olarak döner; abort edilmemişse analytics ve history güncellenir.
 
 ## Batch tarama akışı
 
 1. Popup/options `vt-batch` portunu açar (content script batch yapamaz).
 2. `SCAN_BATCH` mesajı satır listesi taşır (max 250 satır, satır başına 4096 karakter).
-3. Her satır için scan pipeline çalışır; sonuçlar sırayla port'a iletilir.
+3. Her satır için scan pipeline `bypassCache` + satır `signal` ile çalışır; disconnect abort eder.
+4. Sonuçlar `BATCH_LINE` / `BATCH_DONE` / `BATCH_ERROR` ile port'a iletilir.
 
 ## Feed akışı
 
@@ -190,13 +192,13 @@ VT/Abuse `threatLevel` değerleri korunur. **Heimdall**, üzerine eklenen birle�
 
 ## Entegrasyon plugin deseni
 
-Her threat intel sağlayıcısı `src/services/integrations/<id>/` altında:
+Her threat intel sağlayıcısı `src/services/integrations/<id>/` altında. **Gerçek VT/Abuse layout:**
 
-- `client.ts` — HTTP, API key, throttle
-- `parse.ts` — API yanıtı → scan result
+- `vt/vt.ts` + `vt/parse/*` — HTTP istemci + ayrıştırma
+- `abuse/abuse.ts` + `abuse-parse.ts` — HTTP istemci + ayrıştırma
 - `index.ts` — Public export
 
-Şablon: `integrations/_template/`. Detay: [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md)
+Yeni plugin şablonu hâlâ `client.ts` / `parse.ts` kullanır: `integrations/_template/`. Detay: [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md)
 
 ## Rate limiting
 

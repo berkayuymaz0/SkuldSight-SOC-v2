@@ -77,10 +77,7 @@ export function isTrustedRuntimeSender(sender: Runtime.MessageSender | undefined
   if (!sender || typeof sender !== 'object') {
     return false;
   }
-  if (sender.id && sender.id !== chrome.runtime.id) {
-    return false;
-  }
-  return true;
+  return sender.id === chrome.runtime.id;
 }
 
 /** Gönderenin popup veya options sayfası olduğunu kontrol eder. */

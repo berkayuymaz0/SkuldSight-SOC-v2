@@ -49,6 +49,10 @@ export interface ScanOptions {
   skipPolling?: boolean;
   includeAbuse?: boolean;
   stripNoise?: boolean;
+  /** Port disconnect / superseded tarama iptali için. */
+  signal?: AbortSignal;
+  /** true ise in-memory scan cache okunmaz (kullanıcı tekrar Search). */
+  bypassCache?: boolean;
 }
 
 export interface ScanRunResult extends ScanPayload {
@@ -61,34 +65,49 @@ interface ProviderError extends Error {
   errorVars?: Record<string, string>;
 }
 
+function throwIfScanAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) {
+    return;
+  }
+  const err = new Error('Scan aborted');
+  err.name = 'AbortError';
+  throw err;
+}
+
 // VirusTotal domain raporunu çeker.
-async function fetchDomain(domain: string): Promise<unknown> {
-  return vtFetch(`/domains/${encodeURIComponent(domain)}`, { method: 'GET' }, { iocKind: 'domain' });
+async function fetchDomain(domain: string, signal?: AbortSignal): Promise<unknown> {
+  throwIfScanAborted(signal);
+  return vtFetch(`/domains/${encodeURIComponent(domain)}`, { method: 'GET', signal }, { iocKind: 'domain' });
 }
 
 // VirusTotal dosya hash raporunu çeker.
-async function fetchFile(hash: string): Promise<unknown> {
-  return vtFetch(`/files/${encodeURIComponent(hash)}`, { method: 'GET' }, { iocKind: 'file' });
+async function fetchFile(hash: string, signal?: AbortSignal): Promise<unknown> {
+  throwIfScanAborted(signal);
+  return vtFetch(`/files/${encodeURIComponent(hash)}`, { method: 'GET', signal }, { iocKind: 'file' });
 }
 
 // URL IoC için VT nesnesini çeker; yoksa gönderir ve gerekirse analiz tamamlanana kadar bekler.
 async function fetchUrlObject(
   urlStr: string,
-  opts: { skipPolling?: boolean } = {},
+  opts: { skipPolling?: boolean; signal?: AbortSignal } = {},
 ): Promise<unknown> {
   const meta = { iocKind: 'url' };
+  const signal = opts.signal;
   const shouldPoll = opts.skipPolling !== true;
+  throwIfScanAborted(signal);
   const urlId = urlToVtId(urlStr);
   if (urlId) {
     try {
-      return await vtFetch(`/urls/${encodeURIComponent(urlId)}`, { method: 'GET' }, meta);
+      return await vtFetch(`/urls/${encodeURIComponent(urlId)}`, { method: 'GET', signal }, meta);
     } catch (e) {
+      throwIfScanAborted(signal);
       const err = e as VtApiError;
       if (err.vtStatus !== 404) {
         throw e;
       }
     }
   }
+  throwIfScanAborted(signal);
   const posted = (await vtFetch(
     '/urls',
     {
@@ -97,6 +116,7 @@ async function fetchUrlObject(
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: new URLSearchParams({ url: urlStr }).toString(),
+      signal,
     },
     meta,
   )) as { data?: { type?: string; id?: string } };
@@ -110,10 +130,11 @@ async function fetchUrlObject(
     throw err;
   }
   if (shouldPoll && postedType === 'analysis') {
-    await pollVtAnalysis(postedId, { iocKind: 'url' });
+    await pollVtAnalysis(postedId, { iocKind: 'url', signal });
   }
+  throwIfScanAborted(signal);
   const fetchId = postedType === 'url' ? postedId : urlToVtId(urlStr);
-  return vtFetch(`/urls/${encodeURIComponent(fetchId)}`, { method: 'GET' }, meta);
+  return vtFetch(`/urls/${encodeURIComponent(fetchId)}`, { method: 'GET', signal }, meta);
 }
 
 async function readHeimdallEnabledFlag(): Promise<boolean> {
@@ -123,7 +144,11 @@ async function readHeimdallEnabledFlag(): Promise<boolean> {
 
 // Sınıflandırılmış IoC için VT/Abuse sağlayıcılarını preset'e göre çağırır, skorlar ve ScanPayload birleştirir.
 export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Promise<ScanPayload> {
+  const signal = opts.signal;
+  throwIfScanAborted(signal);
+
   const settingsData = await storageGet([STORAGE_KEYS.scanFullUrls, STORAGE_KEYS.heimdallEnabled]);
+  throwIfScanAborted(signal);
   const heimdallEnabled = isHeimdallEnabled(settingsData[STORAGE_KEYS.heimdallEnabled]);
 
   if (detected.kind === 'url') {
@@ -145,22 +170,26 @@ export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Pr
     };
   } else {
     presetProfile = await loadScanPresetProfile(detected.kind);
+    throwIfScanAborted(signal);
     scanFlags = presetToRuntimeFlags(presetProfile);
   }
 
   const cacheKey = buildScanCacheKey(detected, presetProfile, opts, heimdallEnabled);
-  const cached = getCachedScanResult(cacheKey);
-  if (cached) {
-    return cached;
+  if (!opts.bypassCache) {
+    const cached = getCachedScanResult(cacheKey);
+    if (cached) {
+      return cached;
+    }
   }
 
   let data: unknown;
   let abuseEnrichment: AbuseEnrichmentResult | null = null;
-  const fetchOpts = { skipPolling: skipExtras || opts.skipPolling === true };
+  const fetchOpts = { skipPolling: skipExtras || opts.skipPolling === true, signal };
 
   switch (detected.kind) {
     case 'ip': {
       const ipProviders = await gatherIpProviderData(detected, opts, presetProfile);
+      throwIfScanAborted(signal);
       data = ipProviders.vtData;
       abuseEnrichment = ipProviders.abuseEnrichment;
       if (!data) {
@@ -177,10 +206,10 @@ export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Pr
       break;
     }
     case 'domain':
-      data = await fetchDomain(detected.value);
+      data = await fetchDomain(detected.value, signal);
       break;
     case 'file':
-      data = await fetchFile(detected.value);
+      data = await fetchFile(detected.value, signal);
       break;
     case 'url':
       data = await fetchUrlObject(detected.value, fetchOpts);
@@ -188,6 +217,8 @@ export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Pr
     default:
       throw new Error('Unsupported IoC kind');
   }
+
+  throwIfScanAborted(signal);
 
   const stats = extractStats(data);
   const level = threatLevel(stats);
@@ -214,6 +245,7 @@ export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Pr
     mergeAbuseIntoIpPayload(payload as AbuseIpPayload, abuseEnrichment);
   }
   const heimdallAtScore = await readHeimdallEnabledFlag();
+  throwIfScanAborted(signal);
   wireCustomVerdict(payload, stats, abuseEnrichment, null, heimdallAtScore);
 
   if (skipExtras) {
@@ -223,7 +255,15 @@ export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Pr
 
   if (scanFlags.relPreview) {
     const cfg = VT_REL_PREVIEW_BY_KIND[detected.kind];
-    await attachRelationshipPreview(payload, detected, data, cfg, 'relationshipPreview');
+    await attachRelationshipPreview(
+      payload,
+      detected,
+      data,
+      cfg,
+      'relationshipPreview',
+      signal,
+    );
+    throwIfScanAborted(signal);
     const secCfg = scanFlags.relSecondary ? VT_REL_SECONDARY_BY_KIND[detected.kind] : null;
     if (secCfg) {
       await attachRelationshipPreview(
@@ -232,12 +272,15 @@ export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Pr
         data,
         secCfg,
         'relationshipPreviewSecondary',
+        signal,
       );
+      throwIfScanAborted(signal);
     }
   }
 
   if (scanFlags.mitre && detected.kind === 'file') {
-    await fetchFileMitreTechniques(payload, attrs, vtJson?.data?.id);
+    await fetchFileMitreTechniques(payload, attrs, vtJson?.data?.id, signal);
+    throwIfScanAborted(signal);
   }
 
   setCachedScanResult(cacheKey, payload);
@@ -258,8 +301,15 @@ export async function runScanPrepared(
     };
   }
 
+  throwIfScanAborted(scanOpts.signal);
   const queueAhead = queueDepth();
-  const payload = await enqueueScan(() => scanIoc(detected, scanOpts));
+  const payload = await enqueueScan(
+    () => {
+      throwIfScanAborted(scanOpts.signal);
+      return scanIoc(detected, scanOpts);
+    },
+    { signal: scanOpts.signal },
+  );
   const result = {
     ...payload,
     queued: queueAhead > 0,

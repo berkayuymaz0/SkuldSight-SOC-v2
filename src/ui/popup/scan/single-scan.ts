@@ -2,15 +2,18 @@
 
 import { t } from '@/i18n';
 
-import { dismissScanResultView } from '@/ui/popup/result';
+import { dismissScanResultView, stopQueuePoll } from '@/ui/popup/result';
+import { clearUsomSessionCache } from '@/ui/popup/result/threat/enrich-usom';
 
 import { dom, popupState } from '@/ui/popup/state';
 
-import { setScanInputExpanded, showError } from '@/ui/popup/ui-helpers';
+import { setLoading, setScanInputExpanded, showError } from '@/ui/popup/ui-helpers';
 
 import { setFileActionMode, validateBatchLines } from './file-input';
 
 import { runBatchScan, runSingleScan } from './port-client';
+
+import { cancelInFlightScans } from './scan-lifecycle';
 
 export function expandScanInput(): void {
   dismissScanResultView();
@@ -40,16 +43,25 @@ export function getLinesFromInput(): string[] {
 export function runScan(): void {
   const lines = getLinesFromInput();
   dismissScanResultView();
+  clearUsomSessionCache();
   popupState.recentOpenRequestId += 1;
+
   if (lines.length === 0) {
+    cancelInFlightScans();
+    setLoading(false);
+    stopQueuePoll();
     showError(t('errorEmptyIoc'));
     return;
   }
   const limitCheck = validateBatchLines(lines);
   if (!limitCheck.ok) {
+    cancelInFlightScans();
+    setLoading(false);
+    stopQueuePoll();
     showError(t(limitCheck.errorKey, limitCheck.errorVars));
     return;
   }
+
   popupState.scanSessionId += 1;
   const session = popupState.scanSessionId;
   if (lines.length === 1) {
@@ -58,3 +70,4 @@ export function runScan(): void {
     runBatchScan(lines, session);
   }
 }
+

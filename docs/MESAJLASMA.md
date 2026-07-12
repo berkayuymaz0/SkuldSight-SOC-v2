@@ -62,12 +62,13 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `SAVE_BATCH_HISTORY` | popup, options | `{ summary }` | `{ ok }` | Batch özeti kaydet |
 | `CLEAR_HISTORY_SECTION` | popup, options | `{ section? }` | `{ ok }` | Geçmiş temizle (`batch` / `general`) |
 | `VT_REANALYZE` | popup, options | `{ iocKind, ioc, vtObjectId?, waitForCompletion? }` | VtReanalyzeResponse | VT yeniden analiz |
-| `GET_VT_QUOTAS` | popup, options | `{ key? }` | Quota bilgisi | VT API kota sorgusu |
+| `GET_VT_QUOTAS` | popup, options | `{ apiKey? }` | Quota bilgisi | VT API kota sorgusu |
 | `ENRICH_ABUSE_FOR_IP` | popup, options | `{ ip }` | AbuseEnrichmentResponse | IP için Abuse zenginleştirme |
 | `ENRICH_USOM_FOR_IOC` | popup, options | `{ ioc, iocKind, threatLevel?, threatLevelVt?, stats?, abuseipdb? }` | `EnrichUsomResponse` | IOC için USOM zararlı bağlantı zenginleştirmesi (tarama sonrası) |
-| `TEST_VT_CONNECTION` | popup, options | `{ key? }` | `{ ok, error? }` | VT API bağlantı testi |
-| `TEST_ABUSE_CONNECTION` | **options only** | `{ key? }` | `{ ok, error? }` | Abuse API bağlantı testi |
+| `TEST_VT_CONNECTION` | popup, options | `{ apiKey? }` | `{ ok, error? }` | VT API bağlantı testi |
+| `TEST_ABUSE_CONNECTION` | **options only** | `{ apiKey? }` | `{ ok, error? }` | Abuse API bağlantı testi |
 | `APPLY_UI_MODE` | popup, options | `{ mode }` | `{ ok, mode }` | Popup ↔ side panel modu |
+| `CLEAR_SCAN_CACHE` | **options only** | — | `{ ok }` | In-memory scan cache temizle; content'e `SCAN_CACHE_CLEARED` yayınlar |
 
 Matris kaynağı: `MESSAGE_CONTEXT_MATRIX` in `sender-guards.ts`.
 
@@ -106,7 +107,13 @@ Port bağlantısı: `canConnectPort(portName, sender)` — `ALLOWED_PORTS` allow
 **SCAN_SINGLE**
 
 ```typescript
-{ type: 'SCAN_SINGLE', payload: string }  // max 4096 karakter
+{
+  type: 'SCAN_SINGLE',
+  payload: string,       // max 4096 karakter
+  stripNoise?: boolean,
+  forceRefresh?: boolean,
+  source?: 'popup' | 'content'  // attribution ipucu; rate-limit gönderen bağlamından türetilir
+}
 ```
 
 **SCAN_BATCH**
@@ -114,19 +121,34 @@ Port bağlantısı: `canConnectPort(portName, sender)` — `ALLOWED_PORTS` allow
 ```typescript
 {
   type: 'SCAN_BATCH',
-  lines: string[]  // max 250 satır, satır başına max 4096 karakter
+  lines: string[],       // max 250 satır, satır başına max 4096 karakter
+  stripNoise?: boolean,
+  includeAbuse?: boolean
 }
 ```
 
-**SCAN_RESULT** (background → client)
+**SCAN_RESULT** (background → client, `vt-single`)
 
 Tarama sonucu veya hata; popup/content UI tarafından işlenir.
 
+**BATCH_LINE / BATCH_DONE / BATCH_ERROR** (background → client, `vt-batch`)
+
+Satır sonucu, tamamlanma veya toplu hata.
+
 Doğrulama fonksiyonları: `isValidSingleScanMessage()`, `isValidBatchScanMessage()`.
+
+### İptal / abort sözleşmesi
+
+Port `disconnect` olduğunda background `AbortController.abort()` çağırır ve `signal` tarama kuyruğu / VT / Abuse HTTP'ye iletilir:
+
+- Aborted tekil tarama `SCAN_RESULT` göndermez; recent history / analytics yazılmaz
+- Aborted batch erken çıkar; `BATCH_DONE` gönderilmez
+- Popup UI `scanSessionId` + [`scan-lifecycle.ts`](../src/ui/popup/scan/scan-lifecycle.ts) `cancelInFlightScans()` ile stale sonuçları yok sayar
+- Popup `vt-single` / `vt-batch` taramaları `bypassCache: true` ile in-memory scan cache'i atlar; content inline cache ayrıdır
 
 ### Content scan rate limit
 
-Content script kaynaklı tek tarama, tab başına sınırlandırılır:
+Content script kaynaklı tek tarama, tab başına sınırlandırılır (`isTrustedContentSender` ile):
 
 | Sabit | Değer |
 |-------|-------|

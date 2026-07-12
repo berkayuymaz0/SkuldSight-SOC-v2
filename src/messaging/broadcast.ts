@@ -7,6 +7,7 @@ import { logBackgroundError } from '@/shared/log-background-error';
 import { storageGet } from '@/shared/storage-gateway';
 
 export const CONTENT_SETTINGS_UPDATED = 'CONTENT_SETTINGS_UPDATED' as const;
+export const SCAN_CACHE_CLEARED = 'SCAN_CACHE_CLEARED' as const;
 
 export const contentSettingsUpdatedMessageSchema = z.object({
   type: z.literal(CONTENT_SETTINGS_UPDATED),
@@ -14,6 +15,10 @@ export const contentSettingsUpdatedMessageSchema = z.object({
 });
 
 export type ContentSettingsUpdatedMessage = z.infer<typeof contentSettingsUpdatedMessageSchema>;
+
+function queryHttpsTabs(): Promise<chrome.tabs.Tab[]> {
+  return chrome.tabs.query({ url: ['https://*/*'] }).then((tabs) => (Array.isArray(tabs) ? tabs : []));
+}
 
 /** İzlenen storage anahtarları değiştiyse güncel ayarları tüm HTTPS sekmelerine iletir. */
 export function broadcastContentSettings(changes: Record<string, chrome.storage.StorageChange>): void {
@@ -28,11 +33,9 @@ export function broadcastContentSettings(changes: Record<string, chrome.storage.
   }
   void storageGet([...CONTENT_SETTINGS_KEYS])
     .then((data) => {
-      void chrome.tabs
-        .query({ url: ['https://*/*'] })
+      void queryHttpsTabs()
         .then((tabs) => {
-          const list = Array.isArray(tabs) ? tabs : [];
-          for (const tab of list) {
+          for (const tab of tabs) {
             if (!tab?.id) {
               continue;
             }
@@ -49,6 +52,24 @@ export function broadcastContentSettings(changes: Record<string, chrome.storage.
         .catch((err) => logBackgroundError('broadcast:tabs.query', err));
     })
     .catch((err) => logBackgroundError('broadcast:storageGet', err));
+}
+
+/** SW scan cache temizlendiğinde content inline cache'i de geçersiz kılar. */
+export function broadcastScanCacheCleared(): void {
+  void queryHttpsTabs()
+    .then((tabs) => {
+      for (const tab of tabs) {
+        if (!tab?.id) {
+          continue;
+        }
+        try {
+          void chrome.tabs.sendMessage(tab.id, { type: SCAN_CACHE_CLEARED });
+        } catch {
+          // Tab may not have a content script yet.
+        }
+      }
+    })
+    .catch((err) => logBackgroundError('broadcast:scanCacheCleared', err));
 }
 
 /** Local storage değişikliklerini dinleyerek content ayar güncellemelerini yayınlar. */

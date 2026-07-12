@@ -39,6 +39,14 @@ import { setFileActionMode, syncBatchDownloadButton } from './file-input';
 
 import { updateScanCompactPreview } from '@/ui/popup/helpers/scan-form';
 
+import {
+  clearBatchPort,
+  clearSingleScanPort,
+  clearSingleScanTimer,
+  disconnectActiveBatchPort as disconnectBatchPortBase,
+  disconnectActiveSingleScanPort,
+} from './scan-lifecycle';
+
 function syncBatchStopButton(running: boolean): void {
   if (!dom.btnBatchStop) {
     return;
@@ -47,22 +55,10 @@ function syncBatchStopButton(running: boolean): void {
   dom.btnBatchStop.disabled = !running;
 }
 
-function clearBatchPort(): void {
-  popupState.batchPort = null;
-}
-
 function disconnectActiveBatchPort(): void {
-  if (!popupState.batchPort) {
-    return;
-  }
-  const port = popupState.batchPort;
-  clearBatchPort();
-  syncBatchStopButton(false);
-  try {
-    port.disconnect();
-  } catch {
-    /* ignore */
-  }
+  disconnectBatchPortBase(() => {
+    syncBatchStopButton(false);
+  });
 }
 
 function markPendingBatchLinesCancelled(
@@ -174,20 +170,13 @@ export function stopBatchScan(): void {
   finishBatchScanCancelled();
 }
 
-// Tek IoC taraması için bekleyen zaman aşımı sayacını iptal eder.
-
-function clearSingleScanTimer(): void {
-  if (popupState.singleScanTimer !== null) {
-    window.clearTimeout(popupState.singleScanTimer);
-    popupState.singleScanTimer = null;
-  }
-}
-
 export function runBatchScan(lines: string[], session: number): void {
   if (!dom.resultWrap || !dom.batchWrap || !dom.batchLinesEl || !dom.batchBarFill || !dom.batchProgressLabel) {
     return;
   }
+  disconnectActiveSingleScanPort();
   disconnectActiveBatchPort();
+  clearSingleScanTimer();
   const total = lines.length;
   initBatchExport(lines);
   hideError();
@@ -366,6 +355,8 @@ export function runBatchScan(lines: string[], session: number): void {
 // Tek bir IoC'yi vt-single portu ile tarar ve dönen sonucu sonuç kartında gösterir.
 
 export function runSingleScan(line: string, session: number): void {
+  disconnectActiveBatchPort();
+  disconnectActiveSingleScanPort();
   resetBatchExport();
   hideError();
   if (dom.resultWrap) {
@@ -379,15 +370,20 @@ export function runSingleScan(line: string, session: number): void {
   }
   setLoading(true);
   startQueuePoll();
+  // Önceki session timer'ını da temizle (session-scoped clear yeni id ile eşleşmez).
   clearSingleScanTimer();
   let didTimeout = false;
   let port: chrome.runtime.Port | null = null;
+  popupState.singleScanTimerSessionId = session;
   popupState.singleScanTimer = window.setTimeout(() => {
-    popupState.singleScanTimer = null;
+    if (popupState.singleScanTimerSessionId === session) {
+      popupState.singleScanTimer = null;
+    }
     if (session !== popupState.scanSessionId) {
       return;
     }
     didTimeout = true;
+    clearSingleScanPort();
     setLoading(false);
     stopQueuePoll();
     void updateQueueBadge();
@@ -402,11 +398,11 @@ export function runSingleScan(line: string, session: number): void {
 
   void wakeServiceWorkerThen().then((wakeErr) => {
     if (session !== popupState.scanSessionId || didTimeout) {
-      clearSingleScanTimer();
+      clearSingleScanTimer(session);
       return;
     }
     if (wakeErr) {
-      clearSingleScanTimer();
+      clearSingleScanTimer(session);
       setLoading(false);
       stopQueuePoll();
       showError(wakeErr.message || t('errorExtension'));
@@ -415,13 +411,16 @@ export function runSingleScan(line: string, session: number): void {
 
     let portFinished = false;
     port = chrome.runtime.connect({ name: 'vt-single' });
+    popupState.singleScanPort = port;
     port.onMessage.addListener((msg: { type?: string; result?: ScanResultPayload }) => {
       if (!msg || msg.type !== 'SCAN_RESULT' || didTimeout) {
         return;
       }
       portFinished = true;
       const res = msg.result;
-      clearSingleScanTimer();
+      if (popupState.singleScanPort === port) {
+        clearSingleScanPort();
+      }
       try {
         port?.disconnect();
       } catch {
@@ -430,6 +429,7 @@ export function runSingleScan(line: string, session: number): void {
       if (session !== popupState.scanSessionId) {
         return;
       }
+      clearSingleScanTimer(session);
       setLoading(false);
       stopQueuePoll();
       void updateQueueBadge();
@@ -447,10 +447,13 @@ export function runSingleScan(line: string, session: number): void {
     });
     port.onDisconnect.addListener(() => {
       void chrome.runtime.lastError;
-      clearSingleScanTimer();
+      if (popupState.singleScanPort === port) {
+        clearSingleScanPort();
+      }
       if (didTimeout || session !== popupState.scanSessionId || portFinished) {
         return;
       }
+      clearSingleScanTimer(session);
       setLoading(false);
       stopQueuePoll();
       void updateQueueBadge();

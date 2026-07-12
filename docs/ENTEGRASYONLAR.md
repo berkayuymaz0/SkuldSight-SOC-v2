@@ -11,24 +11,38 @@ SkuldSight, threat intel sağlayıcılarını **plugin deseni** ile entegre eder
 
 ## Plugin dosya yapısı
 
+**Şablon (yeni plugin):** [`integrations/_template/`](../src/services/integrations/_template/)
+
 ```
 src/services/integrations/<id>/
 ├── client.ts    # HTTP, API key, throttle, connection test
-├── parse.ts     # API yanıtı → scan result, threatLevel, history trim
+├── parse.ts     # API yanıtı → scan result
 └── index.ts     # Public export barrel
 ```
 
-Şablon: [`integrations/_template/`](../src/services/integrations/_template/)
+**Mevcut VT / Abuse (şablondan sapma — bilinçli):**
 
-### client.ts sorumlulukları
+```
+integrations/vt/
+├── vt.ts          # HTTP, API key, throttle, poll, connection test
+├── parse/         # stats, relationships, threat, …
+└── index.ts
+
+integrations/abuse/
+├── abuse.ts       # HTTP, API key, enrichAbuseForIp
+├── abuse-parse.ts
+└── index.ts
+```
+
+### HTTP istemci sorumlulukları (`vt.ts` / `abuse.ts` veya şablonda `client.ts`)
 
 - `INTEGRATION_ID` — rate limiter registry'deki kimlik
 - `API_BASE` — provider base URL
 - `getApiKey()` / `hasApiKey()` — `chrome.storage.local` okuma
-- `integrationFetch()` — `throttle()` + `integrationFetchWithRetry()` ile HTTP
+- `integrationFetch()` — `throttle()` + `integrationFetchWithRetry()` ile HTTP (`AbortSignal` destekli)
 - `testApiConnection()` — Options sayfası bağlantı testi
 
-### parse.ts sorumlulukları
+### parse sorumlulukları
 
 VT için ayrıştırma modülleri `integrations/vt/parse/` altında parçalanmıştır (`stats.ts`, `relationships.ts`, `threat.ts`, …). Abuse tarafında `abuse-parse.ts` kullanılır.
 

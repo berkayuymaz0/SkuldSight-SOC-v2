@@ -6,9 +6,25 @@ import { RETRY_CONFIGS } from './rate-limiter/configs';
 import type { IntegrationId, RetryConfig } from './rate-limiter/types';
 
 // Retry döngüsünde bekleme süresi kadar askıya alır.
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      reject(err);
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort(): void {
+      clearTimeout(timer);
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      reject(err);
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
 
@@ -109,8 +125,14 @@ export async function kyFetchWithRetry(
 ): Promise<KyFetchRetryResult> {
   const maxAttempts = config.maxAttempts > 0 ? config.maxAttempts : 3;
   let last: KyFetchRetryResult | null = null;
+  const signal = options?.signal;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (signal?.aborted) {
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
     const response = await ky(url, options);
     const text = await response.text();
     last = { response, text };
@@ -128,7 +150,7 @@ export async function kyFetchWithRetry(
       config.backoffBaseMs,
       config.backoffMaxMs,
     );
-    await sleep(waitMs);
+    await sleep(waitMs, signal ?? undefined);
   }
 
   return last!;

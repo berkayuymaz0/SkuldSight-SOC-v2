@@ -3,6 +3,7 @@
 import { deserializeError } from '@aklinker1/zero-serialize-error';
 
 export const CONTENT_SETTINGS_UPDATED = 'CONTENT_SETTINGS_UPDATED' as const;
+export const SCAN_CACHE_CLEARED = 'SCAN_CACHE_CLEARED' as const;
 
 let idSeq = Math.floor(Math.random() * 10_000);
 

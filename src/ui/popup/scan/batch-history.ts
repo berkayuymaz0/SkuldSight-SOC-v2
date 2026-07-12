@@ -6,7 +6,7 @@ import { vtThreatFromStats } from '@/shared/threat-level';
 
 import { setActiveTab } from '@/ui/popup/feeds';
 
-import { renderResult, threatLabelFromLevel } from '@/ui/popup/result';
+import { renderResult, stopQueuePoll, threatLabelFromLevel } from '@/ui/popup/result';
 
 import {
   dom,
@@ -22,10 +22,15 @@ import {
   clearElement,
   hideError,
   sendToBackground,
+  setLoading,
   showCopyToast,
 } from '@/ui/popup/ui-helpers';
 
 import { buildBatchCsv, downloadCsvBlob, summarizeBatchRows } from './batch-csv';
+
+import { cancelInFlightScans } from './scan-lifecycle';
+
+import { clearUsomSessionCache } from '@/ui/popup/result/threat/enrich-usom';
 
 export async function saveBatchSummary(rows: BatchSummaryRow[], exportRows: BatchExportRow[]): Promise<void> {
   if (!rows.length) {
@@ -142,6 +147,10 @@ export async function loadRecentList(): Promise<void> {
 // Seçilen geçmiş kaydını giriş alanına yükler, gerekirse AbuseIPDB ile zenginleştirip sonucu gösterir.
 
 export async function openRecentEntry(e: Record<string, unknown>): Promise<void> {
+  cancelInFlightScans();
+  clearUsomSessionCache();
+  setLoading(false);
+  stopQueuePoll();
   popupState.recentOpenRequestId += 1;
   const requestId = popupState.recentOpenRequestId;
   const payload = payloadFromRecentEntry(e);
@@ -182,6 +191,9 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
         ip: payload.ioc,
         threatLevelVt: vtLevel,
       });
+      if (requestId !== popupState.recentOpenRequestId) {
+        return;
+      }
       if (res?.abuseipdb) {
         payload.abuseipdb = res.abuseipdb;
       }

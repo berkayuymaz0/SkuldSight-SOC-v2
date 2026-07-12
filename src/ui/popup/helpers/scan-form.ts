@@ -177,14 +177,6 @@ export function setLoading(on: boolean): void {
   }
 }
 
-// Tek tarama zamanlayıcısını iptal eder ve null döndürür.
-export function clearSingleScanTimer(timer: ReturnType<typeof setTimeout> | null): null {
-  if (timer !== null) {
-    window.clearTimeout(timer);
-  }
-  return null;
-}
-
 // Tarama sonucundan özet şablonu için alan-değer eşlemesi üretir.
 export function buildSummaryTemplateValues(payload: Record<string, unknown>) {
   const p = payload && typeof payload === 'object' ? payload : {};

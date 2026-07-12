@@ -31,6 +31,19 @@ function refreshChipAfterVerdict(kind: ContentIocKind, value: string): void {
   });
 }
 
+function disconnectInlineScanPort(): void {
+  if (!cs.inlineScanPort) {
+    return;
+  }
+  const port = cs.inlineScanPort;
+  cs.inlineScanPort = null;
+  try {
+    port.disconnect();
+  } catch {
+    // Port may already be gone.
+  }
+}
+
 /** Use cached result when available, otherwise trigger background scan. */
 export function showCachedOrScanPanel(
   iocKind: ContentIocKind,
@@ -58,6 +71,10 @@ function runInlineScan(
   value: string,
   anchorEl: HTMLElement,
 ): void {
+  disconnectInlineScanPort();
+  cs.inlineScanGeneration += 1;
+  const generation = cs.inlineScanGeneration;
+
   const panel = ensureDomainPanel();
   const label = panelDisplayLabel(iocKind, value);
   cs.panelLastScanResult = null;
@@ -65,17 +82,29 @@ function runInlineScan(
   attachPanelHandlers(value);
   positionPanelNear(anchorEl);
   wakeServiceWorkerThen(() => {
+    if (generation !== cs.inlineScanGeneration) {
+      return;
+    }
     const cport = chrome.runtime.connect({ name: 'vt-single' });
+    cs.inlineScanPort = cport;
     let handled = false;
     let timeoutTimer: number | null = null;
+
+    function isStale(): boolean {
+      return generation !== cs.inlineScanGeneration;
+    }
+
     function finishWithError(message: string): void {
-      if (handled) {
+      if (handled || isStale()) {
         return;
       }
       handled = true;
       if (timeoutTimer !== null) {
         window.clearTimeout(timeoutTimer);
         timeoutTimer = null;
+      }
+      if (cs.inlineScanPort === cport) {
+        cs.inlineScanPort = null;
       }
       cs.panelLastScanResult = null;
       panel.innerHTML = panelHtmlError(label, message || ct('domainBadgeScanFailed'));
@@ -89,13 +118,16 @@ function runInlineScan(
     }
 
     cport.onMessage.addListener((msg: { type?: string; result?: ContentScanResult }) => {
-      if (!msg || msg.type !== 'SCAN_RESULT' || handled) {
+      if (!msg || msg.type !== 'SCAN_RESULT' || handled || isStale()) {
         return;
       }
       handled = true;
       if (timeoutTimer !== null) {
         window.clearTimeout(timeoutTimer);
         timeoutTimer = null;
+      }
+      if (cs.inlineScanPort === cport) {
+        cs.inlineScanPort = null;
       }
       const res = msg.result;
       if (!res?.ok) {
@@ -119,6 +151,9 @@ function runInlineScan(
 
     cport.onDisconnect.addListener(() => {
       void chrome.runtime.lastError;
+      if (cs.inlineScanPort === cport) {
+        cs.inlineScanPort = null;
+      }
       finishWithError(ct('domainBadgeScanFailed'));
     });
 
