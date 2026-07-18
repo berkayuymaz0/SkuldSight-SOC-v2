@@ -1,6 +1,7 @@
-// Onaylı RSS haber kaynak kataloğu — UI ve background tarafından paylaşılır.
+// Onaylı haber kaynak kataloğu — UI ve background tarafından paylaşılır.
 
 export type NewsSourceCategory = 'general' | 'vendor' | 'research' | 'government';
+export type NewsSourceKind = 'rss' | 'usom';
 
 export interface NewsSourceDefinition {
   id: string;
@@ -8,7 +9,11 @@ export interface NewsSourceDefinition {
   url: string;
   category: NewsSourceCategory;
   defaultEnabled: boolean;
+  /** Varsayılan `rss`. USOM incident JSON API için `usom`. */
+  kind?: NewsSourceKind;
 }
+
+export const USOM_INDEX_URL = 'https://siberguvenlik.gov.tr/api/incident/index';
 
 /** Mevcut ve doğrulanmış preset haber kaynakları. */
 export const NEWS_SOURCE_CATALOG: readonly NewsSourceDefinition[] = [
@@ -124,7 +129,20 @@ export const NEWS_SOURCE_CATALOG: readonly NewsSourceDefinition[] = [
     category: 'vendor',
     defaultEnabled: false,
   },
-] as const;
+  {
+    id: 'usom',
+    name: 'USOM',
+    url: USOM_INDEX_URL,
+    category: 'government',
+    defaultEnabled: true,
+    kind: 'usom',
+  },
+];
+
+/** Kaynağın çekim türünü döndürür (eksikse rss). */
+export function newsSourceKind(source: NewsSourceDefinition): NewsSourceKind {
+  return source.kind === 'usom' ? 'usom' : 'rss';
+}
 
 const CATALOG_BY_ID = new Map(NEWS_SOURCE_CATALOG.map((s) => [s.id, s]));
 const CATALOG_BY_NAME_LOWER = new Map(

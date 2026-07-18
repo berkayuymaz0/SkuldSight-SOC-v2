@@ -3,7 +3,6 @@
 
 import {
   ensureNewsAutoRefreshAlarm,
-  ensureUsomAutoRefreshAlarm,
 } from '@/services/feeds';
 import { applyStorageConfig } from '@/services/rate-limiter';
 import { refreshUiModeFromStorage, UI_MODE_KEY } from '@/services/settings-uimode';
@@ -47,5 +46,4 @@ export async function onExtensionReady(): Promise<void> {
   ensureContextMenu();
   await applyStorageConfig();
   ensureNewsAutoRefreshAlarm();
-  ensureUsomAutoRefreshAlarm();
 }

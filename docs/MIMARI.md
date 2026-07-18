@@ -16,6 +16,7 @@ flowchart TB
     Handlers[background_handlers]
     Scan[services_scan]
     Feeds[services_feeds]
+    Integrations[services_integrations]
     RL[rate_limiter]
     Storage[chrome_storage_local]
   end
@@ -40,8 +41,12 @@ flowchart TB
   Scan --> IoC
   Scan --> Score
   Scan --> RL
+  Scan --> Integrations
   RL --> VT
   RL --> Abuse
+  Integrations --> VT
+  Integrations --> Abuse
+  Integrations --> USOM
   Feeds --> RSS
   Feeds --> USOM
   Handlers --> Storage
@@ -97,7 +102,7 @@ src/entrypoints/content.ts
 src/entrypoints/popup/index.html + main.ts
   └─ ui/popup/init.ts
        ├─ ui/popup/scan/          (tekil + batch; scan-lifecycle, port-client, single-scan)
-       ├─ ui/popup/feeds/         (haber + USOM sekmeleri)
+       ├─ ui/popup/feeds/         (haber sekmesi)
        ├─ ui/popup/state/         (tip + DOM ref + popupState; scanSessionId)
        └─ ui/popup/result/        (sonuç kartı + threat/enrich-usom)
 
@@ -132,7 +137,8 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/core/schemas/` | Paylaşılan Zod şemaları (scan result, vb.) |
 | `src/services/` | Tarama orchestrator, feed'ler, storage, rate limiter, entegrasyonlar |
 | `src/services/scan/` | Orchestrator, preset runtime, reanalyze, IP sağlayıcıları |
-| `src/services/feeds/` | RSS, USOM, alarm ve cache alt modülleri |
+| `src/services/feeds/` | RSS haberleri, News cache, auto-refresh alarm'ları (USOM incident = `kind: usom` kaynağı) |
+| `src/services/integrations/` | VT, AbuseIPDB, USOM zararlı bağlantı lookup |
 | `src/services/integrations/vt/parse/` | VT yanıt ayrıştırma (stats, threat, relationships, …) |
 | `src/messaging/` | Typed protocol, sender guards, content-settings broadcast |
 | `src/shared/` | Preset, analytics, summary, UI yardımcıları (`ui-icons.ts`, `ui-toast.ts`), normalize |
@@ -153,7 +159,7 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/background/handlers/history-message-handlers.ts` | Geçmiş mesaj handler'ları |
 | `src/background/handlers/ports.ts` | `onConnect` port dinleyicisi (vt-single, vt-batch) |
 | `src/services/scan/` | VT + Abuse orchestration, preset, kuyruk, Heimdall scoring |
-| `src/services/feeds/` | RSS haberleri, USOM feed, auto-refresh alarm'ları |
+| `src/services/feeds/` | RSS haberleri, News cache (USOM incident dahil), auto-refresh alarm'ları |
 | `src/services/storage.ts` | Typed storage, API key okuma/TTL, content settings |
 | `src/messaging/protocol.ts` | `ProtocolMap`, Zod şemalar, `sendMessage` / `onMessage` |
 | `src/messaging/sender-guards.ts` | Trust matrisi, port allowlist, payload limitleri |
@@ -181,7 +187,7 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 ## Feed akışı
 
 - `GET_NEWS` / `REFRESH_NEWS` — RSS cache + auto-refresh alarm
-- `GET_USOM` / `REFRESH_USOM` — USOM cache + alarm
+- News auto-refresh alarm merges catalog sources (RSS + USOM adapter)
 - Cache TTL ve endpoint URL'leri `services/feeds/` alt modülleri içinde
 
 ## Heimdall scoring
@@ -194,13 +200,16 @@ VT/Abuse `threatLevel` değerleri korunur. **Heimdall**, üzerine eklenen birle�
 
 ## Entegrasyon plugin deseni
 
-Her threat intel sağlayıcısı `src/services/integrations/<id>/` altında. **Gerçek VT/Abuse layout:**
+Her threat intel sağlayıcısı `src/services/integrations/<id>/` altında. **Gerçek layout:**
 
 - `vt/vt.ts` + `vt/parse/*` — HTTP istemci + ayrıştırma
 - `abuse/abuse.ts` + `abuse-parse.ts` — HTTP istemci + ayrıştırma
+- `usom/lookup.ts` — keyless zararlı bağlantı lookup (`/api/address/index`)
 - `index.ts` — Public export
 
 Yeni plugin şablonu hâlâ `client.ts` / `parse.ts` kullanır: `integrations/_template/`. Detay: [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md)
+
+> Not: USOM **incident** indeksi (`/api/incident/index`) entegrasyon değil; News kataloğu kaynağıdır (`services/feeds/news/`).
 
 ## Rate limiting
 

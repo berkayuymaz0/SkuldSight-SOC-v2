@@ -48,4 +48,12 @@ describe('news catalog', () => {
     const hues = NEWS_SOURCE_CATALOG.map((source) => newsSourceTagHueForCatalogEntry(source));
     expect(new Set(hues).size).toBe(NEWS_SOURCE_CATALOG.length);
   });
+
+  it('includes USOM as government non-rss catalog source', () => {
+    const usom = getCatalogSourceById('usom');
+    expect(usom?.kind).toBe('usom');
+    expect(usom?.category).toBe('government');
+    expect(usom?.defaultEnabled).toBe(true);
+    expect(defaultEnabledSourceIds()).toContain('usom');
+  });
 });

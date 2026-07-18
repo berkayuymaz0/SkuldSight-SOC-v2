@@ -2,7 +2,7 @@
 
 ## Proje özeti
 
-**SkuldSight SOC**, SOC analistleri için geliştirilmiş bir **Chrome Manifest V3 tarayıcı eklentisidir**. Tek bir IoC (IP, domain, URL, dosya hash) veya toplu (batch) listeler üzerinde tehdit istihbaratı sorgular; sayfa üzerinde IoC vurgusu (CSS Highlight + hover chip) gösterir; güvenlik haberleri (RSS) ve USOM uyarılarını sunar.
+**SkuldSight SOC**, SOC analistleri için geliştirilmiş bir **Chrome Manifest V3 tarayıcı eklentisidir**. Tek bir IoC (IP, domain, URL, dosya hash) veya toplu (batch) listeler üzerinde tehdit istihbaratı sorgular; sayfa üzerinde IoC vurgusu (CSS Highlight + hover chip) gösterir; güvenlik haberlerini (RSS + USOM) sunar.
 
 Sunucu tarafı yoktur; tüm iş mantığı tarayıcı içinde çalışır. Kaynak kodu **WXT + TypeScript** ile geliştirilir.
 
@@ -16,7 +16,7 @@ Sunucu tarafı yoktur; tüm iş mantığı tarayıcı içinde çalışır. Kayna
 | VirusTotal | Birincil tehdit istihbaratı kaynağı (v3 API) |
 | AbuseIPDB | IP zenginleştirme (isteğe bağlı, API key gerekir) |
 | Haber feed'leri | Cyberscoop, BleepingComputer, The Hacker News, vb. |
-| USOM | `siberguvenlik.gov.tr` uyarı akışı |
+| USOM | `siberguvenlik.gov.tr` — News kaynağı + tarama zenginleştirmesi |
 | Heimdall scoring | Birleşik verdict katmanı (`customVerdict`; genişletilebilir) |
 
 ## Teknoloji yığını
@@ -54,7 +54,7 @@ Minimum Chrome sürümü: **105** (`wxt.config.ts`).
 | VirusTotal v3 | `https://www.virustotal.com` — birincil IoC tarama |
 | AbuseIPDB | `https://api.abuseipdb.com` — IP zenginleştirme |
 | RSS feed'ler | Cyberscoop, BleepingComputer, FeedBurner, The Hacker News, SecurityWeek, KrebsOnSecurity |
-| USOM | `https://siberguvenlik.gov.tr` — resmi siber güvenlik uyarıları |
+| USOM | `https://siberguvenlik.gov.tr` — resmi uyarılar (News) + zararlı adres zenginleştirmesi |
 
 Tüm uzak uç noktalar **HTTPS** olmalıdır; izin verilen host'lar `wxt.config.ts` içinde tanımlıdır.
 
@@ -95,8 +95,8 @@ src/
 │   └── schemas/          # Zod şemaları
 ├── services/
 │   ├── scan/             # orchestrator, presets-runtime, reanalyze, ip-providers
-│   ├── feeds/            # rss, usom, alarms, cache
-│   ├── integrations/     # vt/, abuse/, _template/
+│   ├── feeds/            # rss, news/, alarms, cache (USOM incident = news kaynağı)
+│   ├── integrations/     # vt/, abuse/, usom/ (zararlı bağlantı), _template/
 │   ├── rate-limiter/     # Throttle + scan kuyruğu
 │   └── storage.ts        # Typed storage, API key TTL (services katmanı)
 ├── messaging/            # ProtocolMap, sender guards, broadcast

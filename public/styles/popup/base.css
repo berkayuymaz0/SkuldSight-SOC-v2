@@ -137,14 +137,12 @@ html[data-surface="sidepanel"] #panel-scan .recent-list {
   overflow-y: auto;
 }
 
-html[data-surface="sidepanel"] #panel-news:not([hidden]),
-html[data-surface="sidepanel"] #panel-usom:not([hidden]) {
+html[data-surface="sidepanel"] #panel-news:not([hidden]) {
   flex: 1 1 auto;
   min-height: 0;
 }
 
-html[data-surface="sidepanel"] .news-panel,
-html[data-surface="sidepanel"] .usom-panel {
+html[data-surface="sidepanel"] .news-panel {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -153,16 +151,12 @@ html[data-surface="sidepanel"] .usom-panel {
 }
 
 html[data-surface="sidepanel"] .news-head,
-html[data-surface="sidepanel"] .usom-head,
 html[data-surface="sidepanel"] .news-updated-at,
-html[data-surface="sidepanel"] .usom-updated-at,
-html[data-surface="sidepanel"] .news-status:not([hidden]),
-html[data-surface="sidepanel"] .usom-status:not([hidden]) {
+html[data-surface="sidepanel"] .news-status:not([hidden]) {
   flex-shrink: 0;
 }
 
-html[data-surface="sidepanel"] .news-list,
-html[data-surface="sidepanel"] .usom-list {
+html[data-surface="sidepanel"] .news-list {
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;

@@ -20,10 +20,16 @@ import { fetchCatalogFeedText } from './news/fetch';
 import { parseFeedItems } from './news/parse';
 import { getNewsSourcePrefs, resolveActiveNewsSources } from './news/preferences';
 import { clearNewsCache } from './news/storage';
+import {
+  mapUsomItemsToFeedItems,
+  USOM_NEWS_MAX_ITEMS,
+  USOM_NEWS_SOURCE_NAME,
+} from './news/usom-adapter';
+import { fetchUsomIndexNow } from './news/usom-fetch';
+import { newsSourceKind } from '@/shared/news-sources';
 
 export {
   getNewsSourcePrefs,
-  saveNewsSourcePrefs,
   resolveActiveNewsSources,
   defaultNewsSourcePrefs,
   sanitizeNewsSourcePrefs,
@@ -92,8 +98,9 @@ export function mergeNewsFeedItems(
   const merged: FeedItem[] = [];
   for (const item of sorted) {
     const source = String(item.source || 'News').trim() || 'News';
+    const limit = source === USOM_NEWS_SOURCE_NAME ? USOM_NEWS_MAX_ITEMS : perSource;
     const count = perSourceCounts.get(source) ?? 0;
-    if (count >= perSource) {
+    if (count >= limit) {
       continue;
     }
     perSourceCounts.set(source, count + 1);
@@ -105,6 +112,18 @@ export function mergeNewsFeedItems(
   return merged;
 }
 
+async function fetchSourceFeedItems(source: NewsSourceDefinition): Promise<FeedItem[]> {
+  if (newsSourceKind(source) === 'usom') {
+    const payload = await fetchUsomIndexNow();
+    return mapUsomItemsToFeedItems(payload.items || []);
+  }
+  const text = await fetchCatalogFeedText(source);
+  return parseFeedItems(text, source.url).map((item) => ({
+    ...item,
+    category: source.category,
+  }));
+}
+
 function formatPartialFetchWarning(errors: string[]): string {
   if (errors.length === 0) {
     return '';
@@ -114,8 +133,10 @@ function formatPartialFetchWarning(errors: string[]): string {
   return `Some feeds failed: ${shown}${more}`;
 }
 
-// Tüm aktif haber feed'lerini paralel (sınırlı eşzamanlılıkla) çekip birleştirir ve önbelleğe yazar.
-export async function fetchNewsFeedNow(): Promise<FeedPayload> {
+/** Aynı anda birden fazla force refresh'i tek network turuna indirger. */
+let newsFetchInFlight: Promise<FeedPayload> | null = null;
+
+async function fetchNewsFeedNowUncoalesced(): Promise<FeedPayload> {
   const sources = await getActiveNewsSources();
   const fetchedAt = Date.now();
   if (!sources.length) {
@@ -125,15 +146,24 @@ export async function fetchNewsFeedNow(): Promise<FeedPayload> {
   }
 
   const previousCache = ((await localStorage.getItem(NEWS_CACHE_KEY)) ?? []) as FeedItem[];
+  const previousBySource = new Map<string, FeedItem[]>();
+  for (const item of previousCache) {
+    const name = String(item.source || '').trim();
+    if (!name) {
+      continue;
+    }
+    const bucket = previousBySource.get(name);
+    if (bucket) {
+      bucket.push(item);
+    } else {
+      previousBySource.set(name, [item]);
+    }
+  }
+
   const settled: PromiseSettledResult<FeedItem[]>[] = [];
   for (let offset = 0; offset < sources.length; offset += NEWS_FEED_FETCH_CONCURRENCY) {
     const chunk = sources.slice(offset, offset + NEWS_FEED_FETCH_CONCURRENCY);
-    const part = await Promise.allSettled(
-      chunk.map(async (source) => {
-        const text = await fetchCatalogFeedText(source);
-        return parseFeedItems(text, source.url);
-      }),
-    );
+    const part = await Promise.allSettled(chunk.map((source) => fetchSourceFeedItems(source)));
     settled.push(...part);
   }
 
@@ -150,9 +180,7 @@ export async function fetchNewsFeedNow(): Promise<FeedPayload> {
           ? String(row.reason.message)
           : `[${source.name}] feed failed`,
       );
-      merged.push(
-        ...previousCache.filter((item) => String(item.source || '').trim() === source.name),
-      );
+      merged.push(...(previousBySource.get(source.name) ?? []));
     }
   }
 
@@ -172,6 +200,17 @@ export async function fetchNewsFeedNow(): Promise<FeedPayload> {
     cached: false,
     warning,
   };
+}
+
+// Tüm aktif haber feed'lerini paralel (sınırlı eşzamanlılıkla) çekip birleştirir ve önbelleğe yazar.
+export async function fetchNewsFeedNow(): Promise<FeedPayload> {
+  if (newsFetchInFlight) {
+    return newsFetchInFlight;
+  }
+  newsFetchInFlight = fetchNewsFeedNowUncoalesced().finally(() => {
+    newsFetchInFlight = null;
+  });
+  return newsFetchInFlight;
 }
 
 // Önbellekten haber listesini döndürür; TTL dolmuşsa veya forceRefresh ise yeniden çeker.

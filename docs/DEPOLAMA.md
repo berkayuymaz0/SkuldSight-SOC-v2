@@ -58,8 +58,6 @@ UI katmanı `@/services/storage` import etmemelidir ([MODUL_SINIRLARI.md](./MODU
 | `newsCache` | `vtNewsCache` | RSS cache |
 | `newsFetchedAt` | `vtNewsFetchedAt` | RSS son fetch zamanı |
 | `newsSourcePrefs` | `vtNewsSourcePrefs` | Aktif/sıralı haber kaynak tercihleri |
-| `usomCache` | `vtUsomCache` | USOM cache |
-| `usomFetchedAt` | `vtUsomFetchedAt` | USOM son fetch zamanı |
 | `popupActiveTab` | `vtPopupActiveTab` | Popup aktif sekme |
 | `analytics` | `vtAnalytics` | Kullanım istatistikleri |
 | `uiMode` | `vtUiMode` | `popup` veya `sidepanel` |
@@ -136,12 +134,11 @@ Temizleme: `CLEAR_HISTORY_SECTION` mesajı (`section: 'batch' | 'general'`).
 
 | Anahtar | TTL kaynağı |
 |---------|-------------|
-| `vtNewsCache` / `vtNewsFetchedAt` | `services/feeds/rss.ts` — TTL: `NEWS_CACHE_TTL_MS` (10 dk) |
+| `vtNewsCache` / `vtNewsFetchedAt` | `services/feeds/rss.ts` — TTL: `NEWS_CACHE_TTL_MS` (10 dk); USOM incident satırları da bu cache'te birleşir |
 | `vtNewsReadMap` | Popup okundu/yeni rozet durumu |
 | `vtNewsSourcePrefs` | Aktif/devre dışı haber kaynak tercihleri |
-| `vtUsomCache` / `vtUsomFetchedAt` | `services/feeds/usom.ts` |
 
-Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden yönetilir (`NEWS_AUTO_REFRESH_ALARM`, `USOM_AUTO_REFRESH_ALARM`).
+Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden yönetilir (`NEWS_AUTO_REFRESH_ALARM`).
 
 ## Storage access level
 

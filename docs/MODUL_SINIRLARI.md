@@ -51,7 +51,7 @@ flowchart TD
 | Core / IoC / scoring | `src/core/` | Chrome-free mantık, Zod şemalar, unit test |
 | Messaging | `src/messaging/` | ProtocolMap, sender guards, broadcast |
 | Services | `src/services/` | Scan, feeds, typed storage, analytics |
-| Integrations | `src/services/integrations/` | VT, Abuse, yeni provider |
+| Integrations | `src/services/integrations/` | VT, Abuse, USOM address, yeni provider |
 | Rate limiter | `src/services/rate-limiter/` | Throttle, scan queue |
 | Background | `src/background/` | SW wiring, handlers, notifications |
 | Content script | `src/content/` | Highlight, hover chip, panel, sayfa IoC; BG iletişimi `send-to-background.ts` proxy üzerinden |
@@ -79,6 +79,8 @@ flowchart TD
 | Copy-summary alan matrisi | `src/shared/copy-summary.ts` |
 | News source katalog | `src/shared/news-sources.ts` |
 | News fetch/parse/cache | `src/services/feeds/news/`, `src/services/feeds/rss.ts` |
+| USOM incident (News) | `src/services/feeds/news/usom-fetch.ts`, `usom-adapter.ts` |
+| USOM zararlı bağlantı (entegrasyon) | `src/services/integrations/usom/` |
 | News popup UI | `src/ui/popup/feeds/news.ts`, `news-search-ui.ts`, `news-tag-style.ts` |
 | News options UI | `src/ui/options/news-sources.ts` |
 | Storage (UI) | `src/shared/storage-gateway.ts` |

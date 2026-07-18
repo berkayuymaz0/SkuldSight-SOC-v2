@@ -34,23 +34,13 @@ const batch: BatchUiState = {
 const feed: FeedUiState = {
   activeTab: 'scan',
   newsLoading: false,
-  usomLoading: false,
-  usomAddrLoading: false,
   lastNewsPayload: null,
-  lastUsomPayload: null,
-  lastUsomAddrResult: null,
   newsSourceValue: 'all',
+  newsCategoryValue: 'all',
   newsSearchValue: '',
-  usomSearchValue: '',
-  usomView: 'alerts',
-  usomAddrQuery: '',
-  usomAddrType: '',
-  expandedUsomKey: '',
-  usomDetailCache: {},
   newsReadMap: {},
   newsNewKeys: {},
   lastNewsFetchAt: 0,
-  lastUsomFetchAt: 0,
 };
 
 const chrome: PopupChromeUiState = {

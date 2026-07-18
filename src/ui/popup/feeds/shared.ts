@@ -39,6 +39,18 @@ export function formatNewsDate(raw: unknown): string {
   }
   return d.toLocaleString();
 }
+
+/** Kart üst satırı için YYYY-MM-DD kısa tarih. */
+export function formatNewsDateShort(raw: unknown): string {
+  const d = parseNewsDate(raw);
+  if (!d) {
+    return raw == null || raw === '' ? '' : String(raw);
+  }
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 /** Haber veya USOM durum satırını gösterir veya gizler. */
 export function setStatusMessage(node: HTMLElement | null, message: string, isError: boolean): void {
   if (!node) {
@@ -51,10 +63,6 @@ export function setStatusMessage(node: HTMLElement | null, message: string, isEr
 /** Haber sekmesi yükleme/hata durum mesajını günceller. */
 export function setNewsStatus(message: string, isError: boolean): void {
   setStatusMessage(dom.newsStatus, message, isError);
-}
-/** USOM sekmesi yükleme/hata durum mesajını günceller. */
-export function setUsomStatus(message: string, isError: boolean): void {
-  setStatusMessage(dom.usomStatus, message, isError);
 }
 /** Haber linkini yalnızca http(s) protokolüne izin vererek normalize eder. */
 export function normalizeExternalHttpUrl(rawUrl: string): string {

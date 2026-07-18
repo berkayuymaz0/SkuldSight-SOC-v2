@@ -1,4 +1,4 @@
-// Haber/USOM/tarama sekmeleri arasında geçiş.
+// Haber/tarama sekmeleri arasında geçiş.
 
 import { storageSet } from '@/shared/storage-gateway';
 
@@ -7,13 +7,18 @@ import { dom, POPUP_ACTIVE_TAB_KEY, popupState } from '@/ui/popup/state';
 import { loadNews } from './news';
 import { syncNewsSearchExpanded } from './news-search-ui';
 
-import { loadUsom } from './usom';
-import { searchUsomAddressesUi, setUsomView, syncUsomViewUi } from './usom-address';
+/** Kayıtlı sekme değerini scan|news'e indirger (eski usom → news). */
+export function normalizePopupActiveTab(raw: unknown): 'scan' | 'news' {
+  if (raw === 'news' || raw === 'usom') {
+    return 'news';
+  }
+  return 'scan';
+}
 
-/** Tarama/haber/USOM sekmesini değiştirir; maskot animasyonu ve ilgili feed yüklemesini tetikler. */
+/** Tarama/haber sekmesini değiştirir; maskot animasyonu ve ilgili feed yüklemesini tetikler. */
 export function setActiveTab(nextTab: string, persist = true): void {
   const prevTab = popupState.activeTab;
-  const next = nextTab === 'news' ? 'news' : nextTab === 'usom' ? 'usom' : 'scan';
+  const next = normalizePopupActiveTab(nextTab);
   popupState.activeTab = next;
   if (dom.characterSprite) {
     const reduceMotion =
@@ -32,7 +37,7 @@ export function setActiveTab(nextTab: string, persist = true): void {
     if (reduceMotion) {
       dom.characterSprite.classList.add('face-down');
     } else {
-      const tabOrder = { scan: 0, news: 1, usom: 2 };
+      const tabOrder = { scan: 0, news: 1 };
       let turnFace = 'face-down';
       if (tabOrder[next] > tabOrder[prevTab]) {
         turnFace = 'face-right';
@@ -63,28 +68,15 @@ export function setActiveTab(nextTab: string, persist = true): void {
     dom.tabNews.classList.toggle('is-active', popupState.activeTab === 'news');
     dom.tabNews.setAttribute('aria-pressed', popupState.activeTab === 'news' ? 'true' : 'false');
   }
-  if (dom.tabUsom) {
-    dom.tabUsom.classList.toggle('is-active', popupState.activeTab === 'usom');
-    dom.tabUsom.setAttribute('aria-pressed', popupState.activeTab === 'usom' ? 'true' : 'false');
-  }
   if (dom.panelScan) {
     dom.panelScan.hidden = popupState.activeTab !== 'scan';
   }
   if (dom.panelNews) {
     dom.panelNews.hidden = popupState.activeTab !== 'news';
   }
-  if (dom.panelUsom) {
-    dom.panelUsom.hidden = popupState.activeTab !== 'usom';
-  }
   if (popupState.activeTab === 'news') {
     syncNewsSearchExpanded();
     void loadNews(false);
-  }
-  if (popupState.activeTab === 'usom') {
-    syncUsomViewUi();
-    if (popupState.usomView === 'alerts') {
-      void loadUsom(false);
-    }
   }
   if (persist) {
     void storageSet({ [POPUP_ACTIVE_TAB_KEY]: popupState.activeTab });

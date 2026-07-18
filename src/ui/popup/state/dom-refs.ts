@@ -100,10 +100,8 @@ export const dom: PopupDom = {
   fileIocList: null,
   tabScan: null,
   tabNews: null,
-  tabUsom: null,
   panelScan: null,
   panelNews: null,
-  panelUsom: null,
   btnNewsRefresh: null,
   newsActions: null,
   newsUpdatedAt: null,
@@ -116,22 +114,9 @@ export const dom: PopupDom = {
   newsSearchWrap: null,
   btnNewsSearch: null,
   newsSearch: null,
-  btnUsomRefresh: null,
-  usomUpdatedAt: null,
-  usomStatus: null,
-  usomList: null,
-  usomEmpty: null,
-  usomSearch: null,
-  usomSegAlerts: null,
-  usomSegAddresses: null,
-  usomViewAlerts: null,
-  usomViewAddresses: null,
-  usomAddrSearch: null,
-  usomAddrType: null,
-  btnUsomAddrSearch: null,
-  usomAddrStatus: null,
-  usomAddrList: null,
-  usomAddrEmpty: null,
+  newsCategoryFilters: null,
+  newsEventCount: null,
+  btnNewsClearFilters: null,
   characterSprite: null,
   mascotBubble: null,
   mascotHost: null,
@@ -248,10 +233,8 @@ export function bindDomRefs(): void {
   dom.fileIocList = document.getElementById('file-ioc-list') as HTMLInputElement | null;
   dom.tabScan = document.getElementById('tab-scan') as HTMLButtonElement | null;
   dom.tabNews = document.getElementById('tab-news') as HTMLButtonElement | null;
-  dom.tabUsom = document.getElementById('tab-usom') as HTMLButtonElement | null;
   dom.panelScan = document.getElementById('panel-scan');
   dom.panelNews = document.getElementById('panel-news');
-  dom.panelUsom = document.getElementById('panel-usom');
   dom.btnNewsRefresh = document.getElementById('btn-news-refresh') as HTMLButtonElement | null;
   dom.newsActions = document.getElementById('news-actions');
   dom.newsUpdatedAt = document.getElementById('news-updated-at');
@@ -264,22 +247,9 @@ export function bindDomRefs(): void {
   dom.newsSearchWrap = document.getElementById('news-search-wrap');
   dom.btnNewsSearch = document.getElementById('btn-news-search') as HTMLButtonElement | null;
   dom.newsSearch = document.getElementById('news-search') as HTMLInputElement | null;
-  dom.btnUsomRefresh = document.getElementById('btn-usom-refresh') as HTMLButtonElement | null;
-  dom.usomUpdatedAt = document.getElementById('usom-updated-at');
-  dom.usomStatus = document.getElementById('usom-status');
-  dom.usomList = document.getElementById('usom-list') as HTMLUListElement | null;
-  dom.usomEmpty = document.getElementById('usom-empty');
-  dom.usomSearch = document.getElementById('usom-search') as HTMLInputElement | null;
-  dom.usomSegAlerts = document.getElementById('usom-seg-alerts') as HTMLButtonElement | null;
-  dom.usomSegAddresses = document.getElementById('usom-seg-addresses') as HTMLButtonElement | null;
-  dom.usomViewAlerts = document.getElementById('usom-view-alerts');
-  dom.usomViewAddresses = document.getElementById('usom-view-addresses');
-  dom.usomAddrSearch = document.getElementById('usom-addr-search') as HTMLInputElement | null;
-  dom.usomAddrType = document.getElementById('usom-addr-type') as HTMLSelectElement | null;
-  dom.btnUsomAddrSearch = document.getElementById('btn-usom-addr-search') as HTMLButtonElement | null;
-  dom.usomAddrStatus = document.getElementById('usom-addr-status');
-  dom.usomAddrList = document.getElementById('usom-addr-list') as HTMLUListElement | null;
-  dom.usomAddrEmpty = document.getElementById('usom-addr-empty');
+  dom.newsCategoryFilters = document.getElementById('news-category-filters');
+  dom.newsEventCount = document.getElementById('news-event-count');
+  dom.btnNewsClearFilters = document.getElementById('btn-news-clear-filters') as HTMLButtonElement | null;
   dom.characterSprite = document.querySelector('.Character_spritesheet');
   dom.mascotBubble = document.getElementById('mascot-bubble');
   dom.mascotHost = document.querySelector('.header-mascot');

@@ -51,12 +51,8 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 |------------|-------------------|---------|----------|----------|
 | `GET_CONTENT_SETTINGS` | content, popup, options | — | `{ ok, settings }` | Content script ayarları (API key yok) |
 | `GET_QUEUE` | content, popup, options | — | `{ pending }` | Scan kuyruk derinliği |
-| `GET_NEWS` | popup, options | — | `{ ok, items, ... }` | RSS haber cache |
+| `GET_NEWS` | popup, options | — | `{ ok, items, ... }` | Haber cache (RSS + USOM) |
 | `REFRESH_NEWS` | popup, options | `{ autoRefresh? }` | NewsFeedResponse | Haberleri yenile |
-| `GET_USOM` | popup, options | — | UsomFeedResponse | USOM uyarı cache |
-| `REFRESH_USOM` | popup, options | `{ autoRefresh? }` | UsomFeedResponse | USOM yenile |
-| `GET_USOM_DETAIL` | popup, options | `{ id?, slug? }` | `{ ok, item? }` | Tek USOM kaydı detayı |
-| `SEARCH_USOM_ADDRESSES` | popup, options | `{ q?, type?, criticality?, page? }` | `UsomAddressSearchResponse` | USOM zararlı bağlantı araması |
 | `GET_RECENT_HISTORY` | popup, options | — | `{ ok, items }` | Son taramalar |
 | `GET_BATCH_HISTORY` | popup, options | — | `{ ok, items }` | Batch özet geçmişi |
 | `SAVE_BATCH_HISTORY` | popup, options | `{ summary }` | `{ ok }` | Batch özeti kaydet |

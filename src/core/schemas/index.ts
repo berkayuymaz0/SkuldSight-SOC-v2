@@ -26,18 +26,8 @@ export { contentSettingsSchema, type ContentSettings } from '@/core/schemas/cont
 export {
   feedItemSchema,
   newsFeedResponseSchema,
-  usomAddressSchema,
-  usomAddressSearchPayloadSchema,
-  usomAddressSearchResponseSchema,
-  usomFeedResponseSchema,
-  usomItemSchema,
   type FeedItem,
   type NewsFeedResponse,
-  type UsomAddress,
-  type UsomAddressSearchPayload,
-  type UsomAddressSearchResponse,
-  type UsomFeedResponse,
-  type UsomItem,
 } from '@/core/schemas/feeds';
 export {
   enrichUsomForIocPayloadSchema,

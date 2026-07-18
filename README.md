@@ -4,7 +4,7 @@
 
 **Threat intel, analyst-grade — right in your browser.**
 
-Scan IPs, domains, URLs and file hashes via VirusTotal and AbuseIPDB, run batch triage, get on-page IOC highlights, follow security news and USOM alerts. Built for SOC workflows.
+Scan IPs, domains, URLs and file hashes via VirusTotal and AbuseIPDB, run batch triage, get on-page IOC highlights, follow security news (including USOM). Built for SOC workflows.
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/mjdpoecgbpenpkadhnkkogifbmmfkjnn?style=for-the-badge&logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store&color=4285F4)](https://chromewebstore.google.com/detail/skuldsight-soc/mjdpoecgbpenpkadhnkkogifbmmfkjnn)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-1f6feb?style=for-the-badge&logo=googlechrome&logoColor=white)
@@ -74,12 +74,13 @@ A **local-only** dashboard turns your scan history into insight — nothing leav
 - Threat distribution (malicious / suspicious / clean) and a breakdown by IoC type.
 - Latest-batch summary at a glance.
 
-### Security news and USOM alerts
+### Security news (incl. USOM)
 
-Stay current without opening another tab. SkuldSight pulls **RSS security news** and **USOM alerts** from `siberguvenlik.gov.tr` into the popup feed panel.
+Stay current without opening another tab. SkuldSight pulls **RSS security news** and **USOM official alerts** (as a catalog news source) from `siberguvenlik.gov.tr` into the popup News panel.
 
-- Cyberscoop, BleepingComputer, The Hacker News, SecurityWeek, KrebsOnSecurity, and more.
-- USOM official cyber-security advisories with search and copy.
+- Multi-source RSS feeds (BleepingComputer, CyberScoop, and more) with source/category filters, search, and read state.
+- USOM incident alerts merged into the same News timeline (toggle in Options → News sources).
+- Scan results still enrich IoCs against the USOM malicious-address list.
 - Optional desktop notifications when new items arrive on automatic refresh.
 
 ### Tune the depth: Quick → Analyst
@@ -151,10 +152,10 @@ src/
   background/      # Service worker wiring (init + handlers/)
   core/            # Chrome-free: ioc (detect + extract + validate), scoring, schemas
   services/
-    integrations/  # vt/, abuse/, _template/ (client + parse per provider)
+    integrations/  # vt/, abuse/, usom/ (malicious address), _template/
     rate-limiter/  # Per-integration throttle + global scan queue
     scan/          # Orchestrator, presets-runtime, reanalyze, ip-providers
-    feeds/         # RSS, USOM, alarms, cache
+    feeds/         # RSS, news/ (USOM incident), alarms, cache
     storage.ts     # Typed chrome.storage
   messaging/       # @webext-core/messaging + sender guards + broadcast
   shared/          # Presets, summary/, storage-gateway, core constants

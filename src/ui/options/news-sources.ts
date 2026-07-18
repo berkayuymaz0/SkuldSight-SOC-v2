@@ -1,5 +1,6 @@
 // Options — News Sources sekmesi: katalog kaynaklarını aktif/pasif ile yönetir.
 
+import { newsSourceCategoryLabel } from '@/i18n/news-category';
 import { sendMessage } from '@/messaging/protocol';
 import { STORAGE_KEYS } from '@/shared/core';
 import {
@@ -7,7 +8,6 @@ import {
   getCatalogSourceById,
   NEWS_SOURCE_CATALOG,
   sanitizeNewsSourcePrefs,
-  type NewsSourceCategory,
   type NewsSourcePrefs,
 } from '@/shared/news-sources';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
@@ -17,19 +17,6 @@ import { dom } from './state';
 import { setButtonBusy, showToast, t } from './settings';
 
 let workingPrefs: NewsSourcePrefs = defaultNewsSourcePrefs();
-
-function newsSourceCategoryLabel(category: NewsSourceCategory): string {
-  switch (category) {
-    case 'vendor':
-      return t('optNewsSourceCatVendor');
-    case 'research':
-      return t('optNewsSourceCatResearch');
-    case 'government':
-      return t('optNewsSourceCatGovernment');
-    default:
-      return t('optNewsSourceCatGeneral');
-  }
-}
 
 function isSourceEnabled(id: string): boolean {
   return !workingPrefs.disabled.includes(id);

@@ -158,12 +158,12 @@ Kaynak: `src/ui/options/` — sekme tabanlı arayüz (Analytics, Integrations, G
 ## USOM zararlı bağlantılar
 
 - Keyless API: `https://siberguvenlik.gov.tr/api/address/index` — sabitler `src/shared/feeds/usom-address.ts`
-- Servis katmanı: `src/services/feeds/usom-address.ts` (`lookupUsomForIoc`, `searchUsomAddresses`)
+- Entegrasyon katmanı: `src/services/integrations/usom/` (`lookupUsomForIoc`, `searchUsomAddresses`) — VT/Abuse ile aynı seviye
 - **ip**, **domain**, **url** IoC türlerinde tek tarama sonrası UI `ENRICH_USOM_FOR_IOC` ile asenkron zenginleştirme yapılır (VT sonucu hemen gösterilir)
 - Batch tarama (`skipExtras: true`) sırasında USOM sorgusu **atlanır** (250 satıra kadar ek API yükünü önler)
 - Listelenmiş IOC için üst düzey `threatLevel` yükseltilir (asla düşürülmez); Heimdall sinyali enrich yanıtında güncellenir
-- Popup USOM sekmesinde segmentli arama: `SEARCH_USOM_ADDRESSES` mesajı ([MESAJLASMA.md](./MESAJLASMA.md))
 - Tarama sonrası zenginleştirme: `ENRICH_USOM_FOR_IOC` mesajı ([MESAJLASMA.md](./MESAJLASMA.md))
+- USOM resmi uyarıları (`/api/incident/index`) News kataloğunda `kind: usom` kaynağı olarak birleşik timeline'da gösterilir (`src/services/feeds/news/usom-fetch.ts` + `usom-adapter.ts`)
 
 ## IoC normalizasyonu
 

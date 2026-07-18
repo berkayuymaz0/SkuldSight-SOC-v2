@@ -1,13 +1,16 @@
-// Siber haber feed'i — kaynak filtresi, arama ve okundu durumu.
+// Siber haber feed'i — kaynak/kategori filtresi, arama ve okundu durumu.
 
 import { t } from '@/i18n';
+import { newsSourceCategoryLabel } from '@/i18n/news-category';
 
 import { uniqueNewsKey, type NewsKeyInput } from '@/shared/news-key';
 import { STORAGE_KEYS } from '@/shared/core';
 import {
   defaultNewsSourcePrefs,
+  getCatalogSourceByName,
   resolveActiveNewsSourceNames,
   sanitizeNewsSourcePrefs,
+  type NewsSourceCategory,
 } from '@/shared/news-sources';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 
@@ -20,9 +23,19 @@ import {
   sendToBackground,
 } from '@/ui/popup/ui-helpers';
 
-import { formatNewsDate, normalizeExternalHttpUrl, setNewsStatus } from './shared';
-import { syncNewsSourceFilterUi } from './news-search-ui';
+import { formatNewsDate, formatNewsDateShort, normalizeExternalHttpUrl, setNewsStatus } from './shared';
+import { collapseNewsSearchIfEmpty, syncNewsSourceFilterUi } from './news-search-ui';
 import { applyNewsSourceTagStyle } from './news-tag-style';
+
+export type NewsCategoryFilter = 'all' | NewsSourceCategory;
+
+const NEWS_CATEGORIES: NewsCategoryFilter[] = [
+  'all',
+  'general',
+  'vendor',
+  'research',
+  'government',
+];
 
 let enabledNewsSourceNames: string[] = resolveActiveNewsSourceNames(defaultNewsSourcePrefs());
 let cachedNewsSourceFilterSig = '';
@@ -50,6 +63,15 @@ export function applyNewsSourceFilterPrefs(raw: unknown): void {
 export async function loadNewsSourceFilterPrefs(): Promise<void> {
   const data = await storageGet([STORAGE_KEYS.newsSourcePrefs]);
   applyNewsSourceFilterPrefs(data[STORAGE_KEYS.newsSourcePrefs]);
+}
+
+function resolveItemCategory(item: Record<string, unknown>): NewsSourceCategory | '' {
+  const raw = String(item.category || '').trim();
+  if (raw === 'general' || raw === 'vendor' || raw === 'research' || raw === 'government') {
+    return raw;
+  }
+  const fromCatalog = getCatalogSourceByName(String(item.source || ''));
+  return fromCatalog?.category ?? '';
 }
 
 /** Kaynak select option'larını aktif katalog tercihleriyle kurar. */
@@ -105,7 +127,7 @@ function resolveNewsEmptyMessage(filterVal: string, q: string, scopedCount: numb
   if (enabledNewsSourceNames.length === 0) {
     return t('newsEmptyNoSources');
   }
-  if (q || filterVal !== 'all') {
+  if (q || filterVal !== 'all' || popupState.newsCategoryValue !== 'all') {
     return t('newsEmptyFiltered');
   }
   if (scopedCount === 0) {
@@ -114,7 +136,80 @@ function resolveNewsEmptyMessage(filterVal: string, q: string, scopedCount: numb
   return t('newsEmpty');
 }
 
-/** Siber haber listesini kaynak filtresi, arama ve okundu/yeni durumuyla çizer. */
+function hasActiveNewsFilters(): boolean {
+  return (
+    popupState.newsCategoryValue !== 'all' ||
+    (popupState.newsSourceValue || 'all') !== 'all' ||
+    !!popupState.newsSearchValue.trim()
+  );
+}
+
+/** Kategori chip'leri ve Clear / sayaç satırını günceller. */
+export function syncNewsFilterBarUi(eventCount = 0): void {
+  const active = popupState.newsCategoryValue || 'all';
+  dom.newsCategoryFilters?.querySelectorAll<HTMLButtonElement>('[data-news-category]').forEach((btn) => {
+    const cat = btn.getAttribute('data-news-category') || 'all';
+    const isActive = cat === active;
+    btn.classList.toggle('is-active', isActive);
+    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  });
+  if (dom.newsEventCount) {
+    dom.newsEventCount.textContent = t('newsEventCount', { count: String(eventCount) });
+  }
+  if (dom.btnNewsClearFilters) {
+    dom.btnNewsClearFilters.hidden = !hasActiveNewsFilters();
+  }
+}
+
+/** Aktif filtreleri sıfırlar ve listeyi yeniden çizer. */
+export function clearNewsFilters(): void {
+  popupState.newsCategoryValue = 'all';
+  popupState.newsSourceValue = 'all';
+  popupState.newsSearchValue = '';
+  if (dom.newsSourceFilter) {
+    dom.newsSourceFilter.value = 'all';
+  }
+  if (dom.newsSearch) {
+    dom.newsSearch.value = '';
+  }
+  syncNewsSourceFilterUi();
+  collapseNewsSearchIfEmpty();
+  if (popupState.lastNewsPayload) {
+    renderNews(popupState.lastNewsPayload);
+  } else {
+    syncNewsFilterBarUi(0);
+  }
+}
+
+function setNewsCategoryFilter(category: NewsCategoryFilter): void {
+  if (!NEWS_CATEGORIES.includes(category)) {
+    return;
+  }
+  popupState.newsCategoryValue = category;
+  if (popupState.lastNewsPayload) {
+    renderNews(popupState.lastNewsPayload);
+  } else {
+    syncNewsFilterBarUi(0);
+  }
+}
+
+/** Kategori chip ve Clear düğmesi olaylarını bağlar. */
+export function wireNewsCategoryFilters(): void {
+  dom.newsCategoryFilters?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-news-category]');
+    if (!btn || !dom.newsCategoryFilters?.contains(btn)) {
+      return;
+    }
+    const cat = (btn.getAttribute('data-news-category') || 'all') as NewsCategoryFilter;
+    setNewsCategoryFilter(cat);
+  });
+  dom.btnNewsClearFilters?.addEventListener('click', () => {
+    clearNewsFilters();
+  });
+  syncNewsFilterBarUi(0);
+}
+
+/** Siber haber listesini kaynak/kategori filtresi, arama ve okundu/yeni durumuyla çizer. */
 export function renderNews(payload: FeedPayload | null): void {
   if (!dom.newsList || !dom.newsEmpty || !dom.newsUpdatedAt) {
     return;
@@ -130,24 +225,29 @@ export function renderNews(payload: FeedPayload | null): void {
       ? allItems.filter((item) => enabledSet.has(String(item.source || '').trim()))
       : [];
   const filterVal = dom.newsSourceFilter ? dom.newsSourceFilter.value : 'all';
-  const searched = scopedItems.filter(
-    (item) => filterVal === 'all' || String(item.source || '') === filterVal,
-  );
+  const categoryVal = popupState.newsCategoryValue || 'all';
+  const searched = scopedItems.filter((item) => {
+    if (filterVal !== 'all' && String(item.source || '') !== filterVal) {
+      return false;
+    }
+    if (categoryVal !== 'all' && resolveItemCategory(item) !== categoryVal) {
+      return false;
+    }
+    return true;
+  });
   const q = popupState.newsSearchValue.trim().toLowerCase();
-  const searchFiltered = searched.filter((item) => {
+  const items = searched.filter((item) => {
     if (!q) {
       return true;
     }
-    return String(item.title || '')
-      .toLowerCase()
-      .includes(q);
+    const title = String(item.title || '').toLowerCase();
+    const summary = String(item.summary || '').toLowerCase();
+    return title.includes(q) || summary.includes(q);
   });
-  const items = searchFiltered.slice().sort((a, b) => {
-    const ta = Date.parse(String(a.pubDate || '')) || 0;
-    const tb = Date.parse(String(b.pubDate || '')) || 0;
-    return tb - ta;
-  });
+  const filtering = hasActiveNewsFilters();
+  dom.newsList.classList.toggle('is-filtering', filtering);
   clearElement(dom.newsList);
+  syncNewsFilterBarUi(items.length);
   if (!items.length) {
     dom.newsEmpty.hidden = false;
     dom.newsEmpty.textContent = resolveNewsEmptyMessage(filterVal, q, scopedItems.length);
@@ -163,34 +263,66 @@ export function renderNews(payload: FeedPayload | null): void {
       if (isRead) {
         li.classList.add('is-read');
       }
+
       const link = document.createElement('a');
       link.className = 'news-item-link';
       applySafeExternalLink(link, normalizeExternalHttpUrl(String(item.link || '')));
-      link.textContent = String(item.title || '');
       link.addEventListener('click', () => {
         markNewsItemRead(item);
         li.classList.add('is-read');
         li.querySelector('.news-item-badge-new')?.remove();
       });
-      const meta = document.createElement('span');
-      meta.className = 'news-item-meta';
+
+      const category = resolveItemCategory(item);
+      const topline = document.createElement('span');
+      topline.className = 'news-item-topline';
       const date = document.createElement('span');
       date.className = 'news-item-date';
-      date.textContent = formatNewsDate(item.pubDate || '');
-      const source = document.createElement('span');
-      const sourceName = String(item.source || '').trim();
-      applyNewsSourceTagStyle(source, sourceName);
-      source.textContent = sourceName;
+      date.textContent = formatNewsDateShort(item.pubDate || '');
+      topline.appendChild(date);
+      if (category) {
+        const sep = document.createElement('span');
+        sep.className = 'news-item-topline-sep';
+        sep.setAttribute('aria-hidden', 'true');
+        sep.textContent = '·';
+        const catEl = document.createElement('span');
+        catEl.className = 'news-item-topline-category';
+        catEl.textContent = newsSourceCategoryLabel(category);
+        topline.appendChild(sep);
+        topline.appendChild(catEl);
+      }
+
+      const title = document.createElement('span');
+      title.className = 'news-item-title';
+      title.textContent = String(item.title || '');
+
+      link.appendChild(topline);
+      link.appendChild(title);
+
+      const summaryText = String(item.summary || '').trim();
+      if (summaryText) {
+        const summary = document.createElement('span');
+        summary.className = 'news-item-summary';
+        summary.textContent = summaryText;
+        link.appendChild(summary);
+      }
+
+      const tags = document.createElement('span');
+      tags.className = 'news-item-tags';
       if (isNew) {
         const badge = document.createElement('span');
         badge.className = 'news-item-badge-new';
         badge.textContent = t('newsBadgeNew');
-        meta.appendChild(badge);
+        tags.appendChild(badge);
       }
-      meta.appendChild(date);
-      meta.appendChild(source);
+      const source = document.createElement('span');
+      const sourceName = String(item.source || '').trim();
+      applyNewsSourceTagStyle(source, sourceName);
+      source.textContent = sourceName;
+      tags.appendChild(source);
+
       li.appendChild(link);
-      li.appendChild(meta);
+      li.appendChild(tags);
       newsRows.push(li);
     });
     appendFragment(dom.newsList, newsRows);

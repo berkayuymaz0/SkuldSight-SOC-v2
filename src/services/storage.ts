@@ -21,6 +21,7 @@ import {
   VT_API_KEY,
   VT_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
+import type { NewsSourceCategory } from '@/shared/news-sources';
 
 export {
   ABUSE_API_KEY,
@@ -53,6 +54,8 @@ export interface FeedItem {
   link: string;
   pubDate: string;
   source: string;
+  summary?: string;
+  category?: NewsSourceCategory;
 }
 
 export interface UsomItem {
@@ -103,8 +106,6 @@ export interface StorageSchema {
   [STORAGE_KEYS.newsCache]: FeedItem[];
   [STORAGE_KEYS.newsFetchedAt]: number;
   [STORAGE_KEYS.newsSourcePrefs]: { order: string[]; disabled: string[] };
-  [STORAGE_KEYS.usomCache]: UsomItem[];
-  [STORAGE_KEYS.usomFetchedAt]: number;
   [STORAGE_KEYS.popupActiveTab]: string;
   [STORAGE_KEYS.analytics]: Analytics;
   [STORAGE_KEYS.uiMode]: 'popup' | 'sidepanel';

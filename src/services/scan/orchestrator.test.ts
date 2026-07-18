@@ -61,7 +61,7 @@ vi.mock('./presets-runtime', () => ({
   wireCustomVerdict: (...args: unknown[]) => wireCustomVerdict(...args),
 }));
 
-vi.mock('@/services/feeds/usom-address', () => ({
+vi.mock('@/services/integrations/usom', () => ({
   lookupUsomForIoc: vi.fn(async () => ({ ok: true, applicable: true, listed: false })),
   mergeUsomIntoScanPayload: vi.fn(),
   usomThreatFromCriticality: vi.fn(() => 'clean'),
@@ -116,7 +116,7 @@ describe('scan orchestrator', () => {
 
   it('does not block scan on USOM lookup', async () => {
     detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
-    const { lookupUsomForIoc, mergeUsomIntoScanPayload } = await import('@/services/feeds/usom-address');
+    const { lookupUsomForIoc, mergeUsomIntoScanPayload } = await import('@/services/integrations/usom');
 
     await runScanPrepared('example.com', {});
 
@@ -127,7 +127,7 @@ describe('scan orchestrator', () => {
 
   it('skips USOM lookup when skipExtras is true', async () => {
     detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
-    const { lookupUsomForIoc, mergeUsomIntoScanPayload } = await import('@/services/feeds/usom-address');
+    const { lookupUsomForIoc, mergeUsomIntoScanPayload } = await import('@/services/integrations/usom');
 
     await runScanPrepared('example.com', { skipExtras: true });
 

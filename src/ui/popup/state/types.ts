@@ -11,8 +11,6 @@ export const SINGLE_SCAN_TIMEOUT_MS = 180000;
 export const NEWS_READ_MAP_KEY = STORAGE_KEYS.newsReadMap;
 export const VT_NEWS_CACHE_KEY = STORAGE_KEYS.newsCache;
 export const VT_NEWS_FETCHED_AT_KEY = STORAGE_KEYS.newsFetchedAt;
-export const VT_USOM_CACHE_KEY = STORAGE_KEYS.usomCache;
-export const VT_USOM_FETCHED_AT_KEY = STORAGE_KEYS.usomFetchedAt;
 export const POPUP_ACTIVE_TAB_KEY = STORAGE_KEYS.popupActiveTab;
 export const CONTEXT_SCAN_RESULT_KEY = STORAGE_KEYS.contextScanResult;
 export const COPY_SUMMARY_FIELDS_KEY = STORAGE_KEYS.copySummaryFields;
@@ -120,27 +118,17 @@ export interface BatchUiState {
   activeRecentTab: 'general' | 'batch';
 }
 
-/** Haber/USOM feed sekmeleri ve arama filtreleri. */
+/** Haber feed sekmesi ve arama filtreleri. */
 export interface FeedUiState {
-  activeTab: 'scan' | 'news' | 'usom';
+  activeTab: 'scan' | 'news';
   newsLoading: boolean;
-  usomLoading: boolean;
-  usomAddrLoading: boolean;
   lastNewsPayload: FeedPayload | null;
-  lastUsomPayload: FeedPayload | null;
-  lastUsomAddrResult: import('@/core/schemas/feeds').UsomAddressSearchResponse | null;
   newsSourceValue: string;
+  newsCategoryValue: 'all' | 'general' | 'vendor' | 'research' | 'government';
   newsSearchValue: string;
-  usomSearchValue: string;
-  usomView: 'alerts' | 'addresses';
-  usomAddrQuery: string;
-  usomAddrType: '' | 'domain' | 'url' | 'ip' | 'ip6' | 'ip6net';
-  expandedUsomKey: string;
-  usomDetailCache: Record<string, Record<string, unknown>>;
   newsReadMap: Record<string, boolean>;
   newsNewKeys: Record<string, boolean>;
   lastNewsFetchAt: number;
-  lastUsomFetchAt: number;
 }
 
 /** Maskot, toast ve kopya özeti gibi popup krom durumu. */
@@ -258,10 +246,8 @@ export interface PopupDom {
   fileIocList: HTMLInputElement | null;
   tabScan: HTMLButtonElement | null;
   tabNews: HTMLButtonElement | null;
-  tabUsom: HTMLButtonElement | null;
   panelScan: HTMLElement | null;
   panelNews: HTMLElement | null;
-  panelUsom: HTMLElement | null;
   btnNewsRefresh: HTMLButtonElement | null;
   newsActions: HTMLElement | null;
   newsUpdatedAt: HTMLElement | null;
@@ -274,22 +260,9 @@ export interface PopupDom {
   newsSearchWrap: HTMLElement | null;
   btnNewsSearch: HTMLButtonElement | null;
   newsSearch: HTMLInputElement | null;
-  btnUsomRefresh: HTMLButtonElement | null;
-  usomUpdatedAt: HTMLElement | null;
-  usomStatus: HTMLElement | null;
-  usomList: HTMLUListElement | null;
-  usomEmpty: HTMLElement | null;
-  usomSearch: HTMLInputElement | null;
-  usomSegAlerts: HTMLButtonElement | null;
-  usomSegAddresses: HTMLButtonElement | null;
-  usomViewAlerts: HTMLElement | null;
-  usomViewAddresses: HTMLElement | null;
-  usomAddrSearch: HTMLInputElement | null;
-  usomAddrType: HTMLSelectElement | null;
-  btnUsomAddrSearch: HTMLButtonElement | null;
-  usomAddrStatus: HTMLElement | null;
-  usomAddrList: HTMLUListElement | null;
-  usomAddrEmpty: HTMLElement | null;
+  newsCategoryFilters: HTMLElement | null;
+  newsEventCount: HTMLElement | null;
+  btnNewsClearFilters: HTMLButtonElement | null;
   characterSprite: HTMLElement | null;
   mascotBubble: HTMLElement | null;
   mascotHost: HTMLElement | null;

@@ -24,8 +24,7 @@
 
 .ui-empty,
 .recent-empty,
-.news-empty,
-.usom-empty {
+.news-empty {
   margin: 0.6rem 0 0;
   color: var(--muted);
   font-size: 0.74rem;
@@ -50,7 +49,6 @@
 
 .ui-empty[hidden],
 .recent-empty[hidden],
-.news-empty[hidden],
-.usom-empty[hidden] {
+.news-empty[hidden] {
   display: none !important;
 }

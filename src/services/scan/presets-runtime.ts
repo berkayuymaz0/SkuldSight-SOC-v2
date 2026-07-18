@@ -5,7 +5,7 @@ import { scoreIoc } from '@/core/scoring/engine';
 import type { IntegrationSignals } from '@/core/scoring/types';
 import type { DetectedIoc } from '@/core/ioc/detect';
 import { abuseThreatFromScore, type AbuseEnrichmentResult } from '@/services/integrations/abuse';
-import { usomThreatFromCriticality, type UsomLookupResult } from '@/services/feeds/usom-address';
+import { usomThreatFromCriticality, type UsomLookupResult } from '@/services/integrations/usom';
 import {
   buildHeroSummary,
   extractEngineBreakdown,

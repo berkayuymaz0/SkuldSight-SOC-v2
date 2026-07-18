@@ -21,6 +21,7 @@ Onaylı RSS haber kaynakları `src/shared/news-sources.ts` içinde tanımlıdır
 | `krebsonsecurity` | Krebs on Security |
 | `securityweek` | SecurityWeek |
 | `thehackernews` | The Hacker News |
+| `usom` | USOM (government; JSON incident API, not RSS) |
 
 ## Opsiyonel katalog kaynakları (popüler vendor / araştırma)
 
@@ -38,6 +39,9 @@ Onaylı RSS haber kaynakları `src/shared/news-sources.ts` içinde tanımlıdır
 | `sentinel-labs` | SentinelLabs | Research |
 | `proofpoint` | Proofpoint | Vendor |
 
+## Non-RSS adapter
+
+`kind: 'usom'` kaynakları RSS parse etmez; `siberguvenlik.gov.tr/api/incident/index` JSON indeksini News `FeedItem` satırlarına map eder (`src/services/feeds/news/usom-fetch.ts` + `usom-adapter.ts`). Kaynak başına üst sınır USOM için ~20 öğedir.
 ## Docx listesi — şu an eklenemeyen kaynaklar
 
 RSS endpoint doğrulaması başarısız, HTML/403 döndü veya RSS olmayan kaynak:

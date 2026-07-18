@@ -78,10 +78,6 @@
         <span class="tab-btn-icon" data-ui-icon="newspaper" data-ui-icon-size="14" aria-hidden="true"></span>
         <span data-i18n="tabNews">News</span>
       </button>
-      <button type="button" id="tab-usom" class="tab-btn soc-seg" data-tab="usom" aria-pressed="false">
-        <span class="tab-btn-icon" data-ui-icon="shield-tab" data-ui-icon-size="14" aria-hidden="true"></span>
-        <span data-i18n="tabUsom">USOM</span>
-      </button>
     </nav>
 
     <section id="panel-scan" class="tab-panel">
@@ -502,90 +498,34 @@
             </button>
           </div>
         </div>
+        <div class="news-filter-bar">
+          <div
+            id="news-category-filters"
+            class="news-category-filters"
+            role="group"
+            data-i18n-aria-label="newsCategoryFilterAria"
+          >
+            <button type="button" class="news-category-chip is-active" data-news-category="all" data-i18n="newsCategoryAll">All</button>
+            <button type="button" class="news-category-chip" data-news-category="general" data-i18n="optNewsSourceCatGeneral">General</button>
+            <button type="button" class="news-category-chip" data-news-category="vendor" data-i18n="optNewsSourceCatVendor">Vendor</button>
+            <button type="button" class="news-category-chip" data-news-category="research" data-i18n="optNewsSourceCatResearch">Research</button>
+            <button type="button" class="news-category-chip" data-news-category="government" data-i18n="optNewsSourceCatGovernment">Government</button>
+          </div>
+          <div class="news-filter-meta">
+            <span id="news-event-count" class="news-event-count" aria-live="polite"></span>
+            <button
+              type="button"
+              id="btn-news-clear-filters"
+              class="news-clear-filters"
+              hidden
+              data-i18n="newsClearFilters"
+            >Clear filters</button>
+          </div>
+        </div>
         <p id="news-updated-at" class="news-updated-at"></p>
         <p id="news-status" class="news-status" hidden></p>
         <ul id="news-list" class="news-list scroll-area"></ul>
         <p id="news-empty" class="news-empty" data-i18n="newsEmpty" hidden>No news available.</p>
-      </section>
-    </section>
-
-    <section id="panel-usom" class="tab-panel" hidden>
-      <section class="usom-panel soc-surface" aria-labelledby="usom-panel-title">
-        <div class="usom-head">
-          <h2 id="usom-panel-title" class="usom-panel-title" data-i18n="usomPanelTitle">USOM alerts</h2>
-        </div>
-        <div class="usom-view-segments soc-segments" role="tablist" data-i18n-aria-label="usomViewAria">
-          <button
-            type="button"
-            id="usom-seg-alerts"
-            class="usom-view-seg soc-seg is-active"
-            data-usom-view="alerts"
-            aria-pressed="true"
-            data-i18n="usomSegAlerts"
-          >Alerts</button>
-          <button
-            type="button"
-            id="usom-seg-addresses"
-            class="usom-view-seg soc-seg"
-            data-usom-view="addresses"
-            aria-pressed="false"
-            data-i18n="usomSegAddresses"
-          >Malicious links</button>
-        </div>
-        <div id="usom-view-alerts" class="usom-view">
-          <div class="usom-actions">
-            <input
-              type="search"
-              id="usom-search"
-              class="usom-search"
-              data-i18n-placeholder="usomSearchPlaceholder"
-              placeholder="Search USOM alerts..."
-              data-i18n-aria-label="usomSearchAria"
-            />
-            <button
-              type="button"
-              id="btn-usom-refresh"
-              class="btn-icon usom-refresh-icon"
-              data-i18n-title="usomRefresh"
-              data-i18n-aria-label="usomRefresh"
-            >
-              <span data-ui-icon="refresh" aria-hidden="true"></span>
-            </button>
-          </div>
-          <p id="usom-updated-at" class="usom-updated-at"></p>
-          <p id="usom-status" class="usom-status" hidden></p>
-          <ul id="usom-list" class="usom-list scroll-area"></ul>
-          <p id="usom-empty" class="usom-empty" data-i18n="usomEmpty" hidden>No alerts available.</p>
-        </div>
-        <div id="usom-view-addresses" class="usom-view" hidden>
-          <div class="usom-addr-actions">
-            <input
-              type="search"
-              id="usom-addr-search"
-              class="usom-search usom-addr-search"
-              data-i18n-placeholder="usomAddrSearchPlaceholder"
-              placeholder="Search malicious links..."
-              data-i18n-aria-label="usomAddrSearchAria"
-            />
-            <select id="usom-addr-type" class="usom-addr-type" data-i18n-aria-label="usomAddrTypeFilter">
-              <option value="" data-i18n="usomAddrTypeAll">All types</option>
-              <option value="domain">domain</option>
-              <option value="url">url</option>
-              <option value="ip">ip</option>
-              <option value="ip6">ip6</option>
-              <option value="ip6net">ip6net</option>
-            </select>
-            <button
-              type="button"
-              id="btn-usom-addr-search"
-              class="btn btn-secondary btn-small"
-              data-i18n="usomAddrSearchBtn"
-            >Search</button>
-          </div>
-          <p id="usom-addr-status" class="usom-status" hidden></p>
-          <ul id="usom-addr-list" class="usom-list usom-addr-list scroll-area"></ul>
-          <p id="usom-addr-empty" class="usom-empty" data-i18n="usomAddrEmpty" hidden>No results.</p>
-        </div>
       </section>
     </section>
   </div>

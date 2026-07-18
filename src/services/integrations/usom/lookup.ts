@@ -8,7 +8,7 @@ import {
 import { combineThreatLevels } from '@/shared/threat-level';
 import type { ScanPayload } from '@/services/integrations/vt/parse/types';
 
-import { fetchTextWithTimeout, NEWS_FETCH_TIMEOUT_MS } from './cache';
+import { fetchTextWithTimeout, NEWS_FETCH_TIMEOUT_MS } from '@/services/feeds/cache';
 
 export { USOM_ADDRESS_INDEX_URL, USOM_ADDRESS_PORTAL_URL, usomThreatFromCriticality };
 

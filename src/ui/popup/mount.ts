@@ -4,7 +4,17 @@ import { lang, setLang, t } from '@/i18n';
 import { STORAGE_KEYS } from '@/shared/core';
 import { storageGet } from '@/shared/storage-gateway';
 import { normalizeCopySummaryFields } from '@/shared/ioc';
-import { loadNews, loadNewsSourceFilterPrefs, loadUsom, renderNews, renderUsom, setActiveTab, wireNewsSearch, applyNewsSourceFilterPrefs, invalidateNewsSourceFilterCache, searchUsomAddressesUi, setUsomView, syncUsomViewUi } from '@/ui/popup/feeds';
+import {
+  loadNews,
+  loadNewsSourceFilterPrefs,
+  renderNews,
+  setActiveTab,
+  normalizePopupActiveTab,
+  wireNewsSearch,
+  wireNewsCategoryFilters,
+  applyNewsSourceFilterPrefs,
+  invalidateNewsSourceFilterCache,
+} from '@/ui/popup/feeds';
 import {
   closeResult,
   consumePendingContextScan,
@@ -39,8 +49,6 @@ import {
   type ScanResultPayload,
   VT_NEWS_CACHE_KEY,
   VT_NEWS_FETCHED_AT_KEY,
-  VT_USOM_CACHE_KEY,
-  VT_USOM_FETCHED_AT_KEY,
   popupState,
 } from '@/ui/popup/state';
 import {
@@ -107,8 +115,7 @@ async function initLangAndUi(): Promise<void> {
     applyScanPreset('quick', false);
   }
   Object.assign(popupState.newsReadMap, (data[NEWS_READ_MAP_KEY] as Record<string, boolean>) || {});
-  const savedTab =
-    data[POPUP_ACTIVE_TAB_KEY] === 'news' ? 'news' : data[POPUP_ACTIVE_TAB_KEY] === 'usom' ? 'usom' : 'scan';
+  const savedTab = normalizePopupActiveTab(data[POPUP_ACTIVE_TAB_KEY]);
   const pendingRow = data[CONTEXT_SCAN_RESULT_KEY] as { payload?: ScanResultPayload } | undefined;
   popupState.copySummaryFields = normalizeCopySummaryFields(data[COPY_SUMMARY_FIELDS_KEY]);
   setHeimdallEnabled(isHeimdallEnabled(data[STORAGE_KEYS.heimdallEnabled]));
@@ -128,7 +135,7 @@ async function initLangAndUi(): Promise<void> {
   await runAutoConnectionTest();
   await loadNewsSourceFilterPrefs();
 }
-/** Tarama, sekme, haber/USOM feed'leri ve storage değişikliklerini handler'lara bağlar. */
+/** Tarama, sekme, haber feed'leri ve storage değişikliklerini handler'lara bağlar. */
 function wireEventListeners(): void {
   dom.input?.addEventListener('input', () => void updateScanQuotaHint());
 
@@ -176,54 +183,15 @@ function wireEventListeners(): void {
   [
     { node: dom.tabScan, name: 'scan' },
     { node: dom.tabNews, name: 'news' },
-    { node: dom.tabUsom, name: 'usom' },
   ].forEach((tab) => {
     tab.node?.addEventListener('click', () => setActiveTab(tab.name));
   });
   dom.recentTabGeneral?.addEventListener('click', () => setActiveRecentTab('general'));
   dom.recentTabBatch?.addEventListener('click', () => setActiveRecentTab('batch'));
   dom.btnNewsRefresh?.addEventListener('click', () => void loadNews(true));
-  dom.btnUsomRefresh?.addEventListener('click', () => void loadUsom(true));
-
-  syncUsomViewUi();
-  dom.usomSegAlerts?.addEventListener('click', () => {
-    setUsomView('alerts');
-    void loadUsom(false);
-  });
-  dom.usomSegAddresses?.addEventListener('click', () => setUsomView('addresses'));
-  dom.btnUsomAddrSearch?.addEventListener('click', () => void searchUsomAddressesUi());
 
   wireNewsSearch();
-
-  let usomSearchDebounce: number | null = null;
-  dom.usomSearch?.addEventListener('input', () => {
-    popupState.usomSearchValue = String(dom.usomSearch?.value || '');
-    if (usomSearchDebounce !== null) {
-      window.clearTimeout(usomSearchDebounce);
-    }
-    usomSearchDebounce = window.setTimeout(() => {
-      usomSearchDebounce = null;
-      if (popupState.lastUsomPayload) {
-        renderUsom(popupState.lastUsomPayload);
-      }
-    }, 120);
-  });
-
-  dom.usomAddrSearch?.addEventListener('input', () => {
-    popupState.usomAddrQuery = String(dom.usomAddrSearch?.value || '');
-  });
-  dom.usomAddrSearch?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      popupState.usomAddrQuery = String(dom.usomAddrSearch?.value || '');
-      void searchUsomAddressesUi();
-    }
-  });
-  dom.usomAddrType?.addEventListener('change', () => {
-    const val = String(dom.usomAddrType?.value || '');
-    popupState.usomAddrType =
-      val === 'domain' || val === 'url' || val === 'ip' || val === 'ip6' || val === 'ip6net' ? val : '';
-  });
+  wireNewsCategoryFilters();
 
   if (dom.mascotHost && dom.mascotBubble) {
     refreshMascotBubbleText();
@@ -290,8 +258,9 @@ function wireEventListeners(): void {
       if (newsSourcePrefsChange) {
         applyNewsSourceFilterPrefs(newsSourcePrefsChange.newValue);
       }
+      // Options owns REFRESH_NEWS after prefs save; soft GET coalesces with that fetch.
       if (popupState.activeTab === 'news') {
-        void loadNews(true);
+        void loadNews(false);
       }
     }
     if (area === 'local' && changes[CONTEXT_SCAN_RESULT_KEY]) {
@@ -311,16 +280,6 @@ function wireEventListeners(): void {
     ) {
       void loadNews(false);
     }
-    if (
-      area === 'local' &&
-      document.visibilityState === 'visible' &&
-      popupState.activeTab === 'usom' &&
-      !popupState.usomLoading &&
-      shouldRefetchFeedOnVisible(popupState.lastUsomFetchAt) &&
-      (changes[VT_USOM_CACHE_KEY] || changes[VT_USOM_FETCHED_AT_KEY])
-    ) {
-      void loadUsom(false);
-    }
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -339,9 +298,6 @@ function wireEventListeners(): void {
       });
       if (popupState.activeTab === 'news' && shouldRefetchFeedOnVisible(popupState.lastNewsFetchAt)) {
         void loadNews(false);
-      }
-      if (popupState.activeTab === 'usom' && shouldRefetchFeedOnVisible(popupState.lastUsomFetchAt)) {
-        void loadUsom(false);
       }
     }
   });

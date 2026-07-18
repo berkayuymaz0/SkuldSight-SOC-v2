@@ -14,8 +14,6 @@ export const STORAGE_KEYS = {
   newsCache: 'vtNewsCache',
   newsFetchedAt: 'vtNewsFetchedAt',
   newsSourcePrefs: 'vtNewsSourcePrefs',
-  usomCache: 'vtUsomCache',
-  usomFetchedAt: 'vtUsomFetchedAt',
   popupActiveTab: 'vtPopupActiveTab',
   analytics: 'vtAnalytics',
   uiMode: 'vtUiMode',

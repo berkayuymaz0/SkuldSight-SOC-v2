@@ -6,11 +6,11 @@ import {
   lookupUsomForIoc,
   mergeUsomIntoScanPayload,
   normalizeUsomAddress,
-} from './usom-address';
-import { fetchTextWithTimeout } from './cache';
+} from './lookup';
+import { fetchTextWithTimeout } from '@/services/feeds/cache';
 import type { ScanPayload } from '@/services/integrations/vt/parse/types';
 
-vi.mock('./cache', () => ({
+vi.mock('@/services/feeds/cache', () => ({
   fetchTextWithTimeout: vi.fn(),
   NEWS_FETCH_TIMEOUT_MS: 5000,
 }));

@@ -17,7 +17,7 @@ describe('messaging protocol', () => {
     expect(types).toContain('GET_CONTENT_SETTINGS');
     expect(types).toContain('VT_REANALYZE');
     expect(types).toContain('APPLY_UI_MODE');
-    expect(types.length).toBe(20);
+    expect(types.length).toBe(16);
   });
 
   it('parses VT_REANALYZE payloads via parseMessagePayload', () => {

@@ -455,7 +455,6 @@
 }
 
 .recent-title,
-.usom-panel-title,
 .scan-presets-title {
   font-size: var(--type-label-size);
   font-weight: 700;
@@ -467,22 +466,19 @@
 .ioc-textarea,
 .input-surface-card:not(.is-compact) .ioc-textarea,
 .news-search,
-.news-source-filter,
-.usom-search {
+.news-source-filter {
   background: var(--soc-inset-bg);
   border: 1px solid var(--soc-inset-border);
   box-shadow: var(--shadow-inset);
 }
 
-.news-search:focus,
-.usom-search:focus {
+.news-search:focus {
   border-color: var(--soc-inset-focus);
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18), var(--shadow-inset);
 }
 
 .recent-item,
 .news-item,
-.usom-item,
 .batch-line,
 .result-collapsible,
 .batch-wrap .batch-line {
@@ -490,15 +486,12 @@
   background: rgba(15, 23, 42, 0.38);
 }
 
-.recent-item:hover,
-.news-item:hover,
-.usom-item:hover {
+.recent-item:hover {
   border-color: rgba(52, 211, 153, 0.28);
   background: rgba(16, 185, 129, 0.08);
 }
 
-.recent-item:focus-visible,
-.usom-item:focus-visible {
+.recent-item:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

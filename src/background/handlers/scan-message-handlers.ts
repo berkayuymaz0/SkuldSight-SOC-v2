@@ -3,7 +3,7 @@
 import type { GetReturnType } from '@webext-core/messaging';
 
 import type { ProtocolMap } from '@/messaging/protocol';
-import { lookupUsomForIoc, mergeUsomIntoScanPayload } from '@/services/feeds/usom-address';
+import { lookupUsomForIoc, mergeUsomIntoScanPayload } from '@/services/integrations/usom';
 import { enrichAbuseForIp, testAbuseApiConnection, type AbuseEnrichmentResult } from '@/services/integrations/abuse';
 import {
   abuseThreatFromScore,

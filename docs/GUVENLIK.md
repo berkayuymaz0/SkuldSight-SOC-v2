@@ -57,7 +57,7 @@ Manifest permissions ([`wxt.config.ts`](../wxt.config.ts)):
 - `contextMenus` — sağ tık IoC tarama
 - `notifications` — kuyruk/haber/context bildirimleri
 - `clipboardWrite` — özet panosu kopyalama
-- `alarms` — haber/USOM auto-refresh
+- `alarms` — haber auto-refresh (RSS + USOM incident News kaynağı)
 - `sidePanel` — side panel UI
 
 Pre-release: gereksiz permission eklenmediğini doğrulayın.
