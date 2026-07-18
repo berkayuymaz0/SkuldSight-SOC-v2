@@ -1,6 +1,6 @@
 // Content-script helpers: IoC range collect + text-node skip rules.
 
-import { HOVER_CHIP_ATTR, OVERLAY_ATTR } from '@/content/state';
+import { isInsideOwnVtDecoration } from '@/content/own-ui';
 
 export { collectIocRanges } from '@/core/ioc/extract/collect-ranges';
 
@@ -20,13 +20,7 @@ export function shouldSkipTextNode(node: Text | null): boolean {
   ) {
     return true;
   }
-  if (p.closest(`[${OVERLAY_ATTR}="1"]`)) {
-    return true;
-  }
-  if (p.closest(`[${HOVER_CHIP_ATTR}="1"]`)) {
-    return true;
-  }
-  if (p.closest('[data-vt-domain-panel="1"]')) {
+  if (isInsideOwnVtDecoration(p)) {
     return true;
   }
   return false;

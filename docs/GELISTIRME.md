@@ -259,7 +259,8 @@ Zip çıktısı WXT tarafından `.output/` altında üretilir. Release öncesi [
 | Service worker güncellenmiyor | Extension'ı `chrome://extensions`'dan Reload edin veya `Alt+R` |
 | Dev'de ayarlar / geçmiş her seferinde sıfırlanıyor | [`web-ext.config.ts`](../web-ext.config.ts) mevcut mu; `.wxt/chrome-profile/` silinmemiş mi |
 | Dev'de sayfa IoC highlight yok (build'de çalışıyor) | `npm run dev` yeniden başlatın; HTTPS sekmesini yenileyin; [Dev yapılandırması](#dev-yapılandırması) |
-| Content highlight görünmüyor (genel) | Options'ta on-page IoC etkin mi (`vtContentIocBadges`); sayfa HTTPS mi; Chrome 105+ mi |
+| Content highlight görünmüyor (genel) | Options'ta on-page IoC etkin mi (`vtContentIocBadges`); kinds/list gate; sayfa HTTPS mi; Chrome 105+ / `CSS.highlights` mi; iframe ise `all_frames` build yüklü mü |
+| Whitelist boşken hiçbir sayfada highlight yok | Beklenen: whitelist + boş liste = hepsi bloklu; kural ekleyin veya blacklist'e geçin |
 | `ENOENT: .wxt/chrome-profile/chrome-out.log` | `web-ext.config.ts` içinde profil klasörü oluşturuluyor; `npm run dev` tekrar deneyin |
 | Ayarlar reload sonrası `ws://localhost:3000` CSP hatası | Dev modunda beklenen WXT HMR davranışı; `wxt.config.ts` hook'u dev-only `connect-src` ekler — `npm run dev` ile yeniden başlatın |
 | Port 3000 kullanımda | Başka `npm run dev` sürecini kapatın veya WXT otomatik 3001+ seçer — CSP hook sunucu origin'ini build sırasında kullanır |

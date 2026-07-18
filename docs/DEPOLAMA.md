@@ -83,11 +83,11 @@ API key içermez; content script'e gönderilmez.
 
 | Anahtar | Açıklama |
 |---------|----------|
-| `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `general` / `news-sources` / `data`) |
+| `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `heimdall` / `general` / `page-badges` / `news-sources` / `data`) |
 | `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse`) |
 | `vtOptionsSetupDismissed` | Kurulum checklist banner'ı kapatıldı mı |
 
-Sekme konumu ayrıca URL hash ile paylaşılabilir (`#integrations/vt`, `#general`, `#news-sources`, …). Kaynak: `src/ui/options/tabs.ts`.
+Sekme konumu ayrıca URL hash ile paylaşılabilir (`#integrations/vt`, `#page-badges`, `#general`, `#news-sources`, …). Kaynak: `src/ui/options/tabs.ts`.
 
 ## Content settings
 

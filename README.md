@@ -58,9 +58,9 @@ Paste **hundreds of indicators** — one per line — and watch them resolve liv
 
 On-page detection highlights **IPs, domains, URLs, and hashes** as you browse HTTPS pages. Hover a mark for a scan chip, then open the reputation panel — no copy-paste, no tab switching.
 
-- Auto-detects indicators in page text as you read.
-- Non-destructive **CSS Highlight** marking — page DOM text is left intact.
-- Inline panel with the same VT + AbuseIPDB summary.
+- Auto-detects indicators in page text as you read (HTTPS; Chrome 105+ / CSS Highlight).
+- Non-destructive **CSS Highlight** marking — page DOM text is left intact; open shadow roots and nested HTTPS frames included.
+- Hover scan chip + inline panel; kinds, density, chip, and blacklist/whitelist in **Options → On-page IOC**.
 - Toggle the whole feature off in Settings when you don't need it.
 
 Details: [On-page IOC marking pipeline](#on-page-ioc-marking-pipeline).
@@ -308,12 +308,12 @@ flowchart TB
 
 ### Scan and observe
 
-Used when on-page IOC highlighting is enabled, the page is not blacklisted, and `CSS.highlights` is available.
+Used when on-page IOC highlighting is enabled, the page passes the list gate (blacklist miss / whitelist hit), and `CSS.highlights` is available.
 
-1. **Bootstrap** — `startDomainObserver` registers highlight buckets, scans `document.body`, then attaches a `MutationObserver` (`childList`, `subtree`, `characterData`).
-2. **Queue mutations** — changed subtrees land in `pendingMutationRoots`; extension-owned chip/panel nodes are ignored.
-3. **Idle flush** — `requestIdleCallback` (or a 120ms timeout fallback) processes up to `MAX_MUTATION_ROOTS_PER_FLUSH` roots and `MAX_TEXT_NODES_PER_FLUSH` text nodes per tick.
-4. **Viewport gate** — full-document walks prefer in-viewport text; `code`/`pre` blocks also require a visible rect before extract runs.
+1. **Bootstrap** — `startDomainObserver` registers highlight buckets, scans `document.body` (including open shadow roots), then attaches a `MutationObserver` on the document and discovered open shadows. Content script runs in HTTPS frames (skips `about:` / tiny frames).
+2. **Queue mutations** — changed subtrees land in `pendingMutationRoots`; extension-owned chip/panel nodes (and descendants) are ignored via `closest`. Open shadow roots are observed when discovered.
+3. **Idle flush** — `requestIdleCallback` (or a 120ms timeout fallback) processes up to `MAX_MUTATION_ROOTS_PER_FLUSH` roots and `MAX_TEXT_NODES_PER_FLUSH` text nodes per tick; unprocessed roots are re-queued on capacity bail only when progress was made (avoids spin at full budget).
+4. **Viewport gate** — both document and mutation scans prefer in-viewport text so offscreen SPA inserts cannot exhaust `MAX_MARKS`. Scroll flushes always include a full viewport pass.
 5. **Record marks** — for each `IocRange`, create a live `Range`, add it to the `pending` (or cached verdict) Highlight, and store an `IocMark`.
 
 Entry point: [`src/content/observe.ts`](src/content/observe.ts) · marks in [`src/content/highlight/`](src/content/highlight/) · ranges from [`collectIocRanges`](src/core/ioc/extract/collect-ranges.ts).

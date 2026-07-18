@@ -51,6 +51,8 @@ export {
   setPageIocAppearanceFromStorage,
   getPageIocAppearancePayload,
   hasAnyPageIocKindEnabled,
+  syncPageIocControlsEnabled,
+  syncPageIocRequirementCallout,
 } from './page-ioc-appearance';
 
 export { dayKeyFromTs as dayKey } from '@/shared/core';

@@ -18,9 +18,16 @@ export {
   hasMarkForRange,
   canAcceptMoreMarksNow,
   clearAllMarks,
+  resetAllMarkStatesToPending,
   reclaimMarkBudget,
 } from './marks';
-export { markAtPoint, findMarkAtTextOffset, pointHitsMarkRect, resolveCaretToText } from './hit-test';
+export {
+  markAtPoint,
+  findMarkAtTextOffset,
+  pointHitsMarkRect,
+  resolveCaretToText,
+  isMarkTopmostAtPoint,
+} from './hit-test';
 export {
   registerHoverChipListeners,
   disposeHoverChip,

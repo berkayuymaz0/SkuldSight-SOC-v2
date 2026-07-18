@@ -85,6 +85,8 @@ src/entrypoints/content.ts
                  ├─ content/content-scan.ts        (skip kuralları + re-export)
                  ├─ content/inline-scan.ts         (tek IoC tarama istemcisi)
                  ├─ content/observe.ts             (DOM gözlem + highlight kayıt)
+                 ├─ content/observe-queue.ts       (mutation root re-queue)
+                 ├─ content/own-ui.ts              (chip/panel ancestor skip)
                  ├─ content/highlight/             (CSS Highlight registry, marks, hover chip)
                  └─ content/panel/                 (sayfa-içi panel mount/render/events)
 ```
@@ -108,16 +110,16 @@ src/entrypoints/sidepanel.html
 ```
 src/entrypoints/options/index.html + main.ts
   └─ ui/options/mount.ts (+ mount-bindings.ts, mount-load-settings.ts)
-       ├─ ui/options/tabs.ts              (Analytics / Integrations / General / Data; VT/Abuse alt sekmeleri; hash deep link)
+       ├─ ui/options/tabs.ts              (Analytics / Integrations / Heimdall / General / On-page IOC / News / Data; VT/Abuse alt sekmeleri; hash deep link)
        ├─ ui/options/integration-status.ts (VT/Abuse bağlantı şeridi, kota, sekme uyarı rozeti)
        ├─ ui/options/onboarding.ts        (kurulum checklist; vtOptionsSetupDismissed)
        ├─ ui/options/form-dirty.ts        (kaydedilmemiş değişiklik takibi, sticky bar)
        ├─ ui/options/confirm-dialog.ts    (geçmiş temizleme onayı)
-       ├─ ui/options/settings/            (API key, preset, rate limit, UI modu — VT/Abuse ayrı formlar)
+       ├─ ui/options/settings/            (API key, preset, rate limit, UI modu, page-ioc-appearance, page-ioc-lists)
        └─ ui/options/analytics/           (KPI + grafik render)
 ```
 
-Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; URL hash (`#integrations/vt`, `#general`, …) paylaşılabilir derin bağlantı sağlar. Popup'tan `openOptions(hash?)` ile açılır.
+Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; URL hash (`#integrations/vt`, `#page-badges`, `#general`, …) paylaşılabilir derin bağlantı sağlar. Popup'tan `openOptions(hash?)` ile açılır.
 
 ## Modül sorumlulukları
 

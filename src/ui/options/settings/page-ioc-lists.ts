@@ -269,5 +269,9 @@ export function refreshPageIocListsI18n(): void {
   if (e.addBtn) {
     e.addBtn.textContent = t('optPageIocRuleAdd');
   }
+  const modeGroup = document.querySelector('.page-ioc-mode-toggle');
+  if (modeGroup instanceof HTMLElement) {
+    modeGroup.setAttribute('aria-label', t('optPageIocListModeAria'));
+  }
   renderTags();
 }

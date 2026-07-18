@@ -814,8 +814,12 @@
       <section class="section section-page-badges" aria-labelledby="title-page-badges">
         <div class="section-head">
           <h1 id="title-page-badges" class="section-title" data-i18n="optTabPageBadges">On-page IOC</h1>
-          <p class="section-sub" data-i18n="optPageBadgesSub">Control on-page IOC highlighting and which pages are excluded.</p>
+          <p class="section-sub" data-i18n="optPageBadgesSub">Control on-page IOC highlighting and which pages are included or excluded.</p>
         </div>
+
+        <p id="page-ioc-requirement-callout" class="page-ioc-requirement-callout" hidden data-i18n="optPageIocRequirementCallout">
+          On-page highlighting needs Chrome 105+ with CSS Highlight support, and only runs on HTTPS pages.
+        </p>
 
         <form id="page-badges-form" class="form page-badges-form">
           <div class="settings-stack">
@@ -830,7 +834,7 @@
                   </span>
                   <span class="pro-mode-copy">
                     <span id="title-page-badges-detection" class="pro-mode-title" data-i18n="optContentIocBadges">Enable on-page IOC highlighting</span>
-                    <span class="field-hint" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text. Hover the mark to open a scan button.</span>
+                    <span class="field-hint" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text. Hover the mark to open a scan button. HTTPS pages only (Chrome 105+).</span>
                   </span>
                   <span class="switch" aria-hidden="true">
                     <input type="checkbox" id="content-ioc-badges" name="vtContentIocBadges" checked />
@@ -878,6 +882,7 @@
                     <option value="normal" selected data-i18n="optPageIocDensityNormal">Normal</option>
                     <option value="strong" data-i18n="optPageIocDensityStrong">Strong</option>
                   </select>
+                  <p class="field-hint" data-i18n="optPageIocDensityHint">Controls highlight opacity and weight on page text.</p>
                 </div>
                 <div class="page-ioc-appearance-field">
                   <label class="field-label" for="page-ioc-chip" data-i18n="optPageIocChipLabel">Hover scan chip</label>
@@ -885,6 +890,7 @@
                     <option value="hover" selected data-i18n="optPageIocChipHover">Show on hover</option>
                     <option value="off" data-i18n="optPageIocChipOff">Off (context menu only)</option>
                   </select>
+                  <p class="field-hint" data-i18n="optPageIocChipHint">Off keeps highlights painted; scan via the context menu.</p>
                 </div>
               </div>
             </section>
@@ -895,7 +901,7 @@
                 <p id="page-ioc-lists-sub" class="sub" data-i18n="optBlacklistSub">Pages matching these rules will not show on-page IOC highlights.</p>
               </div>
 
-              <div class="page-ioc-mode-toggle" role="radiogroup" aria-label="List mode">
+              <div class="page-ioc-mode-toggle" role="radiogroup" data-i18n-aria-label="optPageIocListModeAria" aria-label="List mode">
                 <label class="page-ioc-mode-option">
                   <input type="radio" name="page-ioc-list-mode" id="page-ioc-mode-blacklist" value="blacklist" checked />
                   <span data-i18n="optPageIocModeBlacklist">Blacklist</span>

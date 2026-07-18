@@ -5,7 +5,6 @@ import {
   HOVER_CHIP_ATTR,
   MAX_MUTATION_ROOTS_PER_FLUSH,
   MAX_TEXT_NODES_PER_FLUSH,
-  OVERLAY_ATTR,
   SCROLL_SCAN_DEBOUNCE_MS,
   cs,
 } from '@/content/state';
@@ -15,6 +14,12 @@ import { inlineCacheKey, shouldBlockOnPageIoc } from '@/content/page-ioc';
 import { isContentIocKindEnabled } from '@/content/page-ioc-prefs';
 import { clearDomainDecorations, hideDomainPanel } from '@/content/panel/index';
 import { collectIocRanges, shouldSkipTextNode } from '@/content/content-scan';
+import { isInsideOwnVtDecoration } from '@/content/own-ui';
+import {
+  filterConnectedRoots,
+  requeueUnprocessedRoots,
+  shouldRescheduleAfterCapacityBail,
+} from '@/content/observe-queue';
 import {
   addMark,
   canAcceptMoreMarksNow,
@@ -31,12 +36,15 @@ import {
 import { payloadToBadgeRisk } from '@/content/content-utils';
 import type { IocRange } from '@/content/state';
 
+type ScanPassResult = {
+  /** Hit text-node or mark budget before finishing the root. */
+  incomplete: boolean;
+  /** At least one text node was considered under this root. */
+  scannedAny: boolean;
+};
+
 function textNodeSnapshot(textNode: Text): string {
   return String(textNode.nodeValue || '');
-}
-
-function isInCodeBlock(textNode: Text): boolean {
-  return !!textNode.parentElement?.closest('code, pre');
 }
 
 function resolveMarkState(
@@ -66,6 +74,82 @@ function isIocRangeInViewport(textNode: Text, r: IocRange): boolean {
   return isDomRangeInViewport(range, 40);
 }
 
+/** Restart-worthy settings (kinds / lists / enable). Density/chip/theme are partial. */
+function pipelineRestartSignature(): string {
+  return [
+    cs.contentIocBadgesEnabled ? '1' : '0',
+    cs.contentIocListMode,
+    cs.blacklistRules.join('\n'),
+    cs.whitelistRules.join('\n'),
+    `ip:${cs.contentIocKinds.ip ? 1 : 0}`,
+    `domain:${cs.contentIocKinds.domain ? 1 : 0}`,
+    `url:${cs.contentIocKinds.url ? 1 : 0}`,
+    `file:${cs.contentIocKinds.file ? 1 : 0}`,
+  ].join('|');
+}
+
+let lastPipelineSignature = '';
+/** Next flush should also run a full viewport (docRoot) pass — set by scroll. */
+let pendingViewportPass = false;
+/** Open shadow roots already attached to the shared MutationObserver. */
+const observedShadowRoots = new WeakSet<ShadowRoot>();
+
+const OBSERVE_OPTS: MutationObserverInit = {
+  childList: true,
+  subtree: true,
+  characterData: true,
+};
+
+/** Sync density / chip / theme without tearing down marks. */
+function applyPartialAppearancePrefs(): void {
+  if (document.documentElement) {
+    document.documentElement.dataset.vtIocDensity = cs.contentIocDensity;
+  }
+  if (cs.contentIocChip === 'off') {
+    hideHoverChip();
+  }
+  if (cs.hoverChip) {
+    cs.hoverChip.setAttribute('data-vt-theme', cs.contentTheme);
+  }
+  if (cs.domainPanel) {
+    cs.domainPanel.setAttribute('data-vt-theme', cs.contentTheme);
+  }
+}
+
+function observeShadowRoot(shadow: ShadowRoot): void {
+  if (!cs.observer || observedShadowRoots.has(shadow)) {
+    return;
+  }
+  observedShadowRoots.add(shadow);
+  try {
+    cs.observer.observe(shadow, OBSERVE_OPTS);
+  } catch {
+    // Some shadows may reject observe; ignore.
+  }
+}
+
+/** Discover and attach observers for open shadow roots under `scope`. */
+function attachShadowObservers(scope: Node): void {
+  if (!cs.observer) {
+    return;
+  }
+  if (scope instanceof Element && scope.shadowRoot) {
+    observeShadowRoot(scope.shadowRoot);
+    attachShadowObservers(scope.shadowRoot);
+  }
+  const walker = document.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT);
+  while (walker.nextNode()) {
+    const el = walker.currentNode;
+    if (!(el instanceof Element) || isInsideOwnVtDecoration(el)) {
+      continue;
+    }
+    if (el.shadowRoot) {
+      observeShadowRoot(el.shadowRoot);
+      attachShadowObservers(el.shadowRoot);
+    }
+  }
+}
+
 /** Record IoCs for one text node as CSS highlight marks (non-destructive). */
 function recordIocsForTextNode(textNode: Text): boolean {
   if (!supportsHighlightApi) {
@@ -74,12 +158,13 @@ function recordIocsForTextNode(textNode: Text): boolean {
   if (shouldSkipTextNode(textNode)) {
     return false;
   }
+  const snapshot = textNodeSnapshot(textNode);
+  // Always drop stale ranges first — even when at capacity — so edits do not linger.
+  removeStaleMarksForTextNode(textNode, snapshot);
   // Free offscreen slots only when at capacity (avoids scroll thrash under budget).
   if (!canAcceptMoreMarksNow()) {
     return false;
   }
-  const snapshot = textNodeSnapshot(textNode);
-  removeStaleMarksForTextNode(textNode, snapshot);
   const ranges = collectIocRanges(snapshot);
   if (!ranges.length) {
     return false;
@@ -123,48 +208,84 @@ function recordIocsForTextNode(textNode: Text): boolean {
   return created;
 }
 
+/**
+ * Collect visible text nodes under `root`, including open shadow roots.
+ * Closed shadows are inaccessible by design.
+ */
+function collectVisibleTextNodes(root: Node, limit: number): { nodes: Text[]; hitLimit: boolean } {
+  const nodes: Text[] = [];
+  let hitLimit = false;
+
+  const visit = (scope: Node | ShadowRoot): void => {
+    if (nodes.length >= limit) {
+      hitLimit = true;
+      return;
+    }
+    if (scope instanceof Element && isInsideOwnVtDecoration(scope)) {
+      return;
+    }
+    if (scope instanceof ShadowRoot) {
+      observeShadowRoot(scope);
+    }
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    while (walker.nextNode()) {
+      if (nodes.length >= limit) {
+        hitLimit = true;
+        return;
+      }
+      const cur = walker.currentNode;
+      if (cur instanceof Element) {
+        if (isInsideOwnVtDecoration(cur)) {
+          continue;
+        }
+        const shadow = cur.shadowRoot;
+        if (shadow) {
+          visit(shadow);
+        }
+        continue;
+      }
+      if (!(cur instanceof Text) || shouldSkipTextNode(cur)) {
+        continue;
+      }
+      if (!textMayContainIoc(cur.nodeValue || '')) {
+        continue;
+      }
+      // Always prefer on-screen text so mutation inserts cannot fill MAX_MARKS offscreen.
+      if (!isTextNodeInViewport(cur)) {
+        continue;
+      }
+      nodes.push(cur);
+    }
+  };
+
+  visit(root);
+  return { nodes, hitLimit };
+}
+
 /** Scan visible text nodes under root and add highlight marks. */
-function processVisibleTextIocs(root: Node | null): void {
+function processVisibleTextIocs(root: Node | null): ScanPassResult {
   if (!supportsHighlightApi) {
-    return;
+    return { incomplete: false, scannedAny: false };
   }
   pruneDetachedMarks();
   const base =
-    root && root.nodeType === Node.ELEMENT_NODE
-      ? (root as Element)
+    root && (root.nodeType === Node.ELEMENT_NODE || root.nodeType === Node.DOCUMENT_FRAGMENT_NODE)
+      ? root
       : document.body || document.documentElement;
   if (!base) {
-    return;
+    return { incomplete: false, scannedAny: false };
   }
-  const docRoot = document.body || document.documentElement;
-  const viewportOnlyScan = base === docRoot;
-  const walker = document.createTreeWalker(base, NodeFilter.SHOW_TEXT);
-  const nodes: Text[] = [];
-  while (walker.nextNode()) {
-    if (nodes.length >= MAX_TEXT_NODES_PER_FLUSH) {
-      break;
-    }
-    const n = walker.currentNode;
-    if (!(n instanceof Text) || shouldSkipTextNode(n)) {
-      continue;
-    }
-    if (!textMayContainIoc(n.nodeValue || '')) {
-      continue;
-    }
-    if (viewportOnlyScan && !isTextNodeInViewport(n)) {
-      continue;
-    }
-    if (!viewportOnlyScan && isInCodeBlock(n) && !isTextNodeInViewport(n)) {
-      continue;
-    }
-    nodes.push(n);
-  }
+  const { nodes, hitLimit } = collectVisibleTextNodes(base, MAX_TEXT_NODES_PER_FLUSH);
+  let incomplete = hitLimit;
+  let scannedAny = nodes.length > 0;
   for (let i = 0; i < nodes.length; i++) {
     if (!canAcceptMoreMarksNow()) {
+      incomplete = true;
       break;
     }
     recordIocsForTextNode(nodes[i]!);
   }
+  return { incomplete, scannedAny };
 }
 
 function pruneMarksInSubtree(node: Node): void {
@@ -172,12 +293,15 @@ function pruneMarksInSubtree(node: Node): void {
     removeMarksForTextNode(node as Text);
     return;
   }
-  if (node.nodeType === Node.ELEMENT_NODE) {
+  if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       if (walker.currentNode instanceof Text) {
         removeMarksForTextNode(walker.currentNode);
       }
+    }
+    if (node instanceof Element && node.shadowRoot) {
+      pruneMarksInSubtree(node.shadowRoot);
     }
   }
 }
@@ -187,10 +311,12 @@ function tearDownOnPageIocIfGated(): boolean {
     return false;
   }
   cs.pendingMutationRoots.clear();
+  pendingViewportPass = false;
   if (cs.observer || cs.iocMarks.length > 0) {
     stopDomainObserver();
     clearDomainDecorations();
   }
+  lastPipelineSignature = '';
   return true;
 }
 
@@ -202,38 +328,71 @@ function flushPendingDomainScan(): void {
   }
   if (!supportsHighlightApi) {
     cs.pendingMutationRoots.clear();
+    pendingViewportPass = false;
     return;
   }
   const docRoot = document.body || document.documentElement;
   if (!docRoot) {
     cs.pendingMutationRoots.clear();
+    pendingViewportPass = false;
     return;
   }
+
+  const wantViewport = pendingViewportPass || cs.pendingMutationRoots.size === 0;
+  pendingViewportPass = false;
+
   if (cs.pendingMutationRoots.size === 0) {
     processVisibleTextIocs(docRoot);
     return;
   }
-  const roots = Array.from(cs.pendingMutationRoots);
+
+  const roots = filterConnectedRoots(Array.from(cs.pendingMutationRoots));
   cs.pendingMutationRoots.clear();
   const flushCount = Math.min(roots.length, MAX_MUTATION_ROOTS_PER_FLUSH);
-  for (let i = 0; i < flushCount; i++) {
+  let i = 0;
+  let scannedAny = false;
+  let stoppedForCapacity = false;
+
+  for (; i < flushCount; i++) {
     if (!canAcceptMoreMarksNow()) {
+      stoppedForCapacity = true;
       break;
     }
     const el = roots[i];
-    if (!el || el.nodeType !== Node.ELEMENT_NODE || !el.isConnected) {
+    if (!el || !el.isConnected) {
       continue;
     }
-    if (!docRoot.contains(el)) {
-      continue;
+    const pass = processVisibleTextIocs(el);
+    if (pass.scannedAny) {
+      scannedAny = true;
     }
-    processVisibleTextIocs(el);
+    if (pass.incomplete) {
+      // Re-queue this root and everything after it.
+      if (requeueUnprocessedRoots(cs.pendingMutationRoots, roots, i) > 0) {
+        scheduleDomainScan();
+      }
+      if (wantViewport) {
+        processVisibleTextIocs(docRoot);
+      }
+      return;
+    }
   }
-  if (roots.length > flushCount) {
-    for (let i = flushCount; i < roots.length; i++) {
-      cs.pendingMutationRoots.add(roots[i]!);
+
+  if (i < roots.length) {
+    const stillAtCapacity = stoppedForCapacity && !canAcceptMoreMarksNow();
+    const reschedule = shouldRescheduleAfterCapacityBail({
+      stopIndex: i,
+      scannedAny,
+      stillAtCapacity,
+    });
+    if (reschedule && requeueUnprocessedRoots(cs.pendingMutationRoots, roots, i) > 0) {
+      scheduleDomainScan();
     }
-    scheduleDomainScan();
+  }
+
+  // Scroll (or empty-pending) must still refresh viewport IoCs even with a backlog.
+  if (wantViewport) {
+    processVisibleTextIocs(docRoot);
   }
 }
 
@@ -259,6 +418,7 @@ function scheduleScrollDomainScan(): void {
   }
   cs.scrollScanDebounceTimer = window.setTimeout(() => {
     cs.scrollScanDebounceTimer = null;
+    pendingViewportPass = true;
     scheduleDomainScan();
   }, SCROLL_SCAN_DEBOUNCE_MS);
 }
@@ -290,15 +450,14 @@ function scheduleDomainScan(): void {
   cs.domainScanDebounceTimer = window.setTimeout(run, DOMAIN_SCAN_DEBOUNCE_MS);
 }
 
-function isOwnVtDecoration(node: Node): boolean {
-  if (!(node instanceof Element) || !node.hasAttribute) {
-    return false;
+function queueMutationRoot(el: Element): void {
+  if (isInsideOwnVtDecoration(el)) {
+    return;
   }
-  return (
-    node.hasAttribute(OVERLAY_ATTR) ||
-    node.hasAttribute(HOVER_CHIP_ATTR) ||
-    node.getAttribute('data-vt-domain-panel') === '1'
-  );
+  cs.pendingMutationRoots.add(el);
+  if (el.shadowRoot) {
+    observeShadowRoot(el.shadowRoot);
+  }
 }
 
 /** MutationObserver callback: queue changed subtrees and schedule scans. */
@@ -306,7 +465,7 @@ function onMutationForDomains(mutations: MutationRecord[]): void {
   let dirty = false;
   for (let i = 0; i < mutations.length; i++) {
     const m = mutations[i]!;
-    if (m.target instanceof Element && isOwnVtDecoration(m.target)) {
+    if (isInsideOwnVtDecoration(m.target)) {
       continue;
     }
     if (m.type === 'characterData') {
@@ -317,8 +476,8 @@ function onMutationForDomains(mutations: MutationRecord[]): void {
           removeMarksForTextNode(textNode);
         }
         const parent = textNode.parentElement;
-        if (parent && !isOwnVtDecoration(parent)) {
-          cs.pendingMutationRoots.add(parent);
+        if (parent && !isInsideOwnVtDecoration(parent)) {
+          queueMutationRoot(parent);
           dirty = true;
         }
       }
@@ -335,17 +494,18 @@ function onMutationForDomains(mutations: MutationRecord[]): void {
       }
       for (let j = 0; j < m.addedNodes.length; j++) {
         const node = m.addedNodes[j]!;
+        if (isInsideOwnVtDecoration(node)) {
+          continue;
+        }
         if (node.nodeType === Node.ELEMENT_NODE) {
-          if (isOwnVtDecoration(node)) {
-            continue;
-          }
-          cs.pendingMutationRoots.add(node as Element);
+          queueMutationRoot(node as Element);
+          attachShadowObservers(node);
           dirty = true;
         } else if (node.nodeType === Node.TEXT_NODE && node.parentElement) {
-          if (isOwnVtDecoration(node.parentElement)) {
+          if (isInsideOwnVtDecoration(node.parentElement)) {
             continue;
           }
-          cs.pendingMutationRoots.add(node.parentElement);
+          queueMutationRoot(node.parentElement);
           dirty = true;
         }
       }
@@ -362,6 +522,7 @@ export function stopDomainObserver(): void {
   cancelScrollScanDebounce();
   hideHoverChip();
   cs.pendingMutationRoots.clear();
+  pendingViewportPass = false;
   if (!cs.observer) {
     return;
   }
@@ -379,46 +540,60 @@ export function startDomainObserver(): void {
     return;
   }
   cs.pendingMutationRoots.clear();
+  pendingViewportPass = false;
   cancelScheduledDomainScan();
   ensureHighlights();
   const docRoot = document.body || document.documentElement;
   processVisibleTextIocs(docRoot);
   cs.observer = new MutationObserver(onMutationForDomains);
-  cs.observer.observe(document.documentElement || document.body, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-  });
+  const observeTarget = document.documentElement || document.body;
+  if (observeTarget) {
+    cs.observer.observe(observeTarget, OBSERVE_OPTS);
+  }
+  if (docRoot) {
+    attachShadowObservers(docRoot);
+  }
+  lastPipelineSignature = pipelineRestartSignature();
 }
 
-/** Start or stop observer based on settings and blacklist state. */
+/** Start or stop observer based on settings; avoid full restart for density/chip/theme. */
 export function applyContentIocSettings(): void {
   if (!cs.contentIocBadgesEnabled || shouldBlockOnPageIoc()) {
     stopDomainObserver();
     clearDomainDecorations();
+    lastPipelineSignature = '';
     return;
   }
   if (!supportsHighlightApi) {
     stopDomainObserver();
     clearDomainDecorations();
+    lastPipelineSignature = '';
     return;
   }
-  // Restart so kind / density / chip preference changes take effect immediately.
+
+  const nextSig = pipelineRestartSignature();
+  const observerRunning = !!cs.observer;
+  if (observerRunning && nextSig === lastPipelineSignature) {
+    applyPartialAppearancePrefs();
+    return;
+  }
+
   stopDomainObserver();
   clearAllMarks();
   hideHoverChip();
-  if (cs.contentIocChip === 'off') {
-    // Chip disabled — marks still paint; scan via context menu / panel only.
-  }
+  applyPartialAppearancePrefs();
   startDomainObserver();
 }
 
 /** Re-evaluate gate after in-page (SPA) URL changes. */
 function onPageUrlMaybeChanged(): void {
+  // Force restart signature mismatch so list gate re-evaluates for new URL.
+  lastPipelineSignature = '';
   applyContentIocSettings();
 }
 
 let historyHooksBound = false;
+let uiListenersBound = false;
 
 function patchHistoryNavigationHooks(): void {
   if (historyHooksBound) {
@@ -441,6 +616,10 @@ function patchHistoryNavigationHooks(): void {
 
 /** Register global listeners for panel close, hover chip, and scroll rescan. */
 export function registerContentUiListeners(): void {
+  if (uiListenersBound) {
+    return;
+  }
+  uiListenersBound = true;
   registerHoverChipListeners();
   patchHistoryNavigationHooks();
 
@@ -451,10 +630,12 @@ export function registerContentUiListeners(): void {
     }
   });
 
+  // Single capture-phase scroll handler (chip hide + panel hide + rescan).
   document.addEventListener(
     'scroll',
     () => {
       hideDomainPanel();
+      hideHoverChip();
       scheduleScrollDomainScan();
     },
     true,
@@ -467,13 +648,7 @@ export function registerContentUiListeners(): void {
         return;
       }
       const t = e.target;
-      if (!(t instanceof Element)) {
-        return;
-      }
-      if (
-        t.closest('[data-vt-domain-panel="1"]') ||
-        t.closest(`[${HOVER_CHIP_ATTR}="1"]`)
-      ) {
+      if (t instanceof Node && isInsideOwnVtDecoration(t)) {
         return;
       }
       hideDomainPanel();
@@ -481,4 +656,3 @@ export function registerContentUiListeners(): void {
     true,
   );
 }
-

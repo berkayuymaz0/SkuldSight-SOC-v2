@@ -1,5 +1,6 @@
 // Resolve which IocMark sits under a viewport point (hover / click hit-test).
 
+import { isInsideOwnVtDecoration } from '@/content/own-ui';
 import { cs, type IocMark } from '@/content/state';
 
 type CaretPositionLike = {
@@ -98,29 +99,90 @@ export function pointHitsMarkRect(mark: IocMark, x: number, y: number): boolean 
   return false;
 }
 
+function topMeaningfulElementAt(x: number, y: number): Element | null {
+  if (typeof document === 'undefined') {
+    return null;
+  }
+  const doc = document as Document & {
+    elementsFromPoint?: (x: number, y: number) => Element[];
+    elementFromPoint?: (x: number, y: number) => Element | null;
+  };
+  try {
+    if (typeof doc.elementsFromPoint === 'function') {
+      const stack = doc.elementsFromPoint(x, y);
+      for (let i = 0; i < stack.length; i++) {
+        const el = stack[i]!;
+        if (isInsideOwnVtDecoration(el)) {
+          continue;
+        }
+        return el;
+      }
+      return null;
+    }
+    if (typeof doc.elementFromPoint === 'function') {
+      const top = doc.elementFromPoint(x, y);
+      if (!top || isInsideOwnVtDecoration(top)) {
+        return null;
+      }
+      return top;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * True when the topmost non-own element at (x,y) lies on the mark text node's
+ * ancestor chain (covers nested spans / wrapping anchors; rejects covering siblings).
+ */
+export function isMarkTopmostAtPoint(mark: IocMark, x: number, y: number): boolean {
+  if (typeof document === 'undefined') {
+    return true;
+  }
+  const top = topMeaningfulElementAt(x, y);
+  if (!top) {
+    // Empty / only own UI — keep geometry hit.
+    return true;
+  }
+  let n: Node | null = mark.textNode;
+  while (n) {
+    if (n === top) {
+      return true;
+    }
+    n = n.parentNode;
+  }
+  return false;
+}
+
 /**
  * Hit-test IoC marks under a viewport point.
- * Prefer geometry (range client rects) — reliable on nested SPA markup where
- * caretPositionFromPoint often returns an Element, not a Text node.
- * Fall back to caret → text-offset mapping when geometry misses.
+ * Prefer geometry (reliable on nested SPA markup); trust caret only when it
+ * returns a real Text node (skip Element-caret heuristics as primary hit).
  */
 export function markAtPoint(x: number, y: number): IocMark | null {
   if (cs.iocMarks.length === 0) {
     return null;
   }
+
   for (let i = 0; i < cs.iocMarks.length; i++) {
     const mark = cs.iocMarks[i]!;
-    if (pointHitsMarkRect(mark, x, y)) {
-      return mark;
+    if (!pointHitsMarkRect(mark, x, y)) {
+      continue;
     }
+    if (!isMarkTopmostAtPoint(mark, x, y)) {
+      continue;
+    }
+    return mark;
   }
+
   const caret = caretAtPoint(x, y);
-  if (!caret) {
+  if (!caret || !(caret.offsetNode instanceof Text)) {
     return null;
   }
-  const resolved = resolveCaretToText(caret);
-  if (!resolved) {
-    return null;
+  const byCaret = findMarkAtTextOffset(caret.offsetNode, caret.offset);
+  if (byCaret && isMarkTopmostAtPoint(byCaret, x, y)) {
+    return byCaret;
   }
-  return findMarkAtTextOffset(resolved.textNode, resolved.offset);
+  return null;
 }

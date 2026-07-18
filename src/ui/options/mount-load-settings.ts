@@ -42,6 +42,8 @@ import {
   setPageIocListsFromStorage,
   refreshPageIocListsI18n,
   setPageIocAppearanceFromStorage,
+  syncPageIocControlsEnabled,
+  syncPageIocRequirementCallout,
 } from './settings';
 
 /** Sayfa açılışında storage'dan tüm ayarları okuyup UI'ya uygular. */
@@ -123,6 +125,8 @@ export async function loadInitialSettings(): Promise<void> {
     chip: data.vtContentIocChip,
   });
   refreshPageIocListsI18n();
+  syncPageIocControlsEnabled(data.vtContentIocBadges !== false);
+  syncPageIocRequirementCallout();
   if (dom.heimdallEnabled) {
     dom.heimdallEnabled.checked = isHeimdallEnabled(data[STORAGE_KEYS.heimdallEnabled]);
   }

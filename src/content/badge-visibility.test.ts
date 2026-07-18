@@ -146,6 +146,16 @@ describe('mark lifecycle', () => {
     expect(c.state).toBe('pending');
   });
 
+  it('resetAllMarkStatesToPending restores verdict colors', async () => {
+    const { resetAllMarkStatesToPending } = await import('@/content/highlight/marks');
+    const a = mockMark({ value: 'evil.io', state: 'malicious' });
+    const b = mockMark({ value: 'ok.io', state: 'clean' });
+    cs.iocMarks.push(a, b);
+    resetAllMarkStatesToPending();
+    expect(a.state).toBe('pending');
+    expect(b.state).toBe('pending');
+  });
+
   it('pruneDetachedMarks removes disconnected text nodes', () => {
     const live = mockMark({
       textNode: { isConnected: true } as Text,
@@ -258,20 +268,79 @@ describe('isPointerOverChipAffordance', () => {
 describe('pointHitsMarkRect / markAtPoint', () => {
   afterEach(() => {
     clearAllMarks();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('hits a mark via range client rects without caret API', async () => {
     const { markAtPoint, pointHitsMarkRect } = await import('@/content/highlight/hit-test');
+    const parent = {} as Element;
+    const textNode = {
+      isConnected: true,
+      parentElement: parent,
+      parentNode: parent,
+    } as unknown as Text;
     const mark = mockMark({
       value: 'evil.io',
+      textNode,
       range: {
         getClientRects: () => [mockRect(40, 40, 80, 14)],
       } as unknown as Range,
     });
     cs.iocMarks.push(mark);
+    vi.stubGlobal('document', {
+      elementFromPoint: () => parent,
+      elementsFromPoint: () => [parent],
+      caretPositionFromPoint: undefined,
+      caretRangeFromPoint: undefined,
+    });
     expect(pointHitsMarkRect(mark, 50, 45)).toBe(true);
     expect(pointHitsMarkRect(mark, 10, 10)).toBe(false);
     expect(markAtPoint(50, 45)?.value).toBe('evil.io');
     expect(markAtPoint(10, 10)).toBeNull();
+  });
+
+  it('accepts nested span / wrapping anchor as topmost', async () => {
+    const { isMarkTopmostAtPoint } = await import('@/content/highlight/hit-test');
+    const anchor = {} as Element;
+    const span = { parentNode: anchor, parentElement: anchor } as unknown as Element;
+    const textNode = {
+      isConnected: true,
+      parentElement: span,
+      parentNode: span,
+    } as unknown as Text;
+    const mark = mockMark({ textNode, value: 'evil.io' });
+    vi.stubGlobal('document', {
+      elementsFromPoint: () => [anchor],
+      elementFromPoint: () => anchor,
+    });
+    expect(isMarkTopmostAtPoint(mark, 10, 10)).toBe(true);
+  });
+
+  it('rejects covering sibling overlays inside the text parent', async () => {
+    const { markAtPoint, isMarkTopmostAtPoint } = await import('@/content/highlight/hit-test');
+    const parent = {} as Element;
+    const textNode = {
+      isConnected: true,
+      parentElement: parent,
+      parentNode: parent,
+    } as unknown as Text;
+    const siblingOverlay = { parentNode: parent, parentElement: parent } as unknown as Element;
+    const mark = mockMark({
+      value: 'evil.io',
+      textNode,
+      range: {
+        getClientRects: () => [mockRect(40, 40, 80, 14)],
+      } as unknown as Range,
+    });
+    cs.iocMarks.push(mark);
+    vi.stubGlobal('document', {
+      elementsFromPoint: () => [siblingOverlay],
+      elementFromPoint: () => siblingOverlay,
+      caretPositionFromPoint: undefined,
+      caretRangeFromPoint: undefined,
+    });
+    expect(isMarkTopmostAtPoint(mark, 50, 45)).toBe(false);
+    expect(markAtPoint(50, 45)).toBeNull();
   });
 });

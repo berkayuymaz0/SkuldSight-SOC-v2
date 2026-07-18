@@ -71,6 +71,7 @@ export function ensureHoverChip(): HTMLButtonElement {
   btn.addEventListener('pointerleave', () => {
     scheduleHideChip();
   });
+  // Light DOM mount keeps hover chip positioning and event targeting reliable.
   document.documentElement.appendChild(btn);
   cs.hoverChip = btn;
   return btn;
@@ -216,6 +217,11 @@ function onPointerMove(ev: MouseEvent): void {
   if (!cs.contentIocBadgesEnabled || cs.contentIocChip === 'off' || cs.iocMarks.length === 0) {
     return;
   }
+  // Keep chip while the pointer is on/near it (gap between mark text and button).
+  if (isPointerOverChipAffordance(ev.clientX, ev.clientY)) {
+    cancelHideChip();
+    return;
+  }
   const target = ev.target;
   if (target instanceof Element && target.closest(`[${HOVER_CHIP_ATTR}="1"]`)) {
     cancelHideChip();
@@ -236,20 +242,13 @@ function onPointerMove(ev: MouseEvent): void {
   });
 }
 
-/** Bind document listeners for hover chip (idempotent). */
+/** Bind document listeners for hover chip (idempotent). Scroll hide is in observe. */
 export function registerHoverChipListeners(): void {
   if (listenersBound) {
     return;
   }
   listenersBound = true;
   document.addEventListener('mousemove', onPointerMove, { passive: true });
-  document.addEventListener(
-    'scroll',
-    () => {
-      hideHoverChip();
-    },
-    true,
-  );
 }
 
 /** Tear down chip DOM and timers. */

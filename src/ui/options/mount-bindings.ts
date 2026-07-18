@@ -74,6 +74,8 @@ import {
   getPageIocAppearancePayload,
   hasAnyPageIocKindEnabled,
   setPageIocAppearanceFromStorage,
+  syncPageIocControlsEnabled,
+  syncPageIocRequirementCallout,
 } from './settings';
 
 function scheduleAnalyticsRefresh(force?: boolean): void {
@@ -199,6 +201,7 @@ function bindStorageListener(): void {
     }
     if (changes.vtContentIocBadges && dom.contentIocBadges) {
       dom.contentIocBadges.checked = changes.vtContentIocBadges.newValue !== false;
+      syncPageIocControlsEnabled(dom.contentIocBadges.checked);
       resetFormDirtyState('page-badges-form');
     }
     const scanFullUrlsChange = changes[STORAGE_KEYS.scanFullUrls];
@@ -395,11 +398,19 @@ function bindForms(): void {
       showToast(t('toastPageIocKindsEmpty'), 'warn');
       return;
     }
+    const listPayload = getPageIocListPayload();
+    if (
+      listPayload.vtContentIocListMode === 'whitelist' &&
+      !String(listPayload.vtDomainBadgeWhitelist || '').trim()
+    ) {
+      showToast(t('toastPageIocWhitelistEmpty'), 'warn');
+      return;
+    }
     const submitBtn = dom.pageBadgesForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
     setButtonBusy(submitBtn, true);
     void storageSet({
       vtContentIocBadges: dom.contentIocBadges ? dom.contentIocBadges.checked : true,
-      ...getPageIocListPayload(),
+      ...listPayload,
       ...getPageIocAppearancePayload(),
     })
       .then(() => {
@@ -409,6 +420,12 @@ function bindForms(): void {
       .catch(() => showToast(chromeErrorMessage(t('toastErrPageBadgesSave')), 'error'))
       .finally(() => setButtonBusy(submitBtn, false));
   });
+
+  dom.contentIocBadges?.addEventListener('change', () => {
+    syncPageIocControlsEnabled(!!dom.contentIocBadges?.checked);
+  });
+  syncPageIocControlsEnabled(dom.contentIocBadges ? dom.contentIocBadges.checked : true);
+  syncPageIocRequirementCallout();
 
   dom.heimdallForm?.addEventListener('submit', (e) => {
     e.preventDefault();

@@ -90,3 +90,33 @@ export function hasAnyPageIocKindEnabled(): boolean {
   const kinds = getPageIocAppearancePayload().vtContentIocKinds;
   return kinds.ip || kinds.domain || kinds.url || kinds.file;
 }
+
+/** Disable appearance + lists controls when the master toggle is off. */
+export function syncPageIocControlsEnabled(masterEnabled: boolean): void {
+  const appearance = document.querySelector('.card-page-ioc-appearance');
+  const lists = document.querySelector('.card-page-ioc-lists');
+  for (const card of [appearance, lists]) {
+    if (!(card instanceof HTMLElement)) {
+      continue;
+    }
+    card.toggleAttribute('data-disabled', !masterEnabled);
+    const controls = card.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>(
+      'input, select, button',
+    );
+    for (const el of controls) {
+      el.disabled = !masterEnabled;
+    }
+  }
+}
+
+/** Show/hide Highlight API + HTTPS requirement callout. */
+export function syncPageIocRequirementCallout(): void {
+  const el = document.getElementById('page-ioc-requirement-callout');
+  if (!el) {
+    return;
+  }
+  const supports =
+    typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined';
+  el.hidden = supports;
+}
+

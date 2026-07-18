@@ -224,3 +224,10 @@ export function clearAllMarks(): void {
   cs.iocMarks.length = 0;
   clearAllHighlights();
 }
+
+/** Move every painted mark back to pending (e.g. after CLEAR_SCAN_CACHE). */
+export function resetAllMarkStatesToPending(): void {
+  for (let i = 0; i < cs.iocMarks.length; i++) {
+    moveMarkState(cs.iocMarks[i]!, 'pending');
+  }
+}

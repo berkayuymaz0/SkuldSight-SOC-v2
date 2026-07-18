@@ -137,14 +137,19 @@ Release öncesi veya güvenlik değişikliği sonrası:
 - [ ] HTTPS sayfada IoC highlight görünüyor (Options'ta etkin, Chrome 105+)
 - [ ] Hover chip tıklaması tarama başlatıyor
 - [ ] Blacklist / whitelist modları ve sayfa listesi çalışıyor
+- [ ] Density / chip ayarları kaydedilince flicker olmadan uygulanıyor
+- [ ] Options → Clear scan cache sonrası highlight renkleri pending'e dönüyor
 - [ ] Rate limit aşımında hata (`errorContentScanRateLimit`)
 
 ### Options
 
 - [ ] VT API key kaydetme ve `TEST_VT_CONNECTION` (Integrations → VirusTotal)
 - [ ] Abuse API key kaydetme ve `TEST_ABUSE_CONNECTION` (Integrations → AbuseIPDB)
+- [ ] On-page IOC: kinds / density / chip / list mode kaydı (`#page-badges`)
+- [ ] Master toggle kapalıyken appearance/lists disabled
+- [ ] Whitelist + boş liste kaydı engelleniyor
 - [ ] Rate limit yapılandırması kaydediliyor (General → Behavior)
-- [ ] Sekme geçişi ve hash deep link (`#integrations/vt`, `#general`) çalışıyor
+- [ ] Sekme geçişi ve hash deep link (`#integrations/vt`, `#page-badges`, `#general`) çalışıyor
 - [ ] Popup ayarlar düğmesi options sayfasını açıyor
 - [ ] Dil değişikliği (EN/TR) popup'a yansıyor
 

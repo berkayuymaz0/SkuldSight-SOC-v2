@@ -7,9 +7,9 @@ import {
   type ContentIocKind,
   type ContentScanResult,
 } from '@/content/state';
-import { clearAllMarks } from '@/content/highlight/marks';
+import { clearAllMarks, resetAllMarkStatesToPending } from '@/content/highlight/marks';
 import { disposeHighlights } from '@/content/highlight/registry';
-import { disposeHoverChip } from '@/content/highlight/hover-chip';
+import { disposeHoverChip, hideHoverChip } from '@/content/highlight/hover-chip';
 
 /** Panel başlığında gösterilecek IoC etiketini kısaltır (hash ve uzun URL'ler için). */
 export function panelDisplayLabel(iocKind: ContentIocKind, value: string): string {
@@ -23,7 +23,7 @@ export function panelDisplayLabel(iocKind: ContentIocKind, value: string): strin
   return v;
 }
 
-/** Detay paneli DOM öğesini oluşturur veya mevcut olanı döndürür (sayfa köküne eklenir). */
+/** Detay paneli DOM öğesini oluşturur veya mevcut olanı döndürür. */
 export function ensureDomainPanel(): HTMLDivElement {
   if (cs.domainPanel && cs.domainPanel.isConnected) {
     return cs.domainPanel;
@@ -100,8 +100,14 @@ export function inlineScanCacheSet(key: string, value: ContentScanResult): void 
   }
 }
 
-/** CLEAR_SCAN_CACHE / Heimdall sonrası sayfa içi verdict cache'ini sıfırlar. */
+/**
+ * CLEAR_SCAN_CACHE / Heimdall sonrası sayfa içi verdict cache'ini sıfırlar
+ * ve painted mark renklerini pending'e çeker.
+ */
 export function clearInlineScanCache(): void {
   cs.inlineScanCache.clear();
   cs.inlineScanGeneration += 1;
+  resetAllMarkStatesToPending();
+  hideDomainPanel();
+  hideHoverChip();
 }
