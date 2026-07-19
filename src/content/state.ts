@@ -1,7 +1,8 @@
 // Shared runtime state for content-script IoC marking pipeline.
 
-import type { CopySummaryFields } from '@/shared/ioc';
+import type { CopySummaryConfig } from '@/shared/summary';
 import type { SummaryPayload } from '@/shared/summary';
+import type { ScanPresentationView } from '@/shared/scan/presentation';
 import type { ContentIocKind } from '@/core/ioc/extract/types';
 import type { IocMarkState } from '@/content/highlight/registry';
 
@@ -21,6 +22,13 @@ export interface AbusePanelData {
   abuseLink?: string;
 }
 
+export interface UsomPanelData {
+  ok?: boolean;
+  listed?: boolean;
+  applicable?: boolean;
+  error?: string;
+}
+
 export interface ContentScanResult extends SummaryPayload {
   stats?: SummaryPayload['stats'] & {
     harmless?: number;
@@ -28,8 +36,15 @@ export interface ContentScanResult extends SummaryPayload {
     failure?: number;
   };
   abuseipdb?: AbusePanelData;
+  usom?: UsomPanelData;
   threatSeverity?: { level?: string };
   analysisFreshness?: { days?: number | null };
+  asyncPeersPending?: boolean;
+  presentation?: ScanPresentationView;
+  peerSlots?: Record<
+    string,
+    { status?: string; signals?: unknown; detail?: unknown; error?: string }
+  >;
 }
 
 export const HOVER_CHIP_ATTR = 'data-vt-ioc-chip';
@@ -97,7 +112,7 @@ export const cs = {
   contentTheme: 'dark' as 'dark' | 'light',
   /** False until settings load so we never paint before user preference is known. */
   contentIocBadgesEnabled: false,
-  contentCopySummaryFields: null as CopySummaryFields | null,
+  contentCopySummaryConfig: null as CopySummaryConfig | null,
   panelLastScanResult: null as ContentScanResult | null,
   pendingMutationRoots: new Set<Element>(),
 };

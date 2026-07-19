@@ -291,11 +291,19 @@ html[data-theme='light'] .result-ioc {
 }
 
 html[data-theme='light'] .result-card[data-level='malicious'] .result-ioc::before {
-  background: rgba(220, 38, 38, 0.72);
+  background: var(--sev-malicious);
 }
 
 html[data-theme='light'] .result-card[data-level='suspicious'] .result-ioc::before {
-  background: rgba(217, 119, 6, 0.72);
+  background: var(--sev-suspicious);
+}
+
+html[data-theme='light'] .result-card[data-level='clean'] .result-ioc::before {
+  background: var(--sev-clean);
+}
+
+html[data-theme='light'] .result-card[data-level='neutral'] .result-ioc::before {
+  background: var(--sev-neutral);
 }
 
 html[data-theme='light'] .result-collapsible-summary {
@@ -309,39 +317,50 @@ html[data-theme="light"] .recent-item:hover {
 
 html[data-theme="light"] .result-card[data-level='malicious'] .result-surface-icon {
   color: #b91c1c;
-  background: rgba(248, 113, 113, 0.14);
-  border-color: rgba(220, 38, 38, 0.28);
+  background: var(--malicious-bg);
+  border-color: color-mix(in srgb, var(--sev-malicious) 30%, transparent);
 }
 
 html[data-theme="light"] .result-card[data-level='suspicious'] .result-surface-icon {
   color: #b45309;
-  background: rgba(251, 191, 36, 0.16);
-  border-color: rgba(217, 119, 6, 0.28);
+  background: var(--suspicious-bg);
+  border-color: color-mix(in srgb, var(--sev-suspicious) 30%, transparent);
 }
 
-html[data-theme="light"] .result-card[data-level='clean'] .result-surface-icon,
+html[data-theme="light"] .result-card[data-level='clean'] .result-surface-icon {
+  color: #047857;
+  background: var(--clean-bg);
+  border-color: color-mix(in srgb, var(--sev-clean) 30%, transparent);
+}
+
 html[data-theme="light"] .result-card[data-level='neutral'] .result-surface-icon {
-  color: #1d4ed8;
-  background: rgba(59, 130, 246, 0.1);
-  border-color: rgba(37, 99, 235, 0.22);
+  color: #475569;
+  background: var(--neutral-bg);
+  border-color: color-mix(in srgb, var(--sev-neutral) 30%, transparent);
 }
 
 html[data-theme="light"] .result-verdict.is-malicious {
   color: #b91c1c;
-  background: rgba(248, 113, 113, 0.18);
-  border-color: rgba(220, 38, 38, 0.28);
+  background: var(--malicious-bg);
+  border-color: color-mix(in srgb, var(--sev-malicious) 30%, transparent);
 }
 
 html[data-theme="light"] .result-verdict.is-suspicious {
   color: #b45309;
-  background: rgba(251, 191, 36, 0.2);
-  border-color: rgba(217, 119, 6, 0.28);
+  background: var(--suspicious-bg);
+  border-color: color-mix(in srgb, var(--sev-suspicious) 30%, transparent);
 }
 
 html[data-theme="light"] .result-verdict.is-clean {
   color: #047857;
-  background: rgba(52, 211, 153, 0.16);
-  border-color: rgba(5, 150, 105, 0.28);
+  background: var(--clean-bg);
+  border-color: color-mix(in srgb, var(--sev-clean) 30%, transparent);
+}
+
+html[data-theme="light"] .result-verdict.is-neutral {
+  color: var(--muted);
+  background: var(--neutral-bg);
+  border-color: color-mix(in srgb, var(--sev-neutral) 30%, transparent);
 }
 
 html[data-theme="light"] .result-chart-bar {
@@ -376,36 +395,61 @@ html[data-theme="light"] .result-threat-card--abuse {
   border-color: rgba(185, 28, 28, 0.2);
 }
 
-html[data-theme="light"] .result-threat-card--heimdall {
-  background: linear-gradient(160deg, rgba(255, 251, 235, 0.92), rgba(254, 243, 199, 0.78));
-  box-shadow:
-    0 0 0 1px rgba(217, 119, 6, 0.18) inset,
-    0 8px 22px rgba(180, 83, 9, 0.14),
-    0 0 26px rgba(245, 158, 11, 0.16);
-}
-
-html[data-theme="light"] .result-threat-card--heimdall::after {
-  background: linear-gradient(165deg, rgba(255, 253, 245, 0.98), rgba(254, 243, 199, 0.94));
-  border-color: rgba(217, 119, 6, 0.22);
-}
-
-html[data-theme="light"] .result-threat-card--heimdall .result-provider-title {
-  color: #92400e;
-  text-shadow: none;
-}
-
-html[data-theme="light"] .heimdall-score-meter {
-  background: rgba(255, 255, 255, 0.72);
-  border-color: rgba(217, 119, 6, 0.24);
-}
-
-html[data-theme="light"] .heimdall-score-track {
-  background: rgba(254, 243, 199, 0.65);
-  border-color: rgba(217, 119, 6, 0.28);
+html[data-theme="light"] .result-threat-card--usom {
+  background: rgba(255, 247, 237, 0.72);
+  border-color: rgba(194, 65, 12, 0.22);
 }
 
 html[data-theme="light"] .result-provider-pill {
   background: rgba(255, 255, 255, 0.85);
+}
+
+html[data-theme="light"] .result-provider-pill.is-malicious {
+  color: #b91c1c;
+  background: var(--malicious-bg);
+  border-color: color-mix(in srgb, var(--sev-malicious) 30%, transparent);
+}
+
+html[data-theme="light"] .result-provider-pill.is-suspicious {
+  color: #b45309;
+  background: var(--suspicious-bg);
+  border-color: color-mix(in srgb, var(--sev-suspicious) 30%, transparent);
+}
+
+html[data-theme="light"] .result-provider-pill.is-clean {
+  color: #047857;
+  background: var(--clean-bg);
+  border-color: color-mix(in srgb, var(--sev-clean) 30%, transparent);
+}
+
+html[data-theme="light"] .result-provider-pill.is-neutral {
+  color: var(--muted);
+  background: var(--neutral-bg);
+  border-color: color-mix(in srgb, var(--sev-neutral) 25%, transparent);
+}
+
+html[data-theme="light"] .result-hero-chip.is-severity.is-sev-malicious {
+  color: #b91c1c;
+  background: var(--malicious-bg);
+  border-color: color-mix(in srgb, var(--sev-malicious) 30%, transparent);
+}
+
+html[data-theme="light"] .result-hero-chip.is-severity.is-sev-suspicious {
+  color: #b45309;
+  background: var(--suspicious-bg);
+  border-color: color-mix(in srgb, var(--sev-suspicious) 30%, transparent);
+}
+
+html[data-theme="light"] .result-hero-chip.is-severity.is-sev-clean {
+  color: #047857;
+  background: var(--clean-bg);
+  border-color: color-mix(in srgb, var(--sev-clean) 30%, transparent);
+}
+
+html[data-theme="light"] .result-hero-chip.is-severity.is-sev-neutral {
+  color: var(--muted);
+  background: var(--neutral-bg);
+  border-color: color-mix(in srgb, var(--sev-neutral) 25%, transparent);
 }
 
 html[data-theme="light"] .abuse-stat-cell {

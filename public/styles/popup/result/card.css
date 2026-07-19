@@ -95,21 +95,26 @@ html[data-surface='sidepanel'] .result-hero-body {
 
 .result-card[data-level='malicious'] .result-surface-icon {
   color: #fecaca;
-  background: rgba(248, 113, 113, 0.14);
-  border-color: rgba(248, 113, 113, 0.32);
+  background: var(--malicious-bg);
+  border-color: color-mix(in srgb, var(--sev-malicious) 35%, transparent);
 }
 
 .result-card[data-level='suspicious'] .result-surface-icon {
   color: #fde68a;
-  background: rgba(251, 191, 36, 0.12);
-  border-color: rgba(251, 191, 36, 0.3);
+  background: var(--suspicious-bg);
+  border-color: color-mix(in srgb, var(--sev-suspicious) 35%, transparent);
 }
 
-.result-card[data-level='clean'] .result-surface-icon,
-.result-card[data-level='neutral'] .result-surface-icon {
+.result-card[data-level='clean'] .result-surface-icon {
   color: #a7f3d0;
-  background: rgba(16, 185, 129, 0.14);
-  border-color: rgba(52, 211, 153, 0.25);
+  background: var(--clean-bg);
+  border-color: color-mix(in srgb, var(--sev-clean) 35%, transparent);
+}
+
+.result-card[data-level='neutral'] .result-surface-icon {
+  color: #cbd5e1;
+  background: var(--neutral-bg);
+  border-color: color-mix(in srgb, var(--sev-neutral) 35%, transparent);
 }
 
 .result-verdict {
@@ -128,26 +133,26 @@ html[data-surface='sidepanel'] .result-hero-body {
 
 .result-verdict.is-malicious {
   color: #fecaca;
-  background: rgba(248, 113, 113, 0.14);
-  border-color: rgba(248, 113, 113, 0.35);
+  background: var(--malicious-bg);
+  border-color: color-mix(in srgb, var(--sev-malicious) 40%, transparent);
 }
 
 .result-verdict.is-suspicious {
   color: #fde68a;
-  background: rgba(251, 191, 36, 0.12);
-  border-color: rgba(251, 191, 36, 0.32);
+  background: var(--suspicious-bg);
+  border-color: color-mix(in srgb, var(--sev-suspicious) 40%, transparent);
 }
 
 .result-verdict.is-clean {
   color: #a7f3d0;
-  background: rgba(52, 211, 153, 0.12);
-  border-color: rgba(52, 211, 153, 0.32);
+  background: var(--clean-bg);
+  border-color: color-mix(in srgb, var(--sev-clean) 40%, transparent);
 }
 
 .result-verdict.is-neutral {
   color: var(--muted);
-  background: rgba(148, 163, 184, 0.1);
-  border-color: rgba(148, 163, 184, 0.22);
+  background: var(--neutral-bg);
+  border-color: color-mix(in srgb, var(--sev-neutral) 35%, transparent);
 }
 
 .result-ioc {
@@ -191,16 +196,19 @@ html[data-surface='sidepanel'] .result-hero-body {
 }
 
 .result-card[data-level='malicious'] .result-ioc::before {
-  background: rgba(248, 113, 113, 0.85);
+  background: var(--sev-malicious);
 }
 
 .result-card[data-level='suspicious'] .result-ioc::before {
-  background: rgba(251, 191, 36, 0.85);
+  background: var(--sev-suspicious);
 }
 
-.result-card[data-level='clean'] .result-ioc::before,
+.result-card[data-level='clean'] .result-ioc::before {
+  background: var(--sev-clean);
+}
+
 .result-card[data-level='neutral'] .result-ioc::before {
-  background: rgba(52, 211, 153, 0.55);
+  background: var(--sev-neutral);
 }
 
 .result-kind {

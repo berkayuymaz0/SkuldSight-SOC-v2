@@ -51,7 +51,7 @@ Minimum Chrome sürümü: **105** (`wxt.config.ts`).
 
 | Servis | Kullanım |
 |--------|----------|
-| VirusTotal v3 | `https://www.virustotal.com` — birincil IoC tarama |
+| VirusTotal v3 | `https://www.virustotal.com` — peer IoC tarama (sync) |
 | AbuseIPDB | `https://api.abuseipdb.com` — IP zenginleştirme |
 | RSS feed'ler | Cyberscoop, BleepingComputer, FeedBurner, The Hacker News, SecurityWeek, KrebsOnSecurity |
 | USOM | `https://siberguvenlik.gov.tr` — resmi uyarılar (News) + zararlı adres zenginleştirmesi |
@@ -94,7 +94,7 @@ src/
 │   ├── scoring/          # Heimdall motoru
 │   └── schemas/          # Zod şemaları
 ├── services/
-│   ├── scan/             # orchestrator, presets-runtime, reanalyze, ip-providers
+│   ├── scan/             # orchestrator, fan-out, compose, result, payload, reanalyze
 │   ├── feeds/            # rss, news/, alarms, cache (USOM incident = news kaynağı)
 │   ├── integrations/     # vt/, abuse/, usom/ (zararlı bağlantı), _template/
 │   ├── rate-limiter/     # Throttle + scan kuyruğu
@@ -104,7 +104,7 @@ src/
 │   ├── storage-gateway.ts  # UI/messaging storage köprüsü
 │   ├── ui-icons.ts         # SVG ikon fabrikası (popup + hover chip)
 │   ├── ui-toast.ts         # Ortak toast API
-│   └── summary/            # Kopyalanabilir özet metni, applyI18n()
+│   └── summary/            # Copy summary (profil/contributor) + applyI18n()
 ├── i18n/
 │   └── messages/         # en.ts, tr.ts
 ├── ui/

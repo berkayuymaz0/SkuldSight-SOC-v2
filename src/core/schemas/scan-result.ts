@@ -53,29 +53,9 @@ export const scanResultSchema = z.object({
   error: z.string().optional(),
 });
 
-export type ScanResult = z.infer<typeof scanResultSchema>;
+export type FlatScanResult = z.infer<typeof scanResultSchema>;
+/** @deprecated Use FlatScanResult — peer model is services/scan ScanResult. */
+export type ScanResult = FlatScanResult;
 export type Verdict = z.infer<typeof verdictSchema>;
 export type ThreatLevel = z.infer<typeof threatLevelSchema>;
 export type VtStats = z.infer<typeof vtStatsSchema>;
-
-export const enrichUsomForIocPayloadSchema = z.object({
-  ioc: z.string().min(1),
-  iocKind: z.enum(['ip', 'domain', 'url']),
-  threatLevel: threatLevelSchema.optional(),
-  threatLevelVt: threatLevelSchema.optional(),
-  stats: vtStatsSchema.optional(),
-  abuseipdb: abuseEnrichmentSchema.optional(),
-});
-
-export const enrichUsomResponseSchema = z.object({
-  ok: z.boolean(),
-  usom: usomLookupSchema.optional(),
-  threatLevel: threatLevelSchema.optional(),
-  threatLevelUsom: threatLevelSchema.optional(),
-  threatLevelVt: threatLevelSchema.optional(),
-  customVerdict: verdictSchema.optional(),
-  error: z.string().optional(),
-});
-
-export type EnrichUsomForIocPayload = z.infer<typeof enrichUsomForIocPayloadSchema>;
-export type EnrichUsomResponse = z.infer<typeof enrichUsomResponseSchema>;

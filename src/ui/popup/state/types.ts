@@ -14,6 +14,7 @@ export const VT_NEWS_FETCHED_AT_KEY = STORAGE_KEYS.newsFetchedAt;
 export const POPUP_ACTIVE_TAB_KEY = STORAGE_KEYS.popupActiveTab;
 export const CONTEXT_SCAN_RESULT_KEY = STORAGE_KEYS.contextScanResult;
 export const COPY_SUMMARY_FIELDS_KEY = STORAGE_KEYS.copySummaryFields;
+export const COPY_SUMMARY_CONFIG_KEY = STORAGE_KEYS.copySummaryConfig;
 export const SCAN_PRESET_KEY = STORAGE_KEYS.scanPreset;
 export const SCAN_PRESETS_KEY = STORAGE_KEYS.scanPresets;
 
@@ -140,7 +141,7 @@ export interface PopupChromeUiState {
   lastMascotBubbleIndex: number;
   nextBubbleKind: 'humor' | 'technical';
   nextTechnicalCategoryIndex: number;
-  copySummaryFields: import('@/shared').CopySummaryFields | null;
+  copySummaryConfig: import('@/shared').CopySummaryConfig | null;
 }
 
 /** Popup modüllerinin paylaştığı birleşik durum tipi. */
@@ -177,6 +178,11 @@ export interface PopupDom {
   resultIoc: HTMLElement | null;
   resultVerdict: HTMLElement | null;
   resultThreatDashboard: HTMLElement | null;
+  resultPeerSlots: HTMLElement | null;
+  resultProvenanceRail: HTMLElement | null;
+  resultTrustHint: HTMLElement | null;
+  resultFreshnessL0: HTMLElement | null;
+  resultFootLinks: HTMLElement | null;
   resultChart: HTMLElement | null;
   resultChartRatio: HTMLElement | null;
   resultChartBar: HTMLElement | null;
@@ -214,12 +220,6 @@ export interface PopupDom {
   resultRelDetails: HTMLDetailsElement | null;
   resultMitreDetails: HTMLDetailsElement | null;
   resultDetailsCollapsible: HTMLDetailsElement | null;
-  resultCustomVerdictCard: HTMLElement | null;
-  resultCustomVerdictPill: HTMLElement | null;
-  resultCustomVerdictBlock: HTMLElement | null;
-  resultCustomVerdictMeta: HTMLElement | null;
-  resultCustomVerdictReasons: HTMLUListElement | null;
-  resultCustomVerdictEmpty: HTMLElement | null;
   resultLiveAnnounce: HTMLElement | null;
   resultHeroSubline: HTMLElement | null;
   resultHeroTags: HTMLElement | null;

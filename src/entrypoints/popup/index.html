@@ -204,8 +204,8 @@
         <div class="result-card-top">
           <div class="result-surface-head">
             <span class="scan-input-surface-icon result-surface-icon" data-ui-icon="chart" data-ui-icon-size="18" data-ui-icon-stroke="1.85" aria-hidden="true"></span>
-            <div class="scan-input-surface-copy result-surface-copy">
-              <span class="scan-input-surface-label" data-i18n="resultSurfaceLabel">Result</span>
+            <div class="scan-input-surface-copy result-surface-copy sr-only">
+              <span class="scan-input-surface-label" id="result-surface-label" data-i18n="resultSurfaceLabel">Result</span>
             </div>
             <button
               type="button"
@@ -217,7 +217,7 @@
               <span aria-hidden="true">&times;</span>
             </button>
           </div>
-          <div class="result-hero-body">
+          <div class="result-hero-body result-l0">
             <p class="result-ioc" id="result-ioc"></p>
             <div class="result-hero-meta">
               <span class="result-kind" id="result-kind"></span>
@@ -226,187 +226,84 @@
               <span class="result-meta-sep result-rep-sep" id="result-rep-sep" aria-hidden="true" hidden>·</span>
               <span class="result-reputation" id="result-reputation" hidden></span>
             </div>
+            <p id="result-trust-hint" class="result-trust-hint" hidden></p>
+            <p id="result-freshness-l0" class="result-freshness-l0" hidden></p>
             <p id="result-hero-subline" class="result-hero-subline" hidden></p>
             <div id="result-hero-tags" class="result-hero-tags" hidden></div>
             <div id="result-hero-chips" class="result-hero-chips" hidden></div>
           </div>
-          <div id="result-threat-dashboard" class="result-threat-dashboard" hidden>
-            <section
-              id="result-custom-verdict-card"
-              class="result-threat-card result-threat-card--heimdall"
-              hidden
-              aria-labelledby="result-custom-verdict-heading"
-            >
-              <header class="result-threat-card-head" id="result-custom-verdict-heading">
-                <div class="result-provider-brand">
-                  <span class="result-provider-logo result-provider-logo--heimdall" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 2.5 5 6.2v4.8c0 3.6 2.8 6.6 7 8 4.2-1.4 7-4.4 7-8V6.2L12 2.5Z" />
-                      <circle cx="12" cy="11.5" r="2.35" />
-                      <path d="M12 9.2v.8" />
-                    </svg>
-                  </span>
-                  <span class="result-provider-title" data-i18n="customScoreSection">Heimdall</span>
-                </div>
-                <span id="result-custom-verdict-pill" class="result-provider-pill" hidden></span>
-              </header>
-              <div id="result-custom-verdict-block" class="result-heimdall-inner">
-                <p id="result-custom-verdict-meta" class="result-extra-summary" hidden></p>
-                <ul id="result-custom-verdict-reasons" class="result-extra-list"></ul>
-                <p id="result-custom-verdict-empty" class="result-threat-empty" hidden data-i18n="customVerdictEmpty">No Heimdall verdict yet.</p>
-              </div>
-            </section>
-            <details
-              id="result-vt-details"
-              class="result-threat-card result-threat-card--vt result-threat-collapsible"
-            >
-              <button
-                type="button"
-                id="btn-vt-reanalyze"
-                class="btn-icon btn-vt-reanalyze"
-                hidden
-                data-i18n-title="vtReanalyzeTitle"
-                data-i18n-aria-label="vtReanalyzeTitle"
-              >
-                <span data-ui-icon="refresh" data-ui-icon-size="14" data-ui-icon-stroke="2" aria-hidden="true"></span>
-              </button>
-              <summary class="result-threat-collapsible-summary" id="result-vt-heading">
-                <span class="result-threat-summary-main">
-                  <span class="result-provider-brand">
-                    <span class="result-provider-logo result-provider-logo--vt" aria-hidden="true">VT</span>
-                    <span class="result-provider-title" data-i18n="resultVtProvider">VirusTotal</span>
-                  </span>
-                  <span id="result-vt-pill" class="result-provider-pill" hidden></span>
-                </span>
-                <span id="result-vt-inline-summary" class="result-threat-inline-summary" aria-live="polite"></span>
+          <div
+            id="result-provenance-rail"
+            class="result-provenance-rail"
+            hidden
+            role="list"
+            data-i18n-aria-label="resultProvenanceAria"
+          ></div>
+        </div>
+        <div id="result-card-body" class="result-card-body scroll-area">
+          <div id="result-peer-slots" class="result-threat-dashboard result-peer-slots" hidden></div>
+          <div id="result-pivot" class="result-pivot-l1">
+            <details id="result-rel-details" class="result-collapsible" hidden>
+              <summary class="result-collapsible-summary">
+                <span data-i18n="relationshipPreviewHeading">Relationship preview</span>
               </summary>
-              <div class="result-threat-collapsible-body">
-                <div class="result-chart-head">
-                  <p class="result-chart-caption" data-i18n="resultVtEnginesCaption">Engine detections</p>
-                </div>
-                <p id="result-vt-reanalyze-status" class="result-vt-reanalyze-status" hidden aria-live="polite"></p>
-                <p id="result-vt-freshness" class="result-vt-freshness" hidden aria-live="polite"></p>
-                <div id="result-chart" class="result-chart" hidden>
-                  <div class="result-chart-meta">
-                    <span class="result-chart-ratio" id="result-chart-ratio" aria-live="polite"></span>
-                  </div>
-                  <div
-                    id="result-chart-bar"
-                    class="result-chart-bar"
-                    role="progressbar"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    aria-valuenow="0"
-                  ></div>
-                  <p id="result-chart-legend" class="result-chart-legend" aria-hidden="true"></p>
-                </div>
-                <p id="result-vt-empty" class="result-threat-empty" hidden data-i18n="resultVtNoStats">No engine stats returned.</p>
+              <div id="result-rel-block" class="result-extra-block">
+                <p id="result-rel-caption" class="result-extra-summary"></p>
+                <p id="result-rel-error" class="result-extra-error" hidden></p>
+                <ul id="result-rel-list" class="result-extra-list"></ul>
               </div>
             </details>
-            <details
-              id="result-abuse-card"
-              class="result-threat-card result-threat-card--abuse result-threat-collapsible"
-              hidden
-            >
-              <summary class="result-threat-collapsible-summary" id="result-abuse-heading">
-                <span class="result-threat-summary-main">
-                  <span class="result-provider-brand">
-                    <span class="result-provider-logo result-provider-logo--abuse" aria-hidden="true">ABU</span>
-                    <span class="result-provider-title" data-i18n="abuseBlockTitle">AbuseIPDB</span>
-                  </span>
-                  <span id="result-abuse-pill" class="result-provider-pill" hidden></span>
-                </span>
-                <span id="result-abuse-inline-summary" class="result-threat-inline-summary" aria-live="polite"></span>
+          </div>
+          <div id="result-deep" class="result-deep-l2">
+            <details id="result-engine-details" class="result-collapsible" hidden>
+              <summary class="result-collapsible-summary">
+                <span data-i18n="threatContextHeading">Threat context</span>
               </summary>
-              <div class="result-threat-collapsible-body">
-                <div id="result-abuse-wrap" class="result-abuse-inner">
-                  <div id="result-abuse-block" class="result-abuse-block"></div>
-                </div>
+              <div id="result-engine-block" class="result-extra-block">
+                <div id="result-engine-summary" class="result-engine-summary result-extra-summary"></div>
+                <ul id="result-engine-list" class="result-extra-list"></ul>
               </div>
             </details>
-            <details
-              id="result-usom-card"
-              class="result-threat-card result-threat-card--usom result-threat-collapsible"
-              hidden
-            >
-              <summary class="result-threat-collapsible-summary" id="result-usom-heading">
-                <span class="result-threat-summary-main">
-                  <span class="result-provider-brand">
-                    <span class="result-provider-logo result-provider-logo--usom" aria-hidden="true">USOM</span>
-                    <span class="result-provider-title" data-i18n="usomBlockTitle">USOM</span>
-                  </span>
-                  <span id="result-usom-pill" class="result-provider-pill" hidden></span>
-                </span>
-                <span id="result-usom-inline-summary" class="result-threat-inline-summary" aria-live="polite"></span>
+            <details id="result-details-collapsible" class="result-collapsible" hidden>
+              <summary class="result-collapsible-summary">
+                <span data-i18n="resultDetailsHeading">Details</span>
               </summary>
-              <div class="result-threat-collapsible-body">
-                <div id="result-usom-wrap" class="result-usom-inner">
-                  <div id="result-usom-block" class="result-usom-block"></div>
-                </div>
+              <div id="result-details-block" class="result-details-block">
+                <div id="result-details" class="result-details"></div>
+              </div>
+            </details>
+            <details id="result-sandbox-details" class="result-collapsible" hidden>
+              <summary class="result-collapsible-summary">
+                <span data-i18n="sandboxHeading">Sandbox verdicts</span>
+              </summary>
+              <div id="result-sandbox-block" class="result-extra-block">
+                <ul id="result-sandbox-list" class="result-extra-list"></ul>
+              </div>
+            </details>
+            <details id="result-mitre-details" class="result-collapsible" hidden>
+              <summary class="result-collapsible-summary">
+                <span data-i18n="mitreHeading">MITRE ATT&amp;CK (sandbox)</span>
+              </summary>
+              <div id="result-mitre-block" class="result-extra-block">
+                <p id="result-mitre-error" class="result-extra-error" hidden></p>
+                <p id="result-mitre-meta" class="result-extra-summary"></p>
+                <ul id="result-mitre-list" class="result-extra-list mitre-tags"></ul>
               </div>
             </details>
           </div>
         </div>
-        <div id="result-card-body" class="result-card-body scroll-area">
-
-          <details id="result-engine-details" class="result-collapsible" hidden open>
-            <summary class="result-collapsible-summary">
-              <span data-i18n="threatContextHeading">Threat context</span>
-            </summary>
-            <div id="result-engine-block" class="result-extra-block">
-              <div id="result-engine-summary" class="result-engine-summary result-extra-summary"></div>
-              <ul id="result-engine-list" class="result-extra-list"></ul>
-            </div>
-          </details>
-          <details id="result-details-collapsible" class="result-collapsible" hidden open>
-            <summary class="result-collapsible-summary">
-              <span data-i18n="resultDetailsHeading">Details</span>
-            </summary>
-            <div id="result-details-block" class="result-details-block">
-              <div id="result-details" class="result-details"></div>
-            </div>
-          </details>
-          <details id="result-rel-details" class="result-collapsible" hidden open>
-            <summary class="result-collapsible-summary">
-              <span data-i18n="relationshipPreviewHeading">Relationship preview</span>
-            </summary>
-            <div id="result-rel-block" class="result-extra-block">
-              <p id="result-rel-caption" class="result-extra-summary"></p>
-              <p id="result-rel-error" class="result-extra-error" hidden></p>
-              <ul id="result-rel-list" class="result-extra-list"></ul>
-            </div>
-          </details>
-          <details id="result-sandbox-details" class="result-collapsible" hidden open>
-            <summary class="result-collapsible-summary">
-              <span data-i18n="sandboxHeading">Sandbox verdicts</span>
-            </summary>
-            <div id="result-sandbox-block" class="result-extra-block">
-              <ul id="result-sandbox-list" class="result-extra-list"></ul>
-            </div>
-          </details>
-          <details id="result-mitre-details" class="result-collapsible" hidden open>
-            <summary class="result-collapsible-summary">
-              <span data-i18n="mitreHeading">MITRE ATT&amp;CK (sandbox)</span>
-            </summary>
-            <div id="result-mitre-block" class="result-extra-block">
-              <p id="result-mitre-error" class="result-extra-error" hidden></p>
-              <p id="result-mitre-meta" class="result-extra-summary"></p>
-              <ul id="result-mitre-list" class="result-extra-list mitre-tags"></ul>
-            </div>
-          </details>
-        </div>
-        <div class="result-card-footer">
-          <div class="result-actions">
+        <div class="result-card-footer" id="result-action-bar">
+          <div class="result-actions" id="result-foot-links">
             <a
               id="result-link"
               class="result-foot-link result-foot-link--primary"
               href="#"
               target="_blank"
               rel="noopener noreferrer"
-              data-i18n="openReport"
-              >Open full VirusTotal report</a
+              data-i18n="openReportShort"
+              hidden
+              >VT report</a
             >
-            <span class="result-actions-sep" aria-hidden="true">·</span>
             <button type="button" id="btn-copy-summary" class="result-foot-link result-foot-link--copy">
               <span class="result-foot-link-icon" data-ui-icon="copy" data-ui-icon-size="14" aria-hidden="true"></span>
               <span data-i18n="copySummary">Copy summary</span>

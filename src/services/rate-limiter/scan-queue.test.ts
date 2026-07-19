@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  enqueueBatchScan,
   enqueueScan,
   queueDepth,
   resetScanQueueForTests,
@@ -16,7 +17,7 @@ describe('scan-queue', () => {
     expect(result).toBe('scan-ok');
   });
 
-  it('processes tasks sequentially', async () => {
+  it('processes single-scan tasks sequentially', async () => {
     const order: number[] = [];
     const firstGate = createGate();
     const first = enqueueScan(async () => {
@@ -33,6 +34,26 @@ describe('scan-queue', () => {
     await Promise.all([first, second]);
     expect(order).toEqual([1, 2]);
     expect(queueDepth()).toBe(0);
+  });
+
+  it('allows two batch tasks to run concurrently', async () => {
+    const started: number[] = [];
+    const gate = createGate();
+    const a = enqueueBatchScan(async () => {
+      started.push(1);
+      await gate.promise;
+      return 1;
+    });
+    const b = enqueueBatchScan(async () => {
+      started.push(2);
+      await gate.promise;
+      return 2;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(started.sort()).toEqual([1, 2]);
+    gate.resolve();
+    await Promise.all([a, b]);
   });
 
   it('skips pending work when aborted before start', async () => {

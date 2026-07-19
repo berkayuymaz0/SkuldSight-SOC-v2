@@ -1,6 +1,9 @@
-// VT motor istatistiklerinden tehdit seviyesi türetme (Chrome-free, UI ve services paylaşır).
+// VT / Abuse tehdit seviyesi türetme (Chrome-free, UI ve services paylaşır).
 
 export type BasicThreatLevel = 'malicious' | 'suspicious' | 'clean';
+
+/** Abuse skoru ≥ bu eşik → dominant peer (open-policy / footer önceliği). */
+export const ABUSE_DOMINANT_PEER_SCORE = 25;
 
 // İki tehdit seviyesini birleştirir; asla düşürmez (malicious > suspicious > clean).
 export function combineThreatLevels(
@@ -36,4 +39,23 @@ export function vtThreatFromStats(
     return 'suspicious';
   }
   return 'clean';
+}
+
+/** Abuse confidence score → clean | suspicious | malicious. */
+export function abuseThreatFromScore(score: unknown): BasicThreatLevel {
+  if (typeof score !== 'number' || !Number.isFinite(score)) {
+    return 'clean';
+  }
+  if (score >= 75) {
+    return 'malicious';
+  }
+  if (score >= 50) {
+    return 'suspicious';
+  }
+  return 'clean';
+}
+
+/** VT seviyesi + Abuse skoru → birleşik IP threat level. */
+export function combineIpThreatLevel(vtLevel: unknown, abuseScore: unknown): BasicThreatLevel {
+  return combineThreatLevels(String(vtLevel || 'clean'), abuseThreatFromScore(abuseScore));
 }

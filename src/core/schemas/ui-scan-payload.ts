@@ -1,4 +1,5 @@
 // Popup, content panel ve port mesajlarında paylaşılan genişletilmiş tarama sonucu tipi.
+// Flat alanlar `shared/scan/legacy-payload` (`LegacyScanPayload`) ile hizalı; UI sunum ekler.
 
 import type { ThreatLevel, Verdict, VtStats } from '@/core/schemas/scan-result';
 
@@ -78,4 +79,13 @@ export interface ScanResultPayload {
   status?: string;
   type?: string;
   index?: number;
+  /** Phase B bekleniyor — async peer kartları loading gösterebilir. */
+  asyncPeersPending?: boolean;
+  /** SW compose çıktısı — birincil peer sunum kaynağı. */
+  presentation?: import('@/shared/scan/presentation').ScanPresentationView;
+  /** presentation.cards → slot durumları (disabled/skipped/ok). */
+  peerSlots?: Record<
+    string,
+    { status?: string; signals?: unknown; detail?: unknown; error?: string }
+  >;
 }

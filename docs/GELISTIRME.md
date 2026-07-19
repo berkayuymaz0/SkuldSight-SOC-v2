@@ -226,7 +226,7 @@ Stiller `public/styles/` altında katmanlıdır. Her extension sayfası CSS'i `<
 |-------|-----|
 | `src/shared/ui-icons.ts` | SVG ikon fabrikası; `data-ui-icon` yer tutucularını `hydrateUiIcons()` ile doldurur; content hover chip ikonları (`createContentBadgeIcon`) |
 | `src/shared/ui-toast.ts` | Ortak `showUiToast()` — popup inline `.copy-toast` ve options köşe `.toast` |
-| `src/shared/summary/templates.ts` | `applyI18n()` — `data-i18n`, `data-i18n-aria-label`, placeholder, title |
+| `src/shared/summary/dom-i18n.ts` | `applyI18n()` — `data-i18n`, `data-i18n-aria-label`, placeholder, title |
 
 Popup mount (`ui/popup/mount.ts`) açılışta `hydrateUiIcons()` çağırır. Yeni ikon eklerken `ui-icons.ts` içindeki `ICON_PATHS` kaydını güncelleyin; HTML'de inline SVG yerine `data-ui-icon="…"` kullanın.
 

@@ -13,18 +13,21 @@ import {
   collapseScanInput,
   hideError,
   sendToBackground,
-} from '@/ui/popup/ui-helpers';
+} from '@/ui/popup/helpers';
+import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
+import { syncResultFooterLinks } from './peer-footer';
 import {
   canVtReanalyze,
   renderEngineThreatBlock,
   renderHeroFromPayload,
   renderThreatDashboard,
-  sanitizeVtPermalink,
   showVtReanalyzeStatus,
+  buildResultLiveAnnounce,
 } from './threat';
-import { maybeEnrichScanWithUsom } from './threat/enrich-usom';
-
+import { applyDominantPeerOpenPolicy } from './threat/peer-shell';
+import { normalizeUiThreatLevel } from './threat/render-context-shared';
 let pivotScanHandler: ((ioc: string) => void) | null = null;
+
 /** İlişki önizlemesindeki IoC'ye tıklanınca tarama girişine yazılacak handler'ı kaydeder. */
 export function setPivotScanHandler(handler: (ioc: string) => void): void {
   pivotScanHandler = handler;
@@ -206,6 +209,12 @@ export async function handleVtReanalyzeClick(): Promise<void> {
 /** Tek IoC tarama sonucunu hero, tehdit paneli, ilişki ve detay bloklarıyla çizer. */
 export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?: boolean } = {}): void {
   hideError();
+  if (payload.presentation) {
+    applyPresentationToFlatPayload(
+      payload as unknown as Record<string, unknown>,
+      payload.presentation,
+    );
+  }
   popupState.lastResultPayload = payload;
   if (dom.resultWrap) {
     dom.resultWrap.hidden = false;
@@ -217,7 +226,7 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
     dom.input.value = payload.ioc;
   }
   collapseScanInput();
-  dom.resultCard?.setAttribute('data-level', payload.threatLevel || 'neutral');
+  dom.resultCard?.setAttribute('data-level', normalizeUiThreatLevel(payload.threatLevel));
   if (dom.resultKind) {
     dom.resultKind.textContent = (payload.iocKind || '').toUpperCase();
   }
@@ -266,8 +275,16 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
       dom.resultRelBlock.hidden = false;
       anyRel = true;
       if (rp2.error) {
-        dom.resultRelError.hidden = false;
-        dom.resultRelError.textContent = rp2.errorKey ? t(rp2.errorKey, rp2.errorVars) : String(rp2.error).slice(0, 400);
+        const secondary = rp2.errorKey
+          ? t(rp2.errorKey, rp2.errorVars)
+          : String(rp2.error).slice(0, 400);
+        if (dom.resultRelError.textContent) {
+          dom.resultRelError.hidden = false;
+          dom.resultRelError.textContent = `${dom.resultRelError.textContent} · ${secondary}`;
+        } else {
+          dom.resultRelError.hidden = false;
+          dom.resultRelError.textContent = secondary;
+        }
       }
       const hdr = document.createElement('li');
       hdr.className = 'result-extra-section-title';
@@ -383,36 +400,41 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
     }
   }
 
-  if (dom.resultLink) {
-    dom.resultLink.href = sanitizeVtPermalink(payload.permalink || '');
-  }
+  syncResultFooterLinks(payload);
 
-  if (dom.resultEngineDetails && dom.resultEngineBlock) {
-    dom.resultEngineDetails.hidden = dom.resultEngineBlock.hidden;
-  }
-  if (dom.resultRelDetails && dom.resultRelBlock) {
-    dom.resultRelDetails.hidden = dom.resultRelBlock.hidden;
-  }
-  if (dom.resultMitreDetails && dom.resultMitreBlock) {
-    dom.resultMitreDetails.hidden = dom.resultMitreBlock.hidden;
-  }
-  if (dom.resultSandboxDetails && dom.resultSandboxBlock) {
-    dom.resultSandboxDetails.hidden = dom.resultSandboxBlock.hidden;
-  }
-  if (dom.resultDetailsCollapsible && dom.resultDetailsBlock) {
-    dom.resultDetailsCollapsible.hidden = dom.resultDetailsBlock.hidden;
-  }
+  const syncDeepOpen = (
+    details: HTMLDetailsElement | null | undefined,
+    blockHidden: boolean,
+  ): void => {
+    if (!details) {
+      return;
+    }
+    const wasOpen = details.open;
+    details.hidden = blockHidden;
+    if (blockHidden) {
+      details.open = false;
+    } else {
+      details.open = wasOpen;
+    }
+  };
+
+  syncDeepOpen(dom.resultEngineDetails, !!(dom.resultEngineBlock?.hidden));
+  syncDeepOpen(dom.resultRelDetails, !!(dom.resultRelBlock?.hidden));
+  syncDeepOpen(dom.resultMitreDetails, !!(dom.resultMitreBlock?.hidden));
+  syncDeepOpen(dom.resultSandboxDetails, !!(dom.resultSandboxBlock?.hidden));
+  syncDeepOpen(dom.resultDetailsCollapsible, !!(dom.resultDetailsBlock?.hidden));
+
+  applyDominantPeerOpenPolicy(payload);
 
   if (dom.resultLiveAnnounce) {
     dom.resultLiveAnnounce.textContent = '';
     requestAnimationFrame(() => {
       if (dom.resultLiveAnnounce) {
-        dom.resultLiveAnnounce.textContent = t('resultScanLoaded');
+        dom.resultLiveAnnounce.textContent = buildResultLiveAnnounce(payload);
       }
     });
   }
   if (opts.preserveScroll !== true) {
     scrollResultIntoView({ force: true });
   }
-  maybeEnrichScanWithUsom(payload);
 }

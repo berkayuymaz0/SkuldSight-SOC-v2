@@ -2,9 +2,9 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { MESSAGE_CONTEXT_MATRIX } from '@/messaging/sender-guards';
 import {
   applyUiModePayloadSchema,
-  enrichUsomForIocPayloadSchema,
   getContentSettingsResponseSchema,
   parseMessagePayload,
   payloadSchemas,
@@ -12,12 +12,15 @@ import {
 } from '@/messaging/protocol';
 
 describe('messaging protocol', () => {
-  it('defines a payload schema for every background message type', () => {
-    const types = Object.keys(payloadSchemas) as Array<keyof typeof payloadSchemas>;
-    expect(types).toContain('GET_CONTENT_SETTINGS');
-    expect(types).toContain('VT_REANALYZE');
-    expect(types).toContain('APPLY_UI_MODE');
-    expect(types.length).toBe(16);
+  it('keeps payloadSchemas aligned with MESSAGE_CONTEXT_MATRIX', () => {
+    const schemaKeys = Object.keys(payloadSchemas).sort();
+    const matrixKeys = Object.keys(MESSAGE_CONTEXT_MATRIX).sort();
+    expect(schemaKeys).toEqual(matrixKeys);
+    expect(schemaKeys).toContain('GET_CONTENT_SETTINGS');
+    expect(schemaKeys).toContain('VT_REANALYZE');
+    expect(schemaKeys).toContain('APPLY_UI_MODE');
+    expect(schemaKeys).toContain('TEST_INTEGRATION_CONNECTION');
+    expect(schemaKeys).toContain('RUN_INTEGRATION_LOOKUP');
   });
 
   it('parses VT_REANALYZE payloads via parseMessagePayload', () => {
@@ -54,16 +57,6 @@ describe('messaging protocol', () => {
   it('validates applyUiModePayloadSchema enum', () => {
     expect(applyUiModePayloadSchema.safeParse({ mode: 'popup' }).success).toBe(true);
     expect(applyUiModePayloadSchema.safeParse({ mode: 'sidepanel' }).success).toBe(true);
-  });
-
-  it('validates enrichUsomForIocPayloadSchema required fields', () => {
-    expect(
-      enrichUsomForIocPayloadSchema.safeParse({
-        ioc: 'createmal.digital',
-        iocKind: 'domain',
-      }).success,
-    ).toBe(true);
-    expect(enrichUsomForIocPayloadSchema.safeParse({ ioc: '', iocKind: 'domain' }).success).toBe(false);
   });
 
   it('validates getContentSettingsResponseSchema shape', () => {

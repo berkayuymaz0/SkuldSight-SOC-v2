@@ -1,0 +1,20 @@
+export {
+  normalizeContentIocListMode,
+  pageMatchesRules,
+  parsePageListRules,
+  serializePageListRules,
+  shouldBlockOnPageIoc,
+  type ContentIocListMode,
+  type PageLocationParts,
+} from './gate';
+
+export {
+  DEFAULT_CONTENT_IOC_KINDS,
+  isContentIocKindEnabled,
+  normalizeContentIocChipMode,
+  normalizeContentIocDensity,
+  normalizeContentIocKinds,
+  type ContentIocChipMode,
+  type ContentIocDensity,
+  type ContentIocKinds,
+} from './prefs';

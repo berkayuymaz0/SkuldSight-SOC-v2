@@ -5,6 +5,8 @@
   --soc-accent-2-soft: var(--vt-accent-secondary-soft);
   --soc-accent-2-edge: rgba(56, 189, 248, 0.26);
   --soc-edge: rgba(148, 163, 184, 0.16);
+  --soc-text: #e2e8f0;
+  --soc-text-muted: #94a3b8;
   --soc-bg: linear-gradient(
     155deg,
     rgba(30, 41, 59, 0.72) 0%,

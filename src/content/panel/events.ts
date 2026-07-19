@@ -64,7 +64,7 @@ export function attachPanelHandlers(domain: string): void {
         })
         .catch((err) => {
           console.error('[SkuldSight:content:clipboard]', err);
-          copyBtn.textContent = ct('domainBadgeScanFailed');
+          copyBtn.textContent = ct('copySummaryFailed');
           window.setTimeout(() => {
             copyBtn.textContent = label;
           }, 1400);

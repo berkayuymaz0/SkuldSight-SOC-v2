@@ -1,0 +1,314 @@
+// VirusTotal peer lookup — bağımsız IoC taraması (orchestrator fan-out girişi).
+
+import { assertPublicRoutableIp, type DetectedIoc } from '@/core/ioc/detect';
+import type { IntegrationLookupResult } from '@/core/integrations';
+import {
+  extractIocDetails,
+  extractStats,
+  guiPermalink,
+  hasVtApiKey,
+  pollVtAnalysis,
+  threatLevel,
+  urlToVtId,
+  vtFetch,
+  type ScanPayload,
+  type ThreatLevel,
+  type VtApiError,
+  type VtStats,
+} from '@/services/integrations/vt';
+import type { LookupContext } from '@/services/integrations/types';
+import { storageGet } from '@/services/storage';
+import { STORAGE_KEYS } from '@/shared/core';
+import { peerData } from '@/core/integrations';
+import { prepareUrlForExternalScan } from '@/shared/ioc';
+import type { RuntimeFlags } from '@/shared/presets';
+
+import {
+  attachRelationshipPreview,
+  enrichScanPayload,
+  fetchFileMitreTechniques,
+  VT_REL_PREVIEW_BY_KIND,
+  VT_REL_SECONDARY_BY_KIND,
+} from './enrich';
+
+const SKIP_EXTRAS_FLAGS: RuntimeFlags = {
+  relPreview: false,
+  relSecondary: false,
+  engineBreakdown: false,
+  mitre: false,
+};
+
+function resolveScanFlags(ctx: LookupContext): RuntimeFlags {
+  const fromSettings = ctx.settings?.scanFlags;
+  if (fromSettings && typeof fromSettings === 'object') {
+    return fromSettings as RuntimeFlags;
+  }
+  return SKIP_EXTRAS_FLAGS;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) {
+    return;
+  }
+  const err = new Error('Scan aborted');
+  err.name = 'AbortError';
+  throw err;
+}
+
+async function fetchDomain(domain: string, signal?: AbortSignal): Promise<unknown> {
+  throwIfAborted(signal);
+  return vtFetch(`/domains/${encodeURIComponent(domain)}`, { method: 'GET', signal }, { iocKind: 'domain' });
+}
+
+async function fetchFile(hash: string, signal?: AbortSignal): Promise<unknown> {
+  throwIfAborted(signal);
+  return vtFetch(`/files/${encodeURIComponent(hash)}`, { method: 'GET', signal }, { iocKind: 'file' });
+}
+
+async function fetchIp(ip: string, signal?: AbortSignal): Promise<unknown> {
+  throwIfAborted(signal);
+  assertPublicRoutableIp(ip);
+  return vtFetch(
+    `/ip_addresses/${encodeURIComponent(ip)}`,
+    { method: 'GET', signal },
+    { iocKind: 'ip' },
+  );
+}
+
+async function fetchUrlObject(
+  urlStr: string,
+  opts: { skipPolling?: boolean; signal?: AbortSignal } = {},
+): Promise<unknown> {
+  const meta = { iocKind: 'url' };
+  const signal = opts.signal;
+  const shouldPoll = opts.skipPolling !== true;
+  throwIfAborted(signal);
+  const urlId = urlToVtId(urlStr);
+  if (urlId) {
+    try {
+      return await vtFetch(`/urls/${encodeURIComponent(urlId)}`, { method: 'GET', signal }, meta);
+    } catch (e) {
+      throwIfAborted(signal);
+      const err = e as VtApiError;
+      if (err.vtStatus !== 404) {
+        throw e;
+      }
+    }
+  }
+  throwIfAborted(signal);
+  const posted = (await vtFetch(
+    '/urls',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ url: urlStr }).toString(),
+      signal,
+    },
+    meta,
+  )) as { data?: { type?: string; id?: string } };
+  const postedData = posted?.data;
+  const postedType = postedData?.type ? String(postedData.type) : '';
+  const postedId = postedData?.id ? String(postedData.id) : '';
+  if (!postedId) {
+    const err = new Error('Unexpected VirusTotal response for URL submit') as Error & {
+      errorKey?: string;
+    };
+    err.errorKey = 'errorVtUrlSubmit';
+    throw err;
+  }
+  if (shouldPoll && postedType === 'analysis') {
+    await pollVtAnalysis(postedId, { iocKind: 'url', signal });
+  }
+  throwIfAborted(signal);
+  const fetchId = postedType === 'url' ? postedId : urlToVtId(urlStr);
+  return vtFetch(`/urls/${encodeURIComponent(fetchId)}`, { method: 'GET', signal }, meta);
+}
+
+/**
+ * URL için scanFullUrls ayarını uygular.
+ * Fan-out zaten hazırladıysa (settings.scanFullUrls / urlPrepared) ikinci storage okuması yok.
+ */
+export async function resolveDetectedForVt(ctx: LookupContext): Promise<DetectedIoc> {
+  if (ctx.detected.kind !== 'url') {
+    return ctx.detected;
+  }
+  const fromSettings = ctx.settings?.scanFullUrls;
+  if (typeof fromSettings === 'boolean') {
+    return {
+      kind: 'url',
+      value: prepareUrlForExternalScan(ctx.detected.value, fromSettings),
+    };
+  }
+  // Fan-out resolveDetectedForPeers çıktısı — tekrar storageGet yok
+  if (ctx.settings?.urlPrepared === true) {
+    return ctx.detected;
+  }
+  const settingsData = await storageGet([STORAGE_KEYS.scanFullUrls]);
+  return {
+    kind: 'url',
+    value: prepareUrlForExternalScan(
+      ctx.detected.value,
+      settingsData[STORAGE_KEYS.scanFullUrls] === true,
+    ),
+  };
+}
+
+export async function fetchVtByKind(
+  detected: DetectedIoc,
+  opts: { skipPolling?: boolean; signal?: AbortSignal } = {},
+): Promise<unknown | null> {
+  const signal = opts.signal;
+  switch (detected.kind) {
+    case 'ip':
+      return fetchIp(detected.value, signal);
+    case 'domain':
+      return fetchDomain(detected.value, signal);
+    case 'file':
+      return fetchFile(detected.value, signal);
+    case 'url':
+      return fetchUrlObject(detected.value, opts);
+    default:
+      return null;
+  }
+}
+
+export async function buildVtDetailPayload(
+  detected: DetectedIoc,
+  data: unknown,
+  opts: {
+    skipExtras: boolean;
+    scanFlags: RuntimeFlags;
+    signal?: AbortSignal;
+  },
+): Promise<{ detail: Record<string, unknown>; level: ThreatLevel }> {
+  const { skipExtras, scanFlags, signal } = opts;
+  throwIfAborted(signal);
+  const stats = extractStats(data) as VtStats;
+  const level = threatLevel(stats);
+  const link = guiPermalink(detected.kind, data, detected.value);
+  const details = extractIocDetails(detected.kind, data);
+  const vtJson = data as {
+    data?: { id?: string; type?: string; attributes?: Record<string, unknown> };
+  };
+  const attrs = vtJson?.data?.attributes;
+  const payload: ScanPayload = {
+    ok: true,
+    ioc: detected.value,
+    iocKind: detected.kind,
+    stats,
+    threatLevel: level,
+    threatLevelVt: level,
+    permalink: link,
+    rawType: vtJson?.data?.type,
+    details,
+  };
+  const vtObjectId = vtJson?.data?.id ? String(vtJson.data.id).trim() : '';
+  if (vtObjectId) {
+    payload.vtObjectId = vtObjectId;
+  }
+  enrichScanPayload(payload, detected, data, attrs, scanFlags);
+
+  if (!skipExtras && scanFlags.relPreview) {
+    const cfg = VT_REL_PREVIEW_BY_KIND[detected.kind];
+    await attachRelationshipPreview(
+      payload,
+      detected,
+      data,
+      cfg,
+      'relationshipPreview',
+      signal,
+    );
+    const secCfg = scanFlags.relSecondary ? VT_REL_SECONDARY_BY_KIND[detected.kind] : null;
+    if (secCfg) {
+      await attachRelationshipPreview(
+        payload,
+        detected,
+        data,
+        secCfg,
+        'relationshipPreviewSecondary',
+        signal,
+      );
+    }
+  }
+
+  if (!skipExtras && scanFlags.mitre && detected.kind === 'file') {
+    await fetchFileMitreTechniques(payload, attrs, vtJson?.data?.id, signal);
+  }
+
+  const {
+    ok: _ok,
+    ioc: _ioc,
+    iocKind: _iocKind,
+    abuseipdb: _abuse,
+    usom: _usom,
+    threatLevelAbuse: _tba,
+    threatLevelUsom: _tbu,
+    error: _err,
+    errorKey: _ek,
+    errorVars: _ev,
+    vtUnavailable: _vu,
+    customVerdict: _cv,
+    queued: _q,
+    queueAhead: _qa,
+    ...vtDetail
+  } = payload as ScanPayload & Record<string, unknown>;
+
+  return { detail: vtDetail as Record<string, unknown>, level };
+}
+
+export function toVtPeerResult(
+  detail: Record<string, unknown>,
+  level: ThreatLevel,
+): IntegrationLookupResult {
+  return {
+    integrationId: 'vt',
+    status: 'ok',
+    data: peerData(detail, { threatLevel: level }),
+  };
+}
+
+function toVtErrorResult(e: unknown): IntegrationLookupResult {
+  const err = e as Error & { errorKey?: string; errorVars?: Record<string, string> };
+  return {
+    integrationId: 'vt',
+    status: 'error',
+    error: err.message ? String(err.message) : 'VT lookup failed',
+    errorKey: err.errorKey,
+    errorVars: err.errorVars,
+  };
+}
+
+/** VT peer lookup — başarıda data = legacy VT alanları (ScanPayload şekli). */
+export async function lookupVt(ctx: LookupContext): Promise<IntegrationLookupResult> {
+  if (!(await hasVtApiKey())) {
+    return { integrationId: 'vt', status: 'disabled', errorKey: 'errorVtNoKey' };
+  }
+
+  try {
+    const detected = await resolveDetectedForVt(ctx);
+    const signal = ctx.signal;
+    throwIfAborted(signal);
+
+    const skipExtras = !!ctx.vt?.skipExtras;
+    const scanFlags = resolveScanFlags(ctx);
+    const data = await fetchVtByKind(detected, {
+      skipPolling: skipExtras || ctx.vt?.skipPolling === true,
+      signal,
+    });
+    if (data == null) {
+      return { integrationId: 'vt', status: 'skipped' };
+    }
+
+    const { detail, level } = await buildVtDetailPayload(detected, data, {
+      skipExtras,
+      scanFlags,
+      signal,
+    });
+    return toVtPeerResult(detail, level);
+  } catch (e) {
+    if (ctx.signal?.aborted) {
+      throw e;
+    }
+    return toVtErrorResult(e);
+  }
+}

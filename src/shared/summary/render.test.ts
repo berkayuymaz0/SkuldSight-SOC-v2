@@ -1,0 +1,80 @@
+// renderCopySummary triage/report + section gating.
+
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { clearSummaryContributorsForTests } from './contributors/registry';
+import {
+  ensureSummaryContributorsRegistered,
+  resetSummaryContributorRegistrationForTests,
+} from './contributors/register-all';
+import { buildDefaultCopySummaryConfig } from './profiles';
+import { renderCopySummary } from './render';
+
+const t = (key: string, vars?: Record<string, unknown>) =>
+  vars ? `${key}:${JSON.stringify(vars)}` : key;
+
+const ipPayload = {
+  ioc: '1.2.3.4',
+  iocKind: 'ip',
+  threatLevel: 'suspicious',
+  stats: { malicious: 2, suspicious: 1, undetected: 50, harmless: 10 },
+  peerSlots: { vt: { status: 'ok' }, abuse: { status: 'disabled' }, usom: { status: 'ok' } },
+  usom: { ok: true, listed: false },
+  permalink: 'https://www.virustotal.com/gui/ip-address/1.2.3.4',
+};
+
+describe('renderCopySummary', () => {
+  beforeEach(() => {
+    clearSummaryContributorsForTests();
+    resetSummaryContributorRegistrationForTests();
+    ensureSummaryContributorsRegistered();
+  });
+
+  it('triage includes identity, verdict, vt detections; skips report-only sections', () => {
+    const cfg = buildDefaultCopySummaryConfig();
+    cfg.activeProfile = 'triage';
+    const line = renderCopySummary(ipPayload, { translate: t, config: cfg, profile: 'triage' });
+    expect(line).toContain('summaryIoc');
+    expect(line).toContain('summaryVtDetections');
+    expect(line).toContain('summaryUsomNotListed');
+    expect(line).not.toContain('summaryReputation');
+    expect(line).not.toContain('summaryTime');
+  });
+
+  it('omits disabled peer lines', () => {
+    const cfg = buildDefaultCopySummaryConfig();
+    const line = renderCopySummary(ipPayload, { translate: t, config: cfg, profile: 'triage' });
+    expect(line).not.toContain('summaryAbuseScore');
+    expect(line).not.toContain('AbuseIPDB');
+  });
+
+  it('honours section off flags', () => {
+    const cfg = buildDefaultCopySummaryConfig();
+    cfg.profiles.triage['vt.detections'] = false;
+    const line = renderCopySummary(ipPayload, { translate: t, config: cfg, profile: 'triage' });
+    expect(line).not.toContain('summaryVtDetections');
+  });
+
+  it('report profile adds reputation/timestamps when enabled by default', () => {
+    const cfg = buildDefaultCopySummaryConfig();
+    const payload = {
+      ...ipPayload,
+      reputation: 12,
+      analysisFreshness: { days: 3, stale: false },
+      peerSlots: { vt: { status: 'ok' }, abuse: { status: 'ok' }, usom: { status: 'ok' } },
+      abuseipdb: { ok: true, score: 40, totalReports: 2 },
+    };
+    const line = renderCopySummary(payload, { translate: t, config: cfg, profile: 'report' });
+    expect(line).toContain('summaryReputation');
+    expect(line).toContain('summaryAbuseReports');
+  });
+
+  it('places report links after peer sections', () => {
+    const cfg = buildDefaultCopySummaryConfig();
+    const line = renderCopySummary(ipPayload, { translate: t, config: cfg, profile: 'triage' });
+    const vtIdx = line.indexOf('summaryVtDetections');
+    const linkIdx = line.indexOf('summaryReportLink');
+    expect(vtIdx).toBeGreaterThanOrEqual(0);
+    expect(linkIdx).toBeGreaterThan(vtIdx);
+  });
+});

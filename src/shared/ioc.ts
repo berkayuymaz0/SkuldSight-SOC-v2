@@ -3,9 +3,6 @@
 import { detectIoc, isIpv6, isPublicRoutableIp } from '@/core/ioc/detect';
 
 export {
-  COPY_SUMMARY_DOM_ID_SUFFIX,
-  copySummaryFieldKeys,
-  copySummaryInputId,
   defaultCopySummaryFields,
   normalizeCopySummaryFields,
 } from './copy-summary';

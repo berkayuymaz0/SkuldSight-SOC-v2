@@ -31,6 +31,11 @@ export const dom: PopupDom = {
   resultIoc: null,
   resultVerdict: null,
   resultThreatDashboard: null,
+  resultPeerSlots: null,
+  resultProvenanceRail: null,
+  resultTrustHint: null,
+  resultFreshnessL0: null,
+  resultFootLinks: null,
   resultChart: null,
   resultChartRatio: null,
   resultChartBar: null,
@@ -68,12 +73,6 @@ export const dom: PopupDom = {
   resultRelDetails: null,
   resultMitreDetails: null,
   resultDetailsCollapsible: null,
-  resultCustomVerdictCard: null,
-  resultCustomVerdictPill: null,
-  resultCustomVerdictBlock: null,
-  resultCustomVerdictMeta: null,
-  resultCustomVerdictReasons: null,
-  resultCustomVerdictEmpty: null,
   resultLiveAnnounce: null,
   resultHeroSubline: null,
   resultHeroTags: null,
@@ -163,7 +162,12 @@ export function bindDomRefs(): void {
   dom.resultKind = document.getElementById('result-kind');
   dom.resultIoc = document.getElementById('result-ioc');
   dom.resultVerdict = document.getElementById('result-verdict');
-  dom.resultThreatDashboard = document.getElementById('result-threat-dashboard');
+  dom.resultPeerSlots = document.getElementById('result-peer-slots');
+  dom.resultThreatDashboard = dom.resultPeerSlots;
+  dom.resultProvenanceRail = document.getElementById('result-provenance-rail');
+  dom.resultTrustHint = document.getElementById('result-trust-hint');
+  dom.resultFreshnessL0 = document.getElementById('result-freshness-l0');
+  dom.resultFootLinks = document.getElementById('result-foot-links');
   dom.resultChart = document.getElementById('result-chart');
   dom.resultChartRatio = document.getElementById('result-chart-ratio');
   dom.resultChartBar = document.getElementById('result-chart-bar');
@@ -201,12 +205,6 @@ export function bindDomRefs(): void {
   dom.resultRelDetails = document.getElementById('result-rel-details') as HTMLDetailsElement | null;
   dom.resultMitreDetails = document.getElementById('result-mitre-details') as HTMLDetailsElement | null;
   dom.resultDetailsCollapsible = document.getElementById('result-details-collapsible') as HTMLDetailsElement | null;
-  dom.resultCustomVerdictCard = document.getElementById('result-custom-verdict-card');
-  dom.resultCustomVerdictPill = document.getElementById('result-custom-verdict-pill');
-  dom.resultCustomVerdictBlock = document.getElementById('result-custom-verdict-block');
-  dom.resultCustomVerdictMeta = document.getElementById('result-custom-verdict-meta');
-  dom.resultCustomVerdictReasons = document.getElementById('result-custom-verdict-reasons') as HTMLUListElement | null;
-  dom.resultCustomVerdictEmpty = document.getElementById('result-custom-verdict-empty');
   dom.resultLiveAnnounce = document.getElementById('result-live-announce');
   dom.resultHeroSubline = document.getElementById('result-hero-subline');
   dom.resultHeroTags = document.getElementById('result-hero-tags');

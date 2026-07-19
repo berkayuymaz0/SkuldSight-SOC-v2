@@ -107,23 +107,6 @@ export const DEFAULT_COPY_SUMMARY_FIELDS: CopySummaryFields = {
   },
 };
 
-/** Options kopyalama matrisi toggle id'si için alan adı → DOM suffix eşlemesi. */
-export const COPY_SUMMARY_DOM_ID_SUFFIX: Record<string, string> = {
-  threatLevel: 'threat',
-  detectionRatio: 'ratio',
-  reputation: 'rep',
-  suggestedThreat: 'suggested',
-  abuseScore: 'abuse-score',
-  abuseReports: 'abuse-reports',
-  distinctLabels: 'labels',
-  reportLink: 'report',
-};
-
-/** Kopya matrisi toggle düğmesinin DOM id'sini IoC türü ve alan adından üretir. */
-export function copySummaryInputId(kind: CopySummaryKind, field: string): string {
-  return `copy-${kind}-${COPY_SUMMARY_DOM_ID_SUFFIX[field] ?? field}`;
-}
-
 // Her IoC türü için varsayılan kopyalama alanı tercihlerini döndürür.
 export function defaultCopySummaryFields(): CopySummaryFields {
   const out = {} as CopySummaryFields;
@@ -131,11 +114,6 @@ export function defaultCopySummaryFields(): CopySummaryFields {
     out[kind] = { ...DEFAULT_COPY_SUMMARY_FIELDS[kind] };
   });
   return out;
-}
-
-// Ayarlar UI'sında gösterilecek kopyalanabilir alan anahtar listesini sağlar.
-export function copySummaryFieldKeys(): CopySummaryFieldKey[] {
-  return COPY_SUMMARY_FIELD_KEYS.slice();
 }
 
 // Storage'daki kısmi veya bozuk alan seçimlerini güvenli tam yapıya getirir.

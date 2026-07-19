@@ -18,7 +18,7 @@ vi.mock('@/services/notifications', () => ({
   showNotification: vi.fn(),
 }));
 
-vi.mock('@/services/settings-uimode', () => ({
+vi.mock('@/services/settings/uimode', () => ({
   isNotifyNewsEnabled: () => false,
 }));
 

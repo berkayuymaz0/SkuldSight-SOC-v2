@@ -6,23 +6,32 @@ import { vtThreatFromStats } from '@/shared/threat-level';
 
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
-import { appendFragment, clearElement } from '@/ui/popup/ui-helpers';
+import { appendFragment, clearElement } from '@/ui/popup/helpers';
 
+import { renderPeerThreatCards, ensurePeerCardRenderersRegistered } from './cards';
 import {
-  abuseTierClass,
-  isIpScanPayload,
-  renderAbuseBlock,
   setProviderPill,
-  syncAbuseCardVisibility,
+  shouldShowAbuseCard,
   updateAbuseInlineSummary,
 } from './render-abuse';
 import {
-  isUsomApplicablePayload,
-  renderUsomBlock,
-  syncUsomCardVisibility,
+  shouldShowUsomCard,
   updateUsomInlineSummary,
 } from './render-usom';
-import { engineTotals, threatLabelFromLevel } from './render-context-shared';
+import {
+  engineTotals,
+  normalizeUiThreatLevel,
+  threatLabelFromLevel,
+} from './render-context-shared';
+import {
+  applyDominantPeerOpenPolicy,
+  mountPeerSlots,
+} from './peer-shell';
+import {
+  renderL0Freshness,
+  renderProvenanceRail,
+  renderTrustHint,
+} from './provenance-rail';
 export { threatLabelFromLevel } from './render-context-shared';
 export {
   canVtReanalyze,
@@ -33,21 +42,11 @@ export {
 export { renderEngineThreatBlock, renderHeroFromPayload } from './render-hero-engine';
 import { syncVtReanalyzeButton } from './render-vt-reanalyze';
 
-let heimdallEnabled = false;
-
-export function setHeimdallEnabled(enabled: boolean): void {
-  heimdallEnabled = enabled;
-}
-
-export function getHeimdallEnabled(): boolean {
-  return heimdallEnabled;
-}
-
 function updateHybridVerdict(payload: ScanResultPayload): void {
   if (!dom.resultVerdict) {
     return;
   }
-  const combined = payload.threatLevel || 'neutral';
+  const combined = normalizeUiThreatLevel(payload.threatLevel);
   dom.resultVerdict.className = `result-verdict is-${combined}`;
   if (payload.iocKind === 'ip') {
     dom.resultVerdict.textContent = threatLabelFromLevel(combined);
@@ -55,11 +54,14 @@ function updateHybridVerdict(payload: ScanResultPayload): void {
     if (payload.vtUnavailable) {
       setProviderPill(dom.resultVtPill, t('vtNotConfiguredShort'), 'neutral');
     } else {
-      const vtLevel = payload.threatLevelVt || vtThreatFromStats(payload.stats);
+      const vtLevel = normalizeUiThreatLevel(
+        payload.threatLevelVt || vtThreatFromStats(payload.stats),
+      );
       setProviderPill(dom.resultVtPill, threatLabelFromLevel(vtLevel), vtLevel);
     }
     if (abuse && abuse.ok === true && abuse.score != null && Number.isFinite(Number(abuse.score))) {
-      setProviderPill(dom.resultAbusePill, `${abuse.score}/100`, abuseTierClass(Number(abuse.score)));
+      // Kapalı özet inline’da; pill tekrarı yok.
+      setProviderPill(dom.resultAbusePill, '', '');
     } else if (abuse && abuse.error === 'not_configured') {
       setProviderPill(dom.resultAbusePill, t('abuseNotConfiguredShort'), 'neutral');
     } else {
@@ -77,21 +79,18 @@ function renderAnalysisFreshness(payload: ScanResultPayload): void {
     return;
   }
   const fresh = payload.analysisFreshness;
-  if (!fresh || fresh.days == null) {
+  // Normal yaş L0’da; VT gövdede yalnızca stale CTA (reanalyze yanında).
+  if (!fresh || fresh.days == null || !fresh.stale) {
     dom.resultVtFreshness.hidden = true;
     dom.resultVtFreshness.textContent = '';
     dom.resultVtFreshness.className = 'result-vt-freshness';
+    dom.resultVtFreshness.removeAttribute('title');
     return;
   }
   dom.resultVtFreshness.hidden = false;
-  dom.resultVtFreshness.textContent =
-    fresh.days === 0 ? t('analysisFreshnessToday') : t('analysisFreshnessDays', { n: fresh.days });
-  dom.resultVtFreshness.className = `result-vt-freshness${fresh.stale ? ' is-stale' : ''}`;
-  if (fresh.stale) {
-    dom.resultVtFreshness.title = t('analysisFreshnessStale');
-  } else {
-    dom.resultVtFreshness.removeAttribute('title');
-  }
+  dom.resultVtFreshness.textContent = t('analysisFreshnessStale');
+  dom.resultVtFreshness.className = 'result-vt-freshness is-stale';
+  dom.resultVtFreshness.title = t('analysisFreshnessStale');
 }
 
 /** VirusTotal permalink'ini yalnızca https://www.virustotal.com alan adına kısıtlar. */
@@ -111,18 +110,6 @@ export function sanitizeVtPermalink(rawUrl: string): string {
   }
 }
 
-function hasCustomVerdictData(payload: ScanResultPayload): boolean {
-  const cv = payload.customVerdict;
-  return !!(cv && (cv.score != null || cv.level || (cv.reasons && cv.reasons.length)));
-}
-
-function customLevelClass(level: string): string {
-  if (level === 'malicious' || level === 'suspicious' || level === 'clean') {
-    return level;
-  }
-  return 'neutral';
-}
-
 function updateVtInlineSummary(payload: ScanResultPayload): void {
   if (!dom.resultVtInlineSummary) {
     return;
@@ -138,113 +125,6 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   }
   const vtLevel = payload.threatLevelVt || vtThreatFromStats(payload.stats);
   dom.resultVtInlineSummary.textContent = `${t('chartRatioLine', { d: totals.detected, sum: totals.sum })} · ${threatLabelFromLevel(vtLevel)}`;
-}
-
-function appendCustomScoreMeter(parent: HTMLElement, score: number, level: string): void {
-  const rounded = Math.round(score);
-  const meter = document.createElement('div');
-  meter.className = `heimdall-score-meter is-${customLevelClass(level)}`;
-  const row = document.createElement('div');
-  row.className = 'heimdall-score-meter-row';
-  const track = document.createElement('div');
-  track.className = 'heimdall-score-track';
-  track.setAttribute('role', 'meter');
-  track.setAttribute('aria-valuemin', '0');
-  track.setAttribute('aria-valuemax', '100');
-  track.setAttribute('aria-valuenow', String(rounded));
-  track.setAttribute('aria-label', t('customVerdictScore', { score: rounded }));
-  const fill = document.createElement('span');
-  fill.className = 'heimdall-score-fill';
-  fill.style.width = `${Math.max(0, Math.min(100, score))}%`;
-  track.appendChild(fill);
-  const readout = document.createElement('div');
-  readout.className = 'heimdall-score-readout';
-  const val = document.createElement('span');
-  val.className = 'heimdall-score-value';
-  val.textContent = String(rounded);
-  const max = document.createElement('span');
-  max.className = 'heimdall-score-max';
-  max.textContent = '/100';
-  readout.appendChild(val);
-  readout.appendChild(max);
-  row.appendChild(track);
-  row.appendChild(readout);
-  meter.appendChild(row);
-  parent.appendChild(meter);
-}
-
-function renderCustomVerdictSection(payload: ScanResultPayload): void {
-  if (!heimdallEnabled) {
-    if (dom.resultCustomVerdictCard) {
-      dom.resultCustomVerdictCard.hidden = true;
-    }
-    setProviderPill(dom.resultCustomVerdictPill, '', '');
-    if (dom.resultCustomVerdictMeta) {
-      dom.resultCustomVerdictMeta.hidden = true;
-      dom.resultCustomVerdictMeta.textContent = '';
-    }
-    clearElement(dom.resultCustomVerdictReasons);
-    if (dom.resultCustomVerdictBlock) {
-      clearElement(dom.resultCustomVerdictBlock);
-    }
-    if (dom.resultCustomVerdictEmpty) {
-      dom.resultCustomVerdictEmpty.hidden = true;
-    }
-    return;
-  }
-
-  const cv = payload.customVerdict;
-  const hasData = hasCustomVerdictData(payload);
-  if (dom.resultCustomVerdictCard) {
-    dom.resultCustomVerdictCard.hidden = false;
-  }
-  if (!hasData || !dom.resultCustomVerdictBlock) {
-    setProviderPill(dom.resultCustomVerdictPill, '', '');
-    if (dom.resultCustomVerdictMeta) {
-      dom.resultCustomVerdictMeta.hidden = true;
-      dom.resultCustomVerdictMeta.textContent = '';
-    }
-    clearElement(dom.resultCustomVerdictReasons);
-    if (dom.resultCustomVerdictEmpty && dom.resultCustomVerdictBlock) {
-      dom.resultCustomVerdictEmpty.hidden = false;
-      if (!dom.resultCustomVerdictBlock.contains(dom.resultCustomVerdictEmpty)) {
-        dom.resultCustomVerdictBlock.appendChild(dom.resultCustomVerdictEmpty);
-      }
-    }
-    return;
-  }
-  const level = cv!.level || 'clean';
-  setProviderPill(dom.resultCustomVerdictPill, threatLabelFromLevel(level), customLevelClass(level));
-  clearElement(dom.resultCustomVerdictBlock);
-  if (cv!.score != null && Number.isFinite(Number(cv!.score))) {
-    appendCustomScoreMeter(dom.resultCustomVerdictBlock, Number(cv!.score), level);
-  }
-  if (dom.resultCustomVerdictMeta) {
-    dom.resultCustomVerdictMeta.hidden = false;
-    dom.resultCustomVerdictMeta.textContent =
-      cv!.score != null
-        ? t('customVerdictScore', { score: Math.round(Number(cv!.score)) })
-        : threatLabelFromLevel(level);
-    dom.resultCustomVerdictMeta.className = `result-extra-summary is-${customLevelClass(level)}`;
-    dom.resultCustomVerdictBlock.appendChild(dom.resultCustomVerdictMeta);
-  }
-  const reasons = Array.isArray(cv!.reasons) ? cv!.reasons : [];
-  if (reasons.length && dom.resultCustomVerdictReasons) {
-    clearElement(dom.resultCustomVerdictReasons);
-    reasons.forEach((reason) => {
-      const li = document.createElement('li');
-      li.className = 'result-extra-li';
-      li.textContent = String(reason);
-      dom.resultCustomVerdictReasons!.appendChild(li);
-    });
-    dom.resultCustomVerdictBlock.appendChild(dom.resultCustomVerdictReasons);
-    if (dom.resultCustomVerdictEmpty) {
-      dom.resultCustomVerdictEmpty.hidden = true;
-    }
-  } else if (dom.resultCustomVerdictEmpty) {
-    dom.resultCustomVerdictEmpty.hidden = false;
-    dom.resultCustomVerdictBlock.appendChild(dom.resultCustomVerdictEmpty);
-  }
 }
 
 function renderResultChart(
@@ -322,9 +202,8 @@ function renderResultChart(
   );
   renderAnalysisFreshness(payload);
   if (dom.resultChartLegend) {
-    dom.resultChartLegend.textContent = segments
-      .map((seg) => `${t(`chartSeg_${seg.key}`)} ${Math.round(seg.pct)}%`)
-      .join(' · ');
+    dom.resultChartLegend.hidden = true;
+    dom.resultChartLegend.textContent = '';
   }
   const flaggedPct = Math.round(pct(totals.detected));
   dom.resultChartBar.setAttribute('aria-valuenow', String(flaggedPct));
@@ -336,44 +215,33 @@ function renderResultChart(
   return true;
 }
 
-/** VT grafiği, AbuseIPDB/USOM kartları ve özel kararı birleştiren ana tehdit panelini günceller. */
+/** VT grafiği, peer kartları (catalog sırası) ve özel kararı birleştiren ana tehdit paneli. */
 export function renderThreatDashboard(payload: ScanResultPayload): void {
-  const isIp = isIpScanPayload(payload);
-  const isUsom = isUsomApplicablePayload(payload);
-  syncAbuseCardVisibility(payload);
-  syncUsomCardVisibility(payload);
+  ensurePeerCardRenderersRegistered();
+  const showUsom = shouldShowUsomCard(payload);
+  mountPeerSlots(payload);
+  renderPeerThreatCards(payload);
   syncVtReanalyzeButton(payload);
-  renderCustomVerdictSection(payload);
-  const hasCustom = heimdallEnabled;
   const hasVt = renderResultChart(payload.stats, payload);
   const hasVtPanel = hasVt || !!payload.vtUnavailable;
-  const hasAbuseData = isIp && !!payload.abuseipdb;
-  const hasUsomPanel = isUsom;
-  if (!dom.resultThreatDashboard) {
+  const hasAbuseData = shouldShowAbuseCard(payload);
+  const hasUsomPanel = showUsom;
+  renderProvenanceRail(payload);
+  renderTrustHint(payload);
+  renderL0Freshness(payload);
+  applyDominantPeerOpenPolicy(payload);
+  if (!dom.resultThreatDashboard && !dom.resultPeerSlots) {
     updateHybridVerdict(payload);
-    if (isIp) {
-      renderAbuseBlock(payload);
-    }
-    if (isUsom) {
-      renderUsomBlock(payload);
-    }
     updateAbuseInlineSummary(payload);
     updateUsomInlineSummary(payload);
     return;
   }
-  if (dom.resultVtDetails) {
-    dom.resultVtDetails.hidden = !hasVtPanel;
+  const host = dom.resultPeerSlots || dom.resultThreatDashboard;
+  if (host) {
+    host.hidden = !hasVtPanel && !hasAbuseData && !hasUsomPanel;
+    host.classList.toggle('is-usom-scan', showUsom);
   }
-  dom.resultThreatDashboard.hidden = !hasCustom && !hasVtPanel && !hasAbuseData && !hasUsomPanel;
-  dom.resultThreatDashboard.classList.toggle('is-ip-hybrid', isIp && hasAbuseData);
-  dom.resultThreatDashboard.classList.toggle('is-usom-scan', isUsom);
   updateHybridVerdict(payload);
   updateAbuseInlineSummary(payload);
   updateUsomInlineSummary(payload);
-  if (isIp) {
-    renderAbuseBlock(payload);
-  }
-  if (isUsom) {
-    renderUsomBlock(payload);
-  }
 }

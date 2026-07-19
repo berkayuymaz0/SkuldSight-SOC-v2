@@ -1,8 +1,8 @@
 // URL doğrulama — classify ve extract için paylaşılan kurallar.
 
-import { isLikelyHttpUrl } from '@/shared/text-ranges';
+import { isLikelyHttpUrl } from '@/core/ioc/text';
 
-export { isLikelyHttpUrl, normalizeUrlCandidate } from '@/shared/text-ranges';
+export { isLikelyHttpUrl, normalizeUrlCandidate } from '@/core/ioc/text';
 
 /** Tam satır HTTP(S) URL token'ı olup olmadığını doğrular. */
 export function isUrlToken(raw: unknown): boolean {

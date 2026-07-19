@@ -1,11 +1,36 @@
-// Preset, rate limit, VT/Abuse entegrasyonları ve scoring ile ScanPayload üretir.
+// Preset, rate limit, peer entegrasyonlar ve scoring ile tarama sonucu üretir.
 
 export {
   scanIoc,
   runScanPrepared,
   handleScanInput,
+  completeAsyncScanPeers,
+  needsAsyncPeerPhase,
 } from './orchestrator';
 export type { ScanOptions, ScanRunResult } from './orchestrator';
 
 export { requestVtReanalysis } from './reanalyze';
 export type { VtReanalyzeMessage, VtReanalyzeResult } from './reanalyze';
+
+export type { ScanResult, IntegrationLookupResult, IntegrationLookupStatus } from './result';
+export {
+  mergeIntegrationLookups,
+  mergeScanResults,
+  peerData,
+  unwrapPeerData,
+} from './result';
+export type { PeerLookupData, PeerSignals } from '@/core/integrations';
+export type { ScanPayload, VtStats, AbuseHistorySummary, UsomPayloadSummary } from './payload';
+export { toLegacyScanPayload, fromLegacyScanPayload } from './payload';
+export { composePresentation, composeAggregateThreat } from './compose';
+export type { ScanPresentation, ScanPresentationCard } from './compose';
+export { runPeerLookups, runAsyncPeerLookups } from './fan-out';
+export type { ProviderError } from './provider-error';
+export { makeProviderError } from './provider-error';
+export {
+  runScanWithSideEffects,
+  handleScanInputWithSource,
+  persistFinalScanResult,
+  scanErrorResult,
+} from './with-side-effects';
+export type { ScanSource, ScanSideEffectOptions } from './with-side-effects';

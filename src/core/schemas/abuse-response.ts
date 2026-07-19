@@ -44,7 +44,7 @@ export const abuseEnrichmentSchema = z.union([
   abuseNotConfiguredSchema,
 ]);
 
-/** AbuseIPDB block embedded in scan payloads and ENRICH_ABUSE_FOR_IP responses. */
+/** AbuseIPDB block embedded in scan payloads and RUN_INTEGRATION_LOOKUP peer detail. */
 export const abuseIpPayloadSchema = abuseEnrichmentSchema;
 
 export const enrichAbuseResponseSchema = z.object({

@@ -1,13 +1,13 @@
-// presets-runtime — Heimdall backfill yardımcıları.
+// presets-runtime — Heimdall backfill yardımcıları (stub: customVerdict yazılmaz).
 
 import { describe, expect, it } from 'vitest';
 
-import type { ScanPayload } from '@/services/integrations/vt';
+import type { ScanPayload } from '@/shared/scan/legacy-payload';
 
 import { backfillCustomVerdictOnPayload } from './presets-runtime';
 
 describe('backfillCustomVerdictOnPayload', () => {
-  it('adds customVerdict when missing on ok payload', () => {
+  it('does not add customVerdict while Heimdall is stubbed', () => {
     const payload: ScanPayload = {
       ok: true,
       ioc: 'example.com',
@@ -25,9 +25,7 @@ describe('backfillCustomVerdictOnPayload', () => {
       threatLevel: 'malicious',
     };
     backfillCustomVerdictOnPayload(payload);
-    expect(payload.customVerdict).toEqual(
-      expect.objectContaining({ score: expect.any(Number), level: expect.any(String) }),
-    );
+    expect(payload.customVerdict).toBeUndefined();
   });
 
   it('does not overwrite existing customVerdict', () => {

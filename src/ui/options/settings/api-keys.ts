@@ -40,7 +40,7 @@ export async function loadStoredApiKeys(data: Record<string, unknown>): Promise<
 export async function testVtConnection(apiKey: string): Promise<void> {
   setButtonBusy(dom.btnTestApi, true);
   try {
-    const res = await sendMessage('TEST_VT_CONNECTION', { apiKey });
+    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', { integrationId: 'vt', apiKey });
     if (!res) {
       showToast(t('toastTestFail'));
       return;
@@ -89,7 +89,7 @@ export async function testVtConnection(apiKey: string): Promise<void> {
 export async function testAbuseConnection(apiKey: string): Promise<void> {
   setButtonBusy(dom.btnTestAbuseApi, true);
   try {
-    const res = await sendMessage('TEST_ABUSE_CONNECTION', { apiKey });
+    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', { integrationId: 'abuse', apiKey });
     if (!res?.ok) {
       const detail = res?.detail ? `: ${res.detail}` : '';
       showToast(`${t('toastAbuseTestFail')}${detail}`);

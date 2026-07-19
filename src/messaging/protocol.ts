@@ -7,29 +7,16 @@ import { z } from 'zod';
 import {
   batchSummarySchema,
   contentSettingsSchema,
-  enrichAbuseResponseSchema,
-  enrichUsomForIocPayloadSchema,
-  enrichUsomResponseSchema,
   getVtQuotasResponseSchema,
   newsFeedResponseSchema,
   scanResultSchema,
 } from '@/core/schemas';
+import { INTEGRATION_IDS } from '@/shared/integrations/catalog';
 
-/** GET_CONTENT_SETTINGS ve content broadcast ile paylaşılan storage anahtarları. */
-export const CONTENT_SETTINGS_KEYS = [
-  'vtUiLang',
-  'vtDomainBadgeBlacklist',
-  'vtDomainBadgeWhitelist',
-  'vtContentIocListMode',
-  'vtPopupTheme',
-  'vtContentIocBadges',
-  'vtContentIocKinds',
-  'vtContentIocDensity',
-  'vtContentIocChip',
-  'vtCopySummaryFields',
-] as const;
-
-export type ContentSettingsKey = (typeof CONTENT_SETTINGS_KEYS)[number];
+export {
+  CONTENT_SETTINGS_KEYS,
+  type ContentSettingsKey,
+} from '@/shared/storage-keys';
 
 // ── Payload schemas ──────────────────────────────────────────────────────────
 
@@ -67,9 +54,19 @@ export const apiKeyPayloadSchema = z.object({
   apiKey: z.string().optional(),
 });
 
-export const enrichAbuseForIpPayloadSchema = z.object({
-  ip: z.string().min(1),
+export const testIntegrationConnectionPayloadSchema = z.object({
+  integrationId: z.string().min(1),
+  apiKey: z.string().optional(),
+});
+
+export const runIntegrationLookupPayloadSchema = z.object({
+  integrationId: z.enum(INTEGRATION_IDS),
+  ioc: z.string().min(1),
+  iocKind: z.enum(['ip', 'domain', 'url', 'file']),
+  threatLevel: z.string().optional(),
   threatLevelVt: z.string().optional(),
+  stats: z.record(z.string(), z.unknown()).optional(),
+  abuseipdb: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const applyUiModePayloadSchema = z.object({
@@ -93,7 +90,34 @@ export const getQueueResponseSchema = z.object({
 
 export { newsFeedResponseSchema, feedItemSchema } from '@/core/schemas/feeds';
 
-export const historyEntrySchema = z.record(z.string(), z.unknown());
+export const historyEntrySchema = z
+  .object({
+    ts: z.number(),
+    ioc: z.string().optional(),
+    kind: z.string().optional(),
+    stats: z.record(z.string(), z.unknown()).optional(),
+    permalink: z.string().optional(),
+    threatLevel: z.string().optional(),
+    details: z.array(z.unknown()).optional(),
+    reputation: z.union([z.number(), z.string()]).optional(),
+    hero: z.record(z.string(), z.unknown()).optional(),
+    threatContext: z.record(z.string(), z.unknown()).optional(),
+    extendedThreatLabels: z.boolean().optional(),
+    relationshipPreview: z.record(z.string(), z.unknown()).optional(),
+    relationshipPreviewSecondary: z.record(z.string(), z.unknown()).optional(),
+    mitreTechniques: z.record(z.string(), z.unknown()).optional(),
+    abuseipdb: z.record(z.string(), z.unknown()).optional(),
+    usom: z.record(z.string(), z.unknown()).optional(),
+    threatLevelVt: z.string().optional(),
+    threatLevelAbuse: z.string().optional(),
+    threatLevelUsom: z.string().optional(),
+    sandboxVerdicts: z.array(z.record(z.string(), z.unknown())).optional(),
+    analysisFreshness: z.record(z.string(), z.unknown()).optional(),
+    vtObjectId: z.string().optional(),
+    vtUnavailable: z.boolean().optional(),
+    customVerdict: z.record(z.string(), z.unknown()).optional(),
+  })
+  .passthrough();
 
 export const historyResponseSchema = z.object({
   entries: z.array(historyEntrySchema),
@@ -118,17 +142,21 @@ export const vtReanalyzeResponseSchema = z.object({
   error: z.string().optional(),
 });
 
-export { enrichAbuseResponseSchema } from '@/core/schemas/abuse-response';
-export {
-  enrichUsomForIocPayloadSchema,
-  enrichUsomResponseSchema,
-} from '@/core/schemas/scan-result';
-
 export const testConnectionResponseSchema = z.object({
   ok: z.boolean(),
   username: z.string().optional(),
   error: z.string().optional(),
   detail: z.string().optional(),
+});
+
+export const runIntegrationLookupResponseSchema = z.object({
+  ok: z.boolean(),
+  integrationId: z.string().optional(),
+  status: z.string().optional(),
+  /** PeerLookupData envelope: `{ signals?, detail }` */
+  data: z.unknown().optional(),
+  error: z.string().optional(),
+  errorKey: z.string().optional(),
 });
 
 export const applyUiModeResponseSchema = z.object({
@@ -153,8 +181,8 @@ export type SaveBatchHistoryPayload = z.infer<typeof saveBatchHistoryPayloadSche
 export type ClearHistorySectionPayload = z.infer<typeof clearHistorySectionPayloadSchema>;
 export type VtReanalyzePayload = z.infer<typeof vtReanalyzePayloadSchema>;
 export type ApiKeyPayload = z.infer<typeof apiKeyPayloadSchema>;
-export type EnrichAbuseForIpPayload = z.infer<typeof enrichAbuseForIpPayloadSchema>;
-export type EnrichUsomForIocPayload = z.infer<typeof enrichUsomForIocPayloadSchema>;
+export type TestIntegrationConnectionPayload = z.infer<typeof testIntegrationConnectionPayloadSchema>;
+export type RunIntegrationLookupPayload = z.infer<typeof runIntegrationLookupPayloadSchema>;
 export type ApplyUiModePayload = z.infer<typeof applyUiModePayloadSchema>;
 
 export type ContentSettings = z.infer<typeof contentSettingsSchema>;
@@ -165,9 +193,8 @@ export type HistoryResponse = z.infer<typeof historyResponseSchema>;
 export type OkResponse = z.infer<typeof okResponseSchema>;
 export type GetVtQuotasResponse = z.infer<typeof getVtQuotasResponseSchema>;
 export type VtReanalyzeResponse = z.infer<typeof vtReanalyzeResponseSchema>;
-export type EnrichAbuseResponse = z.infer<typeof enrichAbuseResponseSchema>;
-export type EnrichUsomResponse = z.infer<typeof enrichUsomResponseSchema>;
 export type TestConnectionResponse = z.infer<typeof testConnectionResponseSchema>;
+export type RunIntegrationLookupResponse = z.infer<typeof runIntegrationLookupResponseSchema>;
 export type ApplyUiModeResponse = z.infer<typeof applyUiModeResponseSchema>;
 export type UnauthorizedResponse = z.infer<typeof unauthorizedResponseSchema>;
 
@@ -187,10 +214,8 @@ export interface ProtocolMap {
   CLEAR_HISTORY_SECTION(data?: ClearHistorySectionPayload): OkResponse;
   VT_REANALYZE(data: VtReanalyzePayload): VtReanalyzeResponse;
   GET_VT_QUOTAS(data?: ApiKeyPayload): GetVtQuotasResponse;
-  ENRICH_ABUSE_FOR_IP(data: EnrichAbuseForIpPayload): EnrichAbuseResponse;
-  ENRICH_USOM_FOR_IOC(data: EnrichUsomForIocPayload): EnrichUsomResponse;
-  TEST_VT_CONNECTION(data?: ApiKeyPayload): TestConnectionResponse;
-  TEST_ABUSE_CONNECTION(data?: ApiKeyPayload): TestConnectionResponse;
+  TEST_INTEGRATION_CONNECTION(data: TestIntegrationConnectionPayload): TestConnectionResponse;
+  RUN_INTEGRATION_LOOKUP(data: RunIntegrationLookupPayload): RunIntegrationLookupResponse;
   APPLY_UI_MODE(data: ApplyUiModePayload): ApplyUiModeResponse;
   CLEAR_SCAN_CACHE(): OkResponse;
 }
@@ -209,10 +234,8 @@ export const payloadSchemas = {
   CLEAR_HISTORY_SECTION: clearHistorySectionPayloadSchema,
   VT_REANALYZE: vtReanalyzePayloadSchema,
   GET_VT_QUOTAS: apiKeyPayloadSchema,
-  ENRICH_ABUSE_FOR_IP: enrichAbuseForIpPayloadSchema,
-  ENRICH_USOM_FOR_IOC: enrichUsomForIocPayloadSchema,
-  TEST_VT_CONNECTION: apiKeyPayloadSchema,
-  TEST_ABUSE_CONNECTION: apiKeyPayloadSchema,
+  TEST_INTEGRATION_CONNECTION: testIntegrationConnectionPayloadSchema,
+  RUN_INTEGRATION_LOOKUP: runIntegrationLookupPayloadSchema,
   APPLY_UI_MODE: applyUiModePayloadSchema,
   CLEAR_SCAN_CACHE: clearScanCachePayloadSchema,
 } as const satisfies Record<BackgroundMessageType, z.ZodTypeAny>;

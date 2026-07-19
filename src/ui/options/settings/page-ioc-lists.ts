@@ -5,7 +5,7 @@ import {
   parsePageListRules,
   serializePageListRules,
   type ContentIocListMode,
-} from '@/content/page-ioc-gate';
+} from '@/shared/page-ioc/gate';
 import { showToast, t } from './shared';
 
 const blacklistRules: string[] = [];

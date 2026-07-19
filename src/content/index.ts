@@ -4,6 +4,7 @@ export * from './panel/index';
 
 import { CONTENT_SETTINGS_UPDATED, SCAN_CACHE_CLEARED, sendToBackground } from '@/content/send-to-background';
 import type { ContentSettings } from '@/content/content-settings';
+import { contentSettingsUpdatedMessageSchema } from '@/core/schemas/content-settings';
 
 import { applyContentSettings } from '@/content/page-ioc';
 import { applyContentIocSettings, registerContentUiListeners } from '@/content/observe';
@@ -35,13 +36,19 @@ async function loadContentSettings(retryCount = 0): Promise<void> {
 export async function startContentScripts(): Promise<void> {
   registerContentUiListeners();
 
-  chrome.runtime.onMessage.addListener((msg) => {
+  chrome.runtime.onMessage.addListener((msg, sender) => {
+    if (sender?.id !== chrome.runtime.id) {
+      return;
+    }
     if (!msg || typeof msg !== 'object') {
       return;
     }
     if (msg.type === CONTENT_SETTINGS_UPDATED) {
-      applyContentSettings(msg.settings);
-      applyContentIocSettings();
+      const parsed = contentSettingsUpdatedMessageSchema.safeParse(msg);
+      if (parsed.success) {
+        applyContentSettings(parsed.data.settings as ContentSettings);
+        applyContentIocSettings();
+      }
       return;
     }
     if (msg.type === SCAN_CACHE_CLEARED) {

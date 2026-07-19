@@ -2,7 +2,7 @@
 
 import { setLang, t } from '@/i18n';
 import type { ContentSettings } from '@/content/content-settings';
-import { normalizeCopySummaryFields } from '@/shared/ioc';
+import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 
 import { payloadToBadgeRisk, inlineCacheKey } from '@/content/content-utils';
 import {
@@ -16,12 +16,12 @@ import {
   normalizeContentIocListMode,
   parsePageListRules,
   shouldBlockOnPageIoc as shouldBlockOnPageIocPure,
-} from '@/content/page-ioc-gate';
+} from '@/shared/page-ioc/gate';
 import {
   normalizeContentIocChipMode,
   normalizeContentIocDensity,
   normalizeContentIocKinds,
-} from '@/content/page-ioc-prefs';
+} from '@/shared/page-ioc/prefs';
 
 export {
   parsePageListRules,
@@ -31,7 +31,7 @@ export {
   normalizeContentIocListMode,
   type ContentIocListMode,
   type PageLocationParts,
-} from '@/content/page-ioc-gate';
+} from '@/shared/page-ioc/gate';
 
 export {
   normalizeContentIocKinds,
@@ -42,7 +42,7 @@ export {
   type ContentIocKinds,
   type ContentIocDensity,
   type ContentIocChipMode,
-} from '@/content/page-ioc-prefs';
+} from '@/shared/page-ioc/prefs';
 
 /** @deprecated Prefer parsePageListRules. */
 export const parseBlacklistRules = parsePageListRules;
@@ -144,10 +144,10 @@ export function applyContentSettings(data?: ContentSettings | null): void {
   if (document.documentElement) {
     document.documentElement.dataset.vtIocDensity = cs.contentIocDensity;
   }
-  cs.contentCopySummaryFields =
-    settings.vtCopySummaryFields && typeof settings.vtCopySummaryFields === 'object'
-      ? normalizeCopySummaryFields(settings.vtCopySummaryFields)
-      : null;
+  cs.contentCopySummaryConfig = resolveCopySummaryConfigFromStorage({
+    vtCopySummaryConfig: settings.vtCopySummaryConfig,
+    vtCopySummaryFields: settings.vtCopySummaryFields,
+  });
 }
 
 function riskToMarkState(risk: string): IocMarkState {

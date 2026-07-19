@@ -31,10 +31,8 @@ export const MESSAGE_CONTEXT_MATRIX: Record<string, SenderContext[]> = {
   CLEAR_HISTORY_SECTION: ['popup', 'options'],
   VT_REANALYZE: ['popup', 'options'],
   GET_VT_QUOTAS: ['popup', 'options'],
-  ENRICH_ABUSE_FOR_IP: ['popup', 'options'],
-  ENRICH_USOM_FOR_IOC: ['popup', 'options'],
-  TEST_VT_CONNECTION: ['popup', 'options'],
-  TEST_ABUSE_CONNECTION: ['options'],
+  TEST_INTEGRATION_CONNECTION: ['popup', 'options'],
+  RUN_INTEGRATION_LOOKUP: ['popup', 'options'],
   APPLY_UI_MODE: ['popup', 'options'],
   CLEAR_SCAN_CACHE: ['options'],
 };
@@ -47,23 +45,49 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+/** Gönderen URL'sinin kendi eklenti origin'i + beklenen pathname ile eşleşmesini doğrular. */
+function isOwnExtensionPageUrl(urlStr: string, pathSuffix: string): boolean {
+  try {
+    const parsed = new URL(urlStr);
+    if (parsed.protocol !== 'chrome-extension:' && parsed.protocol !== 'moz-extension:') {
+      return false;
+    }
+    if (parsed.hostname !== chrome.runtime.id) {
+      return false;
+    }
+    return parsed.pathname === pathSuffix || parsed.pathname.endsWith(pathSuffix);
+  } catch {
+    return false;
+  }
+}
+
 /** Mesajı gönderen sekme veya sayfanın bağlamını (popup, content vb.) belirler. */
 export function getSenderContext(sender: Runtime.MessageSender | undefined): SenderContext {
   if (!sender || typeof sender !== 'object') {
     return 'unknown';
   }
   const url = String(sender.url ?? '');
-  if (url.includes(POPUP_PATH) || url.includes(SIDEPANEL_PATH)) {
+  if (isOwnExtensionPageUrl(url, POPUP_PATH) || isOwnExtensionPageUrl(url, SIDEPANEL_PATH)) {
     return 'popup';
   }
-  if (url.includes(OPTIONS_PATH)) {
+  if (isOwnExtensionPageUrl(url, OPTIONS_PATH)) {
     return 'options';
   }
   if (sender.tab?.url && /^https:\/\//i.test(String(sender.tab.url))) {
     return 'content';
   }
-  if (!sender.tab && url.startsWith('chrome-extension://')) {
-    return 'extension';
+  if (!sender.tab) {
+    try {
+      const parsed = new URL(url);
+      if (
+        (parsed.protocol === 'chrome-extension:' || parsed.protocol === 'moz-extension:') &&
+        parsed.hostname === chrome.runtime.id
+      ) {
+        return 'extension';
+      }
+    } catch {
+      /* ignore */
+    }
   }
   return 'unknown';
 }
@@ -146,8 +170,43 @@ export function checkContentScanRateLimit(
   return { ok: true };
 }
 
+/** Kapanan sekmenin rate-limit kaydını siler (P6). */
+export function clearContentScanRateLimit(tabId: number): void {
+  const id = Number(tabId) || 0;
+  if (id > 0) {
+    contentScanTimestamps.delete(id);
+  }
+}
+
+/** tabs.onRemoved ile contentScanTimestamps sızıntısını önler. */
+export function registerContentScanRateLimitCleanup(): void {
+  if (!chrome?.tabs?.onRemoved) {
+    return;
+  }
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    clearContentScanRateLimit(tabId);
+  });
+}
+
+/** Tek IOC scan port mesajı (doğrulanmış). */
+export interface SingleScanPortMessage {
+  type: 'SCAN_SINGLE';
+  payload?: unknown;
+  source?: unknown;
+  stripNoise?: unknown;
+  forceRefresh?: unknown;
+}
+
+/** Toplu scan port mesajı (doğrulanmış). */
+export interface BatchScanPortMessage {
+  type: 'SCAN_BATCH';
+  lines: unknown[];
+  stripNoise?: unknown;
+  skipIntegrationIds?: unknown;
+}
+
 /** Tek IOC scan port mesajının tip, boyut ve yapı kurallarına uyduğunu doğrular. */
-export function isValidSingleScanMessage(msg: unknown): boolean {
+export function isValidSingleScanMessage(msg: unknown): msg is SingleScanPortMessage {
   if (!isPlainObject(msg)) {
     return false;
   }
@@ -165,7 +224,7 @@ export function isValidSingleScanMessage(msg: unknown): boolean {
 }
 
 /** Toplu scan port mesajının satır sayısı ve satır uzunluğu limitlerine uyduğunu doğrular. */
-export function isValidBatchScanMessage(msg: unknown): boolean {
+export function isValidBatchScanMessage(msg: unknown): msg is BatchScanPortMessage {
   if (!isPlainObject(msg)) {
     return false;
   }

@@ -1,6 +1,9 @@
 // Entegrasyon rate limit storage anahtarı, varsayılan yapılandırma ve aralık yardımcıları (Chrome-free).
 
-export type IntegrationId = 'vt' | 'abuse';
+import { defaultRateLimitsFromCatalog } from '@/shared/integrations/catalog';
+
+/** Registry / catalog id — kapalı union yok (peer eklemeye açık). */
+export type IntegrationId = string;
 
 export interface IntegrationRateLimitConfig {
   enabled: boolean;
@@ -8,22 +11,11 @@ export interface IntegrationRateLimitConfig {
   intervalCap: number;
 }
 
-export type IntegrationRateLimits = Record<IntegrationId, IntegrationRateLimitConfig>;
+export type IntegrationRateLimits = Record<string, IntegrationRateLimitConfig>;
 
 export const INTEGRATION_RATE_LIMITS_KEY = 'integrationRateLimits';
 
-export const DEFAULT_RATE_LIMITS: IntegrationRateLimits = {
-  vt: {
-    enabled: true,
-    intervalMs: 16_000,
-    intervalCap: 1,
-  },
-  abuse: {
-    enabled: false,
-    intervalMs: 5_000,
-    intervalCap: 1,
-  },
-};
+export const DEFAULT_RATE_LIMITS: IntegrationRateLimits = defaultRateLimitsFromCatalog();
 
 export const INTERVAL_MS_MIN = 1_000;
 export const INTERVAL_MS_MAX = 60_000;

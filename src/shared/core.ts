@@ -1,5 +1,7 @@
 // API anahtarı süresi, istek hız sınırı, storage anahtarları ve IoC giriş normalizasyonu.
 
+import { applyPasteDefang } from '@/core/ioc/normalize';
+
 export const DEFAULT_RATE_INTERVAL_SEC = 16;
 export const MIN_RATE_INTERVAL_SEC = 15;
 export const MAX_RATE_INTERVAL_SEC = 20;
@@ -10,6 +12,7 @@ export const STORAGE_KEYS = {
   scanPreset: 'vtScanPreset',
   scanPresets: 'vtScanPresets',
   copySummaryFields: 'vtCopySummaryFields',
+  copySummaryConfig: 'vtCopySummaryConfig',
   newsReadMap: 'vtNewsReadMap',
   newsCache: 'vtNewsCache',
   newsFetchedAt: 'vtNewsFetchedAt',
@@ -76,10 +79,7 @@ export function normalizeIocInput(raw: unknown): string {
       break;
     }
   }
-  s = s.replace(/\bhxxps:\/\//gi, 'https://');
-  s = s.replace(/\bhxxp:\/\//gi, 'http://');
-  s = s.replace(/\[\.\]/g, '.');
-  s = s.trim();
+  s = applyPasteDefang(s).trim();
 
   const vtGlue = /^(.+)\.(com|net|org)vt$/i;
   const glued = vtGlue.exec(s.toLowerCase());

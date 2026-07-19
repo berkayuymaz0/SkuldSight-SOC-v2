@@ -15,7 +15,8 @@ export {
 } from './mount';
 export {
   buildPanelSummaryLine,
-  panelHtmlError,
-  panelHtmlLoading,
-  panelHtmlResult,
+  clearPanel,
+  renderPanelError,
+  renderPanelLoading,
+  renderPanelResult,
 } from './render';

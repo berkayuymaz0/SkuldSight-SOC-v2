@@ -223,7 +223,10 @@ export async function refreshVtConnectionUi(force = false): Promise<void> {
         daily?: { allowed: number; remaining: number };
         monthly?: { allowed: number; remaining: number };
       }>('GET_VT_QUOTAS'),
-      sendToBackground<{ ok?: boolean }>('TEST_VT_CONNECTION', { apiKey: key }),
+      sendToBackground<{ ok?: boolean }>('TEST_INTEGRATION_CONNECTION', {
+        integrationId: 'vt',
+        apiKey: key,
+      }),
     ]);
     const quotaRes =
       quotaSettled.status === 'fulfilled'

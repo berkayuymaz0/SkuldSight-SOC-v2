@@ -53,7 +53,8 @@ UI katmanı `@/services/storage` import etmemelidir ([MODUL_SINIRLARI.md](./MODU
 | `contextScanResult` | `vtContextScanResult` | Context menu tarama sonucu |
 | `scanPreset` | `vtScanPreset` | Aktif scan preset |
 | `scanPresets` | `vtScanPresets` | Özel preset tanımları |
-| `copySummaryFields` | `vtCopySummaryFields` | Özet kopyalama alan seçimi |
+| `copySummaryConfig` | `vtCopySummaryConfig` | Özet kopyalama profili (triage/report + section flags, v2) |
+| `copySummaryFields` | `vtCopySummaryFields` | (legacy) v1 alan matrisi — yoksa config buradan migrate edilir |
 | `newsReadMap` | `vtNewsReadMap` | Okunmuş haber işaretleri |
 | `newsCache` | `vtNewsCache` | RSS cache |
 | `newsFetchedAt` | `vtNewsFetchedAt` | RSS son fetch zamanı |
@@ -81,11 +82,11 @@ API key içermez; content script'e gönderilmez.
 
 | Anahtar | Açıklama |
 |---------|----------|
-| `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `heimdall` / `general` / `page-badges` / `news-sources` / `data`) |
+| `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `general` / `copy-summary` / `page-badges` / `news-sources` / `data`) |
 | `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse`) |
 | `vtOptionsSetupDismissed` | Kurulum checklist banner'ı kapatıldı mı |
 
-Sekme konumu ayrıca URL hash ile paylaşılabilir (`#integrations/vt`, `#page-badges`, `#general`, `#news-sources`, …). Kaynak: `src/ui/options/tabs.ts`.
+Sekme konumu ayrıca URL hash ile paylaşılabilir (`#integrations/vt`, `#copy-summary`, `#page-badges`, `#general`, `#news-sources`, …). Kaynak: `src/ui/options/tabs.ts`.
 
 ## Content settings
 
@@ -102,7 +103,8 @@ Content script ve popup tarafından paylaşılan UI ayarları. **API key içerme
 | `vtContentIocChip` | string | `hover` veya `off` — hover tarama chip’i |
 | `vtPopupTheme` | string | Popup tema |
 | `vtContentIocBadges` | boolean | Sayfa içi IoC highlight etkin mi |
-| `vtCopySummaryFields` | unknown | Özet panosu alan seçimi |
+| `vtCopySummaryConfig` | unknown | Özet panosu profil/section config (v2) |
+| `vtCopySummaryFields` | unknown | (legacy) v1 alan matrisi |
 
 Bu anahtarlar `CONTENT_SETTINGS_KEYS` ile protocol katmanında da tanımlıdır; değişiklikler broadcast ile content script'lere iletilir.
 

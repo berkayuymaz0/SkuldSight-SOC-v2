@@ -104,7 +104,7 @@ src/entrypoints/popup/index.html + main.ts
        ├─ ui/popup/scan/          (tekil + batch; scan-lifecycle, port-client, single-scan)
        ├─ ui/popup/feeds/         (haber sekmesi)
        ├─ ui/popup/state/         (tip + DOM ref + popupState; scanSessionId)
-       └─ ui/popup/result/        (sonuç kartı + threat/enrich-usom)
+       └─ ui/popup/result/        (sonuç kartı + threat/cards; Phase B SW port)
 
 src/entrypoints/sidepanel.html
   └─ aynı popup/main.ts (paylaşımlı UI)
@@ -115,7 +115,7 @@ src/entrypoints/sidepanel.html
 ```
 src/entrypoints/options/index.html + main.ts
   └─ ui/options/mount.ts (+ mount-bindings.ts, mount-load-settings.ts)
-       ├─ ui/options/tabs.ts              (Analytics / Integrations / Heimdall / General / On-page IOC / News / Data; VT/Abuse alt sekmeleri; hash deep link)
+       ├─ ui/options/tabs.ts              (Analytics / Integrations / General / On-page IOC / News / Data; VT/Abuse/USOM alt sekmeleri; hash deep link)
        ├─ ui/options/integration-status.ts (VT/Abuse bağlantı şeridi, kota, sekme uyarı rozeti)
        ├─ ui/options/onboarding.ts        (kurulum checklist; vtOptionsSetupDismissed)
        ├─ ui/options/form-dirty.ts        (kaydedilmemiş değişiklik takibi, sticky bar)
@@ -124,7 +124,7 @@ src/entrypoints/options/index.html + main.ts
        └─ ui/options/analytics/           (KPI + grafik render)
 ```
 
-Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; URL hash (`#integrations/vt`, `#page-badges`, `#general`, …) paylaşılabilir derin bağlantı sağlar. Popup'tan `openOptions(hash?)` ile açılır.
+Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; URL hash (`#integrations/vt`, `#copy-summary`, `#page-badges`, `#general`, …) paylaşılabilir derin bağlantı sağlar. Popup'tan `openOptions(hash?)` ile açılır.
 
 ## Modül sorumlulukları
 
@@ -136,7 +136,7 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/core/` | Chrome API'siz mantık: IoC tespiti, Zod şemalar, Heimdall scoring |
 | `src/core/schemas/` | Paylaşılan Zod şemaları (scan result, vb.) |
 | `src/services/` | Tarama orchestrator, feed'ler, storage, rate limiter, entegrasyonlar |
-| `src/services/scan/` | Orchestrator, preset runtime, reanalyze, IP sağlayıcıları |
+| `src/services/scan/` | Orchestrator, preset runtime, reanalyze, peer fan-out |
 | `src/services/feeds/` | RSS haberleri, News cache, auto-refresh alarm'ları (USOM incident = `kind: usom` kaynağı) |
 | `src/services/integrations/` | VT, AbuseIPDB, USOM zararlı bağlantı lookup |
 | `src/services/integrations/vt/parse/` | VT yanıt ayrıştırma (stats, threat, relationships, …) |
@@ -158,7 +158,7 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/background/handlers/feed-message-handlers.ts` | Feed mesaj handler'ları |
 | `src/background/handlers/history-message-handlers.ts` | Geçmiş mesaj handler'ları |
 | `src/background/handlers/ports.ts` | `onConnect` port dinleyicisi (vt-single, vt-batch) |
-| `src/services/scan/` | VT + Abuse orchestration, preset, kuyruk, Heimdall scoring |
+| `src/services/scan/` | Peer fan-out orchestrator, compose, presets, cache, Heimdall stub |
 | `src/services/feeds/` | RSS haberleri, News cache (USOM incident dahil), auto-refresh alarm'ları |
 | `src/services/storage.ts` | Typed storage, API key okuma/TTL, content settings |
 | `src/messaging/protocol.ts` | `ProtocolMap`, Zod şemalar, `sendMessage` / `onMessage` |
@@ -173,9 +173,9 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 5. `services/scan/orchestrator.ts` → `detectIoc()` ile IoC türü belirlenir.
 6. Private IP guard: `assertPublicRoutableIp()` (IP türünde).
 7. Rate limiter kuyruğuna alınır (`enqueueScan` → `p-queue`).
-8. VirusTotal API çağrısı; isteğe bağlı Abuse zenginleştirme.
-9. `scoreIoc()` ile Heimdall `customVerdict` hesaplanır (USOM UI'da asenkron enrich sonrası güncellenebilir).
-10. Sonuç port üzerinden `SCAN_RESULT` olarak döner; abort edilmemişse analytics ve history güncellenir.
+8. Phase A: enabled sync|either peer'lar `Promise.allSettled` ile (`fan-out` → `ScanResult`).
+9. `composePresentation` aggregate threat + legacy flat + `presentation.cards` üretir. Gerekirse Phase B: `completeAsyncScanPeers` (async peer'lar, örn. USOM) — port önce `SCAN_RESULT(phase:sync, asyncPeersPending?)`, sonra `phase:final`.
+10. Persist (history/analytics) final sonuçta; abort edilmemişse güncellenir.
 
 ## Batch tarama akışı
 
@@ -192,22 +192,21 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 
 ## Heimdall scoring
 
-VT/Abuse `threatLevel` değerleri korunur. **Heimdall**, üzerine eklenen birleşik verdict katmanıdır:
+VT/Abuse `threatLevel` değerleri korunur. **Heimdall** birleşik verdict katmanı şu an **gizli stub**tur (Options sekmesi ve popup kartı yok):
 
-- Motor: `src/core/scoring/engine.ts`
-- Çıktı: `customVerdict` alanı
-- Motor şu an stub olarak `clean` döner; ağırlık/kural genişletmesi bu modül üzerinden yapılır
+- Motor API: `src/core/scoring/engine.ts` — `scoreIoc` stub `{ score: 0, level: 'clean', reasons: [] }`
+- İskelet: `types.ts`, `weights.ts`, `rules.ts` (`rules: []`), sinyal birleştirici `src/shared/heimdall/signals.ts`
+- `isHeimdallEnabled` ≡ `false`; `wireCustomVerdict` / backfill `customVerdict` yazmaz
+- Motor bağlanana kadar UI yüzeyi yok; kod iskeleti ileride wiring için durur
 
 ## Entegrasyon plugin deseni
 
-Her threat intel sağlayıcısı `src/services/integrations/<id>/` altında. **Gerçek layout:**
+**Peer fan-out:** her sağlayıcı `lookup` ile bağımsız çalışır; orchestrator birleştirir. Detay: [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md).
 
-- `vt/vt.ts` + `vt/parse/*` — HTTP istemci + ayrıştırma
-- `abuse/abuse.ts` + `abuse-parse.ts` — HTTP istemci + ayrıştırma
-- `usom/lookup.ts` — keyless zararlı bağlantı lookup (`/api/address/index`)
-- `index.ts` — Public export
-
-Yeni plugin şablonu hâlâ `client.ts` / `parse.ts` kullanır: `integrations/_template/`. Detay: [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md)
+- Catalog (Chrome-free meta): `src/shared/integrations/catalog.ts`
+- Runtime registry: `src/services/integrations/registry.ts` + `*/plugin.ts`
+- Sonuç: `src/services/scan/result.ts` (`byIntegration`) + legacy `payload.ts`
+- CSP / host_permissions: `wxt.config.ts` ← catalog origins
 
 > Not: USOM **incident** indeksi (`/api/incident/index`) entegrasyon değil; News kataloğu kaynağıdır (`services/feeds/news/`).
 
@@ -220,7 +219,7 @@ Yeni plugin şablonu hâlâ `client.ts` / `parse.ts` kullanır: `integrations/_t
 | `vt` | enabled, 16s interval | VirusTotal throttle |
 | `abuse` | disabled, 5s interval | AbuseIPDB (etkinleştirilince) |
 
-Yapılandırma: Options → General → Behavior → Rate limits. Storage anahtarı: `integrationRateLimits`.
+Yapılandırma: Options → Integrations → ilgili peer sekmesi (rate limit kartı). Storage anahtarı: `integrationRateLimits`.
 
 ## i18n
 

@@ -8,7 +8,7 @@ import {
   type ContentIocChipMode,
   type ContentIocDensity,
   type ContentIocKinds,
-} from '@/content/page-ioc-prefs';
+} from '@/shared/page-ioc/prefs';
 
 function kindEl(id: string): HTMLInputElement | null {
   return document.getElementById(id) as HTMLInputElement | null;

@@ -1,28 +1,22 @@
 import { defineConfig } from 'wxt';
 
+import {
+  integrationConnectOrigins,
+  integrationHostPermissions,
+} from './src/shared/integrations/catalog';
 import { newsSourceAllowedOrigins } from './src/shared/news-sources';
 
 // Content script badge/panel CSS — docs/GELISTIRME.md#dev-yapılandırması
 const CONTENT_SCRIPT_CSS = ['styles/tokens.css', 'styles/content.css'] as const;
 
-const STATIC_CONNECT_ORIGINS = [
-  'https://www.virustotal.com',
-  'https://api.abuseipdb.com',
-  'https://siberguvenlik.gov.tr',
-] as const;
-
+const INTEGRATION_CONNECT_ORIGINS = integrationConnectOrigins();
 const NEWS_CONNECT_ORIGINS = newsSourceAllowedOrigins();
-const CONNECT_SRC = ["'self'", ...STATIC_CONNECT_ORIGINS, ...NEWS_CONNECT_ORIGINS].join(' ');
+const CONNECT_SRC = ["'self'", ...INTEGRATION_CONNECT_ORIGINS, ...NEWS_CONNECT_ORIGINS].join(' ');
 
 const CSP =
   `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ${CONNECT_SRC}; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; frame-ancestors 'none';`;
 
-const INTEGRATION_HOST_PERMISSIONS = [
-  'https://www.virustotal.com/*',
-  'https://api.abuseipdb.com/*',
-  'https://siberguvenlik.gov.tr/*',
-] as const;
-
+const INTEGRATION_HOST_PERMISSIONS = integrationHostPermissions();
 const NEWS_HOST_PERMISSIONS = NEWS_CONNECT_ORIGINS.map((origin) => `${origin}/*`);
 
 export default defineConfig({
@@ -77,7 +71,7 @@ export default defineConfig({
   },
   manifest: {
     name: 'SkuldSight SOC',
-    version: '2.0.2',
+    version: '2.1.0',
     minimum_chrome_version: '105',
     description:
       'SOC analysts: scan IPs, domains, URLs & hashes via VirusTotal, with AbuseIPDB, batch scans & on-page IOC highlights.',

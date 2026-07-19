@@ -3,23 +3,19 @@
 import type { GetReturnType } from '@webext-core/messaging';
 
 import type { ProtocolMap } from '@/messaging/protocol';
-import { lookupUsomForIoc, mergeUsomIntoScanPayload } from '@/services/integrations/usom';
-import { enrichAbuseForIp, testAbuseApiConnection, type AbuseEnrichmentResult } from '@/services/integrations/abuse';
-import {
-  abuseThreatFromScore,
-  combineIpThreatLevel,
-} from '@/services/integrations/abuse/abuse-parse';
-import { extractStats, fetchVtQuotas, testVtApiConnection, type ScanPayload, type VtStats } from '@/services/integrations/vt';
+import '@/services/integrations/register-all';
+import { getPlugin } from '@/services/integrations/registry';
+import { detectIoc } from '@/core/ioc/detect';
+import { fetchVtQuotas } from '@/services/integrations/vt';
+import { readEnabledMap } from '@/services/scan/fan-out';
 import { requestVtReanalysis, type VtReanalyzeMessage } from '@/services/scan/reanalyze';
-import { wireCustomVerdict } from '@/services/scan/presets-runtime';
 import { clearScanCache } from '@/services/scan/scan-cache';
 import { broadcastScanCacheCleared } from '@/messaging/broadcast';
-import { isHeimdallEnabled } from '@/services/settings-heimdall';
-import { storageGet } from '@/services/storage';
-import { STORAGE_KEYS } from '@/shared/core';
-import { applyUiMode } from '@/services/settings-uimode';
+import { applyUiMode } from '@/services/settings/uimode';
 
 import type { MessageHandlerRegistrar } from './message-handler-registry';
+
+const INTEGRATION_LOOKUP_TIMEOUT_MS = 45_000;
 
 export function registerScanMessageHandlers(register: MessageHandlerRegistrar): void {
   register('VT_REANALYZE', async (data) => {
@@ -43,117 +39,100 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     return payload as GetReturnType<ProtocolMap['GET_VT_QUOTAS']>;
   });
 
-  register('ENRICH_ABUSE_FOR_IP', async (data) => {
-    const ip = String(data.ip ?? '').trim();
-    if (!ip) {
-      return { ok: false, error: 'missing_ip' } as GetReturnType<ProtocolMap['ENRICH_ABUSE_FOR_IP']>;
+  register('TEST_INTEGRATION_CONNECTION', async (data) => {
+    const id = String(data.integrationId ?? '').trim();
+    const plugin = getPlugin(id);
+    if (!plugin?.testConnection) {
+      return {
+        ok: false,
+        error: 'unknown_integration',
+        detail: `No testConnection for ${id || '(empty)'}`,
+      };
     }
-    const vtLevel = String(data.threatLevelVt ?? 'clean');
-    const abuse = await enrichAbuseForIp(ip);
-    const abuseipdb = abuse as unknown as Record<string, unknown>;
-    let threatLevelVt = vtLevel;
-    let threatLevelAbuse = 'unknown';
-    let threatLevel = vtLevel;
-    if (abuse && typeof abuse === 'object' && 'ok' in abuse && abuse.ok === true) {
-      threatLevelAbuse = abuseThreatFromScore(abuse.score);
-      threatLevel = combineIpThreatLevel(vtLevel, abuse.score);
-    } else if (
-      abuse &&
-      typeof abuse === 'object' &&
-      'error' in abuse &&
-      abuse.error === 'not_configured'
-    ) {
-      threatLevelAbuse = 'unknown';
-      threatLevel = vtLevel;
+    try {
+      return await plugin.testConnection(data.apiKey != null ? String(data.apiKey) : undefined);
+    } catch (err) {
+      const e = err as Error;
+      return {
+        ok: false,
+        error: 'exception',
+        detail: e?.message ? String(e.message) : 'Test failed',
+      };
     }
-    return {
-      ok: true,
-      abuseipdb,
-      threatLevelVt,
-      threatLevelAbuse,
-      threatLevel,
-    } as GetReturnType<ProtocolMap['ENRICH_ABUSE_FOR_IP']>;
   });
 
-  register('ENRICH_USOM_FOR_IOC', async (data) => {
+  register('RUN_INTEGRATION_LOOKUP', async (data) => {
+    const id = String(data.integrationId ?? '').trim();
+    const plugin = getPlugin(id);
+    if (!plugin) {
+      return {
+        ok: false,
+        error: 'unknown_integration',
+        integrationId: id,
+      } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
+    }
+
+    const enabled = await readEnabledMap();
+    if (enabled[id] === false) {
+      return {
+        ok: false,
+        status: 'disabled',
+        error: 'disabled',
+        integrationId: id,
+      } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
+    }
+
     const ioc = String(data.ioc ?? '').trim();
-    const iocKind = data.iocKind;
-    if (!ioc || !iocKind) {
-      return { ok: false, error: 'missing_ioc' } as GetReturnType<ProtocolMap['ENRICH_USOM_FOR_IOC']>;
-    }
-
-    let usom;
-    try {
-      usom = await lookupUsomForIoc(ioc, iocKind);
-    } catch (err) {
+    if (!ioc) {
       return {
         ok: false,
-        error: err instanceof Error ? err.message : 'lookup_failed',
-      } as GetReturnType<ProtocolMap['ENRICH_USOM_FOR_IOC']>;
+        error: 'missing_ioc',
+        integrationId: id,
+      } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
     }
 
-    const scratch: ScanPayload = {
-      ok: true,
-      ioc,
-      iocKind,
-      threatLevel: data.threatLevel ?? 'clean',
-      abuseipdb: data.abuseipdb as AbuseEnrichmentResult | undefined,
-    };
-    if (data.stats) {
-      scratch.stats = data.stats as VtStats;
-    }
-    if (data.threatLevelVt) {
-      scratch.threatLevelVt = data.threatLevelVt;
+    const detected = detectIoc(ioc);
+    if (detected.kind === 'unknown') {
+      return {
+        ok: false,
+        error: 'invalid_ioc',
+        integrationId: id,
+      } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
     }
 
-    mergeUsomIntoScanPayload(scratch, usom);
-
-    const settings = await storageGet([STORAGE_KEYS.heimdallEnabled]);
-    const heimdallEnabled = isHeimdallEnabled(settings[STORAGE_KEYS.heimdallEnabled]);
-    const stats = scratch.stats ?? extractStats(null);
-    wireCustomVerdict(
-      scratch,
-      stats,
-      (scratch.abuseipdb as AbuseEnrichmentResult | null) ?? null,
-      usom,
-      heimdallEnabled,
-    );
-
-    return {
-      ok: true,
-      usom: usom as unknown as Record<string, unknown>,
-      threatLevel: scratch.threatLevel,
-      threatLevelUsom: scratch.threatLevelUsom,
-      threatLevelVt: scratch.threatLevelVt,
-      customVerdict: scratch.customVerdict,
-    } as GetReturnType<ProtocolMap['ENRICH_USOM_FOR_IOC']>;
-  });
-
-  register('TEST_VT_CONNECTION', async (data) => {
-    const override = data?.apiKey != null ? String(data.apiKey) : '';
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), INTEGRATION_LOOKUP_TIMEOUT_MS);
     try {
-      return await testVtApiConnection(override);
+      // HTTP katmanı zaten throttle ediyor — dış throttle çift kuyruk oluşturur.
+      const lookup = await plugin.lookup({
+        detected: { kind: detected.kind, value: detected.value },
+        signal: ac.signal,
+      });
+
+      return {
+        ok: lookup.status === 'ok',
+        integrationId: id,
+        status: lookup.status,
+        data: lookup.data,
+        error: lookup.error,
+        errorKey: lookup.errorKey,
+      } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
     } catch (err) {
+      if (ac.signal.aborted) {
+        return {
+          ok: false,
+          error: 'aborted',
+          integrationId: id,
+        } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
+      }
       const e = err as Error;
       return {
         ok: false,
-        error: 'exception',
-        detail: e?.message ? String(e.message) : 'Test failed',
-      };
-    }
-  });
-
-  register('TEST_ABUSE_CONNECTION', async (data) => {
-    const override = data?.apiKey != null ? String(data.apiKey) : '';
-    try {
-      return await testAbuseApiConnection(override);
-    } catch (err) {
-      const e = err as Error;
-      return {
-        ok: false,
-        error: 'exception',
-        detail: e?.message ? String(e.message) : 'Test failed',
-      };
+        error: e?.message ? String(e.message) : 'lookup_failed',
+        integrationId: id,
+      } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
+    } finally {
+      clearTimeout(timer);
     }
   });
 

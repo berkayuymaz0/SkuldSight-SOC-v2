@@ -23,6 +23,15 @@
   --clean-bg: rgba(52, 211, 153, 0.1);
   --neutral: var(--vt-slate);
   --neutral-bg: rgba(100, 116, 139, 0.12);
+  /* Result card decision surface (TI triage) */
+  --sev-malicious: var(--malicious);
+  --sev-suspicious: var(--suspicious);
+  --sev-clean: var(--clean);
+  --sev-neutral: var(--neutral);
+  --prov-ok: #34d399;
+  --prov-error: #f87171;
+  --prov-pending: #fbbf24;
+  --corroborated: rgba(248, 113, 113, 0.35);
   --border: var(--vt-border);
   --border-strong: var(--vt-border-strong);
   --radius: 12px;

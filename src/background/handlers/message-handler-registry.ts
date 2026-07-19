@@ -44,7 +44,17 @@ export function registerMessageHandler<T extends BackgroundMessageType>(
       }
       return unauthorized('unauthorized_message') as GetReturnType<ProtocolMap[T]>;
     }
-    const data = parseMessagePayload(type, message.data);
-    return handler(data as GetDataType<ProtocolMap[T]>, message.sender as Runtime.MessageSender);
+    try {
+      const data = parseMessagePayload(type, message.data);
+      return handler(data as GetDataType<ProtocolMap[T]>, message.sender as Runtime.MessageSender);
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        (err.name === 'ZodError' || err.constructor?.name === 'ZodError')
+      ) {
+        return unauthorized('invalid_payload') as GetReturnType<ProtocolMap[T]>;
+      }
+      throw err;
+    }
   });
 }

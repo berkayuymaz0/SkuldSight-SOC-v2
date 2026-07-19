@@ -8,7 +8,7 @@ import { createDownloadIcon, createFileUploadIcon } from '@/shared/ui-icons';
 
 import { dom, popupState } from '@/ui/popup/state';
 
-import { clearElement, hideError, showError } from '@/ui/popup/ui-helpers';
+import { clearElement, hideError, showError } from '@/ui/popup/helpers';
 
 import { downloadBatchCsv } from './batch-csv';
 

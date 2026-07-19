@@ -11,6 +11,7 @@ import type {
   RecentHistoryItem,
   RelPreviewItem,
   ScanPayload,
+  UsomPayloadSummary,
 } from './types';
 
 // Relationship preview öğelerini geçmiş limitlerine göre kısaltır.
@@ -115,6 +116,43 @@ export function trimAbuseForHistory(abuse: unknown): AbuseHistorySummary | null 
   };
 }
 
+/** USOM özetini geçmiş kaydı limitlerine göre kısıtlar. */
+export function trimUsomForHistory(usom: unknown): UsomPayloadSummary | null {
+  if (!usom || typeof usom !== 'object') {
+    return null;
+  }
+  const u = usom as UsomPayloadSummary;
+  if (u.ok !== true) {
+    return {
+      ok: false,
+      applicable: u.applicable !== false,
+      listed: false,
+      error: u.error ? String(u.error).slice(0, 120) : 'failed',
+    };
+  }
+  let match: unknown;
+  if (u.match && typeof u.match === 'object' && !Array.isArray(u.match)) {
+    const m = u.match as Record<string, unknown>;
+    match = {
+      url: m.url != null ? String(m.url).slice(0, 512) : undefined,
+      type: m.type != null ? String(m.type).slice(0, 80) : undefined,
+      source: m.source != null ? String(m.source).slice(0, 120) : undefined,
+      desc: m.desc != null ? String(m.desc).slice(0, 280) : undefined,
+      date: m.date != null ? String(m.date).slice(0, 40) : undefined,
+      criticality: m.criticality,
+      id: m.id != null ? String(m.id).slice(0, 64) : undefined,
+    };
+  }
+  return {
+    ok: true,
+    applicable: u.applicable !== false,
+    listed: u.listed === true,
+    totalCount: typeof u.totalCount === 'number' ? u.totalCount : undefined,
+    criticality: u.criticality ?? null,
+    ...(match !== undefined ? { match } : {}),
+  };
+}
+
 // Kırpılmış tarama payload'undan zaman damgalı geçmiş kaydı oluşturur.
 export function buildRecentHistoryItem(payload: ScanPayload | null | undefined): RecentHistoryItem | null {
   if (!payload || !payload.ok) {
@@ -165,6 +203,39 @@ export function buildRecentHistoryItem(payload: ScanPayload | null | undefined):
     if (trimmed.threatLevelAbuse) {
       item.threatLevelAbuse = trimmed.threatLevelAbuse;
     }
+  }
+  const usomHist = trimUsomForHistory(trimmed.usom);
+  if (usomHist) {
+    item.usom = usomHist;
+  }
+  if (trimmed.threatLevelUsom) {
+    item.threatLevelUsom = trimmed.threatLevelUsom;
+  }
+  if (Array.isArray(trimmed.sandboxVerdicts) && trimmed.sandboxVerdicts.length > 0) {
+    item.sandboxVerdicts = trimmed.sandboxVerdicts.slice(0, 12).map((row) => ({
+      name: row.name ? String(row.name).slice(0, 80) : '',
+      category: row.category ? String(row.category).slice(0, 40) : '',
+      confidence:
+        row.confidence != null && Number.isFinite(Number(row.confidence))
+          ? Number(row.confidence)
+          : null,
+      malwareNames: Array.isArray(row.malwareNames)
+        ? row.malwareNames.slice(0, 6).map((n) => String(n).slice(0, 80))
+        : [],
+    }));
+  }
+  if (trimmed.analysisFreshness && typeof trimmed.analysisFreshness === 'object') {
+    const days = Number(trimmed.analysisFreshness.days);
+    item.analysisFreshness = {
+      days: Number.isFinite(days) ? days : 0,
+      stale: trimmed.analysisFreshness.stale === true,
+    };
+  }
+  if (trimmed.vtObjectId) {
+    item.vtObjectId = String(trimmed.vtObjectId).slice(0, 128);
+  }
+  if (trimmed.vtUnavailable) {
+    item.vtUnavailable = true;
   }
   return item;
 }

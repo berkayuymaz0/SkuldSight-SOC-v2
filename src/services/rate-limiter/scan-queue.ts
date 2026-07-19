@@ -1,15 +1,16 @@
-// Tarama isteklerini tek eşzamanlılıkla sıraya alarak API baskısını dengeler.
+// Tarama isteklerini kuyruğa alarak API baskısını dengeler.
+// Tekil: concurrency 1; batch: concurrency 2.
 
 import PQueue from 'p-queue';
 
 const scanQueue = new PQueue({ concurrency: 1 });
+const batchScanQueue = new PQueue({ concurrency: 2 });
 
 export interface EnqueueScanOptions {
   signal?: AbortSignal;
 }
 
-// Tarama callback'ini global scan kuyruğuna ekler.
-// signal ile bekleyen işler iptal edilebilir; çalışan iş fn içinde signal kontrolü yapmalıdır.
+// Tekil tarama (popup/content/context) — concurrency 1.
 export function enqueueScan<T>(
   fn: () => Promise<T>,
   options: EnqueueScanOptions = {},
@@ -17,12 +18,25 @@ export function enqueueScan<T>(
   return scanQueue.add(fn, { signal: options.signal }) as Promise<T>;
 }
 
-// Kuyrukta bekleyen ve çalışan tarama sayısını döndürür.
+// Batch satır taraması — concurrency 2.
+export function enqueueBatchScan<T>(
+  fn: () => Promise<T>,
+  options: EnqueueScanOptions = {},
+): Promise<T> {
+  return batchScanQueue.add(fn, { signal: options.signal }) as Promise<T>;
+}
+
+/** Badge / getQueue için tekil kuyruk derinliği. */
 export function queueDepth(): number {
   return scanQueue.size + scanQueue.pending;
 }
 
-// Test ortamında scan kuyruğunu temizler.
+export function batchQueueDepth(): number {
+  return batchScanQueue.size + batchScanQueue.pending;
+}
+
+// Test ortamında her iki kuyruğu temizler.
 export function resetScanQueueForTests(): void {
   scanQueue.clear();
+  batchScanQueue.clear();
 }

@@ -70,6 +70,7 @@ export {
 export {
   buildRecentHistoryItem,
   trimAbuseForHistory,
+  trimUsomForHistory,
   trimPayloadForHistory,
 } from './history-trim';
 export { guiPermalink } from './permalink';

@@ -4,15 +4,17 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   lookupUsomForIoc,
-  mergeUsomIntoScanPayload,
   normalizeUsomAddress,
+  usomAddressMatchesIoc,
 } from './lookup';
-import { fetchTextWithTimeout } from '@/services/feeds/cache';
-import type { ScanPayload } from '@/services/integrations/vt/parse/types';
+import { integrationRequest } from '@/services/integrations/http';
 
 vi.mock('@/services/feeds/cache', () => ({
-  fetchTextWithTimeout: vi.fn(),
   NEWS_FETCH_TIMEOUT_MS: 5000,
+}));
+
+vi.mock('@/services/integrations/http', () => ({
+  integrationRequest: vi.fn(),
 }));
 
 describe('normalizeUsomAddress', () => {
@@ -45,8 +47,10 @@ describe('normalizeUsomAddress', () => {
 
 describe('lookupUsomForIoc IP matching', () => {
   it('uses exact IP match and avoids partial substring hits', async () => {
-    vi.mocked(fetchTextWithTimeout).mockResolvedValue(
-      JSON.stringify({
+    vi.mocked(integrationRequest).mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: JSON.stringify({
         models: [
           {
             id: 1,
@@ -73,7 +77,9 @@ describe('lookupUsomForIoc IP matching', () => {
         page: 1,
         pageCount: 1,
       }),
-    );
+      data: null,
+      response: { status: 200, ok: true, headers: new Headers() },
+    });
 
     const result = await lookupUsomForIoc('1.1.1.1', 'ip');
 
@@ -82,34 +88,48 @@ describe('lookupUsomForIoc IP matching', () => {
   });
 });
 
-describe('mergeUsomIntoScanPayload', () => {
-  it('elevates threat level when USOM lists IOC without downgrading', () => {
-    const payload: ScanPayload = {
-      ok: true,
-      ioc: 'createmal.digital',
-      iocKind: 'domain',
-      threatLevel: 'clean',
-    };
+describe('usomAddressMatchesIoc URL matching', () => {
+  const base = {
+    id: 1,
+    type: 'url',
+    desc: '',
+    source: '',
+    date: '',
+    criticality_level: 2,
+    connectiontype: '',
+  };
 
-    mergeUsomIntoScanPayload(payload, {
-      ok: true,
-      applicable: true,
-      listed: true,
-      criticality: 2,
-      match: {
-        id: 1135404,
-        url: 'createmal.digital',
-        type: 'domain',
-        desc: '',
-        source: 'US',
-        date: '2026-01-01',
-        criticality_level: 2,
-        connectiontype: '',
-      },
-    });
+  it('matches exact URL and path-prefix children', () => {
+    expect(
+      usomAddressMatchesIoc(
+        { ...base, url: 'https://evil.example/phish' },
+        'https://evil.example/phish',
+        'url',
+      ),
+    ).toBe(true);
+    expect(
+      usomAddressMatchesIoc(
+        { ...base, url: 'https://evil.example/phish/login' },
+        'https://evil.example/phish',
+        'url',
+      ),
+    ).toBe(true);
+  });
 
-    expect(payload.threatLevelVt).toBe('clean');
-    expect(payload.threatLevelUsom).toBe('malicious');
-    expect(payload.threatLevel).toBe('malicious');
+  it('rejects substring false-positives in host or path', () => {
+    expect(
+      usomAddressMatchesIoc(
+        { ...base, url: 'https://notevil.example/path' },
+        'https://evil.example/path',
+        'url',
+      ),
+    ).toBe(false);
+    expect(
+      usomAddressMatchesIoc(
+        { ...base, url: 'https://evil.example/phishing' },
+        'https://evil.example/phish',
+        'url',
+      ),
+    ).toBe(false);
   });
 });

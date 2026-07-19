@@ -418,6 +418,16 @@
   border-bottom-color: var(--soc-accent-2-edge);
 }
 
+.result-foot-link--secondary {
+  color: var(--muted);
+  border-bottom-color: rgba(148, 163, 184, 0.22);
+  font-weight: 600;
+}
+
+.result-foot-link--secondary[hidden] {
+  display: none !important;
+}
+
 .result-foot-link--copy,
 #btn-copy-summary.result-foot-link {
   color: var(--muted);

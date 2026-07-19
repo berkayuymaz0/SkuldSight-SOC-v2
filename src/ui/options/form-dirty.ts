@@ -9,11 +9,11 @@ const TRACKED_FORM_IDS = [
   'abuse-key-form',
   'vt-integration-form',
   'abuse-integration-form',
+  'usom-integration-form',
   'general-form',
   'vt-presets-form',
   'abuse-presets-form',
   'page-badges-form',
-  'heimdall-form',
   'copy-summary-form',
   'news-sources-form',
 ] as const;
@@ -22,11 +22,19 @@ const snapshots = new Map<string, string>();
 let dirtyForms = new Set<string>();
 let barVisible = false;
 
+/** UI-only kontrol (önizleme vb.) — kaydedilmez, dirty sayılmaz. */
+function isDirtyIgnored(el: Element): boolean {
+  return el.closest('[data-dirty-ignore]') != null;
+}
+
 function serializeForm(form: HTMLFormElement): string {
   const entries: string[] = [];
   const seen = new Set<string>();
 
   form.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((el) => {
+    if (isDirtyIgnored(el)) {
+      return;
+    }
     const key = el.name || el.id;
     if (!key || seen.has(key)) {
       return;
@@ -36,6 +44,9 @@ function serializeForm(form: HTMLFormElement): string {
   });
 
   form.querySelectorAll<HTMLInputElement>('input[type="radio"]:checked').forEach((el) => {
+    if (isDirtyIgnored(el)) {
+      return;
+    }
     if (!el.name || seen.has(el.name)) {
       return;
     }
@@ -48,12 +59,29 @@ function serializeForm(form: HTMLFormElement): string {
       'input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]), select, textarea',
     )
     .forEach((el) => {
+      if (isDirtyIgnored(el)) {
+        return;
+      }
       const key = el.name || el.id;
       if (!key || seen.has(key)) {
         return;
       }
       seen.add(key);
       entries.push(`${key}=${String(el.value)}`);
+    });
+
+  form
+    .querySelectorAll<HTMLButtonElement>('button[aria-pressed]')
+    .forEach((el) => {
+      if (isDirtyIgnored(el)) {
+        return;
+      }
+      const key = el.name || el.id || el.dataset.sectionId || '';
+      if (!key || seen.has(key)) {
+        return;
+      }
+      seen.add(key);
+      entries.push(`${key}=${el.getAttribute('aria-pressed') === 'true' ? '1' : '0'}`);
     });
 
   return entries.sort().join('|');
@@ -164,6 +192,22 @@ export async function confirmDiscardUnsavedChanges(): Promise<boolean> {
   return true;
 }
 
+function restoreAriaPressedButton(form: HTMLFormElement, key: string, value: string): boolean {
+  const pressed = value === '1' ? 'true' : 'false';
+  // Prefer data-section-id so dotted keys (e.g. vt.detections) are not treated as CSS ids.
+  const btn =
+    form.querySelector<HTMLButtonElement>(
+      `button[aria-pressed][data-section-id="${CSS.escape(key)}"]`,
+    ) ??
+    form.querySelector<HTMLButtonElement>(`button[aria-pressed]#${CSS.escape(key)}`) ??
+    form.querySelector<HTMLButtonElement>(`button[aria-pressed][name="${CSS.escape(key)}"]`);
+  if (!btn) {
+    return false;
+  }
+  btn.setAttribute('aria-pressed', pressed);
+  return true;
+}
+
 function restoreFormFromSnapshot(form: HTMLFormElement): void {
   const id = form.id;
   const snap = snapshots.get(id);
@@ -178,8 +222,9 @@ function restoreFormFromSnapshot(form: HTMLFormElement): void {
     }
     const key = pair.slice(0, eq);
     const value = pair.slice(eq + 1);
-    const byName = form.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[name="${CSS.escape(key)}"]`);
-    const byId = form.querySelector<HTMLInputElement | HTMLSelectElement>(`#${CSS.escape(key)}`);
+    const byName = form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      `input[name="${CSS.escape(key)}"], select[name="${CSS.escape(key)}"], textarea[name="${CSS.escape(key)}"]`,
+    );
     if (byName.length > 0) {
       byName.forEach((el) => {
         if (el instanceof HTMLInputElement && el.type === 'checkbox') {
@@ -192,21 +237,27 @@ function restoreFormFromSnapshot(form: HTMLFormElement): void {
       });
       return;
     }
-    const el = byId;
-    if (!el) {
+    const byId = form.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      `input#${CSS.escape(key)}, select#${CSS.escape(key)}, textarea#${CSS.escape(key)}`,
+    );
+    if (byId) {
+      if (byId instanceof HTMLInputElement && byId.type === 'checkbox') {
+        byId.checked = value === '1' || value === 'on';
+      } else {
+        byId.value = value;
+      }
       return;
     }
-    if (el instanceof HTMLInputElement && el.type === 'checkbox') {
-      el.checked = value === '1' || value === 'on';
-    } else {
-      el.value = value;
-    }
+    restoreAriaPressedButton(form, key, value);
   });
   if (id === 'news-sources-form') {
     form.dispatchEvent(new Event('news-sources-revert', { bubbles: true }));
   }
   if (id === 'page-badges-form') {
     form.dispatchEvent(new Event('page-ioc-lists-revert', { bubbles: true }));
+  }
+  if (id === 'copy-summary-form') {
+    form.dispatchEvent(new Event('copy-summary-revert', { bubbles: true }));
   }
   clearDirty(id);
 }

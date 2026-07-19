@@ -6,9 +6,9 @@ import { resolveSignatureState } from '@/shared/summary';
 
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
-import { appendFragment, clearElement } from '@/ui/popup/ui-helpers';
+import { appendFragment, clearElement } from '@/ui/popup/helpers';
 
-import { severityChipLabel } from './render-context-shared';
+import { severityChipLabel, vtSeverityToUiLevel } from './render-context-shared';
 
 function suggestedLabelInHero(payload: ScanResultPayload): boolean {
   const chips = payload.hero?.chips;
@@ -122,8 +122,9 @@ export function renderHeroFromPayload(payload: ScanResultPayload): void {
             el.textContent = st === 'valid' ? t('heroSignatureVerified') : t('heroSignatureUnverified');
             el.className += st === 'valid' ? ' is-sig-valid' : ' is-sig-invalid';
           } else if (c.type === 'severity') {
-            el.textContent = severityChipLabel(String(c.level || c.value || ''));
-            el.className += ' is-severity';
+            const raw = String(c.level || c.value || '');
+            el.textContent = severityChipLabel(raw);
+            el.className += ` is-severity is-sev-${vtSeverityToUiLevel(raw)}`;
           } else {
             el.textContent = String(c.value);
           }
@@ -145,7 +146,7 @@ export function renderEngineThreatBlock(payload: ScanResultPayload): void {
   const eb = payload.engineBreakdown;
   const hasTc = tc && threatContextHasExtraContent(tc, payload);
   const hasEb = eb && Array.isArray(eb.engines) && eb.engines.length > 0;
-  if (hasTc || hasEb) {
+    if (hasTc || hasEb) {
     dom.resultEngineBlock.hidden = false;
     clearElement(dom.resultEngineSummary);
     clearElement(dom.resultEngineList);
@@ -165,6 +166,10 @@ export function renderEngineThreatBlock(payload: ScanResultPayload): void {
       });
     };
     if (hasTc && tc) {
+      const labelsHdr = document.createElement('li');
+      labelsHdr.className = 'result-extra-section-title';
+      labelsHdr.textContent = t('threatLabelsHeading');
+      dom.resultEngineList!.appendChild(labelsHdr);
       if (tc.suggestedLabel && !suggestedLabelInHero(payload)) {
         const sug = document.createElement('div');
         sug.className = 'threat-suggested';
@@ -192,7 +197,7 @@ export function renderEngineThreatBlock(payload: ScanResultPayload): void {
     if (hasEb && eb?.engines) {
       const hdr = document.createElement('li');
       hdr.className = 'result-extra-section-title';
-      hdr.textContent = t('engineBreakdownHeading');
+      hdr.textContent = t('detectingEnginesHeading');
       dom.resultEngineList!.appendChild(hdr);
       eb.engines.forEach((row) => {
         const li = document.createElement('li');

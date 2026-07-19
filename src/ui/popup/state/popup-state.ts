@@ -51,7 +51,7 @@ const chrome: PopupChromeUiState = {
   lastMascotBubbleIndex: -1,
   nextBubbleKind: 'humor',
   nextTechnicalCategoryIndex: 0,
-  copySummaryFields: null,
+  copySummaryConfig: null,
 };
 
 /** Popup modüllerinin paylaştığı birleşik durum nesnesi. */

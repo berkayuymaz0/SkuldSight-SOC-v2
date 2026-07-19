@@ -1,0 +1,112 @@
+// PeerLookupData envelope → legacy flat ScanPayload alanları (Chrome-free).
+// services legacy.ts / presentation / popup peer-lookup tek kaynak kullanır.
+
+import { unwrapPeerData, type PeerLookupData } from '@/shared/integrations/peer-data';
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+export function vtToLegacyFields(data: PeerLookupData | unknown): Record<string, unknown> {
+  const { detail, signals } = unwrapPeerData(data);
+  const fields: Record<string, unknown> = {};
+  if (isPlainObject(detail)) {
+    Object.assign(fields, detail);
+  }
+  if (signals?.threatLevel) {
+    if (fields.threatLevel == null) {
+      fields.threatLevel = signals.threatLevel;
+    }
+    if (fields.threatLevelVt == null) {
+      fields.threatLevelVt = signals.threatLevel;
+    }
+  }
+  return fields;
+}
+
+export function vtToLegacyErrorFields(row: {
+  error?: string;
+  errorKey?: string;
+}): Record<string, unknown> {
+  const fields: Record<string, unknown> = { vtUnavailable: true };
+  if (row.error) {
+    fields.error = row.error;
+  }
+  if (row.errorKey) {
+    fields.errorKey = row.errorKey;
+  }
+  return fields;
+}
+
+export function abuseToLegacyFields(data: PeerLookupData | unknown): Record<string, unknown> {
+  const { detail, signals } = unwrapPeerData(data);
+  const fields: Record<string, unknown> = {};
+  if (!isPlainObject(detail)) {
+    if (signals?.threatLevel) {
+      fields.threatLevelAbuse = signals.threatLevel;
+    }
+    return fields;
+  }
+  if (detail.abuseipdb) {
+    fields.abuseipdb = detail.abuseipdb;
+  } else {
+    fields.abuseipdb = detail;
+  }
+  const level =
+    (typeof detail.threatLevelAbuse === 'string' && detail.threatLevelAbuse) ||
+    signals?.threatLevel;
+  if (typeof level === 'string') {
+    fields.threatLevelAbuse = level;
+  }
+  return fields;
+}
+
+export function usomToLegacyFields(data: PeerLookupData | unknown): Record<string, unknown> {
+  const { detail, signals } = unwrapPeerData(data);
+  const fields: Record<string, unknown> = {};
+  if (!isPlainObject(detail)) {
+    if (signals?.threatLevel) {
+      fields.threatLevelUsom = signals.threatLevel;
+    }
+    return fields;
+  }
+  fields.usom = detail.usom ?? detail;
+  const level =
+    (typeof detail.threatLevelUsom === 'string' && detail.threatLevelUsom) ||
+    signals?.threatLevel;
+  if (typeof level === 'string') {
+    fields.threatLevelUsom = level;
+  }
+  return fields;
+}
+
+/** Bilinen peer id → legacy flat alan dönüştürücü (tek kaynak). */
+export const PEER_TO_FLAT: Record<
+  string,
+  (data: PeerLookupData | unknown) => Record<string, unknown>
+> = {
+  vt: vtToLegacyFields,
+  abuse: abuseToLegacyFields,
+  usom: usomToLegacyFields,
+};
+
+export function hasPeerToFlat(peerId: string): boolean {
+  return Object.prototype.hasOwnProperty.call(PEER_TO_FLAT, peerId);
+}
+
+/** presentation.cards / RUN_INTEGRATION_LOOKUP → flat alan yazımı. */
+export function applyPeerDetailToFlat(
+  payload: Record<string, unknown>,
+  peerId: string,
+  data: PeerLookupData | unknown,
+  opts: { markVtError?: boolean } = {},
+): void {
+  const toFlat = PEER_TO_FLAT[peerId];
+  if (!toFlat) {
+    return;
+  }
+  Object.assign(payload, toFlat(data));
+  if (peerId === 'vt' && opts.markVtError) {
+    payload.vtUnavailable = true;
+  }
+}

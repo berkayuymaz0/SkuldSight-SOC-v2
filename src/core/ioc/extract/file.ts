@@ -1,6 +1,6 @@
 // File hash extractor — md5/sha1/sha256.
 
-import { findFileHashesInText } from '@/shared/text-ranges';
+import { findFileHashesInText } from '@/core/ioc/text';
 import type { ExtractContext, IocCandidate, IocExtractor } from './types';
 
 const FILE_PREFILTER_RE = /[a-fA-F0-9]{32,64}/;

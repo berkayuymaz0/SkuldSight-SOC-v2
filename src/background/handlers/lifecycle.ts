@@ -5,7 +5,7 @@ import {
   ensureNewsAutoRefreshAlarm,
 } from '@/services/feeds';
 import { applyStorageConfig } from '@/services/rate-limiter';
-import { refreshUiModeFromStorage, UI_MODE_KEY } from '@/services/settings-uimode';
+import { refreshUiModeFromStorage, UI_MODE_KEY } from '@/services/settings/uimode';
 import { storageGet, storageSet } from '@/services/storage';
 
 import { ensureContextMenu } from './context-menu';

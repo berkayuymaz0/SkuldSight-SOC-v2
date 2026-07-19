@@ -2,11 +2,11 @@
 
 import { t } from '@/i18n';
 
-import { dom, popupState, type BatchExportRow, type BatchLineEl, type BatchSummaryRow, type ScanResultPayload } from '@/ui/popup/state';
+import { popupState, type BatchExportRow, type BatchLineEl, type BatchSummaryRow, type ScanResultPayload } from '@/ui/popup/state';
 
-import { resolveErrorMessage } from '@/ui/popup/ui-helpers';
+import { resolveErrorMessage } from '@/ui/popup/helpers';
 
-import { fileActionMode, setFileActionMode, syncBatchDownloadButton, syncFileActionButtonLabel } from './file-input';
+import { syncBatchDownloadButton, syncFileActionButtonLabel } from './file-input';
 
 const BATCH_CSV_COLUMN_DEFS: Array<[string, keyof BatchExportRow]> = [
   ['batchCsvSourceFile', 'source_file'],

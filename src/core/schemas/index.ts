@@ -22,7 +22,13 @@ export {
   type BatchSummaryByKind,
   type BatchSummaryCounts,
 } from '@/core/schemas/batch-summary';
-export { contentSettingsSchema, type ContentSettings } from '@/core/schemas/content-settings';
+export {
+  CONTENT_SETTINGS_UPDATED_TYPE,
+  contentSettingsSchema,
+  contentSettingsUpdatedMessageSchema,
+  type ContentSettings,
+  type ContentSettingsUpdatedMessage,
+} from '@/core/schemas/content-settings';
 export {
   feedItemSchema,
   newsFeedResponseSchema,
@@ -30,14 +36,11 @@ export {
   type NewsFeedResponse,
 } from '@/core/schemas/feeds';
 export {
-  enrichUsomForIocPayloadSchema,
-  enrichUsomResponseSchema,
   scanResultSchema,
   threatLevelSchema,
   verdictSchema,
   vtStatsSchema,
-  type EnrichUsomForIocPayload,
-  type EnrichUsomResponse,
+  type FlatScanResult,
   type ScanResult,
   type ThreatLevel,
   type Verdict,

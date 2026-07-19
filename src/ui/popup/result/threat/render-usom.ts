@@ -1,15 +1,12 @@
 // USOM zararlı bağlantılar tehdit paneli — listeleme durumu ve eşleşme detayları.
 
 import { t } from '@/i18n';
-import {
-  USOM_ADDRESS_PORTAL_URL,
-  usomAddressDetailUrl,
-} from '@/shared/feeds/usom-address';
 
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
 
-import { applySafeExternalLink, clearElement } from '@/ui/popup/ui-helpers';
+import { clearElement } from '@/ui/popup/helpers';
+import { shouldShowPeerCard } from '@/shared/scan/presentation';
 
 import { setProviderPill } from './render-abuse';
 
@@ -17,6 +14,23 @@ const USOM_APPLICABLE_KINDS = new Set(['ip', 'domain', 'url']);
 
 export function isUsomApplicablePayload(payload: ScanResultPayload | null): boolean {
   return !!(payload && USOM_APPLICABLE_KINDS.has(String(payload.iocKind || '')));
+}
+
+function peerSlotStatus(payload: ScanResultPayload | null, id: string): string | undefined {
+  const slot = payload?.peerSlots?.[id];
+  return typeof slot?.status === 'string' ? slot.status : undefined;
+}
+
+/** Kart gösterilsin mi — disabled/skipped veya veri yok + Phase B yok → gizle. */
+export function shouldShowUsomCard(payload: ScanResultPayload | null): boolean {
+  if (!isUsomApplicablePayload(payload) || !payload) {
+    return false;
+  }
+  return shouldShowPeerCard({
+    status: peerSlotStatus(payload, 'usom'),
+    hasData: !!payload.usom,
+    asyncPeersPending: payload.asyncPeersPending,
+  });
 }
 
 function usomListedDisplayClass(listed: boolean): string {
@@ -30,23 +44,8 @@ function setUsomInlineSummaryLevel(el: HTMLElement, level: 'malicious' | 'clean'
   }
 }
 
-function sanitizeUsomUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' || parsed.hostname !== 'siberguvenlik.gov.tr') {
-      return '';
-    }
-    if (!parsed.pathname.startsWith('/zararli-baglantilar')) {
-      return '';
-    }
-    return parsed.href;
-  } catch {
-    return '';
-  }
-}
-
 export function syncUsomCardVisibility(payload: ScanResultPayload | null): void {
-  const show = isUsomApplicablePayload(payload);
+  const show = shouldShowUsomCard(payload);
   if (dom.resultUsomCard) {
     dom.resultUsomCard.hidden = !show;
     if (show) {
@@ -69,7 +68,7 @@ export function updateUsomInlineSummary(payload: ScanResultPayload): void {
   if (!dom.resultUsomInlineSummary) {
     return;
   }
-  if (!isUsomApplicablePayload(payload)) {
+  if (!shouldShowUsomCard(payload)) {
     dom.resultUsomInlineSummary.textContent = '';
     setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, '');
     return;
@@ -116,21 +115,14 @@ export function renderUsomBlock(payload: ScanResultPayload): void {
     return;
   }
   clearElement(dom.resultUsomBlock);
-  if (!isUsomApplicablePayload(payload)) {
+  if (!shouldShowUsomCard(payload)) {
     syncUsomCardVisibility(payload);
     return;
   }
 
   const usom = payload.usom;
-  if (usom?.ok === true) {
-    if (usom.listed === true) {
-      setProviderPill(dom.resultUsomPill, t('usomListedShort'), 'malicious');
-    } else {
-      setProviderPill(dom.resultUsomPill, t('usomNotListedShort'), 'clean');
-    }
-  } else {
-    setProviderPill(dom.resultUsomPill, '', '');
-  }
+  // Kapalı özet inline’da; pill tekrarı yok.
+  setProviderPill(dom.resultUsomPill, '', '');
 
   if (!usom) {
     const loading = document.createElement('div');
@@ -181,18 +173,5 @@ export function renderUsomBlock(payload: ScanResultPayload): void {
     note.textContent = t('usomNotListedHint');
     dom.resultUsomBlock.appendChild(note);
   }
-
-  const matchId = match?.id != null ? Number(match.id) : 0;
-  const detailUrl = matchId > 0 ? usomAddressDetailUrl(matchId) : '';
-  const linkHref = sanitizeUsomUrl(detailUrl || USOM_ADDRESS_PORTAL_URL);
-  if (linkHref) {
-    const foot = document.createElement('div');
-    foot.className = 'result-usom-foot';
-    const link = document.createElement('a');
-    link.className = 'result-usom-link';
-    applySafeExternalLink(link, linkHref);
-    link.textContent = detailUrl ? t('usomOpenRecord') : t('usomOpenPortal');
-    foot.appendChild(link);
-    dom.resultUsomBlock.appendChild(foot);
-  }
+  // Dış kayıt/portal linki yalnızca action bar’da (peer-footer).
 }

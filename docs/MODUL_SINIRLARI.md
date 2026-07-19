@@ -58,7 +58,8 @@ flowchart TD
 | Popup / side panel | `src/ui/popup/` | Toolbar UI, scan, result (`scan/`, `state/`, `result/threat/`, …) |
 | Options | `src/ui/options/` | Sekmeli ayarlar, entegrasyon durumu, analytics (`settings/`, `analytics/`, `tabs.ts`, …) |
 | i18n | `src/i18n/` | EN + TR string tabloları (`messages/en.ts`, `messages/tr.ts`) |
-| Shared utils | `src/shared/` | Presets, `summary/`, `storage-gateway`, `ui-icons.ts`, `ui-toast.ts`, `rate-limits.ts`, core constants |
+| Shared utils | `src/shared/` | Presets, `summary/`, `heimdall/`, `storage-gateway`, `ui-icons.ts`, `ui-toast.ts`, `rate-limits.ts`, core constants |
+| Settings (SW) | `src/services/settings/` | UI mode, bildirim tercihler, Heimdall flag re-export |
 | Rate limit config | `src/shared/rate-limits.ts` | Storage anahtarı, varsayılan aralıklar, `clampIntervalMs` (UI erişimi) |
 | Rate limiter runtime | `src/services/rate-limiter/` | Throttle, scan queue (yalnızca background/services) |
 
@@ -67,16 +68,34 @@ flowchart TD
 | Endişe | Konum |
 |--------|--------|
 | IoC tespiti | `src/core/ioc/detect.ts` |
-| Heimdall algoritması | `src/core/scoring/engine.ts` |
+| IoC metin yardımcıları | `src/core/ioc/text/` (`findUrlsInText`, hash, ranges) |
+| Entegrasyon sözleşmesi (Chrome-free) | `src/core/integrations/` — `LookupContext`, `PeerLookupData`, `IntegrationLookupResult` |
+| Heimdall motor (stub) | `src/core/scoring/engine.ts` |
+| Heimdall iskelet (types/weights/rules) | `src/core/scoring/` |
+| Heimdall ayar + signals | `src/shared/heimdall/` |
+| Heimdall settings re-export | `src/services/settings/heimdall.ts` |
+| UI mode / bildirim ayarları | `src/services/settings/uimode.ts` |
+| Scan result (peer) | `src/services/scan/result.ts` → `ScanResult` / `byIntegration` |
+| Legacy flat payload (kanonik tip) | `src/shared/scan/legacy-payload.ts` → `LegacyScanPayload` / `ScanPayload` |
+| Legacy adapters | `src/services/scan/payload.ts` → `to/fromLegacyScanPayload` |
+| Peer → flat mapper | `src/shared/scan/peer-to-flat.ts` |
+| Scan presentation wire | `src/shared/scan/presentation.ts` (`ScanPresentationView`, hydrate) |
+| Page IoC gate/prefs | `src/shared/page-ioc/` |
+| Integration catalog | `src/shared/integrations/catalog.ts` |
+| Integration registry | `src/services/integrations/registry.ts` |
+| Fan-out orchestrator | `src/services/scan/fan-out.ts` + `orchestrator.ts` |
 | Scan result tipi (UI) | `src/core/schemas/ui-scan-payload.ts` → `ScanResultPayload` |
 | Scan result Zod şeması | `src/core/schemas/scan-result.ts` |
-| VT parse / ScanPayload | `src/services/integrations/vt/parse/` |
+| VT parse (VT-özel) | `src/services/integrations/vt/parse/` |
 | VT threat level (provider) | `src/services/integrations/vt/parse/stats.ts` |
 | Abuse threat level (provider) | `src/services/integrations/abuse/abuse-parse.ts` |
 | VT stats → threat (paylaşılan) | `src/shared/threat-level.ts` |
-| Rate limit config | `src/shared/rate-limits.ts` |
-| Özet satırı | `src/shared/summary/build-line.ts` |
-| Copy-summary alan matrisi | `src/shared/copy-summary.ts` |
+| Rate limit config | `src/shared/rate-limits.ts` (defaults ← catalog) |
+| Options integration enable | `src/ui/options/integrations/` |
+| Popup peer threat cards | `src/ui/popup/result/threat/cards.ts` |
+| Özet render | `src/shared/summary/render.ts` (`renderCopySummary`) |
+| Summary contributors | `src/shared/summary/contributors/` |
+| Copy-summary config/migrate | `src/shared/summary/config.ts` (+ legacy `src/shared/copy-summary.ts`) |
 | News source katalog | `src/shared/news-sources.ts` |
 | News fetch/parse/cache | `src/services/feeds/news/`, `src/services/feeds/rss.ts` |
 | USOM incident (News) | `src/services/feeds/news/usom-fetch.ts`, `usom-adapter.ts` |
@@ -93,13 +112,13 @@ flowchart TD
 | Content → BG proxy | `src/content/send-to-background.ts` → `sendToBackground()` |
 | Popup sonuç render | `src/ui/popup/result/` (`threat/render-context.ts`, …) |
 | Options mount | `src/ui/options/mount.ts` + `mount-bindings.ts` |
-| Options sekmeler / hash | `src/ui/options/tabs.ts` — `#integrations/vt`, `#general`, `#news-sources`, … |
+| Options sekmeler / hash | `src/ui/options/tabs.ts` — `#integrations/vt`, `#copy-summary`, `#general`, `#news-sources`, … |
 | Entegrasyon durum şeridi | `src/ui/options/integration-status.ts` |
 | Popup → options açma | `src/ui/popup/helpers/theme-lang.ts` → `openOptions(hash?)` |
 | Popup/sidepanel HTML | `src/entrypoints/popup/index.html` (sidepanel: `npm run sync:html`) |
 | UI ikonları (SVG) | `src/shared/ui-icons.ts` — popup `data-ui-icon`, content hover chip |
 | Toast geri bildirimi | `src/shared/ui-toast.ts` — popup `showCopyToast`, options `showToast` |
-| i18n DOM uygulama | `src/shared/summary/templates.ts` → `applyI18n()` |
+| i18n DOM uygulama | `src/shared/summary/dom-i18n.ts` → `applyI18n()` |
 
 ## Paralel çalışma (conflict riski)
 

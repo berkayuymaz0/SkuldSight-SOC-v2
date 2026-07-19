@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/styles/options/base.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/analytics.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/settings.css" wxt-ignore />
+  <link rel="stylesheet" href="/styles/options/copy-summary.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/status-badges.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/tabs.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/modals.css" wxt-ignore />
@@ -95,16 +96,6 @@
           <span class="options-tab-label" data-i18n="optTabIntegrations">Integrations</span>
           <span class="options-tab-alert" aria-hidden="true"></span>
         </button>
-        <button type="button" id="tab-heimdall" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-heimdall" data-tab="heimdall">
-          <span class="options-tab-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2.5 5 6.2v4.8c0 3.6 2.8 6.6 7 8 4.2-1.4 7-4.4 7-8V6.2L12 2.5Z" />
-              <circle cx="12" cy="11.5" r="2.35" />
-            </svg>
-          </span>
-          <span class="options-tab-label" data-i18n="optTabHeimdall">Heimdall</span>
-          <span class="options-tab-wip" data-i18n="optHeimdallWip">Work in progress</span>
-        </button>
         <button type="button" id="tab-general" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-general" data-tab="general">
           <span class="options-tab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -113,6 +104,15 @@
             </svg>
           </span>
           <span class="options-tab-label" data-i18n="optTabGeneral">General</span>
+        </button>
+        <button type="button" id="tab-copy-summary" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-copy-summary" data-tab="copy-summary">
+          <span class="options-tab-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5" y="4" width="14" height="16" rx="2" />
+              <path d="M9 9h6M9 13h6M9 17h4" />
+            </svg>
+          </span>
+          <span class="options-tab-label" data-i18n="optTabCopySummary">Copy summary</span>
         </button>
         <button type="button" id="tab-page-badges" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-page-badges" data-tab="page-badges">
           <span class="options-tab-icon" aria-hidden="true">
@@ -332,6 +332,22 @@
               </span>
               <span class="integration-tab-label" data-i18n="optIntegrationAbuse">AbuseIPDB</span>
             </button>
+            <button type="button" id="tab-integration-usom" class="integration-tab" role="tab" aria-selected="false" aria-controls="panel-integration-usom" data-integration="usom">
+              <span class="integration-tab-icon integration-tab-icon--usom" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v3" />
+                  <path d="M12 18v3" />
+                  <path d="M5.6 5.6 7.7 7.7" />
+                  <path d="M16.3 16.3 18.4 18.4" />
+                  <path d="M3 12h3" />
+                  <path d="M18 12h3" />
+                  <path d="M5.6 18.4 7.7 16.3" />
+                  <path d="M16.3 7.7 18.4 5.6" />
+                  <circle cx="12" cy="12" r="3.2" />
+                </svg>
+              </span>
+              <span class="integration-tab-label" data-i18n="optTabUsom">USOM</span>
+            </button>
           </div>
         </nav>
 
@@ -367,6 +383,24 @@
                 <h2 id="title-vt-settings" data-i18n="optVtSettingsTitle">VirusTotal settings</h2>
               </div>
               <form id="vt-integration-form" class="form integration-form">
+                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-vt">
+                  <span class="setting-icon setting-icon--iocs" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-4Z" />
+                      <path d="m9 12 2 2 4-4" />
+                    </svg>
+                  </span>
+                  <span class="pro-mode-copy">
+                    <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
+                    <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
+                  </span>
+                  <span class="switch" aria-hidden="true">
+                    <input type="checkbox" id="integration-enabled-vt" checked />
+                    <span class="switch-track">
+                      <span class="switch-thumb"></span>
+                    </span>
+                  </span>
+                </label>
                 <article class="rate-limit-card" aria-labelledby="rate-limit-vt-title">
                   <h3 id="rate-limit-vt-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
                   <label class="pro-mode-toggle mini-toggle" for="rate-vt-enabled">
@@ -491,6 +525,24 @@
                 <h2 id="title-abuse-settings" data-i18n="optAbuseSettingsTitle">AbuseIPDB settings</h2>
               </div>
               <form id="abuse-integration-form" class="form integration-form">
+                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-abuse">
+                  <span class="setting-icon setting-icon--abuse" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6l-8-3z" />
+                      <path d="M9.5 12.2 11 13.7l3.5-3.6" />
+                    </svg>
+                  </span>
+                  <span class="pro-mode-copy">
+                    <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
+                    <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
+                  </span>
+                  <span class="switch" aria-hidden="true">
+                    <input type="checkbox" id="integration-enabled-abuse" checked />
+                    <span class="switch-track">
+                      <span class="switch-thumb"></span>
+                    </span>
+                  </span>
+                </label>
                 <article class="rate-limit-card" aria-labelledby="rate-limit-abuse-title">
                   <h3 id="rate-limit-abuse-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
                   <label class="pro-mode-toggle mini-toggle" for="rate-abuse-enabled">
@@ -574,50 +626,46 @@
             </section>
           </div>
         </div>
-      </section>
-    </div>
 
-    <div id="panel-heimdall" class="tab-panel" role="tabpanel" aria-labelledby="tab-heimdall" hidden>
-      <section class="section section-heimdall" aria-labelledby="title-heimdall">
-        <div class="section-head section-head--with-badge">
-          <div class="section-head-row">
-            <h1 id="title-heimdall" class="section-title" data-i18n="optTabHeimdall">Heimdall</h1>
-            <span class="feature-wip-badge" data-i18n="optHeimdallWip">Work in progress</span>
-          </div>
-          <p class="section-sub" data-i18n="optHeimdallSub">Composite scoring layer on top of VT and AbuseIPDB signals.</p>
-        </div>
-
-        <form id="heimdall-form" class="form heimdall-form">
-          <section class="card glass card-heimdall" aria-labelledby="title-heimdall-enable">
-            <div class="card-head">
-              <h2 id="title-heimdall-enable" data-i18n="optHeimdallEnable">Enable Heimdall scoring</h2>
-              <p class="sub" data-i18n="optHeimdallEnableHint">Shows a composite verdict card on scan results. Still in development.</p>
-            </div>
-            <div class="behavior-switches">
-              <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="heimdall-enabled">
-                <span class="setting-icon setting-icon--heimdall" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 2.5 5 6.2v4.8c0 3.6 2.8 6.6 7 8 4.2-1.4 7-4.4 7-8V6.2L12 2.5Z" />
-                    <circle cx="12" cy="11.5" r="2.35" />
-                  </svg>
-                </span>
-                <span class="pro-mode-copy">
-                  <span class="pro-mode-title" data-i18n="optHeimdallEnable">Enable Heimdall scoring</span>
-                  <span class="field-hint" data-i18n="optHeimdallEnableHint">Shows a composite verdict card on scan results. Still in development.</span>
-                </span>
-                <span class="switch" aria-hidden="true">
-                  <input type="checkbox" id="heimdall-enabled" />
-                  <span class="switch-track">
-                    <span class="switch-thumb"></span>
+        <div id="panel-integration-usom" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-usom" hidden>
+          <div class="settings-stack">
+            <section class="card glass integration-section" aria-labelledby="title-usom-connection">
+              <div class="card-head">
+                <h2 id="title-usom-connection" data-i18n="optTabUsom">USOM</h2>
+                <p class="sub" data-i18n="optUsomIntegrationSub">Turkish National CERT blocklist lookups — no API key required.</p>
+              </div>
+              <div class="integration-status-row">
+                <span id="usom-integration-status" class="conn-status conn-status-ok" data-i18n="optStatusUsomReady">Ready — no API key</span>
+              </div>
+              <form id="usom-integration-form" class="form integration-form">
+                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-usom">
+                  <span class="setting-icon setting-icon--usom" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3v3" />
+                      <path d="M12 18v3" />
+                      <circle cx="12" cy="12" r="3.2" />
+                    </svg>
                   </span>
-                </span>
-              </label>
-            </div>
-          </section>
-          <div class="actions">
-            <button type="submit" class="btn btn-primary" data-i18n="optSaveHeimdall">Save Heimdall settings</button>
+                  <span class="pro-mode-copy">
+                    <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
+                    <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
+                  </span>
+                  <span class="switch" aria-hidden="true">
+                    <input type="checkbox" id="integration-enabled-usom" checked />
+                    <span class="switch-track">
+                      <span class="switch-thumb"></span>
+                    </span>
+                  </span>
+                </label>
+                <p class="field-hint" data-i18n="optUsomKeylessHint">USOM runs as an async peer after the primary scan. No API key is required.</p>
+                <p class="field-hint" data-i18n="optUsomTimingHint">Supports IP, domain, and URL indicators. Results appear in the popup USOM card when available.</p>
+                <div class="actions">
+                  <button type="submit" class="btn btn-primary" data-i18n="optSaveUsomSettings">Save USOM settings</button>
+                </div>
+              </form>
+            </section>
           </div>
-        </form>
+        </div>
       </section>
     </div>
 
@@ -631,7 +679,6 @@
         <nav class="general-anchor-nav" aria-label="General sections">
           <a class="general-anchor-link" href="#anchor-ui-mode" data-i18n="optAnchorUiMode">UI mode</a>
           <a class="general-anchor-link" href="#anchor-behavior" data-i18n="optAnchorBehavior">Behavior</a>
-          <a class="general-anchor-link" href="#anchor-copy-summary" data-i18n="optAnchorCopySummary">Copy summary</a>
         </nav>
 
         <div class="settings-stack">
@@ -738,75 +785,67 @@
             </form>
           </section>
 
-          <section id="anchor-copy-summary" class="card glass card-copy-summary scroll-anchor" aria-labelledby="title-copy-summary">
-            <div class="card-head">
-              <h2 id="title-copy-summary" data-i18n="optCopySummaryTemplateTitle">Copy summary fields</h2>
-              <p class="sub" data-i18n="optCopySummaryTemplateSub">Choose which lines are included in copied summary per IoC type.</p>
-            </div>
-            <form id="copy-summary-form" class="form copy-summary-form">
-              <p id="copy-summary-hint-text" class="copy-summary-hint" data-i18n="optCopySummaryTemplateHint">
-                Select fields for each IoC type. Only applicable fields are shown.
-              </p>
+        </div>
+      </section>
+    </div>
 
-              <div class="copy-summary-toolbar">
-                <span class="copy-seg-label" data-i18n="optCopyPresetLabel">Preset</span>
-                <div class="copy-summary-presets" role="group" data-i18n-aria-label="optCopyPresetGroupAria">
-                  <button type="button" id="btn-copy-preset-minimal" class="btn btn-secondary" data-i18n="optCopyPresetMinimal">Minimal</button>
-                  <button type="button" id="btn-copy-preset-analyst" class="btn btn-secondary" data-i18n="optCopyPresetAnalyst">Analyst</button>
-                  <button type="button" id="btn-copy-preset-full" class="btn btn-secondary" data-i18n="optCopyPresetFull">Full</button>
+
+    <div id="panel-copy-summary" class="tab-panel" role="tabpanel" aria-labelledby="tab-copy-summary" hidden>
+      <section class="section section-copy-summary" aria-labelledby="title-copy-summary">
+        <div class="section-head">
+          <h1 id="title-copy-summary" class="section-title" data-i18n="optTabCopySummary">Copy summary</h1>
+          <p class="section-sub" data-i18n="optCopySummarySub">
+            Choose Triage or Report and which sections are included when copying a scan result.
+          </p>
+        </div>
+
+        <form id="copy-summary-form" class="form copy-summary-form">
+          <div class="copy-cs-grid">
+            <div class="card glass copy-cs-config">
+              <div class="copy-cs-block">
+                <div class="copy-cs-kicker" data-i18n="optCopyProfileLabel">Profile</div>
+                <div class="copy-cs-segment" role="group" data-i18n-aria-label="optCopyProfileGroupAria">
+                  <button type="button" id="btn-copy-profile-triage" class="copy-cs-seg-btn" data-i18n-aria-label="optCopyProfileTriage" aria-pressed="true">
+                    <span class="copy-cs-seg-title" data-i18n="optCopyProfileTriage">Triage</span>
+                    <span class="copy-cs-seg-hint" data-i18n="optCopyProfileTriageHint">Short ticket note</span>
+                  </button>
+                  <button type="button" id="btn-copy-profile-report" class="copy-cs-seg-btn" data-i18n-aria-label="optCopyProfileReport" aria-pressed="false">
+                    <span class="copy-cs-seg-title" data-i18n="optCopyProfileReport">Report</span>
+                    <span class="copy-cs-seg-hint" data-i18n="optCopyProfileReportHint">Fuller analyst paste</span>
+                  </button>
                 </div>
               </div>
 
-              <div class="copy-matrix-wrap">
-                <table class="copy-matrix" role="grid" data-i18n-aria-label="optCopyMatrixAria">
-                  <thead>
-                    <tr>
-                      <th class="copy-matrix-field-head" data-i18n="optCopyMatrixField">Field</th>
-                      <th>
-                        <span class="copy-col">
-                          <span class="copy-col-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>
-                          </span>
-                          <span class="copy-col-text">IP</span>
-                        </span>
-                      </th>
-                      <th>
-                        <span class="copy-col">
-                          <span class="copy-col-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 2.5 15 0 18M12 3c-2.5 2.5-2.5 15 0 18"/></svg>
-                          </span>
-                          <span class="copy-col-text">Domain</span>
-                        </span>
-                      </th>
-                      <th>
-                        <span class="copy-col">
-                          <span class="copy-col-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.5 1.5"/><path d="M14 11a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.5-1.5"/></svg>
-                          </span>
-                          <span class="copy-col-text">URL</span>
-                        </span>
-                      </th>
-                      <th>
-                        <span class="copy-col">
-                          <span class="copy-col-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/></svg>
-                          </span>
-                          <span class="copy-col-text">File</span>
-                        </span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody></tbody>
-                </table>
+              <div class="copy-cs-block">
+                <div class="copy-cs-kicker" data-i18n="optCopySectionsHeading">Sections</div>
+                <div id="copy-summary-sections" class="copy-summary-sections" role="group" data-i18n-aria-label="optCopySectionsAria"></div>
               </div>
+            </div>
 
-              <div class="actions actions-split">
-                <button type="button" id="btn-copy-summary-template-reset" class="btn btn-secondary" data-i18n="optCopySummaryTemplateReset">Reset fields</button>
-                <button type="submit" class="btn btn-primary" data-i18n="optCopySummaryTemplateSave">Save fields</button>
+            <aside class="card glass copy-cs-preview" data-dirty-ignore aria-labelledby="copy-preview-heading">
+              <div class="copy-summary-preview-head">
+                <div class="copy-cs-kicker" id="copy-preview-heading" data-i18n="optCopyPreviewLabel">Preview</div>
+                <label class="copy-preview-kind">
+                  <span class="sr-only" data-i18n="optCopyPreviewKind">IoC kind</span>
+                  <select id="copy-summary-preview-kind" class="input">
+                    <option value="ip">IP</option>
+                    <option value="domain">Domain</option>
+                    <option value="url">URL</option>
+                    <option value="file">File</option>
+                  </select>
+                </label>
               </div>
-            </form>
-          </section>
-        </div>
+              <pre id="copy-summary-preview" class="copy-summary-preview" aria-live="polite"></pre>
+            </aside>
+          </div>
+
+          <div class="actions actions-split copy-cs-actions">
+            <button type="button" id="btn-copy-summary-template-reset" class="btn btn-secondary" data-i18n="optCopySummaryReset">
+              Reset profile
+            </button>
+            <button type="submit" class="btn btn-primary" data-i18n="optCopySummarySave">Save</button>
+          </div>
+        </form>
       </section>
     </div>
 

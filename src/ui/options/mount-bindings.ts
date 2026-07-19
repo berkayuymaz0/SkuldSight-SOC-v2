@@ -1,5 +1,10 @@
 // Options sayfası — form olayları, storage dinleyicisi ve preset canlı güncelleme.
 
+import {
+  INTEGRATION_CATALOG,
+  INTEGRATION_ENABLED_KEY,
+  normalizeIntegrationEnabledMap,
+} from '@/shared/integrations/catalog';
 import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import {
   ABUSE_API_KEY,
@@ -11,16 +16,11 @@ import {
   VT_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
 import {
-  defaultCopySummaryFields,
-  normalizeCopySummaryFields,
-} from '@/shared/copy-summary';
-import {
   normalizeScanPresetsMap,
   storagePayloadFromPresets,
 } from '@/shared/presets';
+import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 import { STORAGE_KEYS } from '@/shared/core';
-import { isHeimdallEnabled } from '@/shared/heimdall';
-import { sendMessage } from '@/messaging/protocol';
 
 import { refreshAnalytics, renderAnalytics } from './analytics';
 import { showConfirm } from './confirm-dialog';
@@ -29,10 +29,16 @@ import {
   refreshAbuseIntegrationStatus,
   refreshVtIntegrationStatus,
 } from './integration-status';
+import {
+  readEnabledFromForm,
+  setIntegrationEnabledToForm,
+  withUpdatedEnabledFlag,
+} from './integrations';
 import { notifySetupChecklistRefresh } from './onboarding';
 import { applyNewsSourcePrefsFromStorage } from './news-sources';
 import {
   ANALYTICS_KEY,
+  COPY_SUMMARY_CONFIG_KEY,
   COPY_SUMMARY_FIELDS_KEY,
   SCAN_PRESETS_KEY,
   dom,
@@ -41,19 +47,21 @@ import {
   type PresetName,
 } from './state';
 import {
-  applyCopySummaryPreset,
   applyOptionsLang,
   applyOptionsTheme,
   chromeErrorMessage,
   normalizeScanPresetsStorage,
-  readCopySummaryFieldsFromForm,
+  readCopySummaryConfigFromForm,
   readPresetInputs,
+  refreshCopySummaryPreview,
   renderPresetInputs,
   renderPresetMatrix,
   resetAbuseScanPresetsToDefaults,
+  resetActiveCopySummaryProfile,
   resetVtScanPresetsToDefaults,
   setButtonBusy,
-  setCopySummaryFieldsToForm,
+  setCopySummaryConfigToForm,
+  setEditingCopySummaryProfile,
   setIntegrationRateLimitsToForm,
   setLang,
   showToast,
@@ -145,8 +153,13 @@ function wirePresetRelDependencies(): void {
 }
 
 function bindRateLimitSliders(): void {
-  dom.rateVtInterval?.addEventListener('input', () => updateRateLimitLabel('vt'));
-  dom.rateAbuseInterval?.addEventListener('input', () => updateRateLimitLabel('abuse'));
+  for (const entry of INTEGRATION_CATALOG) {
+    if (!entry.rateLimit) {
+      continue;
+    }
+    const slider = document.getElementById(`rate-${entry.id}-interval`);
+    slider?.addEventListener('input', () => updateRateLimitLabel(entry.id));
+  }
 }
 
 function bindStorageListener(): void {
@@ -186,6 +199,14 @@ function bindStorageListener(): void {
       if (raw) {
         setIntegrationRateLimitsToForm(raw);
       }
+    }
+    if (changes[INTEGRATION_ENABLED_KEY] || changes.vtIntegrationEnabled) {
+      const raw =
+        changes[INTEGRATION_ENABLED_KEY]?.newValue ?? changes.vtIntegrationEnabled?.newValue;
+      setIntegrationEnabledToForm(normalizeIntegrationEnabledMap(raw));
+      resetFormDirtyState('vt-integration-form');
+      resetFormDirtyState('abuse-integration-form');
+      resetFormDirtyState('usom-integration-form');
     }
     if (changes[NOTIFY_QUEUED_KEY] && dom.notifyQueued) {
       dom.notifyQueued.checked = changes[NOTIFY_QUEUED_KEY].newValue !== false;
@@ -246,13 +267,11 @@ function bindStorageListener(): void {
       });
       resetFormDirtyState('page-badges-form');
     }
-    const heimdallEnabledChange = changes[STORAGE_KEYS.heimdallEnabled];
-    if (heimdallEnabledChange && dom.heimdallEnabled) {
-      dom.heimdallEnabled.checked = isHeimdallEnabled(heimdallEnabledChange.newValue);
-      resetFormDirtyState('heimdall-form');
-    }
-    if (changes[COPY_SUMMARY_FIELDS_KEY]) {
-      setCopySummaryFieldsToForm(changes[COPY_SUMMARY_FIELDS_KEY].newValue);
+    if (changes[COPY_SUMMARY_CONFIG_KEY] || changes[COPY_SUMMARY_FIELDS_KEY]) {
+      void storageGet([COPY_SUMMARY_CONFIG_KEY, COPY_SUMMARY_FIELDS_KEY]).then((data) => {
+        setCopySummaryConfigToForm(resolveCopySummaryConfigFromStorage(data as Record<string, unknown>));
+        resetFormDirtyState('copy-summary-form');
+      });
     }
     if (changes[SCAN_PRESETS_KEY]) {
       renderPresetInputs(normalizeScanPresetsStorage(changes[SCAN_PRESETS_KEY].newValue));
@@ -334,13 +353,15 @@ function bindForms(): void {
     const submitBtn = dom.vtIntegrationForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
     setButtonBusy(submitBtn, true);
     void storageGet([INTEGRATION_RATE_LIMITS_KEY])
-      .then((data) => {
+      .then(async (data) => {
         const current =
           (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
           DEFAULT_RATE_LIMITS;
         const limits = mergeVtRateLimits(current, readVtRateLimitsFromForm());
+        const enabledMap = await withUpdatedEnabledFlag('vt', readEnabledFromForm('vt'));
         return storageSet({
           [INTEGRATION_RATE_LIMITS_KEY]: limits,
+          [INTEGRATION_ENABLED_KEY]: enabledMap,
           [STORAGE_KEYS.scanFullUrls]: dom.scanFullUrls ? dom.scanFullUrls.checked : false,
         });
       })
@@ -357,19 +378,37 @@ function bindForms(): void {
     const submitBtn = dom.abuseIntegrationForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
     setButtonBusy(submitBtn, true);
     void storageGet([INTEGRATION_RATE_LIMITS_KEY])
-      .then((data) => {
+      .then(async (data) => {
         const current =
           (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
           DEFAULT_RATE_LIMITS;
         const limits = mergeAbuseRateLimits(current, readAbuseRateLimitsFromForm());
+        const enabledMap = await withUpdatedEnabledFlag('abuse', readEnabledFromForm('abuse'));
         return storageSet({
           [INTEGRATION_RATE_LIMITS_KEY]: limits,
+          [INTEGRATION_ENABLED_KEY]: enabledMap,
           vtBatchUseAbuse: dom.batchUseAbuse ? dom.batchUseAbuse.checked : true,
         });
       })
       .then(() => {
         showToast(t('toastAbuseSettingsSaved'));
         resetFormDirtyState('abuse-integration-form');
+      })
+      .catch(() => showToast(chromeErrorMessage(t('toastErrBehaviorSave'))))
+      .finally(() => setButtonBusy(submitBtn, false));
+  });
+
+  dom.usomIntegrationForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const submitBtn = dom.usomIntegrationForm?.querySelector(
+      'button[type="submit"]',
+    ) as HTMLButtonElement | null;
+    setButtonBusy(submitBtn, true);
+    void withUpdatedEnabledFlag('usom', readEnabledFromForm('usom'))
+      .then((enabledMap) => storageSet({ [INTEGRATION_ENABLED_KEY]: enabledMap }))
+      .then(() => {
+        showToast(t('toastUsomSettingsSaved'));
+        resetFormDirtyState('usom-integration-form');
       })
       .catch(() => showToast(chromeErrorMessage(t('toastErrBehaviorSave'))))
       .finally(() => setButtonBusy(submitBtn, false));
@@ -427,30 +466,14 @@ function bindForms(): void {
   syncPageIocControlsEnabled(dom.contentIocBadges ? dom.contentIocBadges.checked : true);
   syncPageIocRequirementCallout();
 
-  dom.heimdallForm?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const submitBtn = dom.heimdallForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-    setButtonBusy(submitBtn, true);
-    void storageSet({
-      [STORAGE_KEYS.heimdallEnabled]: !!dom.heimdallEnabled?.checked,
-    })
-      .then(() => {
-        void sendMessage('CLEAR_SCAN_CACHE');
-        showToast(t('toastHeimdallSaved'));
-        resetFormDirtyState('heimdall-form');
-      })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrHeimdallSave'))))
-      .finally(() => setButtonBusy(submitBtn, false));
-  });
-
   dom.copySummaryForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     const submitBtn = dom.copySummaryForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-    const nextConfig = normalizeCopySummaryFields(readCopySummaryFieldsFromForm());
+    const nextConfig = readCopySummaryConfigFromForm();
     setButtonBusy(submitBtn, true);
-    void storageSet({ [COPY_SUMMARY_FIELDS_KEY]: nextConfig })
+    void storageSet({ [COPY_SUMMARY_CONFIG_KEY]: nextConfig })
       .then(() => {
-        setCopySummaryFieldsToForm(nextConfig);
+        setCopySummaryConfigToForm(nextConfig);
         showToast(t('toastSaved'));
         resetFormDirtyState('copy-summary-form');
       })
@@ -459,17 +482,12 @@ function bindForms(): void {
   });
 
   dom.btnCopySummaryTemplateReset?.addEventListener('click', () => {
-    setCopySummaryFieldsToForm(defaultCopySummaryFields());
+    resetActiveCopySummaryProfile();
   });
-  dom.btnCopyPresetMinimal?.addEventListener('click', () => applyCopySummaryPreset('minimal'));
-  dom.btnCopyPresetAnalyst?.addEventListener('click', () => applyCopySummaryPreset('analyst'));
-  dom.btnCopyPresetFull?.addEventListener('click', () => applyCopySummaryPreset('full'));
-
-  dom.copyMatrixToggles.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const isOn = btn.getAttribute('aria-pressed') === 'true';
-      btn.setAttribute('aria-pressed', isOn ? 'false' : 'true');
-    });
+  dom.btnCopyProfileTriage?.addEventListener('click', () => setEditingCopySummaryProfile('triage'));
+  dom.btnCopyProfileReport?.addEventListener('click', () => setEditingCopySummaryProfile('report'));
+  document.getElementById('copy-summary-preview-kind')?.addEventListener('change', () => {
+    refreshCopySummaryPreview();
   });
 
   dom.btnResetVtPresets?.addEventListener('click', () => {

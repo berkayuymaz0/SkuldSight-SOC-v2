@@ -1,20 +1,19 @@
 // Content script ayarları değiştiğinde tüm HTTPS sekmelerine güncel ayarları yayınlar.
 
-import { z } from 'zod';
-
-import { CONTENT_SETTINGS_KEYS, contentSettingsSchema } from '@/messaging/protocol';
+import {
+  CONTENT_SETTINGS_UPDATED_TYPE,
+  contentSettingsUpdatedMessageSchema,
+  type ContentSettingsUpdatedMessage,
+} from '@/core/schemas/content-settings';
+import { CONTENT_SETTINGS_KEYS } from '@/shared/storage-keys';
 import { logBackgroundError } from '@/shared/log-background-error';
 import { storageGet } from '@/shared/storage-gateway';
 
-export const CONTENT_SETTINGS_UPDATED = 'CONTENT_SETTINGS_UPDATED' as const;
+export const CONTENT_SETTINGS_UPDATED = CONTENT_SETTINGS_UPDATED_TYPE;
 export const SCAN_CACHE_CLEARED = 'SCAN_CACHE_CLEARED' as const;
 
-export const contentSettingsUpdatedMessageSchema = z.object({
-  type: z.literal(CONTENT_SETTINGS_UPDATED),
-  settings: contentSettingsSchema,
-});
-
-export type ContentSettingsUpdatedMessage = z.infer<typeof contentSettingsUpdatedMessageSchema>;
+export { contentSettingsUpdatedMessageSchema };
+export type { ContentSettingsUpdatedMessage };
 
 function queryHttpsTabs(): Promise<chrome.tabs.Tab[]> {
   return chrome.tabs.query({ url: ['https://*/*'] }).then((tabs) => (Array.isArray(tabs) ? tabs : []));

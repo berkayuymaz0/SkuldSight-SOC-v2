@@ -69,7 +69,7 @@ Güvenlik değişikliklerinde [GUVENLIK.md](./GUVENLIK.md) smoke test checklist'
 - [ ] `wxt.config.ts` — `host_permissions` + CSP `connect-src`
 - [ ] `integrations/_template/` deseni takip edildi
 - [ ] Rate limiter registry güncellendi
-- [ ] `services/scan/orchestrator.ts` (veya `ip-providers.ts`) entegrasyonu
+- [ ] `services/scan/orchestrator.ts` / `fan-out.ts` entegrasyonu
 - [ ] Options API key + test bağlantısı
 - [ ] [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md) güncellendi (gerekirse)
 

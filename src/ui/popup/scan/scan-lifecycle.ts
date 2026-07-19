@@ -1,6 +1,5 @@
 // Tekil/batch tarama port ve timer yaşam döngüsü yardımcıları.
 
-import { clearUsomSessionCache } from '@/ui/popup/result/threat/enrich-usom';
 import { dom, popupState } from '@/ui/popup/state';
 
 export function clearSingleScanTimer(forSession?: number): void {
@@ -71,5 +70,4 @@ export function cancelInFlightScans(): void {
   }
   popupState.batchUserCancelled = false;
   clearSingleScanTimer();
-  clearUsomSessionCache();
 }

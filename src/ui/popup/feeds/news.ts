@@ -21,7 +21,7 @@ import {
   applySafeExternalLink,
   clearElement,
   sendToBackground,
-} from '@/ui/popup/ui-helpers';
+} from '@/ui/popup/helpers';
 
 import { formatNewsDate, formatNewsDateShort, normalizeExternalHttpUrl, setNewsStatus } from './shared';
 import { collapseNewsSearchIfEmpty, syncNewsSourceFilterUi } from './news-search-ui';

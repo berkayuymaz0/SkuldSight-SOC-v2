@@ -2,12 +2,9 @@
 
 import { resolveErrorMessage, t } from '@/i18n';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
-import { buildSummaryLine } from '@/shared/summary';
 import {
   detectIocKind,
-  normalizeCopySummaryFields,
 } from '@/shared/ioc';
-import type { CopySummaryFields } from '@/shared/ioc';
 import {
   estimateAbuseCallsForPreset,
   estimateVtCallsForPreset,
@@ -15,8 +12,7 @@ import {
   resolvePresetForKind,
 } from '@/shared/presets';
 import type { ScanPresetsMap } from '@/shared/presets';
-import { COPY_SUMMARY_FIELDS_KEY, SCAN_PRESET_KEY, SCAN_PRESETS_KEY, dom, isSidepanel, popupState } from '@/ui/popup/state';
-import { safeJoinValues } from './clipboard-dom';
+import { SCAN_PRESET_KEY, SCAN_PRESETS_KEY, dom, isSidepanel, popupState } from '@/ui/popup/state';
 import { refreshVtQuotaHint } from './vt-status-cache';
 
 // Storage'dan okunan tarama preset haritasını popup state'ine yazar.
@@ -175,72 +171,4 @@ export function setLoading(on: boolean): void {
   if (dom.input) {
     dom.input.setAttribute('aria-busy', on ? 'true' : 'false');
   }
-}
-
-// Tarama sonucundan özet şablonu için alan-değer eşlemesi üretir.
-export function buildSummaryTemplateValues(payload: Record<string, unknown>) {
-  const p = payload && typeof payload === 'object' ? payload : {};
-  const stats = (p.stats as Record<string, number>) || {};
-  const totalEngines =
-    (Number(stats.malicious) || 0) +
-    (Number(stats.suspicious) || 0) +
-    (Number(stats.undetected) || 0) +
-    (Number(stats.harmless) || 0) +
-    (Number(stats.timeout) || 0) +
-    (Number(stats.failure) || 0);
-  const tc = (p.threatContext as Record<string, unknown>) || {};
-  const abuse = (p.abuseipdb as Record<string, unknown>) || {};
-  const hero = (p.hero as { tagChips?: Array<{ value?: string }> }) || {};
-  const mitre = (p.mitreTechniques as { ids?: string[] }) || {};
-  return {
-    summary: buildSummaryLine(p as Parameters<typeof buildSummaryLine>[0], t),
-    ioc: p.ioc ? String(p.ioc) : '',
-    kind: p.iocKind ? String(p.iocKind) : '',
-    threatLevel: p.threatLevel ? String(p.threatLevel) : 'clean',
-    malicious: String(Number(stats.malicious) || 0),
-    suspicious: String(Number(stats.suspicious) || 0),
-    undetected: String(Number(stats.undetected) || 0),
-    detectionRatio:
-      totalEngines > 0
-        ? `${String((Number(stats.malicious) || 0) + (Number(stats.suspicious) || 0))}/${String(totalEngines)}`
-        : '—',
-    reputation:
-      p.reputation !== undefined && p.reputation !== null && p.reputation !== ''
-        ? String(p.reputation)
-        : '—',
-    suggestedThreat:
-      tc.suggestedLabel && String(tc.suggestedLabel).trim()
-        ? String(tc.suggestedLabel).trim()
-        : '—',
-    tags: safeJoinValues(
-      Array.isArray(hero.tagChips) ? hero.tagChips.map((chip) => chip?.value ?? '') : [],
-      '—',
-    ),
-    distinctLabels: safeJoinValues(
-      Array.isArray(tc.distinctLabels)
-        ? (tc.distinctLabels as Array<{ label?: string }>).map((row) => row?.label ?? '')
-        : [],
-      '—',
-    ),
-    abuseScore:
-      abuse.ok === true && abuse.score !== undefined && abuse.score !== null
-        ? String(abuse.score)
-        : '—',
-    abuseReports:
-      abuse.ok === true && abuse.totalReports !== undefined && abuse.totalReports !== null
-        ? String(abuse.totalReports)
-        : '—',
-    mitre: safeJoinValues(Array.isArray(mitre.ids) ? mitre.ids : [], '—'),
-    time: new Date().toISOString(),
-    reportLink: p.permalink ? String(p.permalink).trim() : '—',
-  };
-}
-
-// IoC türüne göre kopyalanacak özet alanlarını belirler.
-export function enabledSummaryFieldsForKind(kind: string): CopySummaryFields[keyof CopySummaryFields] {
-  const cfg = normalizeCopySummaryFields(popupState.copySummaryFields);
-  if (kind === 'ip' || kind === 'domain' || kind === 'url' || kind === 'file') {
-    return cfg[kind];
-  }
-  return cfg.domain;
 }

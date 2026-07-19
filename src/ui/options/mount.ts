@@ -2,7 +2,7 @@
 
 import { refreshDynamicDomRefs } from './state';
 import { bindNewsSourcesForm } from './news-sources';
-import { bindUiModePicker } from './settings';
+import { bindCopySummaryForm, bindUiModePicker, mountCopySummarySections } from './settings';
 import { buildOptionsTemplates } from './templates';
 import { bindAllOptionsListeners } from './mount-bindings';
 import { loadInitialSettings } from './mount-load-settings';
@@ -30,6 +30,7 @@ function bindGeneralAnchorNav(): void {
 /** Options sayfasının tam bootstrap'i: şablon, dinleyiciler ve ilk hydrate. */
 export async function mountOptions(): Promise<void> {
   buildOptionsTemplates();
+  mountCopySummarySections();
   refreshDynamicDomRefs();
 
   bindConfirmDialog();
@@ -42,6 +43,7 @@ export async function mountOptions(): Promise<void> {
   bindOptionsThemeToggle();
   bindAllOptionsListeners();
   bindUiModePicker();
+  bindCopySummaryForm();
   bindNewsSourcesForm();
 
   try {

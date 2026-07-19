@@ -30,7 +30,7 @@ vi.mock('@/services/storage', () => ({
   getContentSettings: vi.fn(),
 }));
 
-vi.mock('@/services/settings-uimode', () => ({
+vi.mock('@/services/settings/uimode', () => ({
   isContextMenuScanSource: () => false,
   isExternalScanPersistSource: () => false,
   notifyContextMenuScanOutcome: vi.fn(),
@@ -50,7 +50,7 @@ vi.mock('./message-handler-registry', () => ({
   registerMessageHandler: vi.fn(),
 }));
 
-import { runScanWithSideEffects, scanErrorResult } from './messages';
+import { runScanWithSideEffects, scanErrorResult } from '@/services/scan/with-side-effects';
 
 describe('messages side effects', () => {
   beforeEach(() => {

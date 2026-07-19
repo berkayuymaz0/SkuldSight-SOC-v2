@@ -1,6 +1,10 @@
 // AbuseIPDB yanıtlarını ayrıştırır; skor, kategori özeti ve IP payload birleştirmesi yapar.
 
 import type { SummaryDetailRow } from '@/shared/summary';
+import {
+  abuseThreatFromScore as abuseThreatFromScoreShared,
+  combineIpThreatLevel as combineIpThreatLevelShared,
+} from '@/shared/threat-level';
 
 export const ABUSE_CATEGORIES: Record<number, string> = {
   1: 'DNS Compromise',
@@ -80,14 +84,6 @@ export interface AbuseNotConfigured {
 
 export type AbuseEnrichmentResult = AbuseLookupResult | AbuseNotConfigured;
 
-export interface AbuseIpPayload {
-  threatLevel?: ThreatLevel;
-  threatLevelVt?: ThreatLevel;
-  threatLevelAbuse?: ThreatLevel;
-  details?: SummaryDetailRow[];
-  abuseipdb?: AbuseLookupResult | AbuseNotConfigured | { ok: false };
-}
-
 // Rapor listesinden kategori sayımı ve en son rapor tarihini hesaplar.
 export function buildAbuseCategorySummary(
   results: unknown,
@@ -140,29 +136,12 @@ export function classifyAbuseHttpError(status: unknown): string {
 
 // Abuse confidence score'u clean | suspicious | malicious seviyesine çevirir.
 export function abuseThreatFromScore(score: unknown): ThreatLevel {
-  if (typeof score !== 'number' || !Number.isFinite(score)) {
-    return 'clean';
-  }
-  if (score >= 75) {
-    return 'malicious';
-  }
-  if (score >= 50) {
-    return 'suspicious';
-  }
-  return 'clean';
+  return abuseThreatFromScoreShared(score) as ThreatLevel;
 }
 
 // VT ve AbuseIPDB tehdit seviyelerini birleşik IP threat level olarak döner.
 export function combineIpThreatLevel(vtLevel: unknown, abuseScore: unknown): ThreatLevel {
-  const vt = (vtLevel as ThreatLevel) || 'clean';
-  const abuse = abuseThreatFromScore(abuseScore);
-  if (vt === 'malicious' || abuse === 'malicious') {
-    return 'malicious';
-  }
-  if (vt === 'suspicious' || abuse === 'suspicious') {
-    return 'suspicious';
-  }
-  return 'clean';
+  return combineIpThreatLevelShared(vtLevel, abuseScore) as ThreatLevel;
 }
 
 // AbuseIPDB başarılı yanıtından popup detay satırları üretir.
@@ -191,21 +170,4 @@ export function buildAbuseDetailRows(abuse: AbuseLookupSuccess | null | undefine
     });
   }
   return rows;
-}
-
-// AbuseIPDB sonucunu IP tarama payload'una threat level ve detay satırları olarak ekler.
-export function mergeAbuseIntoIpPayload(
-  payload: AbuseIpPayload,
-  abuse: AbuseLookupResult | AbuseNotConfigured | null | undefined,
-): void {
-  payload.abuseipdb = abuse ?? { ok: false };
-  const vtLevel = payload.threatLevel ?? 'clean';
-  payload.threatLevelVt = vtLevel;
-  if (abuse && abuse.ok === true) {
-    payload.threatLevelAbuse = abuseThreatFromScore(abuse.score);
-    payload.threatLevel = combineIpThreatLevel(vtLevel, abuse.score);
-    payload.details = (payload.details ?? []).concat(buildAbuseDetailRows(abuse));
-  } else {
-    payload.threatLevelAbuse = 'unknown';
-  }
 }

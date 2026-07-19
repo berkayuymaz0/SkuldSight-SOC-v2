@@ -24,13 +24,14 @@ import {
   sendToBackground,
   setLoading,
   showCopyToast,
-} from '@/ui/popup/ui-helpers';
+} from '@/ui/popup/helpers';
 
 import { buildBatchCsv, downloadCsvBlob, summarizeBatchRows } from './batch-csv';
 
 import { cancelInFlightScans } from './scan-lifecycle';
 
-import { clearUsomSessionCache } from '@/ui/popup/result/threat/enrich-usom';
+import { applyPeerLookupResponse } from '@/ui/popup/helpers/peer-lookup';
+import type { RunIntegrationLookupResponse } from '@/messaging/protocol';
 
 export async function saveBatchSummary(rows: BatchSummaryRow[], exportRows: BatchExportRow[]): Promise<void> {
   if (!rows.length) {
@@ -84,23 +85,75 @@ export function payloadFromRecentEntry(e: Record<string, unknown>): ScanResultPa
     if (e.threatLevelVt) payload.threatLevelVt = String(e.threatLevelVt);
     if (e.threatLevelAbuse) payload.threatLevelAbuse = String(e.threatLevelAbuse);
   }
+  if (e.usom) {
+    payload.usom = e.usom as ScanResultPayload['usom'];
+  }
+  if (e.threatLevelUsom) {
+    payload.threatLevelUsom = String(e.threatLevelUsom);
+  }
+  if (Array.isArray(e.sandboxVerdicts)) {
+    payload.sandboxVerdicts = e.sandboxVerdicts as ScanResultPayload['sandboxVerdicts'];
+  }
+  if (e.analysisFreshness && typeof e.analysisFreshness === 'object') {
+    payload.analysisFreshness = e.analysisFreshness as ScanResultPayload['analysisFreshness'];
+  }
+  if (e.vtObjectId) {
+    payload.vtObjectId = String(e.vtObjectId);
+  }
+  if (e.vtUnavailable) {
+    payload.vtUnavailable = true;
+  }
+  // Recent kayıtlarında presentation yok; peerSlots'u flat veriden türet (kart görünürlüğü).
+  const peerSlots: NonNullable<ScanResultPayload['peerSlots']> = {};
+  if (payload.abuseipdb) {
+    const abuseOk = (payload.abuseipdb as { ok?: boolean }).ok === true;
+    peerSlots.abuse = { status: abuseOk ? 'ok' : 'error' };
+  }
+  if (payload.usom) {
+    const usomOk = payload.usom.ok === true;
+    peerSlots.usom = { status: usomOk ? 'ok' : 'error' };
+  }
+  if (Object.keys(peerSlots).length > 0) {
+    payload.peerSlots = peerSlots;
+  }
   return payload;
 }
 // Son tek IoC taramalarını background'dan alıp geçmiş listesinde tıklanabilir öğeler olarak çizer.
 
+function setRecentStatus(message: string, visible: boolean): void {
+  if (!dom.recentEmpty) {
+    return;
+  }
+  dom.recentEmpty.hidden = !visible;
+  dom.recentEmpty.textContent = message;
+}
+
+function setBatchHistoryStatus(message: string, visible: boolean): void {
+  if (!dom.batchHistoryEmpty) {
+    return;
+  }
+  dom.batchHistoryEmpty.hidden = !visible;
+  dom.batchHistoryEmpty.textContent = message;
+}
+
 export async function loadRecentList(): Promise<void> {
+  clearElement(dom.recentList);
+  setRecentStatus(t('recentLoading'), true);
   try {
-    const res = await sendToBackground<{ entries?: Array<Record<string, unknown>> }>('GET_RECENT_HISTORY');
+    const res = await sendToBackground<{ entries?: Array<Record<string, unknown>>; ok?: boolean }>(
+      'GET_RECENT_HISTORY',
+    );
     if (!res?.entries) {
+      setRecentStatus(t('recentLoadError'), true);
       return;
     }
     const entries = res.entries.filter((e) => e && e.type !== 'batch-summary');
     clearElement(dom.recentList);
     if (entries.length === 0) {
-      if (dom.recentEmpty) dom.recentEmpty.hidden = false;
+      setRecentStatus(t('recentEmpty'), true);
       return;
     }
-    if (dom.recentEmpty) dom.recentEmpty.hidden = true;
+    setRecentStatus(t('recentEmpty'), false);
     appendFragment(
       dom.recentList,
       entries.map((e) => {
@@ -141,14 +194,14 @@ export async function loadRecentList(): Promise<void> {
       }),
     );
   } catch {
-    /* ignore */
+    clearElement(dom.recentList);
+    setRecentStatus(t('recentLoadError'), true);
   }
 }
 // Seçilen geçmiş kaydını giriş alanına yükler, gerekirse AbuseIPDB ile zenginleştirip sonucu gösterir.
 
 export async function openRecentEntry(e: Record<string, unknown>): Promise<void> {
   cancelInFlightScans();
-  clearUsomSessionCache();
   setLoading(false);
   stopQueuePoll();
   popupState.recentOpenRequestId += 1;
@@ -182,30 +235,18 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
         vtThreatFromStats(payload.stats) ||
         payload.threatLevel ||
         'clean';
-      const res = await sendToBackground<{
-        abuseipdb?: Record<string, unknown>;
-        threatLevel?: string;
-        threatLevelVt?: string;
-        threatLevelAbuse?: string;
-      }>('ENRICH_ABUSE_FOR_IP', {
-        ip: payload.ioc,
-        threatLevelVt: vtLevel,
+      if (!payload.threatLevelVt) {
+        payload.threatLevelVt = vtLevel;
+      }
+      const res = await sendToBackground<RunIntegrationLookupResponse>('RUN_INTEGRATION_LOOKUP', {
+        integrationId: 'abuse',
+        ioc: payload.ioc,
+        iocKind: 'ip',
       });
       if (requestId !== popupState.recentOpenRequestId) {
         return;
       }
-      if (res?.abuseipdb) {
-        payload.abuseipdb = res.abuseipdb;
-      }
-      if (res?.threatLevelVt) {
-        payload.threatLevelVt = res.threatLevelVt;
-      }
-      if (res?.threatLevelAbuse) {
-        payload.threatLevelAbuse = res.threatLevelAbuse;
-      }
-      if (res?.threatLevel) {
-        payload.threatLevel = res.threatLevel;
-      }
+      applyPeerLookupResponse(payload as Record<string, unknown>, res);
     } catch {
       /* ignore */
     }
@@ -222,10 +263,10 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
   }
   clearElement(dom.batchHistoryList);
   if (!entries.length) {
-    dom.batchHistoryEmpty.hidden = false;
+    setBatchHistoryStatus(t('emptyFileScans'), true);
     return;
   }
-  dom.batchHistoryEmpty.hidden = true;
+  setBatchHistoryStatus(t('emptyFileScans'), false);
   appendFragment(
     dom.batchHistoryList,
     entries.map((entry) => {
@@ -305,13 +346,18 @@ export function downloadBatchHistoryCsv(entry: BatchHistoryEntry): void {
 // Toplu tarama geçmişini background'dan çekip geçmiş paneline yansıtır.
 
 export async function loadBatchHistoryList(): Promise<void> {
+  clearElement(dom.batchHistoryList);
+  setBatchHistoryStatus(t('batchHistoryLoading'), true);
   try {
     const res = await sendToBackground<{ entries?: BatchHistoryEntry[] }>('GET_BATCH_HISTORY');
-    if (res?.entries) {
-      renderBatchHistory(res.entries);
+    if (!res?.entries) {
+      setBatchHistoryStatus(t('batchHistoryLoadError'), true);
+      return;
     }
+    renderBatchHistory(res.entries);
   } catch {
-    /* ignore */
+    clearElement(dom.batchHistoryList);
+    setBatchHistoryStatus(t('batchHistoryLoadError'), true);
   }
 }
 // Geçmiş bölümünde genel ve toplu tarama sekmeleri arasında geçiş yapar.

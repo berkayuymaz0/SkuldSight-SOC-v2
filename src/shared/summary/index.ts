@@ -16,6 +16,29 @@ export type {
   SummaryPayload,
 } from './fields';
 
-export { applyI18n } from './templates';
+export { applyI18n } from './dom-i18n';
 
-export { buildSummaryLine } from './build-line';
+export { buildSummaryLine, renderCopySummary, listAllSummarySections } from './render';
+export { buildSummaryFacts } from './facts';
+export {
+  buildDefaultCopySummaryConfig,
+  buildDefaultProfileFlags,
+  isSectionEnabled,
+  sectionAppliesToKind,
+} from './profiles';
+export { normalizeCopySummaryConfig, migrateCopySummaryFieldsToConfig, resolveCopySummaryConfigFromStorage } from './config';
+export { ensureSummaryContributorsRegistered } from './contributors/register-all';
+export {
+  registerSummaryContributor,
+  getRegisteredSummaryContributors,
+} from './contributors/registry';
+export { CORE_SUMMARY_SECTIONS } from './sections-core';
+export type {
+  CopySummaryConfig,
+  CopySummaryProfileId,
+  SummaryFactBag,
+  SummarySectionDef,
+  SummarySectionGroup,
+  PeerFactSlice,
+  SummaryPayloadLike,
+} from './types';

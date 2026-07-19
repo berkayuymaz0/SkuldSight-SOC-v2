@@ -4,7 +4,7 @@ import { localStorage } from '@/services/storage';
 import type { FeedItem } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/core';
 import { APP_NAME, showNotification } from '@/services/notifications';
-import { isNotifyNewsEnabled } from '@/services/settings-uimode';
+import { isNotifyNewsEnabled } from '@/services/settings/uimode';
 import {
   NEWS_SOURCE_CATALOG,
   feedSourceNameFromUrl,
@@ -19,7 +19,7 @@ import { buildSeenKeyMap } from './cache';
 import { fetchCatalogFeedText } from './news/fetch';
 import { parseFeedItems } from './news/parse';
 import { getNewsSourcePrefs, resolveActiveNewsSources } from './news/preferences';
-import { clearNewsCache } from './news/storage';
+import { clearNewsCache, readSanitizedNewsCache, sanitizeFeedItems } from './news/storage';
 import {
   mapUsomItemsToFeedItems,
   USOM_NEWS_MAX_ITEMS,
@@ -145,7 +145,7 @@ async function fetchNewsFeedNowUncoalesced(): Promise<FeedPayload> {
     return { ok: true, items: [], fetchedAt, cached: false, warning: '' };
   }
 
-  const previousCache = ((await localStorage.getItem(NEWS_CACHE_KEY)) ?? []) as FeedItem[];
+  const previousCache = await readSanitizedNewsCache();
   const previousBySource = new Map<string, FeedItem[]>();
   for (const item of previousCache) {
     const name = String(item.source || '').trim();
@@ -184,7 +184,7 @@ async function fetchNewsFeedNowUncoalesced(): Promise<FeedPayload> {
     }
   }
 
-  const items = mergeNewsFeedItems(merged);
+  const items = sanitizeFeedItems(mergeNewsFeedItems(merged));
   const warning = formatPartialFetchWarning(errors);
   if (!items.length && errors.length) {
     throw new Error(errors[0] || 'No news items parsed from feeds');
@@ -215,7 +215,7 @@ export async function fetchNewsFeedNow(): Promise<FeedPayload> {
 
 // Önbellekten haber listesini döndürür; TTL dolmuşsa veya forceRefresh ise yeniden çeker.
 export async function getNewsPayload(forceRefresh = false): Promise<FeedPayload> {
-  const cache = (await localStorage.getItem(NEWS_CACHE_KEY)) ?? [];
+  const cache = await readSanitizedNewsCache();
   const fetchedAt = Number(await localStorage.getItem(NEWS_CACHE_AT_KEY)) || 0;
   const isFresh =
     cache.length > 0 && fetchedAt > 0 && Date.now() - fetchedAt < NEWS_CACHE_TTL_MS;
@@ -224,6 +224,7 @@ export async function getNewsPayload(forceRefresh = false): Promise<FeedPayload>
   }
   try {
     const fresh = await fetchNewsFeedNow();
+    // fetchNewsFeedNowUncoalesced zaten sanitize eder — tekrar sanitize yok
     if (fresh.items && fresh.items.length > 0) {
       return fresh;
     }

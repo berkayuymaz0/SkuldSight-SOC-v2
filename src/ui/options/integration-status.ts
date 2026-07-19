@@ -121,7 +121,7 @@ export async function refreshVtIntegrationStatus(apiKeyOverride?: string): Promi
   applyQuotaHint('');
 
   try {
-    const res = await sendMessage('TEST_VT_CONNECTION', { apiKey });
+    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', { integrationId: 'vt', apiKey });
     if (!res?.ok) {
       vtSnapshot = { health: 'bad', detail: res?.detail };
       const msg =
@@ -184,7 +184,7 @@ export async function refreshAbuseIntegrationStatus(apiKeyOverride?: string): Pr
   applyStatusEl(dom.abuseIntegrationStatus, 'checking', t('popupConnChecking'));
 
   try {
-    const res = await sendMessage('TEST_ABUSE_CONNECTION', { apiKey });
+    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', { integrationId: 'abuse', apiKey });
     if (!res?.ok) {
       abuseSnapshot = { health: 'bad', detail: res?.detail };
       const msg = res?.detail ? String(res.detail).slice(0, 120) : t('toastAbuseTestFail');

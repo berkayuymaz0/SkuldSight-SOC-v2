@@ -23,7 +23,7 @@ import {
   showCopyToast,
   showError,
   wakeServiceWorkerThen,
-} from '@/ui/popup/ui-helpers';
+} from '@/ui/popup/helpers';
 
 import {
   appendBatchExportRow,
@@ -348,7 +348,7 @@ export function runBatchScan(lines: string[], session: number): void {
       type: 'SCAN_BATCH',
       lines,
       stripNoise: true,
-      includeAbuse: popupState.batchUseAbuse,
+      skipIntegrationIds: popupState.batchUseAbuse ? undefined : ['abuse'],
     });
   });
 }
@@ -410,14 +410,22 @@ export function runSingleScan(line: string, session: number): void {
     }
 
     let portFinished = false;
-    port = chrome.runtime.connect({ name: 'vt-single' });
-    popupState.singleScanPort = port;
-    port.onMessage.addListener((msg: { type?: string; result?: ScanResultPayload }) => {
-      if (!msg || msg.type !== 'SCAN_RESULT' || didTimeout) {
-        return;
+    let sawOkResult = false;
+    let awaitingFinal = false;
+    let phaseBWatchdog: number | null = null;
+    const PHASE_B_TIMEOUT_MS = 45_000;
+
+    function clearPhaseBWatchdog(): void {
+      if (phaseBWatchdog != null) {
+        window.clearTimeout(phaseBWatchdog);
+        phaseBWatchdog = null;
       }
+    }
+
+    function finishPort(): void {
       portFinished = true;
-      const res = msg.result;
+      awaitingFinal = false;
+      clearPhaseBWatchdog();
       if (popupState.singleScanPort === port) {
         clearSingleScanPort();
       }
@@ -426,31 +434,107 @@ export function runSingleScan(line: string, session: number): void {
       } catch {
         /* ignore */
       }
-      if (session !== popupState.scanSessionId) {
-        return;
-      }
-      clearSingleScanTimer(session);
-      setLoading(false);
-      stopQueuePoll();
-      void updateQueueBadge();
-      void loadRecentList();
-      if (!res) {
-        showError(t('errorNoResponse'));
-        return;
-      }
-      if (!res.ok) {
-        showError(resolveErrorMessage(res));
-        collapseScanInput();
-        return;
-      }
-      renderResult(res);
-    });
+    }
+
+    function armPhaseBWatchdog(): void {
+      clearPhaseBWatchdog();
+      phaseBWatchdog = window.setTimeout(() => {
+        phaseBWatchdog = null;
+        if (portFinished || session !== popupState.scanSessionId || didTimeout) {
+          return;
+        }
+        // Final gelmezse partial sonucu final say — stuck loading/pending önle
+        awaitingFinal = false;
+        finishPort();
+        setLoading(false);
+        stopQueuePoll();
+        void updateQueueBadge();
+      }, PHASE_B_TIMEOUT_MS);
+    }
+
+    port = chrome.runtime.connect({ name: 'vt-single' });
+    popupState.singleScanPort = port;
+    port.onMessage.addListener(
+      (msg: { type?: string; result?: ScanResultPayload; phase?: 'sync' | 'final' }) => {
+        if (!msg || msg.type !== 'SCAN_RESULT' || didTimeout) {
+          return;
+        }
+        const res = msg.result;
+        const phase = msg.phase ?? 'final';
+        if (session !== popupState.scanSessionId) {
+          return;
+        }
+
+        if (!res) {
+          if (phase === 'final') {
+            finishPort();
+            clearSingleScanTimer(session);
+            setLoading(false);
+            stopQueuePoll();
+            void updateQueueBadge();
+            showError(t('errorNoResponse'));
+          }
+          return;
+        }
+
+        if (!res.ok) {
+          // Phase B beklenirken portu öldürme — partial UI / final bekle
+          if (res.asyncPeersPending === true && phase !== 'final') {
+            awaitingFinal = true;
+            if (!sawOkResult) {
+              sawOkResult = true;
+              clearSingleScanTimer(session);
+              setLoading(false);
+              stopQueuePoll();
+              void updateQueueBadge();
+              void loadRecentList();
+            }
+            renderResult(res);
+            armPhaseBWatchdog();
+            return;
+          }
+          finishPort();
+          clearSingleScanTimer(session);
+          setLoading(false);
+          stopQueuePoll();
+          void updateQueueBadge();
+          void loadRecentList();
+          showError(resolveErrorMessage(res));
+          collapseScanInput();
+          return;
+        }
+
+        // Sync veya final başarı — render; yalnızca final'da port kapat
+        if (!sawOkResult) {
+          sawOkResult = true;
+          clearSingleScanTimer(session);
+          setLoading(false);
+          stopQueuePoll();
+          void updateQueueBadge();
+          void loadRecentList();
+        }
+        renderResult(res);
+
+        if (phase === 'final') {
+          finishPort();
+        } else if (res.asyncPeersPending === true) {
+          awaitingFinal = true;
+          armPhaseBWatchdog();
+        } else {
+          finishPort();
+        }
+      },
+    );
     port.onDisconnect.addListener(() => {
       void chrome.runtime.lastError;
       if (popupState.singleScanPort === port) {
         clearSingleScanPort();
       }
-      if (didTimeout || session !== popupState.scanSessionId || portFinished) {
+      clearPhaseBWatchdog();
+      if (didTimeout || session !== popupState.scanSessionId || portFinished || sawOkResult) {
+        return;
+      }
+      if (awaitingFinal) {
         return;
       }
       clearSingleScanTimer(session);

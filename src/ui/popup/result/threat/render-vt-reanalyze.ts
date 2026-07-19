@@ -6,13 +6,23 @@ import { dom, popupState } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
 
 function canVtReanalyzePayload(payload: ScanResultPayload | null): boolean {
-  return !!(
-    payload &&
-    payload.ok === true &&
-    payload.ioc &&
-    payload.iocKind &&
-    ['ip', 'domain', 'url', 'file'].includes(payload.iocKind)
-  );
+  if (
+    !payload ||
+    payload.ok !== true ||
+    !payload.ioc ||
+    !payload.iocKind ||
+    !['ip', 'domain', 'url', 'file'].includes(payload.iocKind)
+  ) {
+    return false;
+  }
+  if (payload.vtUnavailable) {
+    return false;
+  }
+  const status = payload.peerSlots?.vt?.status;
+  if (status === 'disabled' || status === 'error' || status === 'skipped') {
+    return false;
+  }
+  return true;
 }
 
 /** VT yeniden analiz durum satırını gizler ve stil sınıflarını temizler. */

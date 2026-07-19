@@ -11,7 +11,7 @@ import {
 import { isTextNodeInViewport, estimateVisibleCharWindow, isDomRangeInViewport } from '@/content/badge-visibility';
 import { textMayContainIoc } from '@/core/ioc/extract/registry';
 import { inlineCacheKey, shouldBlockOnPageIoc } from '@/content/page-ioc';
-import { isContentIocKindEnabled } from '@/content/page-ioc-prefs';
+import { isContentIocKindEnabled } from '@/shared/page-ioc/prefs';
 import { clearDomainDecorations, hideDomainPanel } from '@/content/panel/index';
 import { collectIocRanges, shouldSkipTextNode } from '@/content/content-scan';
 import { isInsideOwnVtDecoration } from '@/content/own-ui';

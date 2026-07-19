@@ -154,7 +154,7 @@ src/
   services/
     integrations/  # vt/, abuse/, usom/ (malicious address), _template/
     rate-limiter/  # Per-integration throttle + global scan queue
-    scan/          # Orchestrator, presets-runtime, reanalyze, ip-providers
+    scan/          # Orchestrator, fan-out, compose, result, presets-runtime, reanalyze
     feeds/         # RSS, news/ (USOM incident), alarms, cache
     storage.ts     # Typed chrome.storage
   messaging/       # @webext-core/messaging + sender guards + broadcast

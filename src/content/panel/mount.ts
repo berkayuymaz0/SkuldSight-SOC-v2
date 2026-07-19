@@ -43,7 +43,7 @@ export function hideDomainPanel(): void {
     return;
   }
   cs.domainPanel.hidden = true;
-  cs.domainPanel.innerHTML = '';
+  cs.domainPanel.replaceChildren();
   cs.panelLastScanResult = null;
 }
 

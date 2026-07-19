@@ -1,37 +1,57 @@
 import type { ScanPresetKind } from '@/shared/presets';
+import { defaultIntegrationEnabledMap } from '@/shared/integrations/catalog';
 
-import type { ScanPayload } from '@/services/integrations/vt';
 import type { DetectedIoc } from '@/core/ioc/detect';
 import type { ScanOptions } from './orchestrator';
+import type { ScanResult } from './result';
 
 const SCAN_CACHE_TTL_MS = 5 * 60 * 1000;
 const SCAN_CACHE_MAX = 200;
 
 interface ScanCacheEntry {
-  result: ScanPayload;
+  result: ScanResult;
   expiresAt: number;
 }
 
 const scanCache = new Map<string, ScanCacheEntry>();
 
+/** Kararlı skip listesi segmenti (sıralı id'ler). */
+export function formatSkipIdsForCacheKey(skipIntegrationIds?: string[]): string {
+  if (!skipIntegrationIds?.length) {
+    return 'none';
+  }
+  return [...new Set(skipIntegrationIds)].sort().join(',');
+}
+
+/** Katalog id'leri için kararlı enable map hash. */
+export function formatEnabledMapForCacheKey(enabledMap?: Record<string, boolean>): string {
+  const defaults = defaultIntegrationEnabledMap();
+  const src = enabledMap ?? defaults;
+  return Object.keys(defaults)
+    .sort()
+    .map((id) => `${id}:${src[id] !== false ? '1' : '0'}`)
+    .join(',');
+}
+
 export function buildScanCacheKey(
   detected: DetectedIoc,
   presetProfile: ScanPresetKind | null,
   opts: ScanOptions,
-  heimdallEnabled = false,
+  _heimdallEnabled = false,
+  enabledMap?: Record<string, boolean>,
 ): string {
   return [
     detected.kind,
     detected.value,
     presetProfile ?? 'none',
     opts.skipExtras ? '1' : '0',
-    opts.includeAbuse === false ? '0' : '1',
+    formatSkipIdsForCacheKey(opts.skipIntegrationIds),
     opts.skipPolling ? '1' : '0',
-    heimdallEnabled ? '1' : '0',
+    formatEnabledMapForCacheKey(enabledMap),
   ].join('|');
 }
 
-export function getCachedScanResult(key: string): ScanPayload | null {
+export function getCachedScanResult(key: string): ScanResult | null {
   const entry = scanCache.get(key);
   if (!entry) {
     return null;
@@ -43,7 +63,7 @@ export function getCachedScanResult(key: string): ScanPayload | null {
   return entry.result;
 }
 
-export function setCachedScanResult(key: string, result: ScanPayload): void {
+export function setCachedScanResult(key: string, result: ScanResult): void {
   if (!result.ok) {
     return;
   }

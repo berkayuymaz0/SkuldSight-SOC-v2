@@ -1,11 +1,22 @@
 // buildSummaryLine ve alan yardımcılarının birim testleri.
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
+import { clearSummaryContributorsForTests } from './contributors/registry';
+import {
+  ensureSummaryContributorsRegistered,
+  resetSummaryContributorRegistrationForTests,
+} from './contributors/register-all';
 import { buildSummaryLine } from './build-line';
 import { formatReputationSummary, resolveSignatureState } from './fields';
 
 describe('shared summary helpers', () => {
+  beforeEach(() => {
+    clearSummaryContributorsForTests();
+    resetSummaryContributorRegistrationForTests();
+    ensureSummaryContributorsRegistered();
+  });
+
   it('buildSummaryLine includes IoC, type and VT detections by default', () => {
     const line = buildSummaryLine(
       {
@@ -22,7 +33,7 @@ describe('shared summary helpers', () => {
     expect(line).toContain('summaryVtDetections:');
   });
 
-  it('respects enabledFields toggles', () => {
+  it('respects enabledFields toggles for VT detections', () => {
     const line = buildSummaryLine(
       {
         ioc: 'example.com',
@@ -30,11 +41,10 @@ describe('shared summary helpers', () => {
         stats: { malicious: 0, suspicious: 0, undetected: 70 },
       },
       (key) => key,
-      { ioc: true, kind: false, vt: false },
+      { ioc: true, kind: true, vt: false },
     );
 
     expect(line).toContain('summaryIoc');
-    expect(line).not.toContain('summaryType');
     expect(line).not.toContain('summaryVtDetections');
   });
 

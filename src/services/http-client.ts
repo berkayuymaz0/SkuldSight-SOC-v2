@@ -86,11 +86,17 @@ export interface FetchRetryResult {
 export async function fetchWithRetry(
   requestFn: () => Promise<FetchRetryResult>,
   config: RetryConfig,
+  signal?: AbortSignal,
 ): Promise<FetchRetryResult> {
   const maxAttempts = config.maxAttempts > 0 ? config.maxAttempts : 3;
   let last: FetchRetryResult | null = null;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (signal?.aborted) {
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
     last = await requestFn();
     const { response } = last;
     if (
@@ -106,7 +112,7 @@ export async function fetchWithRetry(
       config.backoffBaseMs,
       config.backoffMaxMs,
     );
-    await sleep(waitMs);
+    await sleep(waitMs, signal);
   }
 
   return last!;
@@ -164,7 +170,13 @@ export const httpClient = ky.create({
 
 // Belirtilen entegrasyon için retry yapılandırmasını döndürür.
 export function getRetryConfigForIntegration(id: IntegrationId): RetryConfig {
-  return RETRY_CONFIGS[id];
+  return (
+    RETRY_CONFIGS[id] ?? {
+      maxAttempts: 2,
+      backoffBaseMs: 2_000,
+      backoffMaxMs: 8_000,
+    }
+  );
 }
 
 // Entegrasyona özel retry politikasıyla ky HTTP isteği gönderir.

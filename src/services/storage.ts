@@ -6,8 +6,7 @@ import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import type { IntegrationRateLimits } from '@/shared/rate-limits';
 import { STORAGE_KEYS } from '@/shared/core';
 import type { Analytics } from '@/shared/analytics';
-import { CONTENT_SETTINGS_KEYS } from '@/messaging/protocol';
-import type { ContentSettingsKey } from '@/messaging/protocol';
+import { CONTENT_SETTINGS_KEYS, type ContentSettingsKey } from '@/shared/storage-keys';
 import { isApiKeyExpired } from '@/shared/core';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 import {
@@ -95,6 +94,7 @@ export interface ContentSettings {
   vtContentIocDensity?: 'subtle' | 'normal' | 'strong';
   vtContentIocChip?: 'hover' | 'off';
   vtCopySummaryFields?: unknown;
+  vtCopySummaryConfig?: unknown;
 }
 
 export interface StorageSchema {
@@ -102,6 +102,7 @@ export interface StorageSchema {
   [STORAGE_KEYS.scanPreset]: string;
   [STORAGE_KEYS.scanPresets]: unknown;
   [STORAGE_KEYS.copySummaryFields]: unknown;
+  [STORAGE_KEYS.copySummaryConfig]: unknown;
   [STORAGE_KEYS.newsReadMap]: Record<string, unknown>;
   [STORAGE_KEYS.newsCache]: FeedItem[];
   [STORAGE_KEYS.newsFetchedAt]: number;

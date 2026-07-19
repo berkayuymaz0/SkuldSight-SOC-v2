@@ -1,11 +1,7 @@
 // VirusTotal v3 API istemcisi: anahtar yönetimi, kota, analiz poll ve throttle'lı fetch.
 
-import {
-  httpClient,
-  integrationFetchWithRetry,
-  sleep,
-} from '@/services/http-client';
-import { throttle } from '@/services/rate-limiter';
+import { sleep } from '@/services/http-client';
+import { integrationRequest } from '@/services/integrations/http';
 import { storageGet, storageSet } from '@/services/storage';
 import { isApiKeyExpired } from '@/shared/core';
 
@@ -204,7 +200,8 @@ function parseQuotaBucket(bucket: unknown): VtQuotaBucket | null {
   };
 }
 
-// GET /users/{key} ile anahtar geçerliliğini test eder; tarama kuyruğu ve throttle kullanmaz.
+// GET /users/me ile anahtar geçerliliğini test eder; tarama kuyruğu ve throttle kullanmaz.
+// API anahtarı yalnızca x-apikey header'ında taşınır (URL path'te değil).
 export async function testVtApiConnection(
   overrideKey?: string,
 ): Promise<VtConnectionTestResult> {
@@ -220,31 +217,31 @@ export async function testVtApiConnection(
   if (!key) {
     return { ok: false, error: 'no_api_key' };
   }
-  const url = `${VT_API}/users/${encodeURIComponent(key)}`;
-  const res = await httpClient.get(url, {
-    headers: { 'x-apikey': key },
+  const { ok, status, text, data } = await integrationRequest<{
+    data?: { attributes?: { username?: string; first_name?: string } };
+  }>({
+    id: 'vt',
+    url: `${VT_API}/users/me`,
+    method: 'GET',
+    authHeader: { name: 'x-apikey', value: key },
+    useThrottle: false,
   });
-  const text = await res.text();
-  if (res.status === 401 || res.status === 403) {
+  if (status === 401 || status === 403) {
     return { ok: false, error: 'unauthorized' };
   }
-  if (!res.ok) {
+  if (!ok) {
     return {
       ok: false,
-      error: `http_${res.status}`,
+      error: `http_${status}`,
       detail: text ? text.slice(0, 300) : '',
     };
   }
-  try {
-    const data = JSON.parse(text) as {
-      data?: { attributes?: { username?: string; first_name?: string } };
-    };
-    const attrs = data?.data?.attributes;
-    const username = attrs && (attrs.username || attrs.first_name || '');
-    return { ok: true, username: String(username || '').trim() };
-  } catch {
+  if (!data) {
     return { ok: false, error: 'bad_json' };
   }
+  const attrs = data?.data?.attributes;
+  const username = attrs && (attrs.username || attrs.first_name || '');
+  return { ok: true, username: String(username || '').trim() };
 }
 
 // Günlük ve aylık VT API kota kullanımını sorgular (ayarlar ekranı için).
@@ -257,36 +254,36 @@ export async function fetchVtQuotas(overrideKey?: string): Promise<VtQuotasResul
       return { ok: false, error: 'no_api_key' };
     }
   }
-  const url = `${VT_API}/users/${encodeURIComponent(key)}/overall_quotas`;
-  const res = await httpClient.get(url, {
-    headers: { 'x-apikey': key },
-  });
-  const text = await res.text();
-  if (res.status === 401 || res.status === 403) {
-    return { ok: false, error: 'unauthorized' };
-  }
-  if (!res.ok) {
-    return { ok: false, error: `http_${res.status}`, detail: text ? text.slice(0, 200) : '' };
-  }
-  try {
-    const data = JSON.parse(text) as {
-      data?: {
-        attributes?: {
-          api_requests_daily?: unknown;
-          api_requests_monthly?: unknown;
-        };
+  const { ok, status, text, data } = await integrationRequest<{
+    data?: {
+      attributes?: {
+        api_requests_daily?: unknown;
+        api_requests_monthly?: unknown;
       };
     };
-    const attrs = data?.data?.attributes;
-    return {
-      ok: true,
-      daily: parseQuotaBucket(attrs?.api_requests_daily),
-      monthly: parseQuotaBucket(attrs?.api_requests_monthly),
-      fetchedAt: Date.now(),
-    };
-  } catch {
+  }>({
+    id: 'vt',
+    url: `${VT_API}/users/me/overall_quotas`,
+    method: 'GET',
+    authHeader: { name: 'x-apikey', value: key },
+    useThrottle: false,
+  });
+  if (status === 401 || status === 403) {
+    return { ok: false, error: 'unauthorized' };
+  }
+  if (!ok) {
+    return { ok: false, error: `http_${status}`, detail: text ? text.slice(0, 200) : '' };
+  }
+  if (!data) {
     return { ok: false, error: 'bad_json' };
   }
+  const attrs = data?.data?.attributes;
+  return {
+    ok: true,
+    daily: parseQuotaBucket(attrs?.api_requests_daily),
+    monthly: parseQuotaBucket(attrs?.api_requests_monthly),
+    fetchedAt: Date.now(),
+  };
 }
 
 // Analiz job'ının completed olmasını belirli aralıklarla bekler; her poll bir kota birimi tüketir.
@@ -352,33 +349,26 @@ export async function vtFetch(
   init?: RequestInit,
   meta?: VtFetchMeta,
 ): Promise<unknown> {
-  return throttle('vt', async () => {
-    if (init?.signal?.aborted) {
-      const err = new Error('Scan aborted');
-      err.name = 'AbortError';
-      throw err;
-    }
-    const key = await getApiKey();
-    const headers: Record<string, string> = {
-      'x-apikey': key,
+  const key = await getApiKey();
+  const { ok, status, text, data } = await integrationRequest<unknown>({
+    id: 'vt',
+    url: VT_API + path,
+    method: init?.method ?? 'GET',
+    headers: {
       ...(init?.headers as Record<string, string> | undefined),
-    };
-    const { response, text } = await integrationFetchWithRetry('vt', VT_API + path, {
-      method: init?.method ?? 'GET',
-      headers,
-      body: init?.body ?? undefined,
-      signal: init?.signal,
-    });
-    if (!response.ok) {
-      throw makeVtApiError(response.status, text, meta);
-    }
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      const err = new Error('Invalid JSON from VirusTotal') as VtApiError;
-      err.errorKey = 'errorVtBadJson';
-      err.errorVars = {};
-      throw err;
-    }
+    },
+    body: init?.body ?? undefined,
+    signal: init?.signal ?? undefined,
+    authHeader: { name: 'x-apikey', value: key },
   });
+  if (!ok) {
+    throw makeVtApiError(status, text, meta);
+  }
+  if (data == null && text) {
+    const err = new Error('Invalid JSON from VirusTotal') as VtApiError;
+    err.errorKey = 'errorVtBadJson';
+    err.errorVars = {};
+    throw err;
+  }
+  return data;
 }

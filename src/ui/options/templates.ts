@@ -1,6 +1,4 @@
-// Options sayfasındaki tarama preset kartları ve kopyalama özeti matrisi için HTML şablonları.
-
-import { COPY_SUMMARY_DOM_ID_SUFFIX } from '@/shared/copy-summary';
+// Options sayfasındaki tarama preset kartları için HTML şablonları.
 
 const PRESET_CARDS = [
   {
@@ -80,25 +78,6 @@ const ABUSE_FIELDS = [
     hintText: 'Check API lookback',
     options: ['90', '180', '365'],
   },
-] as const;
-
-const COPY_KINDS = ['ip', 'domain', 'url', 'file'] as const;
-
-const COPY_ROWS = [
-  { field: 'ioc', i18n: 'optCopyFieldIoc', text: 'IOC' },
-  { field: 'kind', i18n: 'optCopyFieldKind', text: 'Type' },
-  { field: 'threatLevel', i18n: 'optCopyFieldThreatLevel', text: 'Threat level' },
-  { field: 'vt', i18n: 'optCopyFieldVtDetections', text: 'VT detections' },
-  { field: 'detectionRatio', i18n: 'optCopyFieldDetectionRatio', text: 'Detection ratio' },
-  { field: 'reputation', i18n: 'optCopyFieldReputation', text: 'Risk score' },
-  { field: 'suggestedThreat', i18n: 'optCopyFieldSuggestedThreat', text: 'Suggested threat' },
-  { field: 'abuseScore', i18n: 'optCopyFieldAbuseScore', text: 'Abuse score', kinds: ['ip'] as const },
-  { field: 'abuseReports', i18n: 'optCopyFieldAbuseReports', text: 'Abuse reports', kinds: ['ip'] as const },
-  { field: 'tags', i18n: 'optCopyFieldTags', text: 'Tags' },
-  { field: 'distinctLabels', i18n: 'optCopyFieldDistinctLabels', text: 'AV labels' },
-  { field: 'mitre', i18n: 'optCopyFieldMitre', text: 'MITRE ATT&amp;CK', kinds: ['file'] as const },
-  { field: 'time', i18n: 'optCopyFieldTime', text: 'Scanned time' },
-  { field: 'reportLink', i18n: 'optCopyFieldReportLink', text: 'Report link' },
 ] as const;
 
 /** Preset kartında tek bir zenginleştirme seçeneği (checkbox + etiket) HTML'i üretir. */
@@ -200,27 +179,7 @@ function presetCardAbuseHtml(cfg: (typeof PRESET_CARDS)[number]): string {
   );
 }
 
-/** Kopyalama özeti matrisinde bir alan satırını IoC türü sütunlarıyla oluşturur. */
-function copyRowHtml(row: {
-  field: string;
-  i18n: string;
-  text: string;
-  kinds?: readonly (typeof COPY_KINDS)[number][];
-}): string {
-  let cells = '';
-  COPY_KINDS.forEach((kind) => {
-    if (row.kinds && !row.kinds.includes(kind)) {
-      cells += '<td><span class="copy-matrix-na">-</span></td>';
-      return;
-    }
-    const suffix = COPY_SUMMARY_DOM_ID_SUFFIX[row.field] ?? row.field;
-    const id = `copy-${kind}-${suffix}`;
-    cells +=
-      `<td><button type="button" id="${id}" class="copy-matrix-toggle" data-kind="${kind}" data-field="${row.field}" aria-pressed="false"></button></td>`;
-  });
-  return `<tr><th data-i18n="${row.i18n}">${row.text}</th>${cells}</tr>`;
-}
-/** Statik HTML'e preset kartlarını ve kopyalama matrisi satırlarını yerleştirir. */
+/** Statik HTML'e preset kartlarını yerleştirir. */
 export function buildOptionsTemplates(): void {
   const vtHost = document.querySelector('.vt-preset-cards');
   if (vtHost) {
@@ -230,10 +189,5 @@ export function buildOptionsTemplates(): void {
   const abuseHost = document.querySelector('.abuse-preset-cards');
   if (abuseHost) {
     abuseHost.innerHTML = PRESET_CARDS.map((cfg) => presetCardAbuseHtml(cfg)).join('');
-  }
-
-  const matrixBody = document.querySelector('.copy-matrix tbody');
-  if (matrixBody) {
-    matrixBody.innerHTML = COPY_ROWS.map((row) => copyRowHtml(row)).join('');
   }
 }

@@ -19,13 +19,11 @@ export {
   buildAbuseDetailRows,
   classifyAbuseHttpError,
   combineIpThreatLevel,
-  mergeAbuseIntoIpPayload,
 } from './abuse-parse';
 export type {
   AbuseCategoryBreakdownItem,
   AbuseCategorySummary,
   AbuseEnrichmentResult,
-  AbuseIpPayload,
   AbuseLookupFailure,
   AbuseLookupResult,
   AbuseLookupSuccess,

@@ -72,11 +72,15 @@
 }
 
 html[data-theme="light"] .options-confirm-panel {
-  background: linear-gradient(165deg, rgba(255, 255, 255, 0.98), rgba(241, 245, 249, 0.98));
+  background: #ffffff;
   border-color: rgba(15, 23, 42, 0.1);
+  color: #0f172a;
+  box-shadow: 0 18px 48px -16px rgba(15, 23, 42, 0.18);
 }
 
 html[data-theme="light"] .unsaved-bar {
-  background: rgba(255, 255, 255, 0.96);
-  border-color: rgba(52, 211, 153, 0.28);
+  background: rgba(255, 255, 255, 0.98);
+  border-color: rgba(15, 23, 42, 0.1);
+  color: #0f172a;
+  box-shadow: 0 -8px 24px -12px rgba(15, 23, 42, 0.12);
 }

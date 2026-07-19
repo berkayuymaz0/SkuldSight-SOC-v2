@@ -5,11 +5,6 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/ui/popup/result/threat/enrich-usom', () => ({
-  clearUsomSessionCache: vi.fn(),
-}));
-
-import { clearUsomSessionCache } from '@/ui/popup/result/threat/enrich-usom';
 import { dom, popupState } from '@/ui/popup/state';
 
 import {
@@ -39,7 +34,7 @@ describe('scan-lifecycle', () => {
     vi.clearAllMocks();
   });
 
-  it('cancelInFlightScans bumps session, clears UI, and clears USOM cache', () => {
+  it('cancelInFlightScans bumps session and clears UI', () => {
     const singleDisconnect = vi.fn();
     const batchDisconnect = vi.fn();
     popupState.singleScanPort = { disconnect: singleDisconnect } as unknown as chrome.runtime.Port;
@@ -57,7 +52,6 @@ describe('scan-lifecycle', () => {
     expect(dom.btnBatchStop?.hidden).toBe(true);
     expect(dom.batchWrap?.hidden).toBe(true);
     expect(popupState.batchUserCancelled).toBe(false);
-    expect(clearUsomSessionCache).toHaveBeenCalledTimes(1);
   });
 
   it('clearSingleScanTimer respects session scope', () => {

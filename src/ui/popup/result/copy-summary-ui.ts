@@ -2,7 +2,7 @@
 
 import { t } from '@/i18n';
 import { storageRemove } from '@/shared/storage-gateway';
-import { buildSummaryLine as buildSharedSummaryLine } from '@/shared/summary/build-line';
+import { renderCopySummary } from '@/shared/summary';
 import {
   CONTEXT_SCAN_RESULT_KEY,
   dom,
@@ -11,14 +11,15 @@ import {
 import type { ScanResultPayload } from '@/ui/popup/state';
 import {
   collapseScanInput,
-  enabledSummaryFieldsForKind,
   hideError,
   sendToBackground,
   setScanInputExpanded,
   showError,
-} from '@/ui/popup/ui-helpers';
+} from '@/ui/popup/helpers';
 import { renderResult } from './render-card';
 import {
+  clearMountedPeers,
+  clearProvenanceRail,
   clearVtReanalyzeStatus,
   syncAbuseCardVisibility,
   syncVtReanalyzeButton,
@@ -26,8 +27,10 @@ import {
 
 /** Kullanıcı ayarlarına göre tarama sonucundan panoya kopyalanacak çok satırlı özet üretir. */
 export function buildSummaryLine(payload: ScanResultPayload): string {
-  const kind = payload?.iocKind ? String(payload.iocKind) : '';
-  return buildSharedSummaryLine(payload, t, enabledSummaryFieldsForKind(kind));
+  return renderCopySummary(payload, {
+    translate: t,
+    config: popupState.copySummaryConfig || undefined,
+  });
 }
 
 /** Background kuyruğundaki bekleyen tarama sayısını rozet olarak gösterir. */
@@ -70,6 +73,8 @@ export function closeResult(): void {
     dom.resultCard.hidden = false;
   }
   popupState.lastResultPayload = null;
+  clearMountedPeers();
+  clearProvenanceRail();
   syncAbuseCardVisibility(null);
   syncVtReanalyzeButton(null);
   clearVtReanalyzeStatus();

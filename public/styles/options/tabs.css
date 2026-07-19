@@ -216,6 +216,11 @@
   background: rgba(248, 113, 113, 0.12);
 }
 
+.integration-tab-icon--usom {
+  color: rgba(56, 189, 248, 0.92);
+  background: rgba(56, 189, 248, 0.12);
+}
+
 .integration-tab:hover {
   color: var(--text);
   background: rgba(148, 163, 184, 0.08);
@@ -245,6 +250,11 @@
 .integration-tab.is-active .integration-tab-icon--abuse {
   color: #fca5a5;
   background: rgba(248, 113, 113, 0.2);
+}
+
+.integration-tab.is-active .integration-tab-icon--usom {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.2);
 }
 
 /* Panels */
@@ -557,11 +567,59 @@ html[data-theme="light"] .options-tab-wip {
 }
 
 html[data-theme="light"] .general-anchor-nav {
-  background: rgba(247, 250, 253, 0.92);
-  border-color: rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 4px 14px -10px rgba(15, 23, 42, 0.12);
 }
 
 html[data-theme="light"] .theme-toggle-btn {
-  background: rgba(255, 255, 255, 0.9);
-  border-color: rgba(15, 23, 42, 0.1);
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #475569;
+}
+
+html[data-theme="light"] .theme-toggle-btn:hover {
+  color: #0f172a;
+  background: #f8fafc;
+}
+
+html[data-theme="light"] .setup-step-check {
+  background: #e2e8f0;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+html[data-theme="light"] .setup-step.is-done .setup-step-check {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+html[data-theme="light"] .setup-step.is-done .setup-step-check::after {
+  border-color: #047857;
+}
+
+html[data-theme="light"] .setup-step:hover {
+  background: rgba(15, 23, 42, 0.04);
+}
+
+html[data-theme="light"] .integration-quota-hint.is-quota-low {
+  color: #b45309;
+}
+
+html[data-theme="light"] .options-tab-wip {
+  background: rgba(245, 158, 11, 0.14);
+  color: #92400e;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+html[data-theme="light"] .integration-tab-rail {
+  background: #f8fafc;
+}
+
+html[data-theme="light"] .integration-tab {
+  color: #475569;
+}
+
+html[data-theme="light"] .integration-tab.is-active {
+  color: #0f172a;
+  background: #ffffff;
 }

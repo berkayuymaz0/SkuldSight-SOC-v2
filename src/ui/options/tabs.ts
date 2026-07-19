@@ -1,18 +1,33 @@
 // Options sayfası — ana ve entegrasyon alt sekmeleri.
 
+import { INTEGRATION_CATALOG } from '@/shared/integrations/catalog';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 
 import { confirmDiscardUnsavedChanges } from './form-dirty';
 import { updateIntegrationTabBadge } from './integration-status';
 
-export type OptionsTabId = 'analytics' | 'integrations' | 'heimdall' | 'general' | 'page-badges' | 'news-sources' | 'data';
-export type IntegrationTabId = 'vt' | 'abuse';
+export type OptionsTabId = 'analytics' | 'integrations' | 'general' | 'copy-summary' | 'page-badges' | 'news-sources' | 'data';
+/** Catalog optionsTabId — DOM paneli olanlar runtime'da doğrulanır. */
+export type IntegrationTabId = string;
 
 export const OPTIONS_ACTIVE_TAB_KEY = 'vtOptionsActiveTab';
 export const OPTIONS_INTEGRATION_TAB_KEY = 'vtOptionsIntegrationTab';
 
-const VALID_TABS: OptionsTabId[] = ['analytics', 'integrations', 'heimdall', 'general', 'page-badges', 'news-sources', 'data'];
-const VALID_INTEGRATION_TABS: IntegrationTabId[] = ['vt', 'abuse'];
+const VALID_TABS: OptionsTabId[] = [
+  'analytics',
+  'integrations',
+  'general',
+  'copy-summary',
+  'page-badges',
+  'news-sources',
+  'data',
+];
+
+function validIntegrationTabs(): IntegrationTabId[] {
+  return INTEGRATION_CATALOG.filter(
+    (e) => !!e.optionsTabId && !!document.getElementById(`panel-integration-${e.optionsTabId}`),
+  ).map((e) => e.optionsTabId!);
+}
 
 let activeTab: OptionsTabId = 'analytics';
 let activeIntegrationTab: IntegrationTabId = 'vt';
@@ -22,9 +37,8 @@ function normalizeTabId(value: unknown): OptionsTabId {
 }
 
 function normalizeIntegrationTabId(value: unknown): IntegrationTabId {
-  return VALID_INTEGRATION_TABS.includes(value as IntegrationTabId)
-    ? (value as IntegrationTabId)
-    : 'vt';
+  const valid = validIntegrationTabs();
+  return valid.includes(value as string) ? String(value) : (valid[0] ?? 'vt');
 }
 
 function tabButton(tabId: OptionsTabId): HTMLButtonElement | null {
@@ -128,7 +142,7 @@ export function setActiveIntegrationTab(nextTab: string, persist = true): void {
   const next = normalizeIntegrationTabId(nextTab);
   activeIntegrationTab = next;
 
-  VALID_INTEGRATION_TABS.forEach((tabId) => {
+  validIntegrationTabs().forEach((tabId) => {
     const btn = integrationTabButton(tabId);
     const panel = panelForIntegration(tabId);
     const isActive = tabId === next;

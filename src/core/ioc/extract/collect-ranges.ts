@@ -1,7 +1,7 @@
 // Sayfa metninden IoC aralıklarını extractor registry ile çakışmasız toplar.
 
+import { overlapsAny } from '@/core/ioc/text';
 import { refangTextWithMap } from '@/core/ioc/normalize';
-import { overlapsAny } from '@/shared/text-ranges';
 import { DEFAULT_EXTRACTORS } from './registry';
 import type {
   ContentIocKind,

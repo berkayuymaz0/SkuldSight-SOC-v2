@@ -6,7 +6,6 @@ export {
   normalizeUsomAddress,
   searchUsomAddresses,
   lookupUsomForIoc,
-  mergeUsomIntoScanPayload,
   usomThreatFromCriticality,
 } from './lookup';
 export type {

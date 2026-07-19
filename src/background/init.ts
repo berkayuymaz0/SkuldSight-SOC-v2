@@ -2,9 +2,11 @@
 // Handler kayıtları, lifecycle dinleyicileri ve servis başlatmalarını tek yerden toplar.
 
 import { registerContentSettingsBroadcast } from '@/messaging/broadcast';
+import { registerContentScanRateLimitCleanup } from '@/messaging/sender-guards';
 import { initAnalytics } from '@/services/analytics';
+import '@/services/integrations/register-all';
 import { registerQueueNotifyHandler } from '@/services/rate-limiter';
-import { initSettingsUiMode } from '@/services/settings-uimode';
+import { initSettingsUiMode } from '@/services/settings/uimode';
 import { logBackgroundError } from '@/shared/log-background-error';
 import { maybeNotifyIntegrationQueued } from '@/background/notifications';
 
@@ -28,6 +30,7 @@ export async function initBackground(): Promise<void> {
   registerContextMenuHandler();
   registerFeedAlarms();
   registerContentSettingsBroadcast();
+  registerContentScanRateLimitCleanup();
 
   initSettingsUiMode();
   initAnalytics();

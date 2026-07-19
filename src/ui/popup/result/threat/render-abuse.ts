@@ -8,7 +8,9 @@ import { dom } from '@/ui/popup/state';
 
 import type { ScanResultPayload } from '@/ui/popup/state';
 
-import { applySafeExternalLink, clearElement } from '@/ui/popup/ui-helpers';
+import { clearElement } from '@/ui/popup/helpers';
+import { shouldShowPeerCard } from '@/shared/scan/presentation';
+import { normalizeUiThreatLevel } from './render-context-shared';
 
 export function setProviderPill(el: HTMLElement | null, text: string, levelClass: string): void {
   if (!el) {
@@ -21,20 +23,29 @@ export function setProviderPill(el: HTMLElement | null, text: string, levelClass
   }
   el.hidden = false;
   el.textContent = text;
-  el.className = `result-provider-pill${levelClass ? ` is-${levelClass}` : ''}`;
-}
-
-export function abuseTierClass(score: number): string {
-  const tier = abuseScoreToRiskTier(score);
-  if (tier === 'unknown') return 'neutral';
-  if (tier === 'low') return 'clean';
-  if (tier === 'medium' || tier === 'high') return 'suspicious';
-  if (tier === 'critical') return 'malicious';
-  return 'neutral';
+  const sev = normalizeUiThreatLevel(levelClass);
+  el.className = `result-provider-pill is-${sev}`;
 }
 
 export function isIpScanPayload(payload: ScanResultPayload | null): boolean {
   return !!(payload && payload.iocKind === 'ip');
+}
+
+function peerSlotStatus(payload: ScanResultPayload | null, id: string): string | undefined {
+  const slot = payload?.peerSlots?.[id];
+  return typeof slot?.status === 'string' ? slot.status : undefined;
+}
+
+/** Kart gösterilsin mi — disabled/skipped veya veri yok → gizle (USOM sözleşmesi ile aynı). */
+export function shouldShowAbuseCard(payload: ScanResultPayload | null): boolean {
+  if (!isIpScanPayload(payload) || !payload) {
+    return false;
+  }
+  return shouldShowPeerCard({
+    status: peerSlotStatus(payload, 'abuse'),
+    hasData: !!payload.abuseipdb,
+    asyncPeersPending: payload.asyncPeersPending,
+  });
 }
 
 export function abuseErrorMessage(abuse: Record<string, unknown> | undefined): string {
@@ -51,9 +62,10 @@ export function abuseErrorMessage(abuse: Record<string, unknown> | undefined): s
 }
 
 export function syncAbuseCardVisibility(payload: ScanResultPayload | null): void {
-  const show = isIpScanPayload(payload);
+  const isIp = isIpScanPayload(payload);
+  const show = shouldShowAbuseCard(payload);
   if (dom.resultThreatDashboard) {
-    dom.resultThreatDashboard.classList.toggle('is-ip-scan', show);
+    dom.resultThreatDashboard.classList.toggle('is-ip-scan', isIp);
     if (payload?.iocKind) {
       dom.resultThreatDashboard.setAttribute('data-ioc-kind', payload.iocKind);
     } else {
@@ -74,28 +86,12 @@ export function syncAbuseCardVisibility(payload: ScanResultPayload | null): void
   }
 }
 
-/** AbuseIPDB rapor linkini yalnızca güvenilir /check/ URL'lerine izin vererek doğrular. */
-function sanitizeAbuseReportUrl(rawUrl: string): string {
-  const href = String(rawUrl || '').trim();
-  if (!href) {
-    return '';
-  }
-  try {
-    const parsed = new URL(href);
-    if (parsed.protocol !== 'https:' || parsed.hostname !== 'www.abuseipdb.com') {
-      return '';
-    }
-    if (!parsed.pathname.startsWith('/check/')) {
-      return '';
-    }
-    return parsed.href;
-  } catch {
-    return '';
-  }
-}
-
 export function updateAbuseInlineSummary(payload: ScanResultPayload): void {
   if (!dom.resultAbuseInlineSummary) {
+    return;
+  }
+  if (!shouldShowAbuseCard(payload)) {
+    dom.resultAbuseInlineSummary.textContent = '';
     return;
   }
   const abuse = payload.abuseipdb;
@@ -218,7 +214,7 @@ export function renderAbuseBlock(payload: ScanResultPayload): void {
     return;
   }
   clearElement(dom.resultAbuseBlock);
-  if (!isIpScanPayload(payload)) {
+  if (!shouldShowAbuseCard(payload)) {
     syncAbuseCardVisibility(payload);
     return;
   }
@@ -282,17 +278,5 @@ export function renderAbuseBlock(payload: ScanResultPayload): void {
     hint.textContent = t('abuseCheckOnlyHint');
     dom.resultAbuseBlock.appendChild(hint);
   }
-  if (abuse.abuseLink) {
-    const href = sanitizeAbuseReportUrl(String(abuse.abuseLink));
-    if (href) {
-      const foot = document.createElement('div');
-      foot.className = 'result-abuse-foot';
-      const link = document.createElement('a');
-      link.className = 'result-abuse-link';
-      applySafeExternalLink(link, href);
-      link.textContent = t('abuseOpenReport');
-      foot.appendChild(link);
-      dom.resultAbuseBlock.appendChild(foot);
-    }
-  }
+  // Dış rapor linki yalnızca action bar’da (peer-footer).
 }

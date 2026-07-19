@@ -1,10 +1,10 @@
 // Sağ tık menüsü üzerinden IoC taraması.
 // Seçili metni tarayıp sonucu depolar ve kullanıcıyı bilgilendirir.
 
-import { APP_NAME, persistContextScanResult, notifyContextMenuScanOutcome } from '@/services/settings-uimode';
+import { APP_NAME, persistContextScanResult, notifyContextMenuScanOutcome } from '@/services/settings/uimode';
 import { logBackgroundError } from '@/shared/log-background-error';
 
-import { handleScanInputWithSource, scanErrorResult } from './messages';
+import { handleScanInputWithSource, scanErrorResult } from '@/services/scan/with-side-effects';
 
 // Extension menüsünde "Scan selection" öğesini oluşturur veya günceller.
 export function ensureContextMenu(): void {

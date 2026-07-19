@@ -1,5 +1,11 @@
 // Options sayfası — storage'dan ilk ayar yüklemesi.
 
+import {
+  INTEGRATION_ENABLED_KEY,
+  INTEGRATION_ENABLED_KEY_LEGACY,
+  normalizeIntegrationEnabledMap,
+  resolveIntegrationEnabledRaw,
+} from '@/shared/integrations/catalog';
 import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import {
   ABUSE_API_KEY,
@@ -11,15 +17,17 @@ import {
   VT_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
 import { STORAGE_KEYS } from '@/shared/core';
+import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 
 import { hydrateNewsSourcePrefs } from './news-sources';
 import { renderAnalytics } from './analytics';
 import { resetFormDirtyState } from './form-dirty';
 import { refreshAllIntegrationStatus } from './integration-status';
+import { setIntegrationEnabledToForm } from './integrations';
 import { notifySetupChecklistRefresh } from './onboarding';
-import { isHeimdallEnabled } from '@/shared/heimdall';
 import {
   ANALYTICS_KEY,
+  COPY_SUMMARY_CONFIG_KEY,
   COPY_SUMMARY_FIELDS_KEY,
   OPTIONS_DASHBOARD_KEYS,
   SCAN_PRESETS_KEY,
@@ -32,7 +40,7 @@ import {
   loadStoredApiKeys,
   normalizeScanPresetsStorage,
   renderPresetInputs,
-  setCopySummaryFieldsToForm,
+  setCopySummaryConfigToForm,
   setIntegrationRateLimitsToForm,
   setLang,
   storageGet,
@@ -53,6 +61,8 @@ export async function loadInitialSettings(): Promise<void> {
     VT_API_KEY_SAVED_AT,
     'vtUiLang',
     INTEGRATION_RATE_LIMITS_KEY,
+    INTEGRATION_ENABLED_KEY,
+    INTEGRATION_ENABLED_KEY_LEGACY,
     STORAGE_KEYS.uiMode,
     'vtBatchUseAbuse',
     NOTIFY_QUEUED_KEY,
@@ -60,7 +70,6 @@ export async function loadInitialSettings(): Promise<void> {
     NOTIFY_CONTEXT_KEY,
     'vtContentIocBadges',
     STORAGE_KEYS.scanFullUrls,
-    STORAGE_KEYS.heimdallEnabled,
     'vtDomainBadgeBlacklist',
     'vtDomainBadgeWhitelist',
     'vtContentIocListMode',
@@ -71,6 +80,7 @@ export async function loadInitialSettings(): Promise<void> {
     ABUSE_API_KEY,
     ABUSE_API_KEY_SAVED_AT,
     SCAN_PRESETS_KEY,
+    COPY_SUMMARY_CONFIG_KEY,
     COPY_SUMMARY_FIELDS_KEY,
     STORAGE_KEYS.newsSourcePrefs,
     ...OPTIONS_DASHBOARD_KEYS,
@@ -94,6 +104,9 @@ export async function loadInitialSettings(): Promise<void> {
     (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
     DEFAULT_RATE_LIMITS;
   setIntegrationRateLimitsToForm(limits);
+  setIntegrationEnabledToForm(
+    normalizeIntegrationEnabledMap(resolveIntegrationEnabledRaw(data)),
+  );
 
   syncUiModeInputs(data[STORAGE_KEYS.uiMode] === 'sidepanel' ? 'sidepanel' : 'popup');
   if (dom.batchUseAbuse) {
@@ -127,13 +140,15 @@ export async function loadInitialSettings(): Promise<void> {
   refreshPageIocListsI18n();
   syncPageIocControlsEnabled(data.vtContentIocBadges !== false);
   syncPageIocRequirementCallout();
-  if (dom.heimdallEnabled) {
-    dom.heimdallEnabled.checked = isHeimdallEnabled(data[STORAGE_KEYS.heimdallEnabled]);
-  }
   resetFormDirtyState('page-badges-form');
-  resetFormDirtyState('heimdall-form');
+  resetFormDirtyState('vt-integration-form');
+  resetFormDirtyState('abuse-integration-form');
+  resetFormDirtyState('usom-integration-form');
 
-  setCopySummaryFieldsToForm(data[COPY_SUMMARY_FIELDS_KEY]);
+  setCopySummaryConfigToForm(
+    resolveCopySummaryConfigFromStorage(data as Record<string, unknown>),
+  );
+  resetFormDirtyState('copy-summary-form');
   renderPresetInputs(normalizeScanPresetsStorage(data[SCAN_PRESETS_KEY]));
   updateAllRateLimitLabels();
 

@@ -59,10 +59,8 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `CLEAR_HISTORY_SECTION` | popup, options | `{ section? }` | `{ ok }` | Geçmiş temizle (`batch` / `general`) |
 | `VT_REANALYZE` | popup, options | `{ iocKind, ioc, vtObjectId?, waitForCompletion? }` | VtReanalyzeResponse | VT yeniden analiz |
 | `GET_VT_QUOTAS` | popup, options | `{ apiKey? }` | Quota bilgisi | VT API kota sorgusu |
-| `ENRICH_ABUSE_FOR_IP` | popup, options | `{ ip }` | AbuseEnrichmentResponse | IP için Abuse zenginleştirme |
-| `ENRICH_USOM_FOR_IOC` | popup, options | `{ ioc, iocKind, threatLevel?, threatLevelVt?, stats?, abuseipdb? }` | `EnrichUsomResponse` | IOC için USOM zararlı bağlantı zenginleştirmesi (tarama sonrası) |
-| `TEST_VT_CONNECTION` | popup, options | `{ apiKey? }` | `{ ok, error? }` | VT API bağlantı testi |
-| `TEST_ABUSE_CONNECTION` | **options only** | `{ apiKey? }` | `{ ok, error? }` | Abuse API bağlantı testi |
+| `TEST_INTEGRATION_CONNECTION` | popup, options | `{ integrationId, apiKey? }` | `{ ok, error? }` | Peer bağlantı testi |
+| `RUN_INTEGRATION_LOOKUP` | popup, options | `{ integrationId, ioc, iocKind }` | `{ ok, integrationId, status, data? }` | Tek peer lookup (`PeerLookupData` envelope) |
 | `APPLY_UI_MODE` | popup, options | `{ mode }` | `{ ok, mode }` | Popup ↔ side panel modu |
 | `CLEAR_SCAN_CACHE` | **options only** | — | `{ ok }` | In-memory scan cache temizle; content'e `SCAN_CACHE_CLEARED` yayınlar |
 
@@ -119,7 +117,7 @@ Port bağlantısı: `canConnectPort(portName, sender)` — `ALLOWED_PORTS` allow
   type: 'SCAN_BATCH',
   lines: string[],       // max 250 satır, satır başına max 4096 karakter
   stripNoise?: boolean,
-  includeAbuse?: boolean
+  skipIntegrationIds?: string[]  // örn. ['abuse'] — bu koşuda atlanacak peer'lar
 }
 ```
 
@@ -166,7 +164,8 @@ Aşımda `errorContentScanRateLimit` döner.
 - `vtContentIocChip`
 - `vtPopupTheme`
 - `vtContentIocBadges`
-- `vtCopySummaryFields`
+- `vtCopySummaryConfig`
+- `vtCopySummaryFields` (legacy dual-read)
 
 Kayıt: `registerContentSettingsBroadcast()` in `messaging/broadcast.ts`.
 

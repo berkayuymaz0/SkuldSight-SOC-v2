@@ -1,20 +1,10 @@
-// Sayfa içi IoC detay paneli — HTML üretimi ve özet satırı.
+// Sayfa içi IoC detay paneli — DOM API render (XSS-safe textContent / güvenli linkler).
 
 import { resolveErrorMessage } from '@/i18n';
-import type { CopySummaryKind } from '@/shared/ioc';
 
-import { buildSummaryLine } from '@/content/content-utils';
+import { renderCopySummary } from '@/shared/summary';
 import { ct } from '@/content/page-ioc';
 import { cs, type ContentIocKind, type ContentScanResult } from '@/content/state';
-
-/** Panel HTML'inde XSS'i önlemek için metin değerlerini kaçışlar. */
-function escapePanelHtml(value: unknown): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 /** AbuseIPDB rapor linkini yalnızca güvenilir https://www.abuseipdb.com/check/ URL'lerine izin vererek doğrular. */
 function sanitizeAbuseReportUrl(rawUrl: unknown): string {
@@ -43,73 +33,107 @@ function sanitizeAbuseReportUrl(rawUrl: unknown): string {
 function sanitizePermalink(url: unknown): string {
   const href = String(url ?? '').trim();
   if (!href) {
-    return '#';
+    return '';
   }
   try {
     const parsed = new URL(href);
     if (parsed.protocol !== 'https:') {
-      return '#';
+      return '';
     }
     if (parsed.hostname !== 'www.virustotal.com') {
-      return '#';
+      return '';
     }
     return parsed.href;
   } catch {
-    return '#';
+    return '';
   }
 }
 
-/** Panel üst bölümü — IoC etiketi ve kapat düğmesi HTML'i. */
-function panelHtmlHead(domain: string): string {
-  return (
-    '<div class="vt-domain-panel-head">' +
-    '<strong class="vt-domain-panel-domain">' +
-    escapePanelHtml(domain) +
-    '</strong>' +
-    '<button type="button" class="vt-domain-panel-close" data-vt-close="1" aria-label="' +
-    escapePanelHtml(ct('panelClose')) +
-    '">✕</button>' +
-    '</div>'
-  );
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) {
+    node.className = className;
+  }
+  if (text != null) {
+    node.textContent = text;
+  }
+  return node;
 }
 
-/** Tarama devam ederken panelde gösterilecek yükleme durumu HTML'i. */
-export function panelHtmlLoading(domain: string): string {
-  return (
-    panelHtmlHead(domain) +
-    '<div class="vt-domain-panel-status">' +
-    ct('domainBadgeScanning') +
-    '</div>'
-  );
+export function clearPanel(panel: HTMLElement): void {
+  panel.replaceChildren();
 }
 
-/** Tarama başarısız olduğunda panelde gösterilecek hata mesajı HTML'i. */
-export function panelHtmlError(domain: string, error: unknown): string {
+function appendPanelHead(panel: HTMLElement, domain: string): void {
+  const head = el('div', 'vt-domain-panel-head');
+  head.appendChild(el('strong', 'vt-domain-panel-domain', domain));
+  const closeBtn = el('button', 'vt-domain-panel-close', '✕');
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('data-vt-close', '1');
+  closeBtn.setAttribute('aria-label', ct('panelClose'));
+  head.appendChild(closeBtn);
+  panel.appendChild(head);
+}
+
+/** Tarama devam ederken panelde yükleme durumu gösterir. */
+export function renderPanelLoading(panel: HTMLElement, domain: string): void {
+  clearPanel(panel);
+  appendPanelHead(panel, domain);
+  panel.appendChild(el('div', 'vt-domain-panel-status', ct('domainBadgeScanning')));
+}
+
+/** Tarama başarısız olduğunda panelde hata mesajı gösterir. */
+export function renderPanelError(panel: HTMLElement, domain: string, error: unknown): void {
   const msg = resolveErrorMessage(
     typeof error === 'object' && error !== null
       ? (error as { errorKey?: string; errorVars?: Record<string, string | number>; error?: string })
       : { error: String(error || ct('domainBadgeScanFailed')) },
   );
-  return (
-    panelHtmlHead(domain) +
-    '<div class="vt-domain-panel-status is-error">' +
-    escapePanelHtml(String(msg).slice(0, 180)) +
-    '</div>'
-  );
+  clearPanel(panel);
+  appendPanelHead(panel, domain);
+  const status = el('div', 'vt-domain-panel-status is-error', String(msg).slice(0, 180));
+  panel.appendChild(status);
 }
 
-/** IP taramalarında AbuseIPDB skor, rapor sayısı ve kategori özetini kompakt blok olarak üretir. */
-function panelAbuseSectionHtml(res: ContentScanResult): string {
+function panelMetaValueEmpty(value: unknown): boolean {
+  const v = String(value ?? '').trim();
+  return !v || v === '—' || v === '-';
+}
+
+function formatPanelDateShort(value: unknown): string {
+  const raw = String(value ?? '').trim();
+  if (!raw || raw === '—') {
+    return '';
+  }
+  const m = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1]! : raw.length > 16 ? raw.slice(0, 16) + '…' : raw;
+}
+
+function appendFact(host: HTMLElement, label: string, value: unknown): void {
+  if (panelMetaValueEmpty(value)) {
+    return;
+  }
+  const fact = el('div', 'vt-panel-fact');
+  fact.appendChild(el('span', 'vt-panel-fact-k', label));
+  fact.appendChild(el('span', 'vt-panel-fact-v', String(value)));
+  host.appendChild(fact);
+}
+
+function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
+  const slotStatus = res.peerSlots?.abuse?.status;
+  if (slotStatus === 'disabled' || slotStatus === 'skipped') {
+    return;
+  }
   const abuse = res.abuseipdb;
   if (!abuse || abuse.ok !== true) {
     if (abuse && abuse.error === 'not_configured') {
-      return (
-        '<div class="vt-panel-abuse-compact is-note">' +
-        escapePanelHtml(ct('abuseNotConfigured')) +
-        '</div>'
-      );
+      host.appendChild(el('div', 'vt-panel-abuse-compact is-note', ct('abuseNotConfigured')));
     }
-    return '';
+    return;
   }
   const parts: string[] = [];
   if (abuse.score != null && isFinite(abuse.score)) {
@@ -145,76 +169,74 @@ function panelAbuseSectionHtml(res: ContentScanResult): string {
       })
       .join(' · ');
   }
-  return (
-    '<div class="vt-panel-abuse-compact">' +
-    '<span class="vt-panel-abuse-tag">ABU</span>' +
-    (summary
-      ? '<span class="vt-panel-abuse-sum">' + escapePanelHtml(summary) + '</span>'
-      : '') +
-    (catLine ? '<span class="vt-panel-abuse-cats">' + escapePanelHtml(catLine) + '</span>' : '') +
-    '</div>'
+  const block = el('div', 'vt-panel-abuse-compact');
+  block.appendChild(el('span', 'vt-panel-abuse-tag', 'ABU'));
+  if (summary) {
+    block.appendChild(el('span', 'vt-panel-abuse-sum', summary));
+  }
+  if (catLine) {
+    block.appendChild(el('span', 'vt-panel-abuse-cats', catLine));
+  }
+  host.appendChild(block);
+}
+
+function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
+  const slotStatus = res.peerSlots?.usom?.status;
+  if (slotStatus === 'disabled' || slotStatus === 'skipped') {
+    return;
+  }
+  const usom = res.usom;
+  if (!usom) {
+    if (res.asyncPeersPending === true || slotStatus === 'pending') {
+      host.appendChild(el('div', 'vt-panel-abuse-compact is-note', ct('usomChecking')));
+    }
+    return;
+  }
+  if (usom.ok === false) {
+    host.appendChild(
+      el('div', 'vt-panel-abuse-compact is-note', usom.error || ct('usomLookupFailed')),
+    );
+    return;
+  }
+  const line =
+    usom.listed === true
+      ? ct('usomListedShort')
+      : usom.listed === false
+        ? ct('usomNotListedShort')
+        : ct('usomLookupPending');
+  const block = el(
+    'div',
+    `vt-panel-abuse-compact${usom.listed === true ? ' is-mal' : usom.listed === false ? ' is-clean' : ''}`,
+    `USOM · ${line}`,
   );
+  host.appendChild(block);
 }
 
-/** Panel alt bölümünde AbuseIPDB detay sayfasına giden güvenli harici link HTML'i. */
-function panelAbuseFootLink(res: ContentScanResult): string {
-  const abuse = res.abuseipdb;
-  if (!abuse || abuse.ok !== true || !abuse.abuseLink) {
-    return '';
-  }
-  const href = sanitizeAbuseReportUrl(abuse.abuseLink);
-  if (!href) {
-    return '';
-  }
-  return (
-    '<a class="vt-domain-panel-link vt-panel-abuse-link" href="' +
-    escapePanelHtml(href) +
-    '" target="_blank" rel="noopener noreferrer">' +
-    escapePanelHtml(ct('panelAbuseOpenShort')) +
-    '</a>'
-  );
+function appendExternalLink(
+  host: HTMLElement,
+  className: string,
+  href: string,
+  label: string,
+): void {
+  const a = el('a', className, label);
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  host.appendChild(a);
 }
 
-/** Meta alan değerinin panelde gösterilmeye değer olup olmadığını kontrol eder. */
-function panelMetaValueEmpty(value: unknown): boolean {
-  const v = String(value ?? '').trim();
-  return !v || v === '—' || v === '-';
-}
-
-/** ISO tarih veya uzun metni panel meta satırında kısa formata indirir. */
-function formatPanelDateShort(value: unknown): string {
-  const raw = String(value ?? '').trim();
-  if (!raw || raw === '—') {
-    return '';
-  }
-  const m = raw.match(/^(\d{4}-\d{2}-\d{2})/);
-  return m ? m[1]! : raw.length > 16 ? raw.slice(0, 16) + '…' : raw;
-}
-
-/** Tek bir etiket-değer çiftini panel fact satırı HTML'i olarak üretir. */
-function panelFactHtml(label: string, value: unknown): string {
-  if (panelMetaValueEmpty(value)) {
-    return '';
-  }
-  return (
-    '<div class="vt-panel-fact">' +
-    '<span class="vt-panel-fact-k">' +
-    escapePanelHtml(label) +
-    '</span>' +
-    '<span class="vt-panel-fact-v">' +
-    escapePanelHtml(String(value)) +
-    '</span></div>'
-  );
-}
-
-/** Başarılı VT tarama sonucunu motor istatistikleri, meta bilgiler ve eylem düğmeleriyle panel HTML'ine dönüştürür. */
-export function panelHtmlResult(
+/** Başarılı VT tarama sonucunu panel DOM'una yazar. */
+export function renderPanelResult(
+  panel: HTMLElement,
   label: string,
   res: ContentScanResult,
   iocKind: ContentIocKind,
-): string {
+): void {
+  clearPanel(panel);
+  appendPanelHead(panel, label);
+
   const s = res.stats ?? {};
-  const permalink = sanitizePermalink(res.permalink ?? '#');
+  const permalink = sanitizePermalink(res.permalink ?? '');
   const totalEngines =
     (Number(s.malicious) || 0) +
     (Number(s.suspicious) || 0) +
@@ -224,6 +246,25 @@ export function panelHtmlResult(
     (Number(s.failure) || 0);
   const detected = (Number(s.malicious) || 0) + (Number(s.suspicious) || 0);
   const detectionRatio = totalEngines > 0 ? detected + ' / ' + totalEngines : '—';
+
+  const metrics = el('div', 'vt-domain-panel-metrics');
+  const mal = el('span', 'vt-domain-panel-chip is-mal', ct('domainBadgeMalShort') + ' ');
+  mal.appendChild(el('strong', undefined, String(s.malicious || 0)));
+  const susp = el('span', 'vt-domain-panel-chip is-susp', ct('domainBadgeSuspShort') + ' ');
+  susp.appendChild(el('strong', undefined, String(s.suspicious || 0)));
+  const und = el('span', 'vt-domain-panel-chip is-und', ct('domainBadgeUndShort') + ' ');
+  und.appendChild(el('strong', undefined, String(s.undetected || 0)));
+  metrics.appendChild(mal);
+  metrics.appendChild(susp);
+  metrics.appendChild(und);
+  if (detectionRatio !== '—') {
+    const ratio = el('span', 'vt-domain-panel-chip is-ratio');
+    ratio.title = ct('domainBadgeDetectionRatio');
+    ratio.appendChild(el('strong', undefined, detectionRatio));
+    metrics.appendChild(ratio);
+  }
+  panel.appendChild(metrics);
+
   const details = Array.isArray(res.details) ? res.details : [];
   let creationDate = '—';
   let lastAnalysis = '—';
@@ -239,10 +280,9 @@ export function panelHtmlResult(
       lastAnalysis = String(row.value);
     }
   }
-  const threatLabel =
-    res.threatContext?.suggestedLabel
-      ? String(res.threatContext.suggestedLabel).slice(0, 48)
-      : '';
+  const threatLabel = res.threatContext?.suggestedLabel
+    ? String(res.threatContext.suggestedLabel).slice(0, 48)
+    : '';
   let severityLine = '';
   if (res.threatSeverity?.level) {
     const short = String(res.threatSeverity.level).replace(/^SEVERITY_/, '');
@@ -262,58 +302,46 @@ export function panelHtmlResult(
       ? String(res.reputation)
       : '';
   const rep = repRaw && repRaw !== '0' && repRaw !== '—' ? repRaw : '';
-  const abuseHtml = iocKind === 'ip' ? panelAbuseSectionHtml(res) : '';
-  const abuseFootLink = iocKind === 'ip' ? panelAbuseFootLink(res) : '';
-  const vtLinkLabel = iocKind === 'ip' ? ct('openReportShort') : ct('domainBadgeOpenVtReport');
-  const lastShort = formatPanelDateShort(lastAnalysis);
-  const facts =
-    panelFactHtml(ct('domainBadgeThreatLabel'), threatLabel) +
-    panelFactHtml(ct('domainBadgeCreationDate'), creationDate) +
-    panelFactHtml(ct('domainBadgeReputation'), rep) +
-    panelFactHtml('', severityLine) +
-    panelFactHtml('', freshnessLine) +
-    panelFactHtml(ct('panelMetaLast'), lastShort);
-  const factsBlock = facts ? '<div class="vt-panel-facts">' + facts + '</div>' : '';
-  return (
-    panelHtmlHead(label) +
-    '<div class="vt-domain-panel-metrics">' +
-    '<span class="vt-domain-panel-chip is-mal">' +
-    ct('domainBadgeMalShort') +
-    ' <strong>' +
-    String(s.malicious || 0) +
-    '</strong></span>' +
-    '<span class="vt-domain-panel-chip is-susp">' +
-    ct('domainBadgeSuspShort') +
-    ' <strong>' +
-    String(s.suspicious || 0) +
-    '</strong></span>' +
-    '<span class="vt-domain-panel-chip is-und">' +
-    ct('domainBadgeUndShort') +
-    ' <strong>' +
-    String(s.undetected || 0) +
-    '</strong></span>' +
-    (detectionRatio !== '—'
-      ? '<span class="vt-domain-panel-chip is-ratio" title="' +
-        escapePanelHtml(ct('domainBadgeDetectionRatio')) +
-        '"><strong>' +
-        escapePanelHtml(detectionRatio) +
-        '</strong></span>'
-      : '') +
-    '</div>' +
-    factsBlock +
-    abuseHtml +
-    '<div class="vt-domain-panel-foot">' +
-    '<button type="button" class="vt-domain-panel-copy" data-vt-copy-summary="1">' +
-    ct('copySummary') +
-    '</button>' +
-    abuseFootLink +
-    '<a class="vt-domain-panel-link" href="' +
-    escapePanelHtml(permalink) +
-    '" target="_blank" rel="noopener noreferrer">' +
-    vtLinkLabel +
-    '</a>' +
-    '</div>'
-  );
+
+  const facts = el('div', 'vt-panel-facts');
+  appendFact(facts, ct('domainBadgeThreatLabel'), threatLabel);
+  appendFact(facts, ct('domainBadgeCreationDate'), creationDate);
+  appendFact(facts, ct('domainBadgeReputation'), rep);
+  appendFact(facts, '', severityLine);
+  appendFact(facts, '', freshnessLine);
+  appendFact(facts, ct('panelMetaLast'), formatPanelDateShort(lastAnalysis));
+  if (facts.childElementCount > 0) {
+    panel.appendChild(facts);
+  }
+
+  if (iocKind === 'ip') {
+    appendAbuseSection(panel, res);
+  }
+  if (iocKind === 'ip' || iocKind === 'domain' || iocKind === 'url') {
+    appendUsomSection(panel, res);
+  }
+
+  const foot = el('div', 'vt-domain-panel-foot');
+  const copyBtn = el('button', 'vt-domain-panel-copy', ct('copySummary'));
+  copyBtn.type = 'button';
+  copyBtn.setAttribute('data-vt-copy-summary', '1');
+  foot.appendChild(copyBtn);
+
+  if (iocKind === 'ip') {
+    const abuse = res.abuseipdb;
+    if (abuse && abuse.ok === true && abuse.abuseLink) {
+      const href = sanitizeAbuseReportUrl(abuse.abuseLink);
+      if (href) {
+        appendExternalLink(foot, 'vt-domain-panel-link vt-panel-abuse-link', href, ct('panelAbuseOpenShort'));
+      }
+    }
+  }
+
+  if (permalink) {
+    const vtLinkLabel = iocKind === 'ip' ? ct('openReportShort') : ct('domainBadgeOpenVtReport');
+    appendExternalLink(foot, 'vt-domain-panel-link', permalink, vtLinkLabel);
+  }
+  panel.appendChild(foot);
 }
 
 /** Kullanıcı ayarlarına göre VT tarama sonucundan panoya kopyalanacak özet satırını üretir. */
@@ -326,9 +354,8 @@ export function buildPanelSummaryLine(
     ioc: (res && res.ioc) || domain || '',
     iocKind: (res && res.iocKind) || 'domain',
   };
-  const cfg = cs.contentCopySummaryFields;
-  const kind = (payload.iocKind || 'domain') as CopySummaryKind;
-  const enabledFields =
-    cfg && typeof cfg === 'object' && cfg[kind] ? cfg[kind] : undefined;
-  return buildSummaryLine(payload, ct, enabledFields);
+  return renderCopySummary(payload, {
+    translate: ct,
+    config: cs.contentCopySummaryConfig || undefined,
+  });
 }

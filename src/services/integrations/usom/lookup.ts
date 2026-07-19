@@ -5,10 +5,9 @@ import {
   USOM_ADDRESS_PORTAL_URL,
   usomThreatFromCriticality,
 } from '@/shared/feeds/usom-address';
-import { combineThreatLevels } from '@/shared/threat-level';
-import type { ScanPayload } from '@/services/integrations/vt/parse/types';
 
-import { fetchTextWithTimeout, NEWS_FETCH_TIMEOUT_MS } from '@/services/feeds/cache';
+import { integrationRequest } from '@/services/integrations/http';
+import { NEWS_FETCH_TIMEOUT_MS } from '@/services/feeds/cache';
 
 export { USOM_ADDRESS_INDEX_URL, USOM_ADDRESS_PORTAL_URL, usomThreatFromCriticality };
 
@@ -152,14 +151,29 @@ function addressMatchesIoc(address: UsomAddress, iocValue: string, kind: string)
     return hay === needle;
   }
   if (kind === 'url') {
-    return hay === needle || hay.includes(needle) || needle.includes(hay);
+    // Exact or path-segment prefix only (no bare substring — G5).
+    return (
+      hay === needle ||
+      hay.startsWith(`${needle}/`) ||
+      needle.startsWith(`${hay}/`)
+    );
   }
   return false;
+}
+
+/** @internal Test / debug: IOC ↔ USOM address eşleşmesi. */
+export function usomAddressMatchesIoc(
+  address: UsomAddress,
+  iocValue: string,
+  kind: string,
+): boolean {
+  return addressMatchesIoc(address, iocValue, kind);
 }
 
 // USOM zararlı bağlantılar API'sinde arama yapar.
 export async function searchUsomAddresses(
   query: UsomAddressSearchQuery = {},
+  opts: { signal?: AbortSignal } = {},
 ): Promise<UsomAddressSearchResult> {
   const q = String(query.q ?? '').trim();
   const url = new URL(USOM_ADDRESS_INDEX_URL);
@@ -178,7 +192,24 @@ export async function searchUsomAddresses(
   }
 
   try {
-    const text = await fetchTextWithTimeout(url.toString(), NEWS_FETCH_TIMEOUT_MS);
+    const { ok, text } = await integrationRequest({
+      id: 'usom',
+      url: url.toString(),
+      method: 'GET',
+      signal: opts.signal,
+      responseType: 'text',
+      timeoutMs: NEWS_FETCH_TIMEOUT_MS,
+    });
+    if (!ok) {
+      return {
+        ok: false,
+        models: [],
+        totalCount: 0,
+        page: 0,
+        pageCount: 0,
+        error: `HTTP error`,
+      };
+    }
     let json: {
       models?: unknown[];
       totalCount?: number;
@@ -208,6 +239,9 @@ export async function searchUsomAddresses(
       pageCount: Number(json?.pageCount) || 0,
     };
   } catch (err) {
+    if (opts.signal?.aborted) {
+      throw err;
+    }
     return {
       ok: false,
       models: [],
@@ -220,7 +254,11 @@ export async function searchUsomAddresses(
 }
 
 // IOC taraması için USOM zararlı bağlantı listesinde eşleşme arar.
-export async function lookupUsomForIoc(value: string, kind: string): Promise<UsomLookupResult> {
+export async function lookupUsomForIoc(
+  value: string,
+  kind: string,
+  opts: { signal?: AbortSignal } = {},
+): Promise<UsomLookupResult> {
   const addressType = iocKindToAddressType(kind);
   if (!addressType) {
     return { ok: true, applicable: false, listed: false };
@@ -232,7 +270,7 @@ export async function lookupUsomForIoc(value: string, kind: string): Promise<Uso
   }
 
   try {
-    const result = await searchUsomAddresses({ q, type: addressType });
+    const result = await searchUsomAddresses({ q, type: addressType }, { signal: opts.signal });
     if (!result.ok) {
       return {
         ok: false,
@@ -252,6 +290,9 @@ export async function lookupUsomForIoc(value: string, kind: string): Promise<Uso
       criticality: match?.criticality_level ?? null,
     };
   } catch (err) {
+    if (opts.signal?.aborted) {
+      throw err;
+    }
     return {
       ok: false,
       applicable: true,
@@ -261,24 +302,3 @@ export async function lookupUsomForIoc(value: string, kind: string): Promise<Uso
   }
 }
 
-// USOM kritiklik seviyesinden (1=en yüksek) threat level türetir — shared'da tanımlı.
-
-// USOM lookup sonucunu scan payload'una threat level ve detay olarak ekler.
-export function mergeUsomIntoScanPayload(
-  payload: ScanPayload,
-  usom: UsomLookupResult | null | undefined,
-): void {
-  if (!usom) {
-    return;
-  }
-  payload.usom = usom;
-  if (!usom.ok || !usom.listed) {
-    return;
-  }
-  if (!payload.threatLevelVt && payload.threatLevel) {
-    payload.threatLevelVt = payload.threatLevel;
-  }
-  const usomLevel = usomThreatFromCriticality(usom.criticality);
-  payload.threatLevelUsom = usomLevel;
-  payload.threatLevel = combineThreatLevels(payload.threatLevel, usomLevel);
-}

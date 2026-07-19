@@ -89,7 +89,7 @@ Detay: [MESAJLASMA.md](./MESAJLASMA.md)
 | Loglama | API key'ler loglanmaz |
 | TTL | 14 gün (`API_KEY_TTL_MS`); süresi dolunca otomatik temizleme |
 | Content erişimi | API key content script'e **gönderilmez** |
-| Test mesajları | `TEST_ABUSE_CONNECTION` yalnızca options context |
+| Test mesajları | `TEST_INTEGRATION_CONNECTION` options/popup; keyless peer'larda `testConnection` yok |
 | Storage access | `TRUSTED_CONTEXTS` access level (background startup) |
 
 ## Private IP guard
@@ -143,13 +143,13 @@ Release öncesi veya güvenlik değişikliği sonrası:
 
 ### Options
 
-- [ ] VT API key kaydetme ve `TEST_VT_CONNECTION` (Integrations → VirusTotal)
-- [ ] Abuse API key kaydetme ve `TEST_ABUSE_CONNECTION` (Integrations → AbuseIPDB)
+- [ ] VT API key kaydetme ve `TEST_INTEGRATION_CONNECTION` (`integrationId: vt`)
+- [ ] Abuse API key kaydetme ve `TEST_INTEGRATION_CONNECTION` (`integrationId: abuse`)
 - [ ] On-page IOC: kinds / density / chip / list mode kaydı (`#page-badges`)
 - [ ] Master toggle kapalıyken appearance/lists disabled
 - [ ] Whitelist + boş liste kaydı engelleniyor
 - [ ] Rate limit yapılandırması kaydediliyor (General → Behavior)
-- [ ] Sekme geçişi ve hash deep link (`#integrations/vt`, `#page-badges`, `#general`) çalışıyor
+- [ ] Sekme geçişi ve hash deep link (`#integrations/vt`, `#copy-summary`, `#page-badges`, `#general`) çalışıyor
 - [ ] Popup ayarlar düğmesi options sayfasını açıyor
 - [ ] Dil değişikliği (EN/TR) popup'a yansıyor
 

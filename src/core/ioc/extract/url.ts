@@ -1,6 +1,6 @@
 // URL extractor — http(s) ve defang URL adayları.
 
-import { findUrlsInText } from '@/shared/text-ranges';
+import { findUrlsInText } from '@/core/ioc/text';
 import { isLikelyHttpUrl } from '@/core/ioc/validate/url';
 import type { ExtractContext, IocCandidate, IocExtractor } from './types';
 

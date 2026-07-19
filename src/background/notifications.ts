@@ -1,6 +1,6 @@
 // Rate limiter ve entegrasyon kuyruklarından gelen bildirimleri kullanıcıya ileten köprü modülü.
 
-import { isNotifyQueuedEnabled } from '@/services/settings-uimode';
+import { isNotifyQueuedEnabled } from '@/services/settings/uimode';
 import { APP_NAME, showNotification } from '@/services/notifications';
 import type { IntegrationId } from '@/services/rate-limiter';
 

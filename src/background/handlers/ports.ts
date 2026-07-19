@@ -16,18 +16,23 @@ import {
   recordScanStatsMany,
 } from '@/services/analytics';
 import type { ScanRunResult } from '@/services/scan/orchestrator';
+import {
+  completeAsyncScanPeers,
+  needsAsyncPeerPhase,
+} from '@/services/scan/orchestrator';
 import { normalizeIocInput } from '@/shared/core';
 
 import {
   handleScanInputWithSource,
+  persistFinalScanResult,
   runScanWithSideEffects,
   scanErrorResult,
   type ScanSource,
-} from './messages';
+} from '@/services/scan/with-side-effects';
 
 // Port bağlantılarını doğrular; tekli ve toplu scan akışlarını yönetir.
 export function registerPortHandlers(): void {
-  chrome.runtime.onConnect.addListener((port) => {
+  chrome.runtime.onConnect.addListener((port: chrome.runtime.Port) => {
     const sender = port.sender as Runtime.MessageSender | undefined;
     if (!port || !isKnownPortName(port.name) || !canConnectPort(port.name, sender)) {
       try {
@@ -39,8 +44,8 @@ export function registerPortHandlers(): void {
     }
 
     if (port.name === 'vt-single') {
-      port.onMessage.addListener((msg) => {
-        if (!isValidSingleScanMessage(msg)) {
+      port.onMessage.addListener((raw: unknown) => {
+        if (!isValidSingleScanMessage(raw)) {
           try {
             port.postMessage({
               type: 'SCAN_RESULT',
@@ -55,6 +60,7 @@ export function registerPortHandlers(): void {
           }
           return;
         }
+        const msg = raw;
 
         const fromContent = isTrustedContentSender(sender);
         // Attribution / rate-limit gönderen bağlamından türetilir; istemci `source` alanına güvenilmez.
@@ -102,21 +108,78 @@ export function registerPortHandlers(): void {
           abortController.abort();
         });
 
-        const forceRefresh = !!(msg as { forceRefresh?: boolean }).forceRefresh;
-        void handleScanInputWithSource(String(msg.payload ?? ''), src, {
+        const forceRefresh = !!msg.forceRefresh;
+        const scanOpts = {
           stripNoise: !!msg.stripNoise,
           signal: abortController.signal,
           // Popup'tan gelen her Search taze sonuç ister; content inline cache kullanmaya devam eder.
           bypassCache: !fromContent || forceRefresh,
-        })
-          .then((result) => {
+          // Progressive UX: sync önce, Phase B + persist sonra.
+          deferAsyncPeers: true,
+          skipPersist: true,
+        };
+        void handleScanInputWithSource(String(msg.payload ?? ''), src, scanOpts)
+          .then(async (result) => {
             if (disconnected || abortController.signal.aborted) {
               return;
             }
+            const runPhaseB = await needsAsyncPeerPhase(result, scanOpts);
             try {
-              port.postMessage({ type: 'SCAN_RESULT', result });
+              port.postMessage({
+                type: 'SCAN_RESULT',
+                result: runPhaseB ? { ...result, asyncPeersPending: true } : result,
+                phase: runPhaseB ? 'sync' : 'final',
+              });
             } catch {
               // Receiver disconnected.
+            }
+            if (!runPhaseB) {
+              try {
+                await persistFinalScanResult(result, src, scanOpts);
+              } catch {
+                // Persist hatası UI'ı bloklamamalı — sonuç zaten iletildi.
+              }
+              return;
+            }
+            try {
+              const finalResult = await completeAsyncScanPeers(result, scanOpts);
+              if (disconnected || abortController.signal.aborted) {
+                return;
+              }
+              // Önce UI'a final; persist ayrı — throw UI'ı stuck bırakmasın.
+              try {
+                port.postMessage({
+                  type: 'SCAN_RESULT',
+                  result: { ...finalResult, asyncPeersPending: false },
+                  phase: 'final',
+                });
+              } catch {
+                // Receiver disconnected.
+              }
+              try {
+                await persistFinalScanResult(finalResult, src, scanOpts);
+              } catch {
+                // Persist hatası UI'ı bloklamamalı.
+              }
+            } catch {
+              if (disconnected || abortController.signal.aborted) {
+                return;
+              }
+              // Phase B hatası sync sonucu bozmaz; final olarak sync'i tekrar işaretle
+              try {
+                port.postMessage({
+                  type: 'SCAN_RESULT',
+                  result,
+                  phase: 'final',
+                });
+              } catch {
+                // Receiver disconnected.
+              }
+              try {
+                await persistFinalScanResult(result, src, scanOpts);
+              } catch {
+                // Persist hatası UI'ı bloklamamalı.
+              }
             }
           })
           .catch((err) => {
@@ -127,6 +190,7 @@ export function registerPortHandlers(): void {
               port.postMessage({
                 type: 'SCAN_RESULT',
                 result: scanErrorResult(err),
+                phase: 'final',
               });
             } catch {
               // Receiver disconnected.
@@ -136,8 +200,8 @@ export function registerPortHandlers(): void {
       return;
     }
 
-    port.onMessage.addListener((msg) => {
-      if (!isValidBatchScanMessage(msg)) {
+    port.onMessage.addListener((raw: unknown) => {
+      if (!isValidBatchScanMessage(raw)) {
         try {
           port.postMessage({
             type: 'BATCH_ERROR',
@@ -149,10 +213,13 @@ export function registerPortHandlers(): void {
         }
         return;
       }
+      const msg = raw;
 
       const lines = Array.isArray(msg.lines) ? msg.lines : [];
       const strip = !!msg.stripNoise;
-      const includeAbuse = msg.includeAbuse !== false;
+      const skipIntegrationIds = Array.isArray(msg.skipIntegrationIds)
+        ? msg.skipIntegrationIds.map(String).filter(Boolean)
+        : undefined;
       const total = lines.length;
       let disconnected = false;
       const abortController = new AbortController();
@@ -211,7 +278,8 @@ export function registerPortHandlers(): void {
               skipExtras: true,
               skipRecent: true,
               skipAnalytics: true,
-              includeAbuse,
+              skipAsyncPeers: true,
+              skipIntegrationIds,
               signal: abortController.signal,
               bypassCache: true,
             });
@@ -237,6 +305,7 @@ export function registerPortHandlers(): void {
             if (disconnected || abortController.signal.aborted) {
               break;
             }
+            const e = err as { message?: string; errorKey?: string };
             try {
               port.postMessage({
                 type: 'BATCH_LINE',
@@ -244,7 +313,8 @@ export function registerPortHandlers(): void {
                 total,
                 line: prepared,
                 ok: false,
-                error: err instanceof Error ? err.message : 'Scan failed',
+                error: e?.message ? String(e.message) : 'Scan failed',
+                errorKey: e?.errorKey ? String(e.errorKey) : 'errorScanFailed',
               });
             } catch {
               // Receiver disconnected.

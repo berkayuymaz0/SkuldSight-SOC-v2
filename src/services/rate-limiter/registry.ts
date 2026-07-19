@@ -1,4 +1,4 @@
-// VT ve Abuse entegrasyonları için PQueue tabanlı rate limit yönetimi.
+// Entegrasyon PQueue tabanlı rate limit yönetimi (id'ler catalog/defaults'tan).
 
 import PQueue from 'p-queue';
 
@@ -13,14 +13,14 @@ import type { IntegrationId, IntegrationRateLimitConfig, IntegrationRateLimits }
 
 export { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 
-const INTEGRATION_IDS: IntegrationId[] = ['vt', 'abuse'];
+function rateLimitIds(): IntegrationId[] {
+  return Object.keys(DEFAULT_RATE_LIMITS);
+}
 
 let currentConfig: IntegrationRateLimits = { ...DEFAULT_RATE_LIMITS };
 const queues = new Map<IntegrationId, PQueue>();
 
-// Storage'dan okunan tek entegrasyon yapılandırmasını güvenli sınırlarla normalize eder.
 function normalizeConfigEntry(
-  id: IntegrationId,
   stored: Partial<IntegrationRateLimitConfig> | undefined,
   fallback: IntegrationRateLimitConfig,
 ): IntegrationRateLimitConfig {
@@ -32,18 +32,21 @@ function normalizeConfigEntry(
   };
 }
 
-// Storage'daki kısmi yapılandırmayı varsayılanlarla birleştirip tam config üretir.
 function mergeRateLimitConfig(
   stored: Partial<IntegrationRateLimits> | null | undefined,
 ): IntegrationRateLimits {
-  return {
-    vt: normalizeConfigEntry('vt', stored?.vt, DEFAULT_RATE_LIMITS.vt),
-    abuse: normalizeConfigEntry('abuse', stored?.abuse, DEFAULT_RATE_LIMITS.abuse),
-  };
+  const out: IntegrationRateLimits = {};
+  for (const id of rateLimitIds()) {
+    const fallback = DEFAULT_RATE_LIMITS[id] ?? {
+      enabled: false,
+      intervalMs: 5_000,
+      intervalCap: 1,
+    };
+    out[id] = normalizeConfigEntry(stored?.[id], fallback);
+  }
+  return out;
 }
 
-// Entegrasyon rate limit ayarlarına göre PQueue örneği oluşturur.
-// VT için strict (sliding window) modu etkin: API limitlerinde sınır patlamasını önler.
 function createQueue(id: IntegrationId, config: IntegrationRateLimitConfig): PQueue {
   return new PQueue({
     concurrency: Number.POSITIVE_INFINITY,
@@ -54,38 +57,34 @@ function createQueue(id: IntegrationId, config: IntegrationRateLimitConfig): PQu
   });
 }
 
-// Yapılandırma değişince mevcut kuyrukları temizleyip yeniden oluşturur.
 function rebuildQueues(config: IntegrationRateLimits): void {
-  for (const id of INTEGRATION_IDS) {
+  for (const id of rateLimitIds()) {
     const existing = queues.get(id);
     if (existing) {
       existing.clear();
       existing.pause();
     }
-    queues.set(id, createQueue(id, config[id]));
+    const cfg = config[id];
+    if (cfg) {
+      queues.set(id, createQueue(id, cfg));
+    }
   }
 }
 
-// Bellekteki rate limit yapılandırmasını günceller ve kuyrukları yeniden kurar.
 export function applyRateLimitConfig(stored: Partial<IntegrationRateLimits> | null | undefined): void {
   currentConfig = mergeRateLimitConfig(stored);
   rebuildQueues(currentConfig);
 }
 
-// integrationRateLimits storage kaydını okuyup bellek içi kuyruk yapılandırmasını yeniden kurar.
 export async function applyStorageConfig(): Promise<void> {
   const data = await storageGet(INTEGRATION_RATE_LIMITS_KEY);
   const stored = data[INTEGRATION_RATE_LIMITS_KEY] as Partial<IntegrationRateLimits> | undefined;
   applyRateLimitConfig(stored);
 }
 
-/**
- * Runs `fn` through the integration rate limiter when enabled; otherwise passes through.
- */
-// Entegrasyon rate limiter etkinse fn'i kuyruğa alır; değilse doğrudan çalıştırır.
 export async function throttle<T>(id: IntegrationId, fn: () => Promise<T>): Promise<T> {
   const config = currentConfig[id];
-  if (!config.enabled) {
+  if (!config?.enabled) {
     return fn();
   }
   const queue = queues.get(id);
@@ -98,10 +97,9 @@ export async function throttle<T>(id: IntegrationId, fn: () => Promise<T>): Prom
   return queue.add(fn);
 }
 
-// Belirtilen entegrasyon kuyruğundaki bekleyen + çalışan iş sayısını döndürür.
 export function queueDepth(id: IntegrationId): number {
   const config = currentConfig[id];
-  if (!config.enabled) {
+  if (!config?.enabled) {
     return 0;
   }
   const queue = queues.get(id);
@@ -111,20 +109,21 @@ export function queueDepth(id: IntegrationId): number {
   return queue.size + queue.pending;
 }
 
-// Tüm entegrasyon kuyruklarındaki toplam bekleyen iş sayısını döndürür.
 export function getTotalQueueDepth(): number {
-  return INTEGRATION_IDS.reduce((total, id) => total + queueDepth(id), 0);
+  return rateLimitIds().reduce((total, id) => total + queueDepth(id), 0);
 }
 
-// Bellekteki güncel rate limit yapılandırmasının kopyasını döndürür.
 export function getRateLimitConfig(): IntegrationRateLimits {
-  return {
-    vt: { ...currentConfig.vt },
-    abuse: { ...currentConfig.abuse },
-  };
+  const out: IntegrationRateLimits = {};
+  for (const id of rateLimitIds()) {
+    const cfg = currentConfig[id];
+    if (cfg) {
+      out[id] = { ...cfg };
+    }
+  }
+  return out;
 }
 
-// Test ortamında rate limiter'ı varsayılan yapılandırmaya sıfırlar.
 export function resetRateLimiterForTests(): void {
   applyRateLimitConfig(DEFAULT_RATE_LIMITS);
 }

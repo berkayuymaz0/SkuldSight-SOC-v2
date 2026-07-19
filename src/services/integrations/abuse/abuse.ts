@@ -1,15 +1,11 @@
 // AbuseIPDB v2 API istemcisi: IP check/reports, preset bayrakları ve IP tarama zenginleştirmesi.
 
 import { assertPublicRoutableIp } from '@/core/ioc/detect';
-import { integrationFetchWithRetry } from '@/services/http-client';
-import { throttle } from '@/services/rate-limiter';
+import { integrationRequest } from '@/services/integrations/http';
+import { loadScanPresetProfile } from '@/services/settings/scan-presets';
 import { storageGet, storageSet } from '@/services/storage';
-import { isApiKeyExpired, STORAGE_KEYS } from '@/shared/core';
-import {
-  normalizeScanPresetsStorage,
-  presetToAbuseFlags,
-  resolvePresetForKind,
-} from '@/shared/presets';
+import { isApiKeyExpired } from '@/shared/core';
+import { presetToAbuseFlags } from '@/shared/presets';
 import type { AbuseFlags } from '@/shared/presets';
 
 import {
@@ -70,20 +66,6 @@ export async function hasAbuseApiKey(): Promise<boolean> {
   return !!(await getAbuseApiKey());
 }
 
-// Aktif scan preset profilini storage'dan okur.
-async function loadScanPresetProfile(kind: string) {
-  const data = await storageGet([
-    STORAGE_KEYS.scanPreset,
-    STORAGE_KEYS.scanPresets,
-  ]);
-  let presetId = data[STORAGE_KEYS.scanPreset];
-  if (presetId !== 'quick' && presetId !== 'detailed' && presetId !== 'analyst') {
-    presetId = 'quick';
-  }
-  const map = normalizeScanPresetsStorage(data[STORAGE_KEYS.scanPresets]);
-  return resolvePresetForKind(map, presetId, kind);
-}
-
 // IP taraması için AbuseIPDB maxAge, overallDays ve includeReports bayraklarını çözer.
 async function resolveAbuseFlagsForIp(profile?: unknown): Promise<AbuseFlags> {
   const prof = profile ?? (await loadScanPresetProfile('ip'));
@@ -101,47 +83,35 @@ async function fetchAbuseJson(
   apiKey: string,
   signal?: AbortSignal,
 ): Promise<AbuseApiPayload> {
-  return throttle('abuse', async () => {
-    if (signal?.aborted) {
-      const err = new Error('Scan aborted');
-      err.name = 'AbortError';
-      throw err;
-    }
-    const headers: Record<string, string> = { Accept: 'application/json' };
-    const key = String(apiKey || '').trim();
-    if (key) {
-      headers.Key = key;
-    }
-
-    const { response, text: rawText } = await integrationFetchWithRetry('abuse', url.toString(), {
-      method: 'GET',
-      headers,
-      signal,
-    });
-
-    let payload: AbuseApiPayload | null = null;
-    try {
-      payload = rawText ? (JSON.parse(rawText) as AbuseApiPayload) : null;
-    } catch {
-      throw new AbuseHttpError(`JSON parse error. HTTP ${response.status}`, {
-        abuseStatus: response.status,
-        errorKey: 'errorAbuseGeneric',
-      });
-    }
-
-    if (!response.ok) {
-      const detail =
-        payload?.errors?.[0]?.detail != null
-          ? String(payload.errors[0].detail)
-          : `HTTP ${response.status}`;
-      throw new AbuseHttpError(detail, {
-        abuseStatus: response.status,
-        errorKey: classifyAbuseHttpError(response.status),
-      });
-    }
-
-    return payload ?? {};
+  const key = String(apiKey || '').trim();
+  const { ok, status, text, data } = await integrationRequest<AbuseApiPayload>({
+    id: 'abuse',
+    url: url.toString(),
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+    authHeader: key ? { name: 'Key', value: key } : undefined,
   });
+
+  if (text && data == null) {
+    throw new AbuseHttpError(`JSON parse error. HTTP ${status}`, {
+      abuseStatus: status,
+      errorKey: 'errorAbuseGeneric',
+    });
+  }
+
+  if (!ok) {
+    const detail =
+      data?.errors?.[0]?.detail != null
+        ? String(data.errors[0].detail)
+        : `HTTP ${status}`;
+    throw new AbuseHttpError(detail, {
+      abuseStatus: status,
+      errorKey: classifyAbuseHttpError(status),
+    });
+  }
+
+  return data ?? {};
 }
 
 // AbuseIPDB check (+ isteğe bağlı reports) uç noktalarından IP zenginleştirme sonucu üretir.

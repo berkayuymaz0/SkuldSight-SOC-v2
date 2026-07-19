@@ -1,68 +1,48 @@
-// Preset, rate limit, VT/Abuse entegrasyonları ve scoring ile ScanPayload üretir.
+// Peer fan-out orchestrator — IoC tespit + kuyruk + bağımsız entegrasyon lookup.
 
 import type { DetectedIoc } from '@/core/ioc/detect';
 import { detectIoc } from '@/core/ioc/detect';
-import {
-  mergeAbuseIntoIpPayload,
-  type AbuseEnrichmentResult,
-  type AbuseIpPayload,
-} from '@/services/integrations/abuse';
-import {
-  extractIocDetails,
-  extractStats,
-  guiPermalink,
-  pollVtAnalysis,
-  threatLevel,
-  urlToVtId,
-  vtFetch,
-  type ScanPayload,
-  type VtApiError,
-} from '@/services/integrations/vt';
-import { enqueueScan, queueDepth } from '@/services/rate-limiter/scan-queue';
-import { storageGet } from '@/services/storage';
-import { normalizeIocInput, STORAGE_KEYS } from '@/shared/core';
-import { prepareUrlForExternalScan } from '@/shared/ioc';
-import {
-  presetToRuntimeFlags,
-  type ScanPresetKind,
-} from '@/shared/presets';
-import { isHeimdallEnabled } from '@/services/settings-heimdall';
+import '@/services/integrations/register-all';
+import { enqueueBatchScan, enqueueScan, queueDepth } from '@/services/rate-limiter/scan-queue';
+import { normalizeIocInput } from '@/shared/core';
 
-import { buildAbuseOnlyIpPayload, gatherIpProviderData } from './ip-providers';
-import {
-  attachRelationshipPreview,
-  enrichScanPayload,
-  fetchFileMitreTechniques,
-  loadScanPresetProfile,
-  VT_REL_PREVIEW_BY_KIND,
-  VT_REL_SECONDARY_BY_KIND,
-  wireCustomVerdict,
-} from './presets-runtime';
+import { composePresentation, type ScanPresentation } from './compose';
+import { readEnabledMap, runAsyncPeerLookups, runPeerLookups } from './fan-out';
+import type { ScanPayload } from './payload';
+import { loadScanPresetProfile } from './presets-runtime';
+import type { ScanResult } from './result';
 import {
   buildScanCacheKey,
   getCachedScanResult,
   setCachedScanResult,
 } from './scan-cache';
+import { presetToRuntimeFlags, type RuntimeFlags } from '@/shared/presets';
+import { getPlugins } from '@/services/integrations/registry';
 
+const SKIP_EXTRAS_FLAGS: RuntimeFlags = {
+  relPreview: false,
+  relSecondary: false,
+  engineBreakdown: false,
+  mitre: false,
+};
 export interface ScanOptions {
   skipExtras?: boolean;
   skipPolling?: boolean;
-  includeAbuse?: boolean;
+  /** Bu koşuda atlanacak peer id'leri (storage yazmaz; örn. batch without abuse). */
+  skipIntegrationIds?: string[];
   stripNoise?: boolean;
-  /** Port disconnect / superseded tarama iptali için. */
   signal?: AbortSignal;
-  /** true ise in-memory scan cache okunmaz (kullanıcı tekrar Search). */
   bypassCache?: boolean;
+  /** true: batch kuyruğu (concurrency 2); false/undefined: tekil (concurrency 1). */
+  useBatchQueue?: boolean;
 }
 
 export interface ScanRunResult extends ScanPayload {
   queued?: boolean;
   queueAhead?: number;
-}
-
-interface ProviderError extends Error {
-  errorKey?: string;
-  errorVars?: Record<string, string>;
+  /** Canonical peer sonuçları. */
+  scanResult?: ScanResult;
+  presentation?: ScanPresentation;
 }
 
 function throwIfScanAborted(signal?: AbortSignal): void {
@@ -74,220 +54,74 @@ function throwIfScanAborted(signal?: AbortSignal): void {
   throw err;
 }
 
-// VirusTotal domain raporunu çeker.
-async function fetchDomain(domain: string, signal?: AbortSignal): Promise<unknown> {
-  throwIfScanAborted(signal);
-  return vtFetch(`/domains/${encodeURIComponent(domain)}`, { method: 'GET', signal }, { iocKind: 'domain' });
-}
-
-// VirusTotal dosya hash raporunu çeker.
-async function fetchFile(hash: string, signal?: AbortSignal): Promise<unknown> {
-  throwIfScanAborted(signal);
-  return vtFetch(`/files/${encodeURIComponent(hash)}`, { method: 'GET', signal }, { iocKind: 'file' });
-}
-
-// URL IoC için VT nesnesini çeker; yoksa gönderir ve gerekirse analiz tamamlanana kadar bekler.
-async function fetchUrlObject(
-  urlStr: string,
-  opts: { skipPolling?: boolean; signal?: AbortSignal } = {},
-): Promise<unknown> {
-  const meta = { iocKind: 'url' };
-  const signal = opts.signal;
-  const shouldPoll = opts.skipPolling !== true;
-  throwIfScanAborted(signal);
-  const urlId = urlToVtId(urlStr);
-  if (urlId) {
-    try {
-      return await vtFetch(`/urls/${encodeURIComponent(urlId)}`, { method: 'GET', signal }, meta);
-    } catch (e) {
-      throwIfScanAborted(signal);
-      const err = e as VtApiError;
-      if (err.vtStatus !== 404) {
-        throw e;
-      }
-    }
-  }
-  throwIfScanAborted(signal);
-  const posted = (await vtFetch(
-    '/urls',
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({ url: urlStr }).toString(),
-      signal,
-    },
-    meta,
-  )) as { data?: { type?: string; id?: string } };
-  const postedData = posted?.data;
-  const postedType = postedData?.type ? String(postedData.type) : '';
-  const postedId = postedData?.id ? String(postedData.id) : '';
-  if (!postedId) {
-    const err = new Error('Unexpected VirusTotal response for URL submit') as ProviderError;
-    err.errorKey = 'errorVtUrlSubmit';
-    err.errorVars = {};
-    throw err;
-  }
-  if (shouldPoll && postedType === 'analysis') {
-    await pollVtAnalysis(postedId, { iocKind: 'url', signal });
-  }
-  throwIfScanAborted(signal);
-  const fetchId = postedType === 'url' ? postedId : urlToVtId(urlStr);
-  return vtFetch(`/urls/${encodeURIComponent(fetchId)}`, { method: 'GET', signal }, meta);
-}
-
-async function readHeimdallEnabledFlag(): Promise<boolean> {
-  const data = await storageGet([STORAGE_KEYS.heimdallEnabled]);
-  return isHeimdallEnabled(data[STORAGE_KEYS.heimdallEnabled]);
-}
-
-// Sınıflandırılmış IoC için VT/Abuse sağlayıcılarını preset'e göre çağırır, skorlar ve ScanPayload birleştirir.
-export async function scanIoc(detected: DetectedIoc, opts: ScanOptions = {}): Promise<ScanPayload> {
+/** Canonical peer fan-out (Phase A: sync|either). */
+export async function scanIocResult(
+  detected: DetectedIoc,
+  opts: ScanOptions = {},
+  settings?: Record<string, unknown>,
+  enabledMap?: Record<string, boolean>,
+): Promise<ScanResult> {
   const signal = opts.signal;
   throwIfScanAborted(signal);
 
-  const settingsData = await storageGet([STORAGE_KEYS.scanFullUrls, STORAGE_KEYS.heimdallEnabled]);
-  throwIfScanAborted(signal);
-  const heimdallEnabled = isHeimdallEnabled(settingsData[STORAGE_KEYS.heimdallEnabled]);
+  return runPeerLookups(detected, {
+    signal,
+    skipExtras: !!opts.skipExtras,
+    skipPolling: opts.skipPolling,
+    bypassCache: opts.bypassCache,
+    phase: 'sync',
+    skipIntegrationIds: opts.skipIntegrationIds,
+    settings,
+    enabledMap,
+  });
+}
 
-  if (detected.kind === 'url') {
-    detected = {
-      kind: detected.kind,
-      value: prepareUrlForExternalScan(detected.value, settingsData[STORAGE_KEYS.scanFullUrls] === true),
-    };
-  }
+/**
+ * Peer fan-out + compose.
+ * Flat alanlar legacy uyumu için spread edilir; canonical `scanResult` / `presentation` her zaman dolu.
+ */
+export async function scanIoc(
+  detected: DetectedIoc,
+  opts: ScanOptions = {},
+): Promise<ScanRunResult> {
+  const signal = opts.signal;
+  throwIfScanAborted(signal);
 
   const skipExtras = !!opts.skipExtras;
-  let presetProfile: ScanPresetKind | null = null;
-  let scanFlags;
-  if (skipExtras) {
-    scanFlags = {
-      relPreview: false,
-      relSecondary: false,
-      engineBreakdown: false,
-      mitre: false,
-    };
-  } else {
-    presetProfile = await loadScanPresetProfile(detected.kind);
-    throwIfScanAborted(signal);
-    scanFlags = presetToRuntimeFlags(presetProfile);
-  }
+  const presetProfile = skipExtras ? null : await loadScanPresetProfile(detected.kind);
+  throwIfScanAborted(signal);
+  const scanFlags = skipExtras ? SKIP_EXTRAS_FLAGS : presetToRuntimeFlags(presetProfile!);
+  const lookupSettings = {
+    scanPreset: presetProfile,
+    scanFlags,
+  };
 
-  const cacheKey = buildScanCacheKey(detected, presetProfile, opts, heimdallEnabled);
+  const enabledMap = await readEnabledMap();
+  throwIfScanAborted(signal);
+
+  const cacheKey = buildScanCacheKey(detected, presetProfile, opts, false, enabledMap);
   if (!opts.bypassCache) {
     const cached = getCachedScanResult(cacheKey);
     if (cached) {
-      return cached;
+      const presentation = composePresentation(cached);
+      return {
+        ...presentation.legacy,
+        scanResult: cached,
+        presentation,
+      };
     }
   }
 
-  let data: unknown;
-  let abuseEnrichment: AbuseEnrichmentResult | null = null;
-  const fetchOpts = { skipPolling: skipExtras || opts.skipPolling === true, signal };
-
-  switch (detected.kind) {
-    case 'ip': {
-      const ipProviders = await gatherIpProviderData(detected, opts, presetProfile);
-      throwIfScanAborted(signal);
-      data = ipProviders.vtData;
-      abuseEnrichment = ipProviders.abuseEnrichment;
-      if (!data) {
-        const heimdallForAbuseOnly = await readHeimdallEnabledFlag();
-        const abuseOnly = buildAbuseOnlyIpPayload(
-          detected,
-          abuseEnrichment,
-          ipProviders.vtError,
-          heimdallForAbuseOnly,
-        );
-        setCachedScanResult(cacheKey, abuseOnly);
-        return abuseOnly;
-      }
-      break;
-    }
-    case 'domain':
-      data = await fetchDomain(detected.value, signal);
-      break;
-    case 'file':
-      data = await fetchFile(detected.value, signal);
-      break;
-    case 'url':
-      data = await fetchUrlObject(detected.value, fetchOpts);
-      break;
-    default:
-      throw new Error('Unsupported IoC kind');
-  }
-
-  throwIfScanAborted(signal);
-
-  const stats = extractStats(data);
-  const level = threatLevel(stats);
-  const link = guiPermalink(detected.kind, data, detected.value);
-  const details = extractIocDetails(detected.kind, data);
-  const vtJson = data as { data?: { id?: string; type?: string; attributes?: Record<string, unknown> } };
-  const attrs = vtJson?.data?.attributes;
-  const payload: ScanPayload = {
-    ok: true,
-    ioc: detected.value,
-    iocKind: detected.kind,
-    stats,
-    threatLevel: level,
-    permalink: link,
-    rawType: vtJson?.data?.type,
-    details,
+  const result = await scanIocResult(detected, opts, lookupSettings, enabledMap);
+  const presentation = composePresentation(result);
+  setCachedScanResult(cacheKey, result);
+  return {
+    ...presentation.legacy,
+    scanResult: result,
+    presentation,
   };
-  const vtObjectId = vtJson?.data?.id ? String(vtJson.data.id).trim() : '';
-  if (vtObjectId) {
-    payload.vtObjectId = vtObjectId;
-  }
-  enrichScanPayload(payload, detected, data, attrs, scanFlags);
-  if (detected.kind === 'ip') {
-    mergeAbuseIntoIpPayload(payload as AbuseIpPayload, abuseEnrichment);
-  }
-  const heimdallAtScore = await readHeimdallEnabledFlag();
-  throwIfScanAborted(signal);
-  wireCustomVerdict(payload, stats, abuseEnrichment, null, heimdallAtScore);
-
-  if (skipExtras) {
-    setCachedScanResult(cacheKey, payload);
-    return payload;
-  }
-
-  if (scanFlags.relPreview) {
-    const cfg = VT_REL_PREVIEW_BY_KIND[detected.kind];
-    await attachRelationshipPreview(
-      payload,
-      detected,
-      data,
-      cfg,
-      'relationshipPreview',
-      signal,
-    );
-    throwIfScanAborted(signal);
-    const secCfg = scanFlags.relSecondary ? VT_REL_SECONDARY_BY_KIND[detected.kind] : null;
-    if (secCfg) {
-      await attachRelationshipPreview(
-        payload,
-        detected,
-        data,
-        secCfg,
-        'relationshipPreviewSecondary',
-        signal,
-      );
-      throwIfScanAborted(signal);
-    }
-  }
-
-  if (scanFlags.mitre && detected.kind === 'file') {
-    await fetchFileMitreTechniques(payload, attrs, vtJson?.data?.id, signal);
-    throwIfScanAborted(signal);
-  }
-
-  setCachedScanResult(cacheKey, payload);
-  return payload;
 }
 
-// Normalize edilmiş IoC'yi kuyruğa alır, detectIoc + scanIoc pipeline'ını çalıştırır.
 export async function runScanPrepared(
   prepared: string,
   scanOpts: ScanOptions = {},
@@ -302,24 +136,100 @@ export async function runScanPrepared(
   }
 
   throwIfScanAborted(scanOpts.signal);
-  const queueAhead = queueDepth();
-  const payload = await enqueueScan(
+  const enqueue = scanOpts.useBatchQueue ? enqueueBatchScan : enqueueScan;
+  const queueAhead = scanOpts.useBatchQueue ? 0 : queueDepth();
+  const payload = await enqueue(
     () => {
       throwIfScanAborted(scanOpts.signal);
       return scanIoc(detected, scanOpts);
     },
     { signal: scanOpts.signal },
   );
-  const result = {
+  return {
     ...payload,
     queued: queueAhead > 0,
     queueAhead,
   };
-  return result;
 }
 
-// Ham kullanıcı girdisini trim/normalize edip runScanPrepared ile tek giriş noktasından tarar.
 export async function handleScanInput(raw: string, scanOpts: ScanOptions = {}): Promise<ScanRunResult> {
   const prepared = scanOpts.stripNoise ? normalizeIocInput(raw) : String(raw ?? '').trim();
   return runScanPrepared(prepared, scanOpts);
+}
+
+/** Async peer slot'ları sync sonuçta henüz yok mu? */
+export async function needsAsyncPeerPhase(
+  result: ScanRunResult,
+  opts: ScanOptions = {},
+): Promise<boolean> {
+  // result.ok değil scanResult — sync peer disabled/error iken Phase B (USOM) çalışmalı
+  if (!result.scanResult || !result.ioc || !result.iocKind) {
+    return false;
+  }
+  const kind = String(result.iocKind);
+  const skip = new Set(opts.skipIntegrationIds ?? []);
+  const enabled = await readEnabledMap();
+  const asyncPlugins = getPlugins().filter(
+    (p) =>
+      p.capabilities.timing === 'async' &&
+      !skip.has(p.id) &&
+      enabled[p.id] !== false &&
+      (p.capabilities.iocKinds as string[]).includes(kind),
+  );
+  if (asyncPlugins.length === 0) {
+    return false;
+  }
+  return asyncPlugins.some((p) => {
+    const row = result.scanResult!.byIntegration[p.id];
+    return row == null;
+  });
+}
+
+/**
+ * Phase B: async peer'ları çalıştır, cache'i güncelle, final ScanRunResult döndür.
+ */
+export async function completeAsyncScanPeers(
+  syncResult: ScanRunResult,
+  opts: ScanOptions = {},
+): Promise<ScanRunResult> {
+  if (
+    !(await needsAsyncPeerPhase(syncResult, opts)) ||
+    !syncResult.scanResult ||
+    !syncResult.ioc ||
+    !syncResult.iocKind
+  ) {
+    return syncResult;
+  }
+
+  const detected = {
+    kind: syncResult.iocKind as DetectedIoc['kind'],
+    value: syncResult.ioc,
+  };
+  const enabledMap = await readEnabledMap();
+  const merged = await runAsyncPeerLookups(detected, syncResult.scanResult, {
+    signal: opts.signal,
+    skipExtras: opts.skipExtras,
+    skipPolling: opts.skipPolling,
+    bypassCache: opts.bypassCache,
+    skipIntegrationIds: opts.skipIntegrationIds,
+    enabledMap,
+  });
+
+  throwIfScanAborted(opts.signal);
+
+  const presentation = composePresentation(merged);
+
+  // Cache'i Phase B sonrası kanonik sonuçla güncelle
+  const skipExtras = !!opts.skipExtras;
+  const presetProfile = skipExtras ? null : await loadScanPresetProfile(detected.kind);
+  const cacheKey = buildScanCacheKey(detected, presetProfile, opts, false, enabledMap);
+  setCachedScanResult(cacheKey, merged);
+
+  return {
+    ...presentation.legacy,
+    queued: syncResult.queued,
+    queueAhead: syncResult.queueAhead,
+    scanResult: merged,
+    presentation,
+  };
 }

@@ -26,6 +26,22 @@ function ruleReplacement(rule: RefangRule, match: string): string {
   return rule.replacement;
 }
 
+/**
+ * Paste / tek-token yolu için defang kurallarını uygular (offset eşlemesi yok).
+ * `normalizeIocInput` ve `normalizeUrlCandidate` bunu çağırır.
+ */
+export function applyPasteDefang(raw: string): string {
+  let s = String(raw ?? '');
+  if (!s) {
+    return s;
+  }
+  for (const rule of REFANG_RULES) {
+    rule.pattern.lastIndex = 0;
+    s = s.replace(rule.pattern, (match) => ruleReplacement(rule, match));
+  }
+  return s;
+}
+
 /** Defang edilmiş metni refang'a çevirir (offset eşlemesi olmadan). */
 export function refangText(text: string): string {
   return refangTextWithMap(text).text;

@@ -15,4 +15,5 @@ export interface ContentSettings {
   vtContentIocDensity?: 'subtle' | 'normal' | 'strong';
   vtContentIocChip?: 'hover' | 'off';
   vtCopySummaryFields?: unknown;
+  vtCopySummaryConfig?: unknown;
 }

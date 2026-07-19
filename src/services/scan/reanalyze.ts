@@ -5,10 +5,11 @@ import {
   pollVtAnalysis,
   urlToVtId,
   vtFetch,
-  type ScanPayload,
 } from '@/services/integrations/vt';
+import type { ScanPayload } from '@/shared/scan/legacy-payload';
 
-import type { ProviderError } from './ip-providers';
+import type { ProviderError } from './provider-error';
+import { makeProviderError } from './provider-error';
 import { scanIoc } from './orchestrator';
 
 export interface VtReanalyzeMessage {
@@ -76,10 +77,7 @@ function vtReanalyzePath(iocKind: string, objectId: string): string {
 
 // Desteklenmeyen reanalysis isteği için i18n anahtarlı hata üretir.
 function makeReanalyzeError(message: string): ProviderError {
-  const err = new Error(message) as ProviderError;
-  err.errorKey = 'errorVtReanalyzeUnsupported';
-  err.errorVars = {};
-  return err;
+  return makeProviderError(message, 'errorVtReanalyzeUnsupported', {});
 }
 
 // Desteklenen IoC türleri için VT reanalysis POST atar; istenirse poll ile tamamlanmayı bekler.

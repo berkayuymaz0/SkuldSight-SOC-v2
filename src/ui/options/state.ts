@@ -6,6 +6,7 @@ import { normalizeAnalytics } from '@/shared/analytics';
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 export const SCAN_PRESETS_KEY = STORAGE_KEYS.scanPresets;
 export const COPY_SUMMARY_FIELDS_KEY = STORAGE_KEYS.copySummaryFields;
+export const COPY_SUMMARY_CONFIG_KEY = STORAGE_KEYS.copySummaryConfig;
 export const ANALYTICS_KEY = STORAGE_KEYS.analytics;
 /** Analitik paneli için birlikte okunan storage anahtarları. */
 export const OPTIONS_DASHBOARD_KEYS = [ANALYTICS_KEY, 'vtBatchHistory'] as const;
@@ -31,18 +32,17 @@ export interface OptionsDom {
   langForm: HTMLFormElement | null;
   vtIntegrationForm: HTMLFormElement | null;
   abuseIntegrationForm: HTMLFormElement | null;
+  usomIntegrationForm: HTMLFormElement | null;
   generalForm: HTMLFormElement | null;
   vtPresetsForm: HTMLFormElement | null;
   abusePresetsForm: HTMLFormElement | null;
   btnResetVtPresets: HTMLButtonElement | null;
   btnResetAbusePresets: HTMLButtonElement | null;
   pageBadgesForm: HTMLFormElement | null;
-  heimdallForm: HTMLFormElement | null;
   copySummaryForm: HTMLFormElement | null;
   btnCopySummaryTemplateReset: HTMLButtonElement | null;
-  btnCopyPresetMinimal: HTMLButtonElement | null;
-  btnCopyPresetAnalyst: HTMLButtonElement | null;
-  btnCopyPresetFull: HTMLButtonElement | null;
+  btnCopyProfileTriage: HTMLButtonElement | null;
+  btnCopyProfileReport: HTMLButtonElement | null;
   copyMatrixToggles: HTMLButtonElement[];
   uiLang: HTMLSelectElement | null;
   apiKey: HTMLInputElement | null;
@@ -59,7 +59,6 @@ export interface OptionsDom {
   notifyNews: HTMLInputElement | null;
   notifyContext: HTMLInputElement | null;
   contentIocBadges: HTMLInputElement | null;
-  heimdallEnabled: HTMLInputElement | null;
   scanFullUrls: HTMLInputElement | null;
   btnClearHistory: HTMLButtonElement | null;
   btnClearBatch: HTMLButtonElement | null;
@@ -130,20 +129,19 @@ export const dom: OptionsDom = {
   langForm: document.getElementById('lang-form') as HTMLFormElement | null,
   vtIntegrationForm: document.getElementById('vt-integration-form') as HTMLFormElement | null,
   abuseIntegrationForm: document.getElementById('abuse-integration-form') as HTMLFormElement | null,
+  usomIntegrationForm: document.getElementById('usom-integration-form') as HTMLFormElement | null,
   generalForm: document.getElementById('general-form') as HTMLFormElement | null,
   vtPresetsForm: document.getElementById('vt-presets-form') as HTMLFormElement | null,
   abusePresetsForm: document.getElementById('abuse-presets-form') as HTMLFormElement | null,
   btnResetVtPresets: document.getElementById('btn-reset-vt-presets') as HTMLButtonElement | null,
   btnResetAbusePresets: document.getElementById('btn-reset-abuse-presets') as HTMLButtonElement | null,
   pageBadgesForm: document.getElementById('page-badges-form') as HTMLFormElement | null,
-  heimdallForm: document.getElementById('heimdall-form') as HTMLFormElement | null,
   copySummaryForm: document.getElementById('copy-summary-form') as HTMLFormElement | null,
   btnCopySummaryTemplateReset: document.getElementById(
     'btn-copy-summary-template-reset',
   ) as HTMLButtonElement | null,
-  btnCopyPresetMinimal: document.getElementById('btn-copy-preset-minimal') as HTMLButtonElement | null,
-  btnCopyPresetAnalyst: document.getElementById('btn-copy-preset-analyst') as HTMLButtonElement | null,
-  btnCopyPresetFull: document.getElementById('btn-copy-preset-full') as HTMLButtonElement | null,
+  btnCopyProfileTriage: document.getElementById('btn-copy-profile-triage') as HTMLButtonElement | null,
+  btnCopyProfileReport: document.getElementById('btn-copy-profile-report') as HTMLButtonElement | null,
   copyMatrixToggles: [],
   uiLang: document.getElementById('ui-lang') as HTMLSelectElement | null,
   apiKey: document.getElementById('api-key') as HTMLInputElement | null,
@@ -160,7 +158,6 @@ export const dom: OptionsDom = {
   notifyNews: document.getElementById('notify-news') as HTMLInputElement | null,
   notifyContext: document.getElementById('notify-context') as HTMLInputElement | null,
   contentIocBadges: document.getElementById('content-ioc-badges') as HTMLInputElement | null,
-  heimdallEnabled: document.getElementById('heimdall-enabled') as HTMLInputElement | null,
   scanFullUrls: document.getElementById('scan-full-urls') as HTMLInputElement | null,
   btnClearHistory: document.getElementById('btn-clear-history') as HTMLButtonElement | null,
   btnClearBatch: document.getElementById('btn-clear-batch') as HTMLButtonElement | null,

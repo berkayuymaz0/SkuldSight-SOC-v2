@@ -3,7 +3,7 @@
 import { lang, setLang, t } from '@/i18n';
 import { STORAGE_KEYS } from '@/shared/core';
 import { storageGet } from '@/shared/storage-gateway';
-import { normalizeCopySummaryFields } from '@/shared/ioc';
+import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 import {
   loadNews,
   loadNewsSourceFilterPrefs,
@@ -39,6 +39,7 @@ import {
 import {
   bindDomRefs,
   CONTEXT_SCAN_RESULT_KEY,
+  COPY_SUMMARY_CONFIG_KEY,
   COPY_SUMMARY_FIELDS_KEY,
   detectSidepanelSurface,
   dom,
@@ -66,27 +67,15 @@ import {
   showCopyToast,
   syncLangToggleLabel,
   updateScanQuotaHint,
-} from '@/ui/popup/ui-helpers';
+} from '@/ui/popup/helpers';
 import { hydrateUiIcons } from '@/shared/ui-icons';
 import { invalidateVtStatusCache } from '@/ui/popup/helpers/vt-status-cache';
-import { getHeimdallEnabled, setHeimdallEnabled } from '@/ui/popup/result/threat/render-context';
-import { backfillCustomVerdictOnPayload, isHeimdallEnabled } from '@/shared/heimdall';
 
 /** Feed sekmelerinde visibilitychange ile yeniden yükleme arası minimum süre. */
 const FEED_VISIBILITY_REFETCH_MS = 60_000;
 
 function shouldRefetchFeedOnVisible(lastFetchAt: number): boolean {
   return !lastFetchAt || Date.now() - lastFetchAt >= FEED_VISIBILITY_REFETCH_MS;
-}
-
-function applyHeimdallSettingFromStorage(enabled: boolean): void {
-  setHeimdallEnabled(enabled);
-  if (enabled && popupState.lastResultPayload?.ok) {
-    backfillCustomVerdictOnPayload(popupState.lastResultPayload);
-  }
-  if (popupState.lastResultPayload) {
-    renderResult(popupState.lastResultPayload, { preserveScroll: true });
-  }
 }
 /** Kayıtlı dil, tema, tarama preset'i ve bekleyen sayfa-içi taramayı storage'dan yükler. */
 async function initLangAndUi(): Promise<void> {
@@ -98,9 +87,9 @@ async function initLangAndUi(): Promise<void> {
     POPUP_ACTIVE_TAB_KEY,
     SCAN_PRESET_KEY,
     CONTEXT_SCAN_RESULT_KEY,
+    COPY_SUMMARY_CONFIG_KEY,
     COPY_SUMMARY_FIELDS_KEY,
     'vtBatchUseAbuse',
-    STORAGE_KEYS.heimdallEnabled,
   ]);
 
   const v = data.vtUiLang === 'tr' ? 'tr' : 'en';
@@ -117,8 +106,7 @@ async function initLangAndUi(): Promise<void> {
   Object.assign(popupState.newsReadMap, (data[NEWS_READ_MAP_KEY] as Record<string, boolean>) || {});
   const savedTab = normalizePopupActiveTab(data[POPUP_ACTIVE_TAB_KEY]);
   const pendingRow = data[CONTEXT_SCAN_RESULT_KEY] as { payload?: ScanResultPayload } | undefined;
-  popupState.copySummaryFields = normalizeCopySummaryFields(data[COPY_SUMMARY_FIELDS_KEY]);
-  setHeimdallEnabled(isHeimdallEnabled(data[STORAGE_KEYS.heimdallEnabled]));
+  popupState.copySummaryConfig = resolveCopySummaryConfigFromStorage(data as Record<string, unknown>);
   popupState.batchUseAbuse = data.vtBatchUseAbuse !== false;
   setPopupTheme(data.vtPopupTheme === 'light' ? 'light' : 'dark', false);
   resetScanPanelOnOpen();
@@ -160,13 +148,28 @@ function wireEventListeners(): void {
   dom.btnOptionsInline?.addEventListener('click', () => openOptions());
   dom.btnResultClose?.addEventListener('click', closeResult);
   dom.btnLangToggle?.addEventListener('click', () => void setUiLang(lang() === 'tr' ? 'en' : 'tr', true));
-  dom.btnVtReanalyze?.addEventListener('click', () => void handleVtReanalyzeClick());
+  // Peer shell her render'da yeniden kurulur — reanalyze için delegation.
+  dom.resultPeerSlots?.addEventListener('click', (e) => {
+    const target = e.target as Element | null;
+    const btn = target?.closest?.('#btn-vt-reanalyze') as HTMLButtonElement | null;
+    if (!btn || btn.hidden || btn.disabled) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    void handleVtReanalyzeClick();
+  });
   dom.btnCopySummary?.addEventListener('click', () => {
     if (!popupState.lastResultPayload?.ioc) {
       return;
     }
     void copyToClipboard(buildSummaryLine(popupState.lastResultPayload))
-      .then(() => showCopyToast(t('copySummaryDone')))
+      .then(() => {
+        const profile = popupState.copySummaryConfig?.activeProfile || 'triage';
+        const profileLabel =
+          profile === 'report' ? t('optCopyProfileReport') : t('optCopyProfileTriage');
+        showCopyToast(t('copySummaryDoneProfile', { profile: profileLabel }));
+      })
       .catch(() => showCopyToast(t('copySummaryFailed')));
   });
   dom.btnClearRecent?.addEventListener('click', () => {
@@ -232,8 +235,15 @@ function wireEventListeners(): void {
     if (area === 'local' && changes.vtPopupTheme) {
       setPopupTheme(changes.vtPopupTheme.newValue === 'light' ? 'light' : 'dark', false);
     }
-    if (area === 'local' && changes[COPY_SUMMARY_FIELDS_KEY]) {
-      popupState.copySummaryFields = normalizeCopySummaryFields(changes[COPY_SUMMARY_FIELDS_KEY].newValue);
+    if (
+      area === 'local' &&
+      (changes[COPY_SUMMARY_CONFIG_KEY] || changes[COPY_SUMMARY_FIELDS_KEY])
+    ) {
+      popupState.copySummaryConfig = resolveCopySummaryConfigFromStorage({
+        vtCopySummaryConfig:
+          changes[COPY_SUMMARY_CONFIG_KEY]?.newValue ?? popupState.copySummaryConfig,
+        vtCopySummaryFields: changes[COPY_SUMMARY_FIELDS_KEY]?.newValue,
+      });
     }
     if (area === 'local' && changes[SCAN_PRESETS_KEY]) {
       applyPresetMap(changes[SCAN_PRESETS_KEY].newValue);
@@ -246,12 +256,6 @@ function wireEventListeners(): void {
     }
     if (area === 'local' && changes.vtBatchUseAbuse) {
       popupState.batchUseAbuse = changes.vtBatchUseAbuse.newValue !== false;
-    }
-    if (area === 'local' && changes[STORAGE_KEYS.heimdallEnabled]) {
-      const heimdallChange = changes[STORAGE_KEYS.heimdallEnabled];
-      if (heimdallChange) {
-        applyHeimdallSettingFromStorage(isHeimdallEnabled(heimdallChange.newValue));
-      }
     }
     if (area === 'local' && changes[STORAGE_KEYS.newsSourcePrefs]) {
       const newsSourcePrefsChange = changes[STORAGE_KEYS.newsSourcePrefs];
@@ -290,12 +294,6 @@ function wireEventListeners(): void {
       void updateQueueBadge();
       void loadRecentList();
       void loadBatchHistoryList();
-      void storageGet([STORAGE_KEYS.heimdallEnabled]).then((data) => {
-        const nextEnabled = isHeimdallEnabled(data[STORAGE_KEYS.heimdallEnabled]);
-        if (nextEnabled !== getHeimdallEnabled()) {
-          applyHeimdallSettingFromStorage(nextEnabled);
-        }
-      });
       if (popupState.activeTab === 'news' && shouldRefetchFeedOnVisible(popupState.lastNewsFetchAt)) {
         void loadNews(false);
       }

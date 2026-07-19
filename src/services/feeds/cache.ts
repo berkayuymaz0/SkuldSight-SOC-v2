@@ -5,24 +5,40 @@ export const NEWS_FETCH_TIMEOUT_MS = 12_000;
 export const NEWS_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 // Belirtilen sürede yanıt gelmezse iptal edilen HTTP GET isteği yapar.
+// Dış `init.signal` abort olursa AbortError yeniden fırlatılır (timeout ayrı maplenir).
 export async function fetchTextWithTimeout(
   url: string,
   timeoutMs: number,
   init: RequestInit = {},
 ): Promise<string> {
   const controller = new AbortController();
+  const external = init.signal;
+  let abortedByExternal = false;
+  const onExternalAbort = (): void => {
+    abortedByExternal = true;
+    controller.abort();
+  };
+  if (external) {
+    if (external.aborted) {
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
+    external.addEventListener('abort', onExternalAbort, { once: true });
+  }
   const timer = setTimeout(() => {
     controller.abort();
   }, timeoutMs);
   try {
+    const { signal: _ignored, headers: initHeaders, ...restInit } = init;
     const res = await fetch(url, {
       method: 'GET',
       cache: 'no-store',
+      ...restInit,
       signal: controller.signal,
-      ...init,
       headers: {
         Accept: '*/*',
-        ...(init.headers ?? {}),
+        ...(initHeaders ?? {}),
       },
     });
     if (!res.ok) {
@@ -32,11 +48,15 @@ export async function fetchTextWithTimeout(
     return text;
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
+      if (abortedByExternal || external?.aborted) {
+        throw err;
+      }
       throw new Error(`[${url}] timeout`);
     }
     throw err;
   } finally {
     clearTimeout(timer);
+    external?.removeEventListener('abort', onExternalAbort);
   }
 }
 
