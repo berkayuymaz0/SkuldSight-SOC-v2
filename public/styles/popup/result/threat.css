@@ -257,10 +257,6 @@
   max-width: none;
 }
 
-.result-threat-card--vt .result-threat-collapsible-summary {
-  padding-right: 0.5rem;
-}
-
 .result-threat-card--abuse {
   border-color: rgba(185, 28, 28, 0.28);
   background: rgba(127, 29, 29, 0.12);

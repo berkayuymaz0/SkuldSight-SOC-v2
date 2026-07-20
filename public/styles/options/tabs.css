@@ -391,9 +391,9 @@
 }
 
 html[data-theme="light"] .options-tab-wip {
-  color: #b45309;
-  background: rgba(251, 191, 36, 0.16);
-  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(245, 158, 11, 0.14);
+  color: #92400e;
+  border-color: rgba(245, 158, 11, 0.3);
 }
 
 .topbar-actions {
@@ -603,12 +603,6 @@ html[data-theme="light"] .setup-step:hover {
 
 html[data-theme="light"] .integration-quota-hint.is-quota-low {
   color: #b45309;
-}
-
-html[data-theme="light"] .options-tab-wip {
-  background: rgba(245, 158, 11, 0.14);
-  color: #92400e;
-  border-color: rgba(245, 158, 11, 0.3);
 }
 
 html[data-theme="light"] .integration-tab-rail {
