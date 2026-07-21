@@ -4,7 +4,8 @@
 import { t } from '@/i18n';
 import { catalogEntriesForResultCards } from '@/shared/integrations/catalog';
 import { shouldShowPeerCard } from '@/shared/scan/presentation';
-import { ABUSE_DOMINANT_PEER_SCORE } from '@/shared/threat-level';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
+import { peerHasRenderableData } from '@/shared/scan/peer-slot-read';
 import { clearElement } from '@/ui/popup/helpers';
 import { hydrateUiIcons } from '@/shared/ui-icons';
 import { dom } from '@/ui/popup/state';
@@ -13,7 +14,7 @@ import type { ScanResultPayload } from '@/ui/popup/state';
 import { getPeerCardRenderer, type PeerCardRenderer } from './peer-registry';
 import { applySevClassList } from './render-context-shared';
 
-export type MountedPeerSlot = {
+type MountedPeerSlot = {
   id: string;
   details: HTMLDetailsElement;
   pill: HTMLElement;
@@ -28,93 +29,8 @@ let userOpenTouched = false;
 let lastPolicyIocKey = '';
 let lastAppliedPolicySig = '';
 
-function peerSlotStatus(payload: ScanResultPayload, id: string): string | undefined {
-  const slot = payload.peerSlots?.[id];
-  return typeof slot?.status === 'string' ? slot.status : undefined;
-}
-
 function scanIocKey(payload: ScanResultPayload): string {
   return `${String(payload.iocKind || '')}|${String(payload.ioc || '')}`;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string> = {},
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'hidden') {
-      node.hidden = v === 'true' || v === '';
-    } else {
-      node.setAttribute(k, v);
-    }
-  }
-  if (text != null) {
-    node.textContent = text;
-  }
-  return node;
-}
-
-function buildVtBody(body: HTMLElement): void {
-  const head = el('div', { class: 'result-chart-head' });
-  head.appendChild(el('p', { class: 'result-chart-caption' }, t('resultVtEnginesCaption')));
-
-  const reanalyze = el('p', {
-    id: 'result-vt-reanalyze-status',
-    class: 'result-vt-reanalyze-status',
-    'aria-live': 'polite',
-    hidden: 'true',
-  });
-  const freshness = el('p', {
-    id: 'result-vt-freshness',
-    class: 'result-vt-freshness',
-    'aria-live': 'polite',
-    hidden: 'true',
-  });
-
-  const chart = el('div', { id: 'result-chart', class: 'result-chart', hidden: 'true' });
-  const meta = el('div', { class: 'result-chart-meta' });
-  meta.appendChild(
-    el('span', { class: 'result-chart-ratio', id: 'result-chart-ratio', 'aria-live': 'polite' }),
-  );
-  const bar = el('div', {
-    id: 'result-chart-bar',
-    class: 'result-chart-bar',
-    role: 'progressbar',
-    'aria-valuemin': '0',
-    'aria-valuemax': '100',
-    'aria-valuenow': '0',
-  });
-  const legend = el('p', {
-    id: 'result-chart-legend',
-    class: 'result-chart-legend',
-    'aria-hidden': 'true',
-    hidden: 'true',
-  });
-  chart.appendChild(meta);
-  chart.appendChild(bar);
-  chart.appendChild(legend);
-
-  const empty = el(
-    'p',
-    { id: 'result-vt-empty', class: 'result-threat-empty', hidden: 'true' },
-    t('resultVtNoStats'),
-  );
-
-  body.replaceChildren(head, reanalyze, freshness, chart, empty);
-}
-
-function buildAbuseBody(body: HTMLElement): void {
-  const wrap = el('div', { id: 'result-abuse-wrap', class: 'result-abuse-inner' });
-  wrap.appendChild(el('div', { id: 'result-abuse-block', class: 'result-abuse-block' }));
-  body.replaceChildren(wrap);
-}
-
-function buildUsomBody(body: HTMLElement): void {
-  const wrap = el('div', { id: 'result-usom-wrap', class: 'result-usom-inner' });
-  wrap.appendChild(el('div', { id: 'result-usom-block', class: 'result-usom-block' }));
-  body.replaceChildren(wrap);
 }
 
 function buildGenericBody(body: HTMLElement, id: string): void {
@@ -124,36 +40,30 @@ function buildGenericBody(body: HTMLElement, id: string): void {
   body.replaceChildren(root);
 }
 
-function logoLabel(id: string): string {
-  if (id === 'vt') return 'VT';
-  if (id === 'abuse') return 'ABU';
-  if (id === 'usom') return 'USOM';
+function logoLabel(id: string, shortId?: string): string {
+  if (shortId) return shortId.slice(0, 4).toUpperCase();
   return id.slice(0, 3).toUpperCase();
 }
 
-function peerDisplayTitle(id: string): string {
-  if (id === 'vt') return t('resultVtProvider');
-  if (id === 'abuse') return t('abuseBlockTitle');
-  if (id === 'usom') return t('usomBlockTitle');
-  return id;
+function peerDisplayTitle(renderer: PeerCardRenderer): string {
+  if (renderer.displayTitle) {
+    return renderer.displayTitle();
+  }
+  return renderer.id;
 }
 
 function pickDominantPeerId(payload: ScanResultPayload): string | null {
-  const usom = payload.usom as { ok?: boolean; listed?: boolean } | undefined;
-  if (mounted.has('usom') && usom?.ok === true && usom.listed === true) {
-    return 'usom';
-  }
-  if (mounted.has('abuse')) {
-    const abuse = payload.abuseipdb as { ok?: boolean; score?: number } | undefined;
-    const score = abuse?.ok === true && abuse.score != null ? Number(abuse.score) : NaN;
-    if (Number.isFinite(score) && score >= ABUSE_DOMINANT_PEER_SCORE) {
-      return 'abuse';
+  let bestId: string | null = null;
+  let bestScore = -1;
+  for (const id of mounted.keys()) {
+    const renderer = getPeerCardRenderer(id);
+    const score = renderer?.dominanceScore?.(payload);
+    if (typeof score === 'number' && score > bestScore) {
+      bestScore = score;
+      bestId = id;
     }
   }
-  if (mounted.has('vt') && (payload.stats || payload.vtUnavailable)) {
-    return 'vt';
-  }
-  return null;
+  return bestId;
 }
 
 function closeOtherPeers(exceptId: string): void {
@@ -174,7 +84,8 @@ function wireAccordion(slot: MountedPeerSlot): void {
   });
 }
 
-function createShell(id: string): MountedPeerSlot {
+function createShell(renderer: PeerCardRenderer): MountedPeerSlot {
+  const id = renderer.id;
   const details = document.createElement('details');
   details.className = `result-threat-card result-threat-card--${id} result-threat-collapsible`;
   details.dataset.peerId = id;
@@ -198,10 +109,10 @@ function createShell(id: string): MountedPeerSlot {
   const logo = document.createElement('span');
   logo.className = `result-provider-logo result-provider-logo--${id}`;
   logo.setAttribute('aria-hidden', 'true');
-  logo.textContent = logoLabel(id);
+  logo.textContent = logoLabel(id, renderer.shortId);
   const titleEl = document.createElement('span');
   titleEl.className = 'result-provider-title';
-  titleEl.textContent = peerDisplayTitle(id);
+  titleEl.textContent = peerDisplayTitle(renderer);
   brand.appendChild(logo);
   brand.appendChild(titleEl);
   const pill = document.createElement('span');
@@ -255,10 +166,11 @@ function createShell(id: string): MountedPeerSlot {
 
   const body = document.createElement('div');
   body.className = 'result-threat-collapsible-body';
-  if (id === 'vt') buildVtBody(body);
-  else if (id === 'abuse') buildAbuseBody(body);
-  else if (id === 'usom') buildUsomBody(body);
-  else buildGenericBody(body, id);
+  if (renderer.buildBody) {
+    renderer.buildBody(body);
+  } else {
+    buildGenericBody(body, id);
+  }
 
   details.appendChild(summary);
   details.appendChild(body);
@@ -303,27 +215,17 @@ function shouldMountPeer(payload: ScanResultPayload, renderer: PeerCardRenderer)
     return false;
   }
   const status = peerSlotStatus(payload, renderer.id);
+  const pending = isPeerPending(payload, renderer.id);
+  const hasData =
+    renderer.hasData?.(payload) ?? peerHasRenderableData(payload, renderer.id);
+
   if (renderer.id === 'vt') {
-    return !!(payload.stats || payload.vtUnavailable || status === 'ok' || status === 'error');
-  }
-  if (renderer.id === 'abuse') {
-    return shouldShowPeerCard({
-      status,
-      hasData: !!payload.abuseipdb,
-      asyncPeersPending: payload.asyncPeersPending,
-    });
-  }
-  if (renderer.id === 'usom') {
-    return shouldShowPeerCard({
-      status,
-      hasData: !!payload.usom,
-      asyncPeersPending: payload.asyncPeersPending,
-    });
+    return !!(hasData || status === 'ok' || status === 'error' || pending);
   }
   return shouldShowPeerCard({
     status,
-    hasData: !!payload.peerSlots?.[renderer.id],
-    asyncPeersPending: payload.asyncPeersPending,
+    hasData,
+    isPendingPeer: pending,
   });
 }
 
@@ -346,7 +248,7 @@ function resolveWantedRenderers(payload: ScanResultPayload): PeerCardRenderer[] 
 }
 
 /**
- * En fazla bir peer otomatik açık (USOM listed > Abuse≥25 > VT).
+ * En fazla bir peer otomatik açık (registry dominanceScore).
  * Kullanıcı açtıysa zorlamaz; yeni IoC veya yeni peer setinde yeniden uygular.
  */
 export function applyDominantPeerOpenPolicy(payload: ScanResultPayload): void {
@@ -411,13 +313,13 @@ export function mountPeerSlots(payload: ScanResultPayload): void {
   wanted.forEach((renderer, index) => {
     let slot = mounted.get(renderer.id);
     if (!slot) {
-      slot = createShell(renderer.id);
+      slot = createShell(renderer);
       mounted.set(renderer.id, slot);
       structureChanged = true;
     } else {
       const titleEl = slot.details.querySelector('.result-provider-title');
       if (titleEl) {
-        titleEl.textContent = peerDisplayTitle(renderer.id);
+        titleEl.textContent = peerDisplayTitle(renderer);
       }
     }
     applySevClassList(slot.details, renderer.chipLevel?.(payload) ?? 'neutral');

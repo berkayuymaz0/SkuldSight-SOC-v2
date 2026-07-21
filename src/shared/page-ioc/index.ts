@@ -18,3 +18,5 @@ export {
   type ContentIocDensity,
   type ContentIocKinds,
 } from './prefs';
+
+export { collectIocRanges, textMayContainIoc } from './extract';

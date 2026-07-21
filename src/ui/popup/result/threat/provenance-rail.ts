@@ -2,6 +2,7 @@
 
 import { t } from '@/i18n';
 import { catalogEntriesForResultCards } from '@/shared/integrations/catalog';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { clearElement } from '@/ui/popup/helpers';
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
@@ -11,11 +12,6 @@ import { getMountedPeerIds, openPeerSlot } from './peer-shell';
 import { normalizeUiThreatLevel, threatLabelFromLevel } from './render-context-shared';
 
 let lastRailSignature = '';
-
-function peerStatus(payload: ScanResultPayload, id: string): string | undefined {
-  const slot = payload.peerSlots?.[id];
-  return typeof slot?.status === 'string' ? slot.status : undefined;
-}
 
 function statusTone(status: string | undefined, pending: boolean): 'ok' | 'error' | 'pending' {
   if (status === 'error') return 'error';
@@ -30,7 +26,13 @@ function statusLabel(tone: 'ok' | 'error' | 'pending'): string {
 }
 
 function railChipSignature(
-  renderers: Array<{ id: string; shortId: string; chipLevel?: (p: ScanResultPayload) => string | undefined; chipSummary: (p: ScanResultPayload) => string; isHostile?: (p: ScanResultPayload) => boolean }>,
+  renderers: Array<{
+    id: string;
+    shortId: string;
+    chipLevel?: (p: ScanResultPayload) => string | undefined;
+    chipSummary: (p: ScanResultPayload) => string;
+    isHostile?: (p: ScanResultPayload) => boolean;
+  }>,
   payload: ScanResultPayload,
 ): { sig: string; corroborated: boolean } {
   let hostile = 0;
@@ -39,10 +41,8 @@ function railChipSignature(
     if (r.isHostile?.(payload)) {
       hostile += 1;
     }
-    const status = peerStatus(payload, r.id);
-    const pending =
-      (status === 'pending' || (payload.asyncPeersPending === true && r.id === 'usom' && !payload.usom)) &&
-      status !== 'disabled';
+    const status = peerSlotStatus(payload, r.id);
+    const pending = isPeerPending(payload, r.id) && status !== 'disabled';
     const tone = statusTone(status, pending);
     const level = normalizeUiThreatLevel(r.chipLevel?.(payload));
     const summary = r.chipSummary(payload);
@@ -84,10 +84,8 @@ export function renderProvenanceRail(payload: ScanResultPayload): void {
   rail.setAttribute('aria-label', t('resultProvenanceAria'));
 
   for (const r of renderers) {
-    const status = peerStatus(payload, r.id);
-    const pending =
-      (status === 'pending' || (payload.asyncPeersPending === true && r.id === 'usom' && !payload.usom)) &&
-      status !== 'disabled';
+    const status = peerSlotStatus(payload, r.id);
+    const pending = isPeerPending(payload, r.id) && status !== 'disabled';
     const tone = statusTone(status, pending);
     const level = normalizeUiThreatLevel(r.chipLevel?.(payload));
     const summary = r.chipSummary(payload);
@@ -151,8 +149,7 @@ export function renderTrustHint(payload: ScanResultPayload): void {
   const pending: string[] = [];
   for (const id of mounted) {
     const r = getPeerCardRenderer(id);
-    const status = peerStatus(payload, id);
-    if (status === 'pending' || (payload.asyncPeersPending && id === 'usom' && !payload.usom)) {
+    if (isPeerPending(payload, id)) {
       pending.push(r?.shortId || id.toUpperCase());
     }
   }
@@ -199,8 +196,7 @@ export function buildResultLiveAnnounce(payload: ScanResultPayload): string {
   const pending: string[] = [];
   for (const id of getMountedPeerIds()) {
     const r = getPeerCardRenderer(id);
-    const status = peerStatus(payload, id);
-    if (status === 'pending' || (payload.asyncPeersPending && id === 'usom' && !payload.usom)) {
+    if (isPeerPending(payload, id)) {
       pending.push(r?.shortId || id.toUpperCase());
     }
   }

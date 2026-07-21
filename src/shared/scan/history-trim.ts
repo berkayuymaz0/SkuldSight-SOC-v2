@@ -5,14 +5,16 @@ import {
   MAX_HISTORY_MITRE_IDS,
   MAX_HISTORY_REL_ITEMS,
   MAX_HISTORY_REL_STR,
-} from './types';
+  type AbuseHistorySummary,
+  type RecentHistoryItem,
+  type RelPreviewItem,
+  type ScanPayload,
+  type UsomPayloadSummary,
+} from '@/shared/scan/legacy-payload';
 import type {
-  AbuseHistorySummary,
-  RecentHistoryItem,
-  RelPreviewItem,
-  ScanPayload,
-  UsomPayloadSummary,
-} from './types';
+  ScanPresentationCardView,
+  ScanPresentationView,
+} from '@/shared/scan/presentation';
 
 // Relationship preview öğelerini geçmiş limitlerine göre kısaltır.
 function trimRelPreviewItems(items: RelPreviewItem[]): RelPreviewItem[] {
@@ -153,6 +155,93 @@ export function trimUsomForHistory(usom: unknown): UsomPayloadSummary | null {
   };
 }
 
+function asRecord(v: unknown): Record<string, unknown> | undefined {
+  if (v && typeof v === 'object' && !Array.isArray(v)) {
+    return v as Record<string, unknown>;
+  }
+  return undefined;
+}
+
+/** Slim presentation for recent history — drop legacy/byIntegration and heavy detail. */
+export function trimPresentationForHistory(
+  presentation: ScanPresentationView | null | undefined,
+): ScanPresentationView | null {
+  if (!presentation?.cards?.length) {
+    return null;
+  }
+  const cards: ScanPresentationCardView[] = presentation.cards.map((card) => {
+    const out: ScanPresentationCardView = {
+      id: String(card.id || ''),
+      status: card.status,
+      detail: null,
+    };
+    if (card.signals && typeof card.signals === 'object') {
+      out.signals = { ...card.signals };
+    }
+    if (card.error) {
+      out.error = String(card.error).slice(0, 120);
+    }
+    if (card.errorKey) {
+      out.errorKey = String(card.errorKey).slice(0, 80);
+    }
+
+    if (card.id === 'abuse') {
+      const detail = asRecord(card.detail);
+      const abuseRaw = detail?.abuseipdb ?? detail;
+      const abuseHist = trimAbuseForHistory(abuseRaw);
+      if (abuseHist) {
+        out.detail = { abuseipdb: abuseHist };
+      }
+    } else if (card.id === 'usom') {
+      const detail = asRecord(card.detail);
+      const usomRaw = detail?.usom ?? detail;
+      const usomHist = trimUsomForHistory(usomRaw);
+      if (usomHist) {
+        out.detail = { usom: usomHist };
+      }
+    } else if (card.id === 'vt') {
+      const detail = asRecord(card.detail);
+      if (detail) {
+        const slim: Record<string, unknown> = {};
+        if (detail.stats && typeof detail.stats === 'object') {
+          slim.stats = detail.stats;
+        }
+        if (detail.threatLevelVt) {
+          slim.threatLevelVt = detail.threatLevelVt;
+        }
+        if (detail.threatLevel) {
+          slim.threatLevel = detail.threatLevel;
+        }
+        if (detail.vtUnavailable === true) {
+          slim.vtUnavailable = true;
+        }
+        if (detail.permalink) {
+          slim.permalink = String(detail.permalink).slice(0, 512);
+        }
+        out.detail = Object.keys(slim).length ? slim : null;
+      }
+    }
+    return out;
+  });
+
+  const view: ScanPresentationView = {
+    ioc: String(presentation.ioc || '').slice(0, 2048),
+    iocKind: String(presentation.iocKind || ''),
+    ok: presentation.ok !== false,
+    cards,
+  };
+  if (presentation.aggregateThreat) {
+    view.aggregateThreat = String(presentation.aggregateThreat);
+  }
+  if (presentation.error) {
+    view.error = String(presentation.error).slice(0, 120);
+  }
+  if (presentation.errorKey) {
+    view.errorKey = String(presentation.errorKey).slice(0, 80);
+  }
+  return view;
+}
+
 // Kırpılmış tarama payload'undan zaman damgalı geçmiş kaydı oluşturur.
 export function buildRecentHistoryItem(payload: ScanPayload | null | undefined): RecentHistoryItem | null {
   if (!payload || !payload.ok) {
@@ -236,6 +325,13 @@ export function buildRecentHistoryItem(payload: ScanPayload | null | undefined):
   }
   if (trimmed.vtUnavailable) {
     item.vtUnavailable = true;
+  }
+  const presentation = trimPresentationForHistory(
+    (payload as ScanPayload & { presentation?: ScanPresentationView }).presentation ??
+      trimmed.presentation,
+  );
+  if (presentation) {
+    item.presentation = presentation;
   }
   return item;
 }

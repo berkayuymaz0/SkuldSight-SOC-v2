@@ -1,5 +1,5 @@
 // PeerLookupData envelope → legacy flat ScanPayload alanları (Chrome-free).
-// services legacy.ts / presentation / popup peer-lookup tek kaynak kullanır.
+// presentation / plugins / popup peer-lookup tek kaynak kullanır.
 
 import { unwrapPeerData, type PeerLookupData } from '@/shared/integrations/peer-data';
 

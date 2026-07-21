@@ -33,11 +33,19 @@ export function formatEnabledMapForCacheKey(enabledMap?: Record<string, boolean>
     .join(',');
 }
 
+/**
+ * Async-inclusion / phase completeness bit:
+ * - `1`: sonuç async peer'ları içerir (streaming final veya Phase B sonrası)
+ * - `0`: sync-only (Phase A; batch / reanalyze)
+ */
+export function asyncInclusionForCacheKey(opts: Pick<ScanOptions, 'skipAsyncPeers'>): '0' | '1' {
+  return opts.skipAsyncPeers ? '0' : '1';
+}
+
 export function buildScanCacheKey(
   detected: DetectedIoc,
   presetProfile: ScanPresetKind | null,
   opts: ScanOptions,
-  _heimdallEnabled = false,
   enabledMap?: Record<string, boolean>,
 ): string {
   return [
@@ -48,6 +56,7 @@ export function buildScanCacheKey(
     formatSkipIdsForCacheKey(opts.skipIntegrationIds),
     opts.skipPolling ? '1' : '0',
     formatEnabledMapForCacheKey(enabledMap),
+    asyncInclusionForCacheKey(opts),
   ].join('|');
 }
 

@@ -123,11 +123,18 @@ export function showPendingContextScan(row: { ioc?: string; payload?: ScanResult
     collapseScanInput();
   }
 }
-/** Bekleyen context taramasını UI'da gösterir ve storage kaydını tüketerek siler. */
+/** Bekleyen context taramasını UI'da gösterir; final ise storage kaydını tüketerek siler. */
 export function consumePendingContextScan(row: { payload?: ScanResultPayload }): void {
   if (!row?.payload) {
     return;
   }
   showPendingContextScan(row);
-  void storageRemove(CONTEXT_SCAN_RESULT_KEY);
+  const payload = row.payload;
+  const stillPending =
+    payload.asyncPeersPending === true ||
+    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.length > 0);
+  // Partial streaming güncellemelerinde kaydı tut — sonraki peer sonuçları gelsin
+  if (!stillPending) {
+    void storageRemove(CONTEXT_SCAN_RESULT_KEY);
+  }
 }

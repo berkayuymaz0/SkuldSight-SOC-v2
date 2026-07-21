@@ -32,7 +32,7 @@ flowchart TD
 |--------|---------------|-------|
 | `entrypoints/` | `ui/`, `background/`, `content/` bootstrap | Doğrudan `services/` |
 | `ui/` | `messaging/`, `i18n/`, `shared/` (`storage-gateway`, `storage-keys`), `core/schemas` (tip only) | `services/`, `background/` |
-| `content/` | `content/send-to-background.ts`, `shared/`, `core/ioc/` (tip only) | `@/messaging/*`, `services/`, API key modülleri |
+| `content/` | `content/send-to-background.ts`, `shared/` (runtime: `page-ioc`, content-settings guard), `core/ioc/` (tip only) | `@/messaging/*`, `services/`, API key modülleri; `core/ioc` / `core/schemas` value import |
 | `background/` | `services/`, `messaging/`, `core/` | `ui/` |
 | `services/` | `core/`, `messaging/`, `shared/` (utils) | `ui/`, `content/` |
 | `core/` | Yalnızca npm / diğer `core/` | Chrome API, `ui/`, `services/` |

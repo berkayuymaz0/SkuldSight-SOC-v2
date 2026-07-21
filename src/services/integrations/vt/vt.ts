@@ -1,14 +1,12 @@
 // VirusTotal v3 API istemcisi: anahtar yönetimi, kota, analiz poll ve throttle'lı fetch.
 
 import { sleep } from '@/services/http-client';
-import { integrationRequest } from '@/services/integrations/http';
-import { storageGet, storageSet } from '@/services/storage';
-import { isApiKeyExpired } from '@/shared/core';
+import { integrationRequest, type IntegrationRequestResult } from '@/services/integrations/http';
+import { getStoredApiKeyState, storageGet, storageSet } from '@/services/storage';
+import { VT_USER_HANDLE } from '@/shared/storage-keys';
 
 export const VT_API = 'https://www.virustotal.com/api/v3';
-
-const VT_API_KEY = 'vtApiKey';
-const VT_API_KEY_SAVED_AT = 'vtApiKeySavedAt';
+const VT_USERS_ME = `${VT_API}/users/me`;
 
 export const VT_ANALYSIS_POLL_MAX = 8;
 export const VT_ANALYSIS_POLL_INTERVAL_MS = 20_000;
@@ -67,43 +65,57 @@ export interface VtFetchMeta {
   iocKind?: string;
 }
 
-interface StoredKeyResult {
-  key: string;
-  isExpired: boolean;
+async function readCachedVtUserHandle(): Promise<string> {
+  const data = await storageGet([VT_USER_HANDLE]);
+  return String(data[VT_USER_HANDLE] ?? '').trim();
 }
 
-// Storage'daki VT API anahtarını okur; 14 günlük süre dolmuşsa expired işaretler.
-async function getStoredKeyWithExpiry(
-  keyName: string,
-  savedAtName: string,
-): Promise<StoredKeyResult> {
-  const data = await storageGet([keyName, savedAtName]);
-  const key = String(data[keyName] ?? '').trim();
-  const savedAt = Number(data[savedAtName]);
-  const expired = !!(key && Number.isFinite(savedAt) && savedAt > 0 && isApiKeyExpired(savedAt));
-  return { key, isExpired: expired };
+async function writeCachedVtUserHandle(handle: string): Promise<void> {
+  await storageSet({ [VT_USER_HANDLE]: handle });
 }
 
-// Kayıtlı API anahtarını ve kayıt zaman damgasını storage'dan temizler.
-async function clearStoredKey(keyName: string, savedAtName: string): Promise<void> {
-  await storageSet({ [keyName]: '', [savedAtName]: 0 });
+function vtUserUrl(userSegment: string, suffix = ''): string {
+  if (userSegment === 'me') {
+    return `${VT_USERS_ME}${suffix}`;
+  }
+  return `${VT_API}/users/${encodeURIComponent(userSegment)}${suffix}`;
+}
+
+async function vtUserGet<T>(
+  key: string,
+  userSegment: string,
+  suffix = '',
+  opts?: { useThrottle?: boolean },
+): Promise<IntegrationRequestResult<T>> {
+  return integrationRequest<T>({
+    id: 'vt',
+    url: vtUserUrl(userSegment, suffix),
+    method: 'GET',
+    authHeader: { name: 'x-apikey', value: key },
+    // Auth probe may bypass; quotas/handle share the VT scan budget.
+    useThrottle: opts?.useThrottle !== false,
+  });
+}
+
+function isVtCommunityHandle(candidate: string, apiKey: string): boolean {
+  const id = candidate.trim();
+  if (!id || id === 'me' || id === apiKey) {
+    return false;
+  }
+  // VT API anahtarları genelde 64+ karakter; handle kısa alfanumerik string.
+  return id.length < 48;
 }
 
 // VT anahtarı yapılandırılmış ve süresi dolmamış mı diye kontrol eder (throw etmez).
 export async function hasVtApiKey(): Promise<boolean> {
-  const stored = await getStoredKeyWithExpiry(VT_API_KEY, VT_API_KEY_SAVED_AT);
-  if (stored.isExpired) {
-    await clearStoredKey(VT_API_KEY, VT_API_KEY_SAVED_AT);
-    return false;
-  }
-  return !!stored.key;
+  const vt = await getStoredApiKeyState('vt');
+  return !!vt.key;
 }
 
 // Geçerli VT API anahtarını döner; eksik veya süresi dolmuşsa i18n anahtarlı hata fırlatır.
 export async function getApiKey(): Promise<string> {
-  const stored = await getStoredKeyWithExpiry(VT_API_KEY, VT_API_KEY_SAVED_AT);
-  if (stored.isExpired) {
-    await clearStoredKey(VT_API_KEY, VT_API_KEY_SAVED_AT);
+  const vt = await getStoredApiKeyState('vt');
+  if (vt.expired) {
     const expiredErr = new Error(
       'VirusTotal API key expired (14 days). Set a new key in options.',
     ) as VtApiError;
@@ -111,7 +123,7 @@ export async function getApiKey(): Promise<string> {
     expiredErr.errorVars = {};
     throw expiredErr;
   }
-  if (!stored.key) {
+  if (!vt.key) {
     const missingErr = new Error(
       'Configure your VirusTotal API key in extension options.',
     ) as VtApiError;
@@ -119,7 +131,7 @@ export async function getApiKey(): Promise<string> {
     missingErr.errorVars = {};
     throw missingErr;
   }
-  return stored.key;
+  return vt.key;
 }
 
 // VT HTTP hata gövdesinden error.code ve error.message alanlarını ayıklar.
@@ -200,90 +212,198 @@ function parseQuotaBucket(bucket: unknown): VtQuotaBucket | null {
   };
 }
 
-// GET /users/me ile anahtar geçerliliğini test eder; tarama kuyruğu ve throttle kullanmaz.
-// API anahtarı yalnızca x-apikey header'ında taşınır (URL path'te değil).
+interface VtUserResource {
+  id?: string;
+  attributes?: {
+    username?: string;
+    first_name?: string;
+    last_name?: string;
+    quotas?: {
+      api_requests_daily?: unknown;
+      api_requests_monthly?: unknown;
+    };
+  };
+}
+
+interface VtOverallQuotasPayload {
+  api_requests_daily?: unknown;
+  api_requests_monthly?: unknown;
+}
+
+function extractVtQuotaBuckets(source: VtOverallQuotasPayload | undefined): {
+  daily: VtQuotaBucket | null;
+  monthly: VtQuotaBucket | null;
+} {
+  return {
+    daily: parseQuotaBucket(source?.api_requests_daily),
+    monthly: parseQuotaBucket(source?.api_requests_monthly),
+  };
+}
+
+function hasVtQuotaBuckets(
+  buckets: { daily: VtQuotaBucket | null; monthly: VtQuotaBucket | null },
+): boolean {
+  return !!(buckets.daily || buckets.monthly);
+}
+
+// VT user yanıtından gösterilecek etiketi üretir (handle > username > ad soyad).
+function formatVtUserLabel(user: VtUserResource | undefined): string {
+  if (!user) {
+    return '';
+  }
+  const id = String(user.id ?? '').trim();
+  if (id && id !== 'me') {
+    return id;
+  }
+  const attrs = user.attributes;
+  const username = String(attrs?.username ?? '').trim();
+  if (username) {
+    return username;
+  }
+  const first = String(attrs?.first_name ?? '').trim();
+  const last = String(attrs?.last_name ?? '').trim();
+  const full = [first, last].filter(Boolean).join(' ');
+  return full || first;
+}
+
+// VT community handle'ını önbellekten veya /users/me kimliğinden çözer.
+// Secret asla URL path'ine yazılmaz (yalnızca x-apikey header).
+async function resolveVtUserHandle(
+  key: string,
+  meUser?: VtUserResource,
+  opts?: { canCache?: boolean },
+): Promise<string> {
+  const canCache = opts?.canCache !== false;
+
+  if (canCache) {
+    const cached = await readCachedVtUserHandle();
+    if (cached) {
+      return cached;
+    }
+  }
+
+  const fromMeId = meUser?.id ? String(meUser.id).trim() : '';
+  if (isVtCommunityHandle(fromMeId, key)) {
+    if (canCache) {
+      await writeCachedVtUserHandle(fromMeId);
+    }
+    return fromMeId;
+  }
+
+  return '';
+}
+
+async function fetchOverallQuotaBuckets(
+  key: string,
+  userSegment: string,
+): Promise<{ daily: VtQuotaBucket | null; monthly: VtQuotaBucket | null } | null> {
+  const res = await vtUserGet<{ data?: VtOverallQuotasPayload }>(
+    key,
+    userSegment,
+    '/overall_quotas',
+  );
+  if (res.status === 401) {
+    return null;
+  }
+  if (!res.ok || !res.data?.data) {
+    return null;
+  }
+  const buckets = extractVtQuotaBuckets(res.data.data);
+  return hasVtQuotaBuckets(buckets) ? buckets : null;
+}
+
+// GET /users/me ile anahtar geçerliliğini test eder; handle önbellekten veya güvenli çözümle gelir.
 export async function testVtApiConnection(
   overrideKey?: string,
 ): Promise<VtConnectionTestResult> {
   let key = String(overrideKey ?? '').trim();
+  let canCache = true;
   if (!key) {
-    const stored = await getStoredKeyWithExpiry(VT_API_KEY, VT_API_KEY_SAVED_AT);
-    key = stored.key;
-    if (stored.isExpired) {
-      await clearStoredKey(VT_API_KEY, VT_API_KEY_SAVED_AT);
+    const vt = await getStoredApiKeyState('vt');
+    key = vt.key;
+    if (vt.expired || !key) {
       return { ok: false, error: 'no_api_key' };
     }
+  } else {
+    const stored = await getStoredApiKeyState('vt');
+    canCache = stored.key === key;
   }
   if (!key) {
     return { ok: false, error: 'no_api_key' };
   }
-  const { ok, status, text, data } = await integrationRequest<{
-    data?: { attributes?: { username?: string; first_name?: string } };
-  }>({
-    id: 'vt',
-    url: `${VT_API}/users/me`,
-    method: 'GET',
-    authHeader: { name: 'x-apikey', value: key },
+  const me = await vtUserGet<{ data?: VtUserResource }>(key, 'me', '', {
     useThrottle: false,
   });
-  if (status === 401 || status === 403) {
+  if (me.status === 401 || me.status === 403) {
     return { ok: false, error: 'unauthorized' };
   }
-  if (!ok) {
+  if (!me.ok) {
     return {
       ok: false,
-      error: `http_${status}`,
-      detail: text ? text.slice(0, 300) : '',
+      error: `http_${me.status}`,
+      detail: me.text ? me.text.slice(0, 300) : '',
     };
   }
-  if (!data) {
+  if (!me.data) {
     return { ok: false, error: 'bad_json' };
   }
-  const attrs = data?.data?.attributes;
-  const username = attrs && (attrs.username || attrs.first_name || '');
-  return { ok: true, username: String(username || '').trim() };
+  const meUser = me.data.data;
+  const handle = await resolveVtUserHandle(key, meUser, { canCache });
+  const username = handle || formatVtUserLabel(meUser);
+  return { ok: true, username };
 }
 
 // Günlük ve aylık VT API kota kullanımını sorgular (ayarlar ekranı için).
+// Yalnızca header auth + /users/me veya cached community handle — key asla path'te yok.
 export async function fetchVtQuotas(overrideKey?: string): Promise<VtQuotasResult> {
   let key = String(overrideKey ?? '').trim();
+  let canCache = true;
   if (!key) {
-    const stored = await getStoredKeyWithExpiry(VT_API_KEY, VT_API_KEY_SAVED_AT);
-    key = stored.key;
-    if (stored.isExpired || !key) {
+    const vt = await getStoredApiKeyState('vt');
+    key = vt.key;
+    if (vt.expired || !key) {
       return { ok: false, error: 'no_api_key' };
     }
+  } else {
+    const stored = await getStoredApiKeyState('vt');
+    canCache = stored.key === key;
   }
-  const { ok, status, text, data } = await integrationRequest<{
-    data?: {
-      attributes?: {
-        api_requests_daily?: unknown;
-        api_requests_monthly?: unknown;
-      };
-    };
-  }>({
-    id: 'vt',
-    url: `${VT_API}/users/me/overall_quotas`,
-    method: 'GET',
-    authHeader: { name: 'x-apikey', value: key },
+
+  const cachedHandle = canCache ? await readCachedVtUserHandle() : '';
+  const secureSegments = cachedHandle ? [cachedHandle, 'me'] : ['me'];
+
+  for (const segment of secureSegments) {
+    const buckets = await fetchOverallQuotaBuckets(key, segment);
+    if (buckets) {
+      return { ok: true, ...buckets, fetchedAt: Date.now() };
+    }
+  }
+
+  const me = await vtUserGet<{ data?: VtUserResource }>(key, 'me', '', {
     useThrottle: false,
   });
-  if (status === 401 || status === 403) {
+  if (me.status === 401) {
     return { ok: false, error: 'unauthorized' };
   }
-  if (!ok) {
-    return { ok: false, error: `http_${status}`, detail: text ? text.slice(0, 200) : '' };
+  if (me.ok && me.data?.data?.attributes?.quotas) {
+    const buckets = extractVtQuotaBuckets(me.data.data.attributes.quotas);
+    if (hasVtQuotaBuckets(buckets)) {
+      return { ok: true, ...buckets, fetchedAt: Date.now() };
+    }
   }
-  if (!data) {
-    return { ok: false, error: 'bad_json' };
+
+  const handle = await resolveVtUserHandle(key, me.data?.data, { canCache });
+  if (handle && !secureSegments.includes(handle)) {
+    const buckets = await fetchOverallQuotaBuckets(key, handle);
+    if (buckets) {
+      return { ok: true, ...buckets, fetchedAt: Date.now() };
+    }
   }
-  const attrs = data?.data?.attributes;
-  return {
-    ok: true,
-    daily: parseQuotaBucket(attrs?.api_requests_daily),
-    monthly: parseQuotaBucket(attrs?.api_requests_monthly),
-    fetchedAt: Date.now(),
-  };
+
+  if (me.status === 403) {
+    return { ok: false, error: 'unauthorized' };
+  }
+  return { ok: false, error: 'quota_unavailable' };
 }
 
 // Analiz job'ının completed olmasını belirli aralıklarla bekler; her poll bir kota birimi tüketir.

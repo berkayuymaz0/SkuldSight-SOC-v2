@@ -2,6 +2,10 @@
 
 import { INTEGRATION_CATALOG } from '@/shared/integrations/catalog';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
+import {
+  OPTIONS_ACTIVE_TAB_KEY,
+  OPTIONS_INTEGRATION_TAB_KEY,
+} from '@/shared/storage-keys';
 
 import { confirmDiscardUnsavedChanges } from './form-dirty';
 import { updateIntegrationTabBadge } from './integration-status';
@@ -10,8 +14,7 @@ export type OptionsTabId = 'analytics' | 'integrations' | 'general' | 'copy-summ
 /** Catalog optionsTabId — DOM paneli olanlar runtime'da doğrulanır. */
 export type IntegrationTabId = string;
 
-export const OPTIONS_ACTIVE_TAB_KEY = 'vtOptionsActiveTab';
-export const OPTIONS_INTEGRATION_TAB_KEY = 'vtOptionsIntegrationTab';
+export { OPTIONS_ACTIVE_TAB_KEY, OPTIONS_INTEGRATION_TAB_KEY };
 
 const VALID_TABS: OptionsTabId[] = [
   'analytics',

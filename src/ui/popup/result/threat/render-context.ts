@@ -3,6 +3,8 @@
 import { t } from '@/i18n';
 
 import { vtThreatFromStats } from '@/shared/threat-level';
+import { resolveAbuseDetail, resolveVtStats } from '@/shared/scan/peer-slot-read';
+import { isPeerPending } from '@/shared/scan/peer-status';
 
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
@@ -25,6 +27,7 @@ import {
 } from './render-context-shared';
 import {
   applyDominantPeerOpenPolicy,
+  getMountedPeerIds,
   mountPeerSlots,
 } from './peer-shell';
 import {
@@ -50,12 +53,12 @@ function updateHybridVerdict(payload: ScanResultPayload): void {
   dom.resultVerdict.className = `result-verdict is-${combined}`;
   if (payload.iocKind === 'ip') {
     dom.resultVerdict.textContent = threatLabelFromLevel(combined);
-    const abuse = payload.abuseipdb;
+    const abuse = resolveAbuseDetail(payload);
     if (payload.vtUnavailable) {
       setProviderPill(dom.resultVtPill, t('vtNotConfiguredShort'), 'neutral');
     } else {
       const vtLevel = normalizeUiThreatLevel(
-        payload.threatLevelVt || vtThreatFromStats(payload.stats),
+        payload.threatLevelVt || vtThreatFromStats(resolveVtStats(payload)),
       );
       setProviderPill(dom.resultVtPill, threatLabelFromLevel(vtLevel), vtLevel);
     }
@@ -118,12 +121,12 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
     dom.resultVtInlineSummary.textContent = t('vtNotConfiguredShort');
     return;
   }
-  const totals = engineTotals(payload.stats);
+  const totals = engineTotals(resolveVtStats(payload));
   if (totals.sum <= 0) {
     dom.resultVtInlineSummary.textContent = t('resultVtNoStats');
     return;
   }
-  const vtLevel = payload.threatLevelVt || vtThreatFromStats(payload.stats);
+  const vtLevel = payload.threatLevelVt || vtThreatFromStats(resolveVtStats(payload));
   dom.resultVtInlineSummary.textContent = `${t('chartRatioLine', { d: totals.detected, sum: totals.sum })} · ${threatLabelFromLevel(vtLevel)}`;
 }
 
@@ -222,7 +225,7 @@ export function renderThreatDashboard(payload: ScanResultPayload): void {
   mountPeerSlots(payload);
   renderPeerThreatCards(payload);
   syncVtReanalyzeButton(payload);
-  const hasVt = renderResultChart(payload.stats, payload);
+  const hasVt = renderResultChart(resolveVtStats(payload), payload);
   const hasVtPanel = hasVt || !!payload.vtUnavailable;
   const hasAbuseData = shouldShowAbuseCard(payload);
   const hasUsomPanel = showUsom;
@@ -238,7 +241,14 @@ export function renderThreatDashboard(payload: ScanResultPayload): void {
   }
   const host = dom.resultPeerSlots || dom.resultThreatDashboard;
   if (host) {
-    host.hidden = !hasVtPanel && !hasAbuseData && !hasUsomPanel;
+    const hasPendingPeer =
+      getMountedPeerIds().length > 0 ||
+      isPeerPending(payload, 'vt') ||
+      isPeerPending(payload, 'abuse') ||
+      isPeerPending(payload, 'usom') ||
+      (Array.isArray(payload.pendingPeers) && payload.pendingPeers.length > 0) ||
+      payload.asyncPeersPending === true;
+    host.hidden = !hasVtPanel && !hasAbuseData && !hasUsomPanel && !hasPendingPeer;
     host.classList.toggle('is-usom-scan', showUsom);
   }
   updateHybridVerdict(payload);

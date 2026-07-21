@@ -1,8 +1,9 @@
-// Scan cache — Heimdall flag, skip ids, enable map segment ve temizleme.
+// Scan cache — async-inclusion bit, skip ids, enable map segment ve temizleme.
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  asyncInclusionForCacheKey,
   buildScanCacheKey,
   clearScanCache,
   formatEnabledMapForCacheKey,
@@ -16,18 +17,22 @@ describe('scan cache', () => {
     clearScanCache();
   });
 
-  it('buildScanCacheKey ignores Heimdall flag (feature force-off)', () => {
+  it('buildScanCacheKey differs by async-inclusion / skipAsyncPeers', () => {
     const detected = { kind: 'domain' as const, value: 'example.com' };
-    const offKey = buildScanCacheKey(detected, null, {}, false);
-    const onKey = buildScanCacheKey(detected, null, {}, true);
-    expect(offKey).toBe(onKey);
+    const full = buildScanCacheKey(detected, null, {});
+    const syncOnly = buildScanCacheKey(detected, null, { skipAsyncPeers: true });
+    expect(full).not.toBe(syncOnly);
+    expect(asyncInclusionForCacheKey({})).toBe('1');
+    expect(asyncInclusionForCacheKey({ skipAsyncPeers: true })).toBe('0');
+    expect(full.endsWith('|1')).toBe(true);
+    expect(syncOnly.endsWith('|0')).toBe(true);
   });
 
   it('buildScanCacheKey differs when skipIntegrationIds change', () => {
     const detected = { kind: 'ip' as const, value: '8.8.8.8' };
-    const none = buildScanCacheKey(detected, null, {}, false);
-    const skipAbuse = buildScanCacheKey(detected, null, { skipIntegrationIds: ['abuse'] }, false);
-    const skipVt = buildScanCacheKey(detected, null, { skipIntegrationIds: ['vt'] }, false);
+    const none = buildScanCacheKey(detected, null, {});
+    const skipAbuse = buildScanCacheKey(detected, null, { skipIntegrationIds: ['abuse'] });
+    const skipVt = buildScanCacheKey(detected, null, { skipIntegrationIds: ['vt'] });
     expect(none).not.toBe(skipAbuse);
     expect(skipAbuse).not.toBe(skipVt);
     expect(formatSkipIdsForCacheKey(['abuse', 'vt'])).toBe('abuse,vt');
@@ -36,12 +41,12 @@ describe('scan cache', () => {
 
   it('buildScanCacheKey differs when enabled map changes', () => {
     const detected = { kind: 'domain' as const, value: 'example.com' };
-    const allOn = buildScanCacheKey(detected, null, {}, false, {
+    const allOn = buildScanCacheKey(detected, null, {}, {
       vt: true,
       abuse: true,
       usom: true,
     });
-    const usomOff = buildScanCacheKey(detected, null, {}, false, {
+    const usomOff = buildScanCacheKey(detected, null, {}, {
       vt: true,
       abuse: true,
       usom: false,
@@ -54,7 +59,7 @@ describe('scan cache', () => {
 
   it('clearScanCache removes cached scan results', () => {
     const detected = { kind: 'domain' as const, value: 'cached.example' };
-    const key = buildScanCacheKey(detected, null, {}, true);
+    const key = buildScanCacheKey(detected, null, { skipAsyncPeers: true });
     setCachedScanResult(key, {
       ok: true,
       ioc: 'cached.example',

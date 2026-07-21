@@ -2,6 +2,8 @@
 
 export const USOM_ADDRESS_INDEX_URL = 'https://siberguvenlik.gov.tr/api/address/index';
 export const USOM_ADDRESS_PORTAL_URL = 'https://siberguvenlik.gov.tr/zararli-baglantilar';
+/** Shared trim limit for USOM description fields (feed + peer lookup). */
+export const USOM_DESC_MAX_LEN = 2000;
 
 // USOM zararlı bağlantı kaydı detay sayfası URL'si üretir.
 export function usomAddressDetailUrl(id: number): string {

@@ -17,6 +17,7 @@ export interface ScanPresentationCardView {
   detail: unknown;
   error?: string;
   errorKey?: string;
+  errorVars?: Record<string, string | number>;
 }
 
 /** Port / popup / content sunum modeli (legacy flat ayrı). */
@@ -28,13 +29,17 @@ export interface ScanPresentationView {
   cards: ScanPresentationCardView[];
   error?: string;
   errorKey?: string;
+  errorVars?: Record<string, string | number>;
 }
 
 /** Peer kart görünürlüğü — disabled/skipped gizle; veri / pending / ok|error göster. */
 export function shouldShowPeerCard(opts: {
   status?: string;
   hasData?: boolean;
+  /** @deprecated Prefer isPendingPeer — global flag only for legacy USOM-only callers. */
   asyncPeersPending?: boolean;
+  /** Bu peer hâlâ bekleniyor (per-peer streaming). */
+  isPendingPeer?: boolean;
 }): boolean {
   if (opts.status === 'disabled' || opts.status === 'skipped') {
     return false;
@@ -42,10 +47,10 @@ export function shouldShowPeerCard(opts: {
   if (opts.hasData) {
     return true;
   }
-  if (opts.asyncPeersPending === true) {
+  if (opts.isPendingPeer === true || opts.status === 'pending') {
     return true;
   }
-  if (opts.status === 'ok' || opts.status === 'error' || opts.status === 'pending') {
+  if (opts.status === 'ok' || opts.status === 'error') {
     return true;
   }
   return false;
@@ -69,6 +74,9 @@ export function applyPresentationToFlatPayload(
   if (presentation.errorKey) {
     payload.errorKey = presentation.errorKey;
   }
+  if (presentation.errorVars) {
+    payload.errorVars = presentation.errorVars;
+  }
 
   const peerSlots: Record<string, unknown> = {
     ...((payload.peerSlots as Record<string, unknown>) || {}),
@@ -81,6 +89,7 @@ export function applyPresentationToFlatPayload(
       detail: card.detail,
       error: card.error,
       errorKey: card.errorKey,
+      ...(card.errorVars ? { errorVars: card.errorVars } : {}),
     };
 
     if (card.status === 'ok' || card.status === 'error') {

@@ -186,15 +186,30 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
     return;
   }
   const usom = res.usom;
+  const usomSlot = res.peerSlots?.usom;
   if (!usom) {
     if (res.asyncPeersPending === true || slotStatus === 'pending') {
       host.appendChild(el('div', 'vt-panel-abuse-compact is-note', ct('usomChecking')));
+      return;
+    }
+    if (slotStatus === 'error') {
+      const msg = resolveErrorMessage({
+        errorKey: usomSlot?.errorKey,
+        error: usomSlot?.error,
+      });
+      host.appendChild(
+        el('div', 'vt-panel-abuse-compact is-note', msg || ct('usomLookupFailed')),
+      );
     }
     return;
   }
   if (usom.ok === false) {
+    const msg = resolveErrorMessage({
+      errorKey: (usom as { errorKey?: string }).errorKey || usomSlot?.errorKey,
+      error: usom.error,
+    });
     host.appendChild(
-      el('div', 'vt-panel-abuse-compact is-note', usom.error || ct('usomLookupFailed')),
+      el('div', 'vt-panel-abuse-compact is-note', msg || ct('usomLookupFailed')),
     );
     return;
   }

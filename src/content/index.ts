@@ -4,7 +4,7 @@ export * from './panel/index';
 
 import { CONTENT_SETTINGS_UPDATED, SCAN_CACHE_CLEARED, sendToBackground } from '@/content/send-to-background';
 import type { ContentSettings } from '@/content/content-settings';
-import { contentSettingsUpdatedMessageSchema } from '@/core/schemas/content-settings';
+import { contentSettingsUpdatedMessageSchema } from '@/shared/content-settings-message';
 
 import { applyContentSettings } from '@/content/page-ioc';
 import { applyContentIocSettings, registerContentUiListeners } from '@/content/observe';

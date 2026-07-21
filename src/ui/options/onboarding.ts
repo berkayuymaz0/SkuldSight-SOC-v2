@@ -1,13 +1,15 @@
 // Options — kurulum checklist banner.
+// ADR-012: key presence via HAS_API_KEY (no raw storageGet).
 
+import { sendMessage } from '@/messaging/protocol';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
-import { ABUSE_API_KEY, VT_API_KEY } from '@/shared/storage-keys';
+import { OPTIONS_SETUP_DISMISSED_KEY } from '@/shared/storage-keys';
 
 import { isVtConnectionOk } from './integration-status';
 import { setActiveIntegrationTab, setActiveOptionsTab } from './tabs';
 import { dom } from './state';
 
-export const OPTIONS_SETUP_DISMISSED_KEY = 'vtOptionsSetupDismissed';
+export { OPTIONS_SETUP_DISMISSED_KEY };
 
 function stepEl(step: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`.setup-step[data-step="${step}"]`);
@@ -32,14 +34,18 @@ export async function refreshSetupChecklist(): Promise<void> {
     return;
   }
 
-  const data = await storageGet([VT_API_KEY, ABUSE_API_KEY, OPTIONS_SETUP_DISMISSED_KEY]);
+  const data = await storageGet([OPTIONS_SETUP_DISMISSED_KEY]);
   if (data[OPTIONS_SETUP_DISMISSED_KEY] === true) {
     host.hidden = true;
     return;
   }
 
-  const hasVtKey = Boolean(String(data[VT_API_KEY] || '').trim());
-  const hasAbuseKey = Boolean(String(data[ABUSE_API_KEY] || '').trim());
+  const [vt, abuse] = await Promise.all([
+    sendMessage('HAS_API_KEY', { integrationId: 'vt' }),
+    sendMessage('HAS_API_KEY', { integrationId: 'abuse' }),
+  ]);
+  const hasVtKey = !!vt?.hasKey;
+  const hasAbuseKey = !!abuse?.hasKey;
   const vtOk = isVtConnectionOk();
 
   setStepDone('vt-key', hasVtKey);

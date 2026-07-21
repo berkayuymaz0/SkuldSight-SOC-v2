@@ -2,9 +2,8 @@
 
 import { assertPublicRoutableIp } from '@/core/ioc/detect';
 import { integrationRequest } from '@/services/integrations/http';
-import { loadScanPresetProfile } from '@/services/settings/scan-presets';
-import { storageGet, storageSet } from '@/services/storage';
-import { isApiKeyExpired } from '@/shared/core';
+import { isLookupTimeoutError } from '@/services/scan/provider-error';
+import { getStoredApiKeyState } from '@/services/storage';
 import { presetToAbuseFlags } from '@/shared/presets';
 import type { AbuseFlags } from '@/shared/presets';
 
@@ -16,9 +15,6 @@ import {
   type AbuseLookupResult,
   type AbuseLookupSuccess,
 } from './abuse-parse';
-
-const ABUSE_API_KEY = 'abuseipdbApiKey';
-const ABUSE_API_KEY_SAVED_AT = 'abuseipdbApiKeySavedAt';
 
 export class AbuseHttpError extends Error {
   abuseStatus?: number;
@@ -32,33 +28,14 @@ export class AbuseHttpError extends Error {
   }
 }
 
-interface StoredKeyResult {
-  key: string;
-  isExpired: boolean;
-}
-
-// Storage'daki AbuseIPDB API anahtarını okur; süre dolmuşsa expired işaretler.
-async function getStoredKeyWithExpiry(keyName: string, savedAtName: string): Promise<StoredKeyResult> {
-  const data = await storageGet([keyName, savedAtName]);
-  const key = String(data[keyName] ?? '').trim();
-  const savedAt = Number(data[savedAtName]);
-  const isExpired = !!(key && Number.isFinite(savedAt) && savedAt > 0 && isApiKeyExpired(savedAt));
-  return { key, isExpired };
-}
-
-// Kayıtlı AbuseIPDB anahtarını ve kayıt zaman damgasını storage'dan temizler.
-async function clearStoredKey(keyName: string, savedAtName: string): Promise<void> {
-  await storageSet({ [keyName]: '', [savedAtName]: 0 });
-}
-
 // Geçerli AbuseIPDB API anahtarını döner; yoksa veya süresi dolmuşsa null.
+// TTL temizliği `getStoredApiKeyState` / `clearStoredKey` sahibidir.
 async function getAbuseApiKey(): Promise<string | null> {
-  const stored = await getStoredKeyWithExpiry(ABUSE_API_KEY, ABUSE_API_KEY_SAVED_AT);
-  if (stored.isExpired) {
-    await clearStoredKey(ABUSE_API_KEY, ABUSE_API_KEY_SAVED_AT);
+  const abuse = await getStoredApiKeyState('abuse');
+  if (abuse.expired || !abuse.key) {
     return null;
   }
-  return stored.key || null;
+  return abuse.key;
 }
 
 // AbuseIPDB anahtarı yapılandırılmış ve süresi dolmamış mı diye kontrol eder.
@@ -67,9 +44,11 @@ export async function hasAbuseApiKey(): Promise<boolean> {
 }
 
 // IP taraması için AbuseIPDB maxAge, overallDays ve includeReports bayraklarını çözer.
-async function resolveAbuseFlagsForIp(profile?: unknown): Promise<AbuseFlags> {
-  const prof = profile ?? (await loadScanPresetProfile('ip'));
-  return presetToAbuseFlags(prof);
+function resolveAbuseFlags(opts: EnrichAbuseForIpOptions): AbuseFlags {
+  if (opts.abuseFlags) {
+    return opts.abuseFlags;
+  }
+  return presetToAbuseFlags(opts.scanPreset);
 }
 
 interface AbuseApiPayload {
@@ -186,6 +165,8 @@ export async function runAbuseLookup(
 
 export interface EnrichAbuseForIpOptions {
   abuseFlags?: AbuseFlags;
+  /** When abuseFlags omitted — resolve via presetToAbuseFlags (no settings import). */
+  scanPreset?: unknown;
   signal?: AbortSignal;
 }
 
@@ -213,7 +194,7 @@ export async function enrichAbuseForIp(
   }
 
   try {
-    const flags = opts.abuseFlags ?? (await resolveAbuseFlagsForIp());
+    const flags = resolveAbuseFlags(opts);
     return await runAbuseLookup(
       ip,
       apiKey,
@@ -224,7 +205,22 @@ export async function enrichAbuseForIp(
     );
   } catch (e) {
     if ((e as Error)?.name === 'AbortError' || opts.signal?.aborted) {
+      // AbortSignal.timeout uses AbortError — map to peer timeout for UI
+      if (isLookupTimeoutError(e) && !opts.signal?.aborted) {
+        return {
+          ok: false,
+          error: 'Peer lookup timed out',
+          errorKey: 'errorPeerTimeout',
+        };
+      }
       throw e;
+    }
+    if (isLookupTimeoutError(e)) {
+      return {
+        ok: false,
+        error: 'Peer lookup timed out',
+        errorKey: 'errorPeerTimeout',
+      };
     }
     const err = e as AbuseHttpError;
     return {
@@ -251,10 +247,6 @@ export async function testAbuseApiConnection(
     key = (await getAbuseApiKey()) ?? '';
   }
   if (!key) {
-    const stored = await getStoredKeyWithExpiry(ABUSE_API_KEY, ABUSE_API_KEY_SAVED_AT);
-    if (stored.isExpired) {
-      await clearStoredKey(ABUSE_API_KEY, ABUSE_API_KEY_SAVED_AT);
-    }
     return { ok: false, error: 'no_api_key' };
   }
 

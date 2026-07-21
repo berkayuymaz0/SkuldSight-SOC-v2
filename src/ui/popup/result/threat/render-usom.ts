@@ -7,6 +7,8 @@ import type { ScanResultPayload } from '@/ui/popup/state';
 
 import { clearElement } from '@/ui/popup/helpers';
 import { shouldShowPeerCard } from '@/shared/scan/presentation';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
+import { peerHasRenderableData, resolveUsomDetail } from '@/shared/scan/peer-slot-read';
 
 import { setProviderPill } from './render-abuse';
 
@@ -16,11 +18,6 @@ export function isUsomApplicablePayload(payload: ScanResultPayload | null): bool
   return !!(payload && USOM_APPLICABLE_KINDS.has(String(payload.iocKind || '')));
 }
 
-function peerSlotStatus(payload: ScanResultPayload | null, id: string): string | undefined {
-  const slot = payload?.peerSlots?.[id];
-  return typeof slot?.status === 'string' ? slot.status : undefined;
-}
-
 /** Kart gösterilsin mi — disabled/skipped veya veri yok + Phase B yok → gizle. */
 export function shouldShowUsomCard(payload: ScanResultPayload | null): boolean {
   if (!isUsomApplicablePayload(payload) || !payload) {
@@ -28,8 +25,8 @@ export function shouldShowUsomCard(payload: ScanResultPayload | null): boolean {
   }
   return shouldShowPeerCard({
     status: peerSlotStatus(payload, 'usom'),
-    hasData: !!payload.usom,
-    asyncPeersPending: payload.asyncPeersPending,
+    hasData: peerHasRenderableData(payload, 'usom'),
+    isPendingPeer: isPeerPending(payload, 'usom'),
   });
 }
 
@@ -73,14 +70,16 @@ export function updateUsomInlineSummary(payload: ScanResultPayload): void {
     setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, '');
     return;
   }
-  const usom = payload.usom;
+  const usom = resolveUsomDetail(payload);
   if (!usom) {
     dom.resultUsomInlineSummary.textContent = t('usomChecking');
     setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, '');
     return;
   }
   if (usom.ok !== true) {
-    dom.resultUsomInlineSummary.textContent = t('usomLookupFailed');
+    dom.resultUsomInlineSummary.textContent = usom.errorKey
+      ? t(String(usom.errorKey))
+      : t('usomLookupFailed');
     setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, '');
     return;
   }
@@ -120,7 +119,7 @@ export function renderUsomBlock(payload: ScanResultPayload): void {
     return;
   }
 
-  const usom = payload.usom;
+  const usom = resolveUsomDetail(payload);
   // Kapalı özet inline’da; pill tekrarı yok.
   setProviderPill(dom.resultUsomPill, '', '');
 
@@ -142,7 +141,7 @@ export function renderUsomBlock(payload: ScanResultPayload): void {
   if (usom.ok !== true) {
     const err = document.createElement('p');
     err.className = 'result-usom-note is-error';
-    err.textContent = t('usomLookupFailed');
+    err.textContent = usom.errorKey ? t(String(usom.errorKey)) : t('usomLookupFailed');
     dom.resultUsomBlock.appendChild(err);
     return;
   }

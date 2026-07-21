@@ -65,6 +65,27 @@ describe('storage (fake-browser)', () => {
     expect(stored[ABUSE_API_KEY_SAVED_AT]).toBe(0);
   });
 
+  it('clears expired VT key and user handle via getApiKeys', async () => {
+    const now = Date.now();
+    await storageSet({
+      [VT_API_KEY]: 'vt-expired',
+      [VT_API_KEY_SAVED_AT]: now - API_KEY_TTL_MS - 1,
+      vtUserHandle: 'cached-handle',
+    });
+
+    const keys = await getApiKeys();
+
+    expect(keys.vt).toEqual({ key: '', expired: true });
+    const stored = await fakeBrowser.storage.local.get([
+      VT_API_KEY,
+      VT_API_KEY_SAVED_AT,
+      'vtUserHandle',
+    ]);
+    expect(stored[VT_API_KEY]).toBe('');
+    expect(stored[VT_API_KEY_SAVED_AT]).toBe(0);
+    expect(stored.vtUserHandle).toBe('');
+  });
+
   it('persists integration rate limits via defineExtensionStorage', async () => {
     const limits = {
       vt: { enabled: true, intervalMs: 16_000, intervalCap: 1 },

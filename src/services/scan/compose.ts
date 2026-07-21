@@ -97,14 +97,19 @@ function cardFromLookup(id: string, row: IntegrationLookupResult): ScanPresentat
     detail,
     error: row.error,
     errorKey: row.errorKey,
+    ...(row.errorVars ? { errorVars: row.errorVars } : {}),
   };
 }
 
 /**
  * Canonical ScanResult → presentation view-model.
  * Popup mevcut renderer'ları için `legacy` flat payload da üretir.
+ * `pendingPeerIds`: henüz bitmemiş peer'lar için status=pending kartları ekler.
  */
-export function composePresentation(result: ScanResult): ScanPresentation {
+export function composePresentation(
+  result: ScanResult,
+  opts?: { pendingPeerIds?: string[] },
+): ScanPresentation {
   const aggregateThreat = composeAggregateThreat(result);
   const legacy = toLegacyScanPayload(result);
   if (aggregateThreat) {
@@ -129,6 +134,42 @@ export function composePresentation(result: ScanResult): ScanPresentation {
       continue;
     }
     cards.push(cardFromLookup(id, row));
+    seen.add(id);
+  }
+
+  const pending = opts?.pendingPeerIds ?? [];
+  for (const id of pending) {
+    if (seen.has(id)) {
+      continue;
+    }
+    const entry = catalogEntriesForResultCards().find((e) => e.id === id);
+    if (entry && !(entry.capabilities.iocKinds as string[]).includes(result.iocKind)) {
+      continue;
+    }
+    cards.push({
+      id,
+      status: 'pending',
+      detail: null,
+    });
+    seen.add(id);
+  }
+
+  // Catalog sırasını koru: pending kartları catalog sırasına göre yeniden diz
+  if (pending.length > 0) {
+    const byId = new Map(cards.map((c) => [c.id, c]));
+    const ordered: ScanPresentationCard[] = [];
+    for (const entry of catalogEntriesForResultCards()) {
+      const card = byId.get(entry.id);
+      if (card) {
+        ordered.push(card);
+        byId.delete(entry.id);
+      }
+    }
+    for (const card of byId.values()) {
+      ordered.push(card);
+    }
+    cards.length = 0;
+    cards.push(...ordered);
   }
 
   return {

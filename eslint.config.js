@@ -53,6 +53,18 @@ export default tseslint.config(
               group: ['@/services', '@/services/*'],
               message: 'content/ cannot import services/',
             },
+            {
+              group: ['@/core/ioc', '@/core/ioc/*'],
+              allowTypeImports: true,
+              message:
+                'content/ cannot value-import @/core/ioc — use @/shared/page-ioc (type-only from core/ioc OK)',
+            },
+            {
+              group: ['@/core/schemas', '@/core/schemas/*'],
+              allowTypeImports: true,
+              message:
+                'content/ cannot value-import @/core/schemas — use @/shared guards (type-only OK)',
+            },
           ],
         },
       ],
@@ -68,6 +80,7 @@ export default tseslint.config(
       },
     },
     rules: {
+      'no-restricted-globals': ['error', 'chrome', 'browser'],
       'no-restricted-imports': [
         'error',
         {
@@ -91,6 +104,46 @@ export default tseslint.config(
   },
   {
     files: ['src/services/**/*.{ts,tsx}'],
+    ignores: ['src/services/scan/**'],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+      },
+    },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/ui', '@/ui/*'],
+              message: 'services/ cannot import ui/',
+            },
+            {
+              group: ['@/content', '@/content/*'],
+              message: 'services/ cannot import content/',
+            },
+            {
+              group: [
+                '@/services/scan/orchestrator',
+                '@/services/scan/orchestrator/*',
+                '@/services/scan/fan-out',
+                '@/services/scan/fan-out/*',
+                '@/services/scan/scan-cache',
+                '@/services/scan/scan-cache/*',
+              ],
+              message:
+                'Import from @/services/scan public API instead of deep orchestrator|fan-out|scan-cache',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/services/scan/**/*.{ts,tsx}'],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
@@ -125,6 +178,35 @@ export default tseslint.config(
         sourceType: 'module',
       },
     },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/ui', '@/ui/*'],
+              message: 'background/ cannot import ui/',
+            },
+            {
+              group: [
+                '@/services/scan/orchestrator',
+                '@/services/scan/orchestrator/*',
+                '@/services/scan/fan-out',
+                '@/services/scan/fan-out/*',
+                '@/services/scan/scan-cache',
+                '@/services/scan/scan-cache/*',
+              ],
+              message:
+                'Import from @/services/scan public API instead of deep orchestrator|fan-out|scan-cache',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Tests may mock deep scan modules; keep ui ban only.
+    files: ['src/background/**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',

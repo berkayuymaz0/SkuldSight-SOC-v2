@@ -20,6 +20,7 @@ import type { LookupContext } from '@/services/integrations/types';
 import { storageGet } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/core';
 import { peerData } from '@/core/integrations';
+import { toLookupError } from '@/services/scan/provider-error';
 import { prepareUrlForExternalScan } from '@/shared/ioc';
 import type { RuntimeFlags } from '@/shared/presets';
 
@@ -269,12 +270,13 @@ export function toVtPeerResult(
 
 function toVtErrorResult(e: unknown): IntegrationLookupResult {
   const err = e as Error & { errorKey?: string; errorVars?: Record<string, string> };
+  const mapped = toLookupError(e, 'VT lookup failed');
   return {
     integrationId: 'vt',
     status: 'error',
-    error: err.message ? String(err.message) : 'VT lookup failed',
-    errorKey: err.errorKey,
-    errorVars: err.errorVars,
+    error: mapped.error,
+    errorKey: mapped.errorKey ?? err.errorKey,
+    errorVars: mapped.errorVars ?? err.errorVars,
   };
 }
 

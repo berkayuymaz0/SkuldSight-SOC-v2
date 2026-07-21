@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildRecentHistoryItem, trimUsomForHistory } from './history-trim';
-import type { ScanPayload } from './types';
+import { buildRecentHistoryItem, trimPresentationForHistory, trimUsomForHistory } from './history-trim';
+import type { ScanPayload } from './legacy-payload';
+import type { ScanPresentationView } from './presentation';
 
 describe('trimUsomForHistory', () => {
   it('keeps listed match summary', () => {
@@ -97,5 +98,45 @@ describe('buildRecentHistoryItem', () => {
     expect(item?.analysisFreshness).toEqual({ days: 3, stale: true });
     expect(item?.vtObjectId).toBe('file-id');
     expect(item?.vtUnavailable).toBe(true);
+  });
+
+  it('persists slim presentation when present', () => {
+    const presentation: ScanPresentationView = {
+      ioc: '9.9.9.9',
+      iocKind: 'ip',
+      ok: true,
+      aggregateThreat: 'suspicious',
+      cards: [
+        {
+          id: 'abuse',
+          status: 'ok',
+          signals: { score: 40, threatLevel: 'suspicious' },
+          detail: { abuseipdb: { ok: true, score: 40, totalReports: 2 } },
+        },
+      ],
+    };
+    const payload: ScanPayload = {
+      ok: true,
+      ioc: '9.9.9.9',
+      iocKind: 'ip',
+      threatLevel: 'suspicious',
+      abuseipdb: { ok: true, score: 40 },
+      presentation,
+    };
+    const item = buildRecentHistoryItem(payload);
+    expect(item?.presentation?.cards?.[0]?.id).toBe('abuse');
+    expect(item?.presentation?.aggregateThreat).toBe('suspicious');
+    expect(
+      (item?.presentation?.cards?.[0]?.detail as { abuseipdb?: { score?: number } })?.abuseipdb
+        ?.score,
+    ).toBe(40);
+  });
+});
+
+describe('trimPresentationForHistory', () => {
+  it('returns null for empty cards', () => {
+    expect(
+      trimPresentationForHistory({ ioc: 'x', iocKind: 'ip', ok: true, cards: [] }),
+    ).toBeNull();
   });
 });

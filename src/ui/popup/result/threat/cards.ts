@@ -1,7 +1,15 @@
 // Peer kart registry kayıtları — VT / Abuse / USOM.
 
 import { t } from '@/i18n';
-import { abuseThreatFromScore, vtThreatFromStats } from '@/shared/threat-level';
+import { abuseThreatFromScore, ABUSE_DOMINANT_PEER_SCORE, vtThreatFromStats } from '@/shared/threat-level';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
+import {
+  peerHasRenderableData,
+  peerSignals,
+  resolveAbuseDetail,
+  resolveUsomDetail,
+  resolveVtStats,
+} from '@/shared/scan/peer-slot-read';
 import type { ScanResultPayload } from '@/ui/popup/state';
 
 import { getRegisteredPeerRenderers, registerPeerCardRenderer } from './peer-registry';
@@ -17,16 +25,91 @@ import {
   syncUsomCardVisibility,
 } from './render-usom';
 
-function peerSlotStatus(payload: ScanResultPayload, id: string): string | undefined {
-  const slot = payload.peerSlots?.[id];
-  return typeof slot?.status === 'string' ? slot.status : undefined;
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string> = {},
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'hidden') {
+      node.hidden = v === 'true' || v === '';
+    } else {
+      node.setAttribute(k, v);
+    }
+  }
+  if (text != null) {
+    node.textContent = text;
+  }
+  return node;
+}
+
+function buildVtBody(body: HTMLElement): void {
+  const head = el('div', { class: 'result-chart-head' });
+  head.appendChild(el('p', { class: 'result-chart-caption' }, t('resultVtEnginesCaption')));
+
+  const reanalyze = el('p', {
+    id: 'result-vt-reanalyze-status',
+    class: 'result-vt-reanalyze-status',
+    'aria-live': 'polite',
+    hidden: 'true',
+  });
+  const freshness = el('p', {
+    id: 'result-vt-freshness',
+    class: 'result-vt-freshness',
+    'aria-live': 'polite',
+    hidden: 'true',
+  });
+
+  const chart = el('div', { id: 'result-chart', class: 'result-chart', hidden: 'true' });
+  const meta = el('div', { class: 'result-chart-meta' });
+  meta.appendChild(
+    el('span', { class: 'result-chart-ratio', id: 'result-chart-ratio', 'aria-live': 'polite' }),
+  );
+  const bar = el('div', {
+    id: 'result-chart-bar',
+    class: 'result-chart-bar',
+    role: 'progressbar',
+    'aria-valuemin': '0',
+    'aria-valuemax': '100',
+    'aria-valuenow': '0',
+  });
+  const legend = el('p', {
+    id: 'result-chart-legend',
+    class: 'result-chart-legend',
+    'aria-hidden': 'true',
+    hidden: 'true',
+  });
+  chart.appendChild(meta);
+  chart.appendChild(bar);
+  chart.appendChild(legend);
+
+  const empty = el(
+    'p',
+    { id: 'result-vt-empty', class: 'result-threat-empty', hidden: 'true' },
+    t('resultVtNoStats'),
+  );
+
+  body.replaceChildren(head, reanalyze, freshness, chart, empty);
+}
+
+function buildAbuseBody(body: HTMLElement): void {
+  const wrap = el('div', { id: 'result-abuse-wrap', class: 'result-abuse-inner' });
+  wrap.appendChild(el('div', { id: 'result-abuse-block', class: 'result-abuse-block' }));
+  body.replaceChildren(wrap);
+}
+
+function buildUsomBody(body: HTMLElement): void {
+  const wrap = el('div', { id: 'result-usom-wrap', class: 'result-usom-inner' });
+  wrap.appendChild(el('div', { id: 'result-usom-block', class: 'result-usom-block' }));
+  body.replaceChildren(wrap);
 }
 
 function vtChipSummary(payload: ScanResultPayload): string {
   if (payload.vtUnavailable) {
     return t('vtNotConfiguredShort');
   }
-  const totals = engineTotals(payload.stats);
+  const totals = engineTotals(resolveVtStats(payload));
   if (totals.sum <= 0) {
     return '—';
   }
@@ -34,29 +117,55 @@ function vtChipSummary(payload: ScanResultPayload): string {
 }
 
 function abuseChipSummary(payload: ScanResultPayload): string {
-  const abuse = payload.abuseipdb as { ok?: boolean; score?: number; error?: string } | undefined;
+  const signals = peerSignals(payload, 'abuse');
+  if (signals?.score != null && Number.isFinite(Number(signals.score))) {
+    const status = peerSlotStatus(payload, 'abuse');
+    if (status !== 'error' && status !== 'disabled') {
+      return String(Math.round(Number(signals.score)));
+    }
+  }
+  const abuse = resolveAbuseDetail(payload) as
+    | { ok?: boolean; score?: number; error?: string }
+    | undefined;
   if (abuse?.ok === true && abuse.score != null && Number.isFinite(Number(abuse.score))) {
     return String(Math.round(Number(abuse.score)));
   }
   if (abuse?.error === 'not_configured') {
     return t('abuseNotConfiguredShort');
   }
-  if (payload.asyncPeersPending && !abuse) {
+  const pending =
+    peerSlotStatus(payload, 'abuse') === 'pending' ||
+    isPeerPending(payload, 'abuse') ||
+    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('abuse'));
+  if (pending) {
     return '…';
   }
   return abuse ? '!' : '—';
 }
 
 function usomChipSummary(payload: ScanResultPayload): string {
-  const usom = payload.usom as { ok?: boolean; listed?: boolean } | undefined;
+  const signals = peerSignals(payload, 'usom');
+  const status = peerSlotStatus(payload, 'usom');
+  if (typeof signals?.listed === 'boolean' && status !== 'error') {
+    return signals.listed === true ? t('usomListedShort') : t('usomNotListedShort');
+  }
+  const usom = resolveUsomDetail(payload) as { ok?: boolean; listed?: boolean } | undefined;
   if (!usom) {
-    return payload.asyncPeersPending ? '…' : '—';
+    const pending =
+      status === 'pending' ||
+      isPeerPending(payload, 'usom') ||
+      (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('usom'));
+    return pending ? '…' : '—';
   }
   if (usom.ok !== true) {
     return '!';
   }
   return usom.listed === true ? t('usomListedShort') : t('usomNotListedShort');
 }
+
+const DOMINANCE_VT = 100;
+const DOMINANCE_ABUSE = 200;
+const DOMINANCE_USOM = 300;
 
 let registered = false;
 
@@ -78,11 +187,26 @@ export function ensurePeerCardRenderersRegistered(): void {
       if (p.vtUnavailable || status === 'error' || status === 'disabled') {
         return 'neutral';
       }
-      return normalizeUiThreatLevel(p.threatLevelVt || vtThreatFromStats(p.stats));
+      const signals = peerSignals(p, 'vt');
+      if (signals?.threatLevel) {
+        return normalizeUiThreatLevel(signals.threatLevel);
+      }
+      return normalizeUiThreatLevel(p.threatLevelVt || vtThreatFromStats(resolveVtStats(p)));
     },
     isHostile: (p) => {
-      const level = normalizeUiThreatLevel(p.threatLevelVt || vtThreatFromStats(p.stats));
+      const level = normalizeUiThreatLevel(
+        peerSignals(p, 'vt')?.threatLevel || p.threatLevelVt || vtThreatFromStats(resolveVtStats(p)),
+      );
       return level === 'malicious' || level === 'suspicious';
+    },
+    hasData: (p) => peerHasRenderableData(p, 'vt'),
+    buildBody: buildVtBody,
+    displayTitle: () => t('resultVtProvider'),
+    dominanceScore: (p) => {
+      if (resolveVtStats(p) || p.vtUnavailable) {
+        return DOMINANCE_VT;
+      }
+      return null;
     },
     render: () => {
       /* chart: renderThreatDashboard */
@@ -98,22 +222,50 @@ export function ensurePeerCardRenderersRegistered(): void {
     chipLevel: (p) => {
       const status = peerSlotStatus(p, 'abuse');
       if (status === 'error' || status === 'disabled') return 'neutral';
-      const abuse = p.abuseipdb as { ok?: boolean; score?: number } | undefined;
+      const signals = peerSignals(p, 'abuse');
       if (p.threatLevelAbuse) {
         return normalizeUiThreatLevel(p.threatLevelAbuse);
       }
+      if (signals?.threatLevel) {
+        return normalizeUiThreatLevel(signals.threatLevel);
+      }
+      const abuse = resolveAbuseDetail(p) as { ok?: boolean; score?: number } | undefined;
       if (abuse?.ok === true && abuse.score != null) {
         return normalizeUiThreatLevel(abuseThreatFromScore(Number(abuse.score)));
       }
       return 'neutral';
     },
     isHostile: (p) => {
-      const abuse = p.abuseipdb as { ok?: boolean; score?: number } | undefined;
-      if (abuse?.ok !== true || abuse.score == null) return false;
+      const signals = peerSignals(p, 'abuse');
+      const abuse = resolveAbuseDetail(p) as { ok?: boolean; score?: number } | undefined;
+      const score =
+        typeof signals?.score === 'number'
+          ? signals.score
+          : abuse?.ok === true && abuse.score != null
+            ? Number(abuse.score)
+            : NaN;
+      if (!Number.isFinite(score)) return false;
       const level = normalizeUiThreatLevel(
-        p.threatLevelAbuse || abuseThreatFromScore(Number(abuse.score)),
+        p.threatLevelAbuse || signals?.threatLevel || abuseThreatFromScore(score),
       );
       return level === 'malicious' || level === 'suspicious';
+    },
+    hasData: (p) => peerHasRenderableData(p, 'abuse'),
+    buildBody: buildAbuseBody,
+    displayTitle: () => t('abuseBlockTitle'),
+    dominanceScore: (p) => {
+      const signals = peerSignals(p, 'abuse');
+      const abuse = resolveAbuseDetail(p) as { ok?: boolean; score?: number } | undefined;
+      const score =
+        typeof signals?.score === 'number'
+          ? signals.score
+          : abuse?.ok === true && abuse.score != null
+            ? Number(abuse.score)
+            : NaN;
+      if (Number.isFinite(score) && score >= ABUSE_DOMINANT_PEER_SCORE) {
+        return DOMINANCE_ABUSE;
+      }
+      return null;
     },
     syncVisibility: syncAbuseCardVisibility,
     render: renderAbuseBlock,
@@ -131,15 +283,37 @@ export function ensurePeerCardRenderersRegistered(): void {
       if (p.threatLevelUsom) {
         return normalizeUiThreatLevel(p.threatLevelUsom);
       }
-      const usom = p.usom as { ok?: boolean; listed?: boolean } | undefined;
+      const signals = peerSignals(p, 'usom');
+      if (signals?.threatLevel) {
+        return normalizeUiThreatLevel(signals.threatLevel);
+      }
+      if (signals?.listed === true) return 'malicious';
+      if (signals?.listed === false) return 'clean';
+      const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
       if (usom?.ok === true && usom.listed === true) return 'malicious';
       if (usom?.ok === true) return 'clean';
       return 'neutral';
     },
     isHostile: (p) => {
-      const usom = p.usom as { ok?: boolean; listed?: boolean } | undefined;
+      const signals = peerSignals(p, 'usom');
+      if (signals?.listed === true) return true;
+      const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
       if (usom?.ok === true && usom.listed === true) return true;
-      return normalizeUiThreatLevel(p.threatLevelUsom) === 'malicious';
+      return normalizeUiThreatLevel(p.threatLevelUsom || signals?.threatLevel) === 'malicious';
+    },
+    hasData: (p) => peerHasRenderableData(p, 'usom'),
+    buildBody: buildUsomBody,
+    displayTitle: () => t('usomBlockTitle'),
+    dominanceScore: (p) => {
+      const signals = peerSignals(p, 'usom');
+      if (signals?.listed === true) {
+        return DOMINANCE_USOM;
+      }
+      const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
+      if (usom?.ok === true && usom.listed === true) {
+        return DOMINANCE_USOM;
+      }
+      return null;
     },
     syncVisibility: syncUsomCardVisibility,
     render: renderUsomBlock,

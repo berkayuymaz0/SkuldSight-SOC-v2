@@ -1,7 +1,9 @@
-// chrome.storage.local anahtar sabitleri — UI ve services ortak kaynak.
+// chrome.storage.local anahtar sabitleri — UI ve services tek kaynak.
 
 export const VT_API_KEY = 'vtApiKey';
 export const VT_API_KEY_SAVED_AT = 'vtApiKeySavedAt';
+/** VT community handle; API key path yerine /users/{handle} çağrıları için önbellek. */
+export const VT_USER_HANDLE = 'vtUserHandle';
 export const ABUSE_API_KEY = 'abuseipdbApiKey';
 export const ABUSE_API_KEY_SAVED_AT = 'abuseipdbApiKeySavedAt';
 export const RECENT_HISTORY_KEY = 'vtRecentHistory';
@@ -27,3 +29,33 @@ export const CONTENT_SETTINGS_KEYS = [
 ] as const;
 
 export type ContentSettingsKey = (typeof CONTENT_SETTINGS_KEYS)[number];
+
+/** Uygulama genel storage anahtarları (önceden shared/core STORAGE_KEYS). */
+export const STORAGE_KEYS = {
+  contextScanResult: 'vtContextScanResult',
+  scanPreset: 'vtScanPreset',
+  scanPresets: 'vtScanPresets',
+  copySummaryFields: 'vtCopySummaryFields',
+  copySummaryConfig: 'vtCopySummaryConfig',
+  newsReadMap: 'vtNewsReadMap',
+  newsCache: 'vtNewsCache',
+  newsFetchedAt: 'vtNewsFetchedAt',
+  newsSourcePrefs: 'vtNewsSourcePrefs',
+  popupActiveTab: 'vtPopupActiveTab',
+  analytics: 'vtAnalytics',
+  uiMode: 'vtUiMode',
+  scanFullUrls: 'vtScanFullUrls',
+  heimdallEnabled: 'vtHeimdallEnabled',
+  batchUseAbuse: 'vtBatchUseAbuse',
+  optionsActiveTab: 'vtOptionsActiveTab',
+  optionsIntegrationTab: 'vtOptionsIntegrationTab',
+  optionsSetupDismissed: 'vtOptionsSetupDismissed',
+} as const;
+
+export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
+
+/** @deprecated Use STORAGE_KEYS.batchUseAbuse */
+export const BATCH_USE_ABUSE_KEY = STORAGE_KEYS.batchUseAbuse;
+export const OPTIONS_ACTIVE_TAB_KEY = STORAGE_KEYS.optionsActiveTab;
+export const OPTIONS_INTEGRATION_TAB_KEY = STORAGE_KEYS.optionsIntegrationTab;
+export const OPTIONS_SETUP_DISMISSED_KEY = STORAGE_KEYS.optionsSetupDismissed;

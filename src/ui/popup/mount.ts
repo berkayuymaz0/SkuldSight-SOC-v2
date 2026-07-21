@@ -2,11 +2,12 @@
 
 import { lang, setLang, t } from '@/i18n';
 import { STORAGE_KEYS } from '@/shared/core';
-import { storageGet } from '@/shared/storage-gateway';
+import { storageGet, storageSet } from '@/shared/storage-gateway';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 import {
   loadNews,
   loadNewsSourceFilterPrefs,
+  pruneNewsReadMap,
   renderNews,
   setActiveTab,
   normalizePopupActiveTab,
@@ -103,7 +104,14 @@ async function initLangAndUi(): Promise<void> {
   } else {
     applyScanPreset('quick', false);
   }
-  Object.assign(popupState.newsReadMap, (data[NEWS_READ_MAP_KEY] as Record<string, boolean>) || {});
+  const loadedReadMap = pruneNewsReadMap(
+    (data[NEWS_READ_MAP_KEY] as Record<string, boolean>) || {},
+  );
+  Object.assign(popupState.newsReadMap, loadedReadMap);
+  const rawReadMap = data[NEWS_READ_MAP_KEY] as Record<string, boolean> | undefined;
+  if (rawReadMap && Object.keys(rawReadMap).length > Object.keys(loadedReadMap).length) {
+    void storageSet({ [NEWS_READ_MAP_KEY]: loadedReadMap });
+  }
   const savedTab = normalizePopupActiveTab(data[POPUP_ACTIVE_TAB_KEY]);
   const pendingRow = data[CONTEXT_SCAN_RESULT_KEY] as { payload?: ScanResultPayload } | undefined;
   popupState.copySummaryConfig = resolveCopySummaryConfigFromStorage(data as Record<string, unknown>);

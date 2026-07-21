@@ -32,6 +32,8 @@ import { cancelInFlightScans } from './scan-lifecycle';
 
 import { applyPeerLookupResponse } from '@/ui/popup/helpers/peer-lookup';
 import type { RunIntegrationLookupResponse } from '@/messaging/protocol';
+import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
+import type { ScanPresentationView } from '@/shared/scan/presentation';
 
 export async function saveBatchSummary(rows: BatchSummaryRow[], exportRows: BatchExportRow[]): Promise<void> {
   if (!rows.length) {
@@ -103,7 +105,15 @@ export function payloadFromRecentEntry(e: Record<string, unknown>): ScanResultPa
   if (e.vtUnavailable) {
     payload.vtUnavailable = true;
   }
-  // Recent kayıtlarında presentation yok; peerSlots'u flat veriden türet (kart görünürlüğü).
+  const presentation = e.presentation as ScanPresentationView | undefined;
+  if (presentation?.cards?.length) {
+    applyPresentationToFlatPayload(
+      payload as unknown as Record<string, unknown>,
+      presentation,
+    );
+    return payload;
+  }
+  // Legacy recent entries without presentation — invent peerSlots from flat (compat).
   const peerSlots: NonNullable<ScanResultPayload['peerSlots']> = {};
   if (payload.abuseipdb) {
     const abuseOk = (payload.abuseipdb as { ok?: boolean }).ok === true;

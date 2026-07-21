@@ -7,15 +7,14 @@ import '@/services/integrations/register-all';
 import { getPlugin } from '@/services/integrations/registry';
 import { detectIoc } from '@/core/ioc/detect';
 import { fetchVtQuotas } from '@/services/integrations/vt';
-import { readEnabledMap } from '@/services/scan/fan-out';
-import { requestVtReanalysis, type VtReanalyzeMessage } from '@/services/scan/reanalyze';
-import { clearScanCache } from '@/services/scan/scan-cache';
+import { readEnabledMap, requestVtReanalysis, clearScanCache, type VtReanalyzeMessage } from '@/services/scan';
 import { broadcastScanCacheCleared } from '@/messaging/broadcast';
 import { applyUiMode } from '@/services/settings/uimode';
+import { hasStoredApiKey, saveStoredApiKey } from '@/services/storage';
+import { toLookupError } from '@/services/scan/provider-error';
 
 import type { MessageHandlerRegistrar } from './message-handler-registry';
-
-const INTEGRATION_LOOKUP_TIMEOUT_MS = 45_000;
+import { INTEGRATION_LOOKUP_TIMEOUT_MS } from '@/shared/scan/timeouts';
 
 export function registerScanMessageHandlers(register: MessageHandlerRegistrar): void {
   register('VT_REANALYZE', async (data) => {
@@ -61,6 +60,24 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     }
   });
 
+  register('SAVE_API_KEY', async (data) => {
+    const id = data.integrationId === 'abuse' ? 'abuse' : 'vt';
+    await saveStoredApiKey(id, String(data.apiKey ?? ''));
+    return { ok: true as const };
+  });
+
+  register('CLEAR_API_KEY', async (data) => {
+    const id = data.integrationId === 'abuse' ? 'abuse' : 'vt';
+    await saveStoredApiKey(id, '');
+    return { ok: true as const };
+  });
+
+  register('HAS_API_KEY', async (data) => {
+    const id = data.integrationId === 'abuse' ? 'abuse' : 'vt';
+    const hasKey = await hasStoredApiKey(id);
+    return { ok: true as const, hasKey };
+  });
+
   register('RUN_INTEGRATION_LOOKUP', async (data) => {
     const id = String(data.integrationId ?? '').trim();
     const plugin = getPlugin(id);
@@ -101,7 +118,11 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     }
 
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), INTEGRATION_LOOKUP_TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      const timeoutErr = new Error('Peer lookup timed out');
+      timeoutErr.name = 'TimeoutError';
+      ac.abort(timeoutErr);
+    }, INTEGRATION_LOOKUP_TIMEOUT_MS);
     try {
       // HTTP katmanı zaten throttle ediyor — dış throttle çift kuyruk oluşturur.
       const lookup = await plugin.lookup({
@@ -116,19 +137,24 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
         data: lookup.data,
         error: lookup.error,
         errorKey: lookup.errorKey,
+        ...(lookup.errorVars ? { errorVars: lookup.errorVars } : {}),
       } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
     } catch (err) {
       if (ac.signal.aborted) {
+        const mapped = toLookupError(ac.signal.reason ?? err);
         return {
           ok: false,
-          error: 'aborted',
+          error: mapped.error || 'aborted',
+          errorKey: mapped.errorKey || 'errorPeerTimeout',
           integrationId: id,
         } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
       }
-      const e = err as Error;
+      const mapped = toLookupError(err);
       return {
         ok: false,
-        error: e?.message ? String(e.message) : 'lookup_failed',
+        error: mapped.error || 'lookup_failed',
+        errorKey: mapped.errorKey,
+        ...(mapped.errorVars ? { errorVars: mapped.errorVars } : {}),
         integrationId: id,
       } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
     } finally {

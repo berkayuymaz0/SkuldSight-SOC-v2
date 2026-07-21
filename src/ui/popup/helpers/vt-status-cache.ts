@@ -1,12 +1,7 @@
 // VirusTotal kota ve bağlantı testi sonuçları için popup açılış önbelleği.
+// ADR-012: raw API key asla storageGet ile okunmaz — yalnızca HAS_API_KEY presence.
 
 import { t } from '@/i18n';
-import { storageGet, storageSet } from '@/shared/storage-gateway';
-import {
-  VT_API_KEY,
-  VT_API_KEY_SAVED_AT,
-} from '@/shared/storage-keys';
-import { isApiKeyExpired } from '@/shared/core';
 import { dom } from '@/ui/popup/state';
 
 import { sendToBackground } from './messaging';
@@ -19,7 +14,7 @@ interface VtQuotaSnapshot {
 }
 
 interface VtStatusCache {
-  apiKey: string;
+  hasKey: boolean;
   fetchedAt: number;
   connOk: boolean;
   quota: VtQuotaSnapshot | null;
@@ -102,18 +97,16 @@ function buildQuotaSnapshot(res: {
   return { parts, lowDaily };
 }
 
-/** Tek storage okumasıyla API anahtarı durumunu döndürür; süresi dolmuşsa temizler. */
-export async function loadVtApiKeyState(): Promise<{ hasKey: boolean; key: string }> {
-  const data = await storageGet([VT_API_KEY, VT_API_KEY_SAVED_AT]);
-  const key = data[VT_API_KEY] ? String(data[VT_API_KEY]).trim() : '';
-  const savedAt = Number(data[VT_API_KEY_SAVED_AT]);
-  const expired = !!(key && Number.isFinite(savedAt) && savedAt > 0 && isApiKeyExpired(savedAt));
-  if (expired) {
-    await storageSet({ [VT_API_KEY]: '', [VT_API_KEY_SAVED_AT]: 0 });
-    invalidateVtStatusCache();
-    return { hasKey: false, key: '' };
+/** Presence DTO only — never returns raw key material. */
+export async function loadVtApiKeyState(): Promise<{ hasKey: boolean }> {
+  try {
+    const res = await sendToBackground<{ ok?: boolean; hasKey?: boolean }>('HAS_API_KEY', {
+      integrationId: 'vt',
+    });
+    return { hasKey: !!res?.hasKey };
+  } catch {
+    return { hasKey: false };
   }
-  return { hasKey: !!key, key: key || '' };
 }
 
 /** Anahtar yok uyarısını günceller. */
@@ -137,13 +130,13 @@ function applyCachedVtStatus(cache: VtStatusCache): void {
 
 function shouldReuseVtStatusCache(
   cache: VtStatusCache | null,
-  key: string,
+  hasKey: boolean,
   force: boolean,
 ): cache is VtStatusCache {
   return (
     !force &&
     !!cache &&
-    cache.apiKey === key &&
+    cache.hasKey === hasKey &&
     cache.connOk &&
     Date.now() - cache.fetchedAt < VT_STATUS_CACHE_TTL_MS
   );
@@ -154,7 +147,7 @@ export async function refreshVtQuotaHint(force = false): Promise<void> {
   if (!dom.vtQuotaHint) {
     return;
   }
-  const { hasKey, key } = await loadVtApiKeyState();
+  const { hasKey } = await loadVtApiKeyState();
   if (!hasKey) {
     dom.vtQuotaHint.hidden = true;
     dom.vtQuotaHint.textContent = '';
@@ -163,7 +156,7 @@ export async function refreshVtQuotaHint(force = false): Promise<void> {
   if (
     !force &&
     vtStatusCache &&
-    vtStatusCache.apiKey === key &&
+    vtStatusCache.hasKey &&
     Date.now() - vtStatusCache.fetchedAt < VT_STATUS_CACHE_TTL_MS
   ) {
     applyVtQuotaToDom(vtStatusCache.quota);
@@ -180,12 +173,12 @@ export async function refreshVtQuotaHint(force = false): Promise<void> {
     if (res?.ok) {
       applyConnStatusToDom(true);
       vtStatusCache = {
-        apiKey: key,
+        hasKey: true,
         fetchedAt: Date.now(),
         connOk: true,
         quota,
       };
-    } else if (vtStatusCache && vtStatusCache.apiKey === key) {
+    } else if (vtStatusCache?.hasKey) {
       vtStatusCache = { ...vtStatusCache, quota, fetchedAt: Date.now() };
     }
   } catch {
@@ -196,7 +189,7 @@ export async function refreshVtQuotaHint(force = false): Promise<void> {
 
 /** API anahtarı varsa bağlantı durumunu ve kotayı tek akışta günceller. */
 export async function refreshVtConnectionUi(force = false): Promise<void> {
-  const { hasKey, key } = await loadVtApiKeyState();
+  const { hasKey } = await loadVtApiKeyState();
   applyNoKeyHint(hasKey);
   if (!dom.connStatus) {
     return;
@@ -211,7 +204,7 @@ export async function refreshVtConnectionUi(force = false): Promise<void> {
     invalidateVtStatusCache();
     return;
   }
-  if (shouldReuseVtStatusCache(vtStatusCache, key, force)) {
+  if (shouldReuseVtStatusCache(vtStatusCache, hasKey, force)) {
     applyCachedVtStatus(vtStatusCache);
     return;
   }
@@ -225,7 +218,6 @@ export async function refreshVtConnectionUi(force = false): Promise<void> {
       }>('GET_VT_QUOTAS'),
       sendToBackground<{ ok?: boolean }>('TEST_INTEGRATION_CONNECTION', {
         integrationId: 'vt',
-        apiKey: key,
       }),
     ]);
     const quotaRes =
@@ -239,7 +231,7 @@ export async function refreshVtConnectionUi(force = false): Promise<void> {
     const quota = buildQuotaSnapshot(quotaRes ?? {});
     const connOk = deriveConnOk(connRes, quotaRes);
     vtStatusCache = {
-      apiKey: key,
+      hasKey: true,
       fetchedAt: Date.now(),
       connOk,
       quota,

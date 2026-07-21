@@ -7,13 +7,13 @@ import {
   normalizeUsomAddress,
   usomAddressMatchesIoc,
 } from './lookup';
-import { integrationRequest } from '@/services/integrations/http';
+import { integrationRequest } from '@/services/http-client';
 
-vi.mock('@/services/feeds/cache', () => ({
-  NEWS_FETCH_TIMEOUT_MS: 5000,
+vi.mock('@/shared/scan/timeouts', () => ({
+  PEER_LOOKUP_TIMEOUT_MS: 45_000,
 }));
 
-vi.mock('@/services/integrations/http', () => ({
+vi.mock('@/services/http-client', () => ({
   integrationRequest: vi.fn(),
 }));
 

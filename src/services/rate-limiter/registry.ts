@@ -82,7 +82,11 @@ export async function applyStorageConfig(): Promise<void> {
   applyRateLimitConfig(stored);
 }
 
-export async function throttle<T>(id: IntegrationId, fn: () => Promise<T>): Promise<T> {
+export async function throttle<T>(
+  id: IntegrationId,
+  fn: () => Promise<T>,
+  options?: { signal?: AbortSignal },
+): Promise<T> {
   const config = currentConfig[id];
   if (!config?.enabled) {
     return fn();
@@ -94,7 +98,7 @@ export async function throttle<T>(id: IntegrationId, fn: () => Promise<T>): Prom
   if (queue.size > 0) {
     maybeNotifyQueueDepth(id, queue.size);
   }
-  return queue.add(fn);
+  return queue.add(fn, { signal: options?.signal }) as Promise<T>;
 }
 
 export function queueDepth(id: IntegrationId): number {

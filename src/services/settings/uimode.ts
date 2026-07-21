@@ -5,7 +5,7 @@ import {
   INTEGRATION_RATE_LIMITS_KEY,
 } from '@/services/rate-limiter';
 import { APP_NAME, showNotification } from '@/services/notifications';
-import { trimPayloadForHistory } from '@/services/integrations/vt/parse/history-trim';
+import { trimPayloadForHistory } from '@/shared/scan/history-trim';
 import type { ScanPayload, VtStats } from '@/shared/scan/legacy-payload';
 import {
   localStorage,

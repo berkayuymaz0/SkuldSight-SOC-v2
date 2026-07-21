@@ -8,13 +8,9 @@ import {
 } from '@/shared/integrations/catalog';
 import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import {
-  ABUSE_API_KEY,
-  ABUSE_API_KEY_SAVED_AT,
   NOTIFY_CONTEXT_KEY,
   NOTIFY_NEWS_KEY,
   NOTIFY_QUEUED_KEY,
-  VT_API_KEY,
-  VT_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
 import { STORAGE_KEYS } from '@/shared/core';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
@@ -22,7 +18,7 @@ import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 import { hydrateNewsSourcePrefs } from './news-sources';
 import { renderAnalytics } from './analytics';
 import { resetFormDirtyState } from './form-dirty';
-import { refreshAllIntegrationStatus } from './integration-status';
+import { refreshAllIntegrationStatuses } from './integration-status';
 import { setIntegrationEnabledToForm } from './integrations';
 import { notifySetupChecklistRefresh } from './onboarding';
 import {
@@ -57,8 +53,6 @@ import {
 /** Sayfa açılışında storage'dan tüm ayarları okuyup UI'ya uygular. */
 export async function loadInitialSettings(): Promise<void> {
   const keys = [
-    VT_API_KEY,
-    VT_API_KEY_SAVED_AT,
     'vtUiLang',
     INTEGRATION_RATE_LIMITS_KEY,
     INTEGRATION_ENABLED_KEY,
@@ -77,8 +71,6 @@ export async function loadInitialSettings(): Promise<void> {
     'vtContentIocDensity',
     'vtContentIocChip',
     'vtPopupTheme',
-    ABUSE_API_KEY,
-    ABUSE_API_KEY_SAVED_AT,
     SCAN_PRESETS_KEY,
     COPY_SUMMARY_CONFIG_KEY,
     COPY_SUMMARY_FIELDS_KEY,
@@ -98,7 +90,7 @@ export async function loadInitialSettings(): Promise<void> {
   hydrateNewsSourcePrefs(data[STORAGE_KEYS.newsSourcePrefs]);
   resetFormDirtyState('news-sources-form');
 
-  await loadStoredApiKeys(data);
+  await loadStoredApiKeys();
 
   const limits =
     (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
@@ -152,7 +144,7 @@ export async function loadInitialSettings(): Promise<void> {
   renderPresetInputs(normalizeScanPresetsStorage(data[SCAN_PRESETS_KEY]));
   updateAllRateLimitLabels();
 
-  await refreshAllIntegrationStatus();
+  await refreshAllIntegrationStatuses();
   notifySetupChecklistRefresh();
 
   state.lastAnalyticsSnapshot = {

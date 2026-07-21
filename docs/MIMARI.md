@@ -104,7 +104,7 @@ src/entrypoints/popup/index.html + main.ts
        ├─ ui/popup/scan/          (tekil + batch; scan-lifecycle, port-client, single-scan)
        ├─ ui/popup/feeds/         (haber sekmesi)
        ├─ ui/popup/state/         (tip + DOM ref + popupState; scanSessionId)
-       └─ ui/popup/result/        (sonuç kartı + threat/cards; Phase B SW port)
+       └─ ui/popup/result/        (sonuç kartı + threat/cards; peer-shell + provenance-rail)
 
 src/entrypoints/sidepanel.html
   └─ aynı popup/main.ts (paylaşımlı UI)
@@ -158,24 +158,54 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/background/handlers/feed-message-handlers.ts` | Feed mesaj handler'ları |
 | `src/background/handlers/history-message-handlers.ts` | Geçmiş mesaj handler'ları |
 | `src/background/handlers/ports.ts` | `onConnect` port dinleyicisi (vt-single, vt-batch) |
+| `src/services/scan/with-side-effects.ts` | Kaynak bazlı kuyruk + persist (partial fire-and-forget; final history) |
+| `src/ui/popup/result/threat/peer-shell.ts` | Peer kart kabuğu (details/summary, pending/error durumları) |
+| `src/ui/popup/result/threat/provenance-rail.ts` | Kaynak güven / pending peer şeridi |
 | `src/services/scan/` | Peer fan-out orchestrator, compose, presets, cache, Heimdall stub |
 | `src/services/feeds/` | RSS haberleri, News cache (USOM incident dahil), auto-refresh alarm'ları |
 | `src/services/storage.ts` | Typed storage, API key okuma/TTL, content settings |
 | `src/messaging/protocol.ts` | `ProtocolMap`, Zod şemalar, `sendMessage` / `onMessage` |
 | `src/messaging/sender-guards.ts` | Trust matrisi, port allowlist, payload limitleri |
 
-## Tarama akışı (tekil IoC)
+## Tarama akışı (tekil IoC — per-peer streaming)
 
 1. UI veya content script, `vt-single` port üzerinden `SCAN_SINGLE` mesajı gönderir.
 2. `background/handlers/ports.ts` göndereni doğrular (`canConnectPort`, `isValidSingleScanMessage`); content için rate limit `isTrustedContentSender` ile.
-3. Port `onDisconnect` → `AbortController.abort()`; `signal` orchestrator / VT / Abuse'a iletilir.
+3. Port `onDisconnect` → `AbortController.abort()`; `signal` orchestrator / peer lookup'lara iletilir.
 4. Popup taramaları `bypassCache` ile in-memory scan cache'i atlar; UI `scanSessionId` + `scan-lifecycle.cancelInFlightScans` stale sonuçları yok sayar.
-5. `services/scan/orchestrator.ts` → `detectIoc()` ile IoC türü belirlenir.
-6. Private IP guard: `assertPublicRoutableIp()` (IP türünde).
-7. Rate limiter kuyruğuna alınır (`enqueueScan` → `p-queue`).
-8. Phase A: enabled sync|either peer'lar `Promise.allSettled` ile (`fan-out` → `ScanResult`).
-9. `composePresentation` aggregate threat + legacy flat + `presentation.cards` üretir. Gerekirse Phase B: `completeAsyncScanPeers` (async peer'lar, örn. USOM) — port önce `SCAN_RESULT(phase:sync, asyncPeersPending?)`, sonra `phase:final`.
-10. Persist (history/analytics) final sonuçta; abort edilmemişse güncellenir.
+5. `handleScanInputStreaming` → `runScanPreparedStreaming` → `detectIoc()` ile IoC türü belirlenir.
+6. Private IP guard: `assertPublicRoutableIp()` (IP türünde, ilgili peer içinde).
+7. Rate limiter kuyruğuna alınır (`contentScanQueue` | `uiScanQueue` — kaynak şeridine göre; batch ayrı).
+8. **Streaming fan-out:** enabled tüm peer'lar (`phase: 'all'`) paralel başlar (`runPeerLookupsStreaming`). Her peer bitince:
+   - Sıralı `mergeScanResults` (mergeChain); notify/persist ayrı zincirde (yavaş persist sonraki merge'ü bloklamaz)
+   - `composePresentation` (+ `pendingPeers` için status=`pending` kartlar)
+   - Port: `SCAN_RESULT` `phase: 'partial'` + `pendingPeers` / `asyncPeersPending`
+   - Storage: `persistContextScanResult` (content/popup → açık side panel senkronu; history yok; fire-and-forget)
+9. Son peer (veya cache hit): `phase: 'final'`, cache yazılır, history/analytics `persistFinalScanResult`.
+10. Side panel / popup: ilk `partial`/`final` → `renderResult()` (kart görünür); sonraki partial'lar kartı yerinde günceller.
+11. Content highlight: aynı port sözleşmesi → inline panel; partial'lar `CONTEXT_SCAN_RESULT_KEY` ile side panel'e yansır.
+
+```mermaid
+sequenceDiagram
+  participant UI as SidePanel_or_Chip
+  participant Port as vt_single
+  participant BG as StreamingFanOut
+  participant Store as ContextStorage
+
+  UI->>Port: SCAN_SINGLE
+  Port->>BG: handleScanInputStreaming
+  par PeerLookups
+    BG-->>Port: SCAN_RESULT phase=partial pendingPeers
+    Port-->>UI: renderResult first card
+    BG->>Store: persistPartial
+    Store-->>UI: storage.onChanged re-render
+  end
+  BG-->>Port: SCAN_RESULT phase=final
+  Port-->>UI: final render
+  BG->>Store: persistFinal plus history
+```
+
+> Not: Batch (`vt-batch`) ve context-menu de **streaming core** kullanır (`handleScanInputStreaming`). Batch satırları partial'ı yok sayar (final only); `skipAsyncPeers` → async peer id'leri `skipIntegrationIds`'e genişletilir. Sync `completeAsyncScanPeers` yalnız legacy/reanalyze yollarında kalır. Peer lookup hang bulkhead: `PEER_LOOKUP_TIMEOUT_MS` (45s) — [`src/shared/scan/timeouts.ts`](../src/shared/scan/timeouts.ts).
 
 ## Batch tarama akışı
 
@@ -216,8 +246,9 @@ VT/Abuse `threatLevel` değerleri korunur. **Heimdall** birleşik verdict katman
 
 | Entegrasyon | Varsayılan | Açıklama |
 |-------------|------------|----------|
-| `vt` | enabled, 16s interval | VirusTotal throttle |
+| `vt` | enabled, 16s interval | VirusTotal throttle (public ~4/min) |
 | `abuse` | disabled, 5s interval | AbuseIPDB (etkinleştirilince) |
+| `usom` | enabled, 3s interval | SGB/USOM (~20/dk pratik) |
 
 Yapılandırma: Options → Integrations → ilgili peer sekmesi (rate limit kartı). Storage anahtarı: `integrationRateLimits`.
 

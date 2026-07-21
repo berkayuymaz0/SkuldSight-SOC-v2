@@ -79,13 +79,22 @@ export interface ScanResultPayload {
   status?: string;
   type?: string;
   index?: number;
-  /** Phase B bekleniyor — async peer kartları loading gösterebilir. */
+  /** Streaming: hâlâ beklenen peer id'leri. */
+  pendingPeers?: string[];
+  /** Phase B / streaming — async veya pending peer kartları loading gösterebilir. */
   asyncPeersPending?: boolean;
   /** SW compose çıktısı — birincil peer sunum kaynağı. */
   presentation?: import('@/shared/scan/presentation').ScanPresentationView;
   /** presentation.cards → slot durumları (disabled/skipped/ok). */
   peerSlots?: Record<
     string,
-    { status?: string; signals?: unknown; detail?: unknown; error?: string }
+    {
+      status?: string;
+      signals?: unknown;
+      detail?: unknown;
+      error?: string;
+      errorKey?: string;
+      errorVars?: Record<string, string | number>;
+    }
   >;
 }

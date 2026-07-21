@@ -8,7 +8,7 @@ SkuldSight **peer entegrasyon** mimarisi kullanır: her sağlayıcı bağımsız
 |----|-------|--------|------------|
 | `vt` | `integrations/vt/` | sync | enabled, 16s |
 | `abuse` | `integrations/abuse/` | sync (IP) | disabled, 5s |
-| `usom` | `integrations/usom/` | async | — (keyless) |
+| `usom` | `integrations/usom/` | async | enabled, 3s (keyless) |
 
 Meta (origins, capabilities, defaults): [`src/shared/integrations/catalog.ts`](../src/shared/integrations/catalog.ts).
 
@@ -16,11 +16,10 @@ Meta (origins, capabilities, defaults): [`src/shared/integrations/catalog.ts`](.
 
 ```
 detectIoc
-  → Phase A: enabled sync|either peers (Promise.allSettled)
-    → ScanResult.byIntegration (PeerLookupData envelope)
-    → composePresentation (aggregateThreat + presentation.cards + legacy flat)
-  → Phase B (SW port): completeAsyncScanPeers for async peers
-    → SCAN_RESULT phase=sync then phase=final (vt-single)
+  → birincil yüzeyler (vt-single / context-menu / batch): runPeerLookupsStreaming (phase=all)
+    → her peer bitince SCAN_RESULT phase=partial + pendingPeers (batch: progress no-op)
+    → son peer / cache: phase=final
+  → reanalyze sync-only: Phase A + skipAsyncPeers (completeAsyncScanPeers yok)
 ```
 
 - Canonical sonuç: [`src/services/scan/result.ts`](../src/services/scan/result.ts)
@@ -28,9 +27,9 @@ detectIoc
   UI re-export: [`src/shared/integrations/peer-data.ts`](../src/shared/integrations/peer-data.ts)
 - Compose: [`src/services/scan/compose.ts`](../src/services/scan/compose.ts)
 - Legacy düz payload (history/CSV): [`src/services/scan/payload.ts`](../src/services/scan/payload.ts)
-- Fan-out: [`src/services/scan/fan-out.ts`](../src/services/scan/fan-out.ts)
+- Fan-out: [`src/services/scan/fan-out.ts`](../src/services/scan/fan-out.ts) — streaming primary; sync Phase A/B secondary (reanalyze)
 - Registry: [`src/services/integrations/registry.ts`](../src/services/integrations/registry.ts)
-- One-off peer API: `RUN_INTEGRATION_LOOKUP` (history enrich vb.; Phase B değil)
+- One-off peer API: `RUN_INTEGRATION_LOOKUP` (history enrich vb.; tarama Phase B değil)
 
 ### Status sözlüğü
 
@@ -58,7 +57,8 @@ src/services/integrations/<id>/
 
 | Mesaj | Amaç |
 |-------|------|
-| `TEST_INTEGRATION_CONNECTION` | `{ integrationId, apiKey? }` |
+| `TEST_INTEGRATION_CONNECTION` | `{ integrationId, apiKey? }` — key yoksa SW storage |
+| `SAVE_API_KEY` / `CLEAR_API_KEY` / `HAS_API_KEY` | SW-only secret vault (options/popup) |
 | `RUN_INTEGRATION_LOOKUP` | Tek peer one-off; cevap `{ status, data: PeerLookupData }` — tarama Phase B değil |
 
 ## Yeni entegrasyon ekleme
@@ -86,11 +86,11 @@ Storage: `integrationEnabled` (`INTEGRATION_ENABLED_KEY`; legacy `vtIntegrationE
 
 ## Rate limiter
 
-Defaults catalog `rateLimit.default`. Storage: `integrationRateLimits`.
+Defaults catalog `rateLimit.default`. Storage: `integrationRateLimits`. Options → her entegrasyon sekmesinde rate-limit kartı (VT / Abuse / USOM).
 
 ## USOM notu
 
-USOM **address** lookup: `timing: async` (Phase B). USOM **incident** indeksi News kataloğudur.
+USOM **address** lookup: `timing: async` — streaming yüzeylerde diğer peer'larla birlikte (`phase=all`). Batch `BatchFast` `skipAsyncPeers` ile USOM'u skip listesine alır. USOM **incident** indeksi News kataloğudur. Options → USOM rate-limit kartı (`integrationRateLimits.usom`).
 
 ## Heimdall
 

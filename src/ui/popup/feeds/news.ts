@@ -37,6 +37,9 @@ const NEWS_CATEGORIES: NewsCategoryFilter[] = [
   'government',
 ];
 
+/** Okundu map üst sınırı — boolean map; en yeni eklenenler korunur. */
+export const NEWS_READ_MAP_MAX_ENTRIES = 500;
+
 let enabledNewsSourceNames: string[] = resolveActiveNewsSourceNames(defaultNewsSourcePrefs());
 let cachedNewsSourceFilterSig = '';
 
@@ -45,8 +48,31 @@ export function invalidateNewsSourceFilterCache(): void {
   cachedNewsSourceFilterSig = '';
 }
 
-/** Okunmuş haber anahtarlarını storage'a yazar. */
+/**
+ * `vtNewsReadMap` boyutunu sınırlar: insertion order'da en eski girişleri düşürür.
+ * Timestamp yok; en son işaretlenenler tutulur.
+ */
+export function pruneNewsReadMap(
+  map: Record<string, boolean>,
+  maxEntries = NEWS_READ_MAP_MAX_ENTRIES,
+): Record<string, boolean> {
+  const keys = Object.keys(map);
+  if (keys.length <= maxEntries) {
+    return map;
+  }
+  const keep = keys.slice(-maxEntries);
+  const next: Record<string, boolean> = {};
+  for (const key of keep) {
+    if (map[key]) {
+      next[key] = true;
+    }
+  }
+  return next;
+}
+
+/** Okunmuş haber anahtarlarını storage'a yazar (önce prune). */
 function saveNewsReadMap(): void {
+  popupState.newsReadMap = pruneNewsReadMap(popupState.newsReadMap);
   void storageSet({ [NEWS_READ_MAP_KEY]: popupState.newsReadMap });
 }
 

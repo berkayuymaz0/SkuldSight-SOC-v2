@@ -39,11 +39,12 @@ export interface ContentScanResult extends SummaryPayload {
   usom?: UsomPanelData;
   threatSeverity?: { level?: string };
   analysisFreshness?: { days?: number | null };
+  pendingPeers?: string[];
   asyncPeersPending?: boolean;
   presentation?: ScanPresentationView;
   peerSlots?: Record<
     string,
-    { status?: string; signals?: unknown; detail?: unknown; error?: string }
+    { status?: string; signals?: unknown; detail?: unknown; error?: string; errorKey?: string }
   >;
 }
 

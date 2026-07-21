@@ -1,6 +1,7 @@
 // Paylaşılan HTTP fetch yardımcıları ve önbellek karşılaştırma araçları.
 
-export const NEWS_FETCH_TIMEOUT_MS = 12_000;
+export { NEWS_FETCH_TIMEOUT_MS } from '@/shared/feeds/timeouts';
+
 /** RSS yanıtı için üst byte sınırı — bellek/CPU baskısını sınırlar. */
 export const NEWS_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 

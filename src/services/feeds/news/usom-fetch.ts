@@ -1,17 +1,25 @@
 // USOM incident indeksi — News katalog kaynağı (`kind: usom`) için JSON çekimi.
 
 import type { UsomItem } from '@/services/storage';
+import { integrationRequest } from '@/services/http-client';
+import { USOM_DESC_MAX_LEN } from '@/shared/feeds/usom-address';
+import { NEWS_FETCH_TIMEOUT_MS } from '@/shared/feeds/timeouts';
 import { USOM_INDEX_URL } from '@/shared/news-sources';
 
-import { fetchTextWithTimeout, NEWS_FETCH_TIMEOUT_MS } from '../cache';
-
-const USOM_DESC_MAX_LEN = 2000;
 const USOM_SLUG_MAX_LEN = 120;
 const USOM_SLUG_RE = /^[a-zA-Z0-9._-]+$/;
 /** News merge öncesi ham indeks üst sınırı. */
 export const USOM_INDEX_FETCH_MAX = 60;
 
 export { USOM_INDEX_URL };
+
+/** Tek sayfa, sınırlı kayıt — tam indeks yerine API'den yalnızca gerekli dilimi ister. */
+export function buildUsomIndexFetchUrl(maxItems = USOM_INDEX_FETCH_MAX): string {
+  const url = new URL(USOM_INDEX_URL);
+  url.searchParams.set('page', '1');
+  url.searchParams.set('per-page', String(Math.max(1, maxItems)));
+  return url.toString();
+}
 
 /** USOM API'den gelen etiket alanını JSON veya ayraçlı metin olarak parse eder. */
 function parseUsomTags(raw: unknown): string[] {
@@ -63,9 +71,18 @@ export interface UsomIndexFetchResult {
   fetchedAt: number;
 }
 
-/** Incident indeksini çeker ve normalize eder (ayrı cache yok; news cache birleştirir). */
+/** Incident indeksini çeker ve normalize eder (rate limit + retry entegrasyon kuyruğu üzerinden). */
 export async function fetchUsomIndexNow(): Promise<UsomIndexFetchResult> {
-  const text = await fetchTextWithTimeout(USOM_INDEX_URL, NEWS_FETCH_TIMEOUT_MS);
+  const { ok, status, text } = await integrationRequest({
+    id: 'usom',
+    url: buildUsomIndexFetchUrl(),
+    method: 'GET',
+    responseType: 'text',
+    timeoutMs: NEWS_FETCH_TIMEOUT_MS,
+  });
+  if (!ok) {
+    throw new Error(`USOM index HTTP ${status}`);
+  }
   let json: { models?: unknown[] } | null = null;
   try {
     json = JSON.parse(text) as { models?: unknown[] };

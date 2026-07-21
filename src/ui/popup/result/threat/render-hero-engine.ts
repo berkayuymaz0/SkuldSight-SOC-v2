@@ -64,12 +64,11 @@ export function renderHeroFromPayload(payload: ScanResultPayload): void {
       repVal = String(c.value);
     }
   });
-  if (dom.resultReputation && dom.resultRepSep) {
+  if (dom.resultReputation) {
     const rn = repVal !== '' ? Number(repVal) : NaN;
     const showRep = repVal !== '' && !(Number.isFinite(rn) && rn === 0);
     if (showRep) {
       dom.resultReputation.hidden = false;
-      dom.resultRepSep.hidden = false;
       dom.resultReputation.textContent = t('heroReputation', { n: repVal });
       let cls = 'result-reputation';
       if (Number.isFinite(rn) && rn < 0) cls += ' is-rep-neg';
@@ -78,7 +77,6 @@ export function renderHeroFromPayload(payload: ScanResultPayload): void {
       dom.resultReputation.className = cls;
     } else {
       dom.resultReputation.hidden = true;
-      dom.resultRepSep.hidden = true;
       dom.resultReputation.textContent = '';
     }
   }

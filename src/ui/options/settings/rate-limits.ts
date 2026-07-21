@@ -139,6 +139,19 @@ export function mergeAbuseRateLimits(
   return { ...current, abuse };
 }
 
+/** Mevcut limitlerle USOM form değerlerini birleştirir. */
+export function mergeUsomRateLimits(
+  current: IntegrationRateLimits,
+  usom: IntegrationRateLimits['usom'],
+): IntegrationRateLimits {
+  return { ...current, usom };
+}
+
+/** @deprecated Prefer readRateLimitsForIntegration('usom') */
+export function readUsomRateLimitsFromForm(): IntegrationRateLimitConfig {
+  return readRateLimitsForIntegration('usom');
+}
+
 /** Rate limit yapılandırmasını storage'a yazar. */
 export async function saveIntegrationRateLimits(limits: IntegrationRateLimits): Promise<void> {
   await storageSet({ [INTEGRATION_RATE_LIMITS_KEY]: limits });

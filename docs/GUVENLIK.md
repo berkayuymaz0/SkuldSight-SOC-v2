@@ -13,7 +13,8 @@ flowchart LR
   Content -.->|NO_api_key| X[blocked]
 ```
 
-- **API key'ler yalnızca background service worker'da** okunur ve HTTP header'larına eklenir
+- **HTTP auth header'larına API key ekleme yalnızca background service worker'da** yapılır
+- **API key persist ve okuma yalnızca service worker'dadır** (`SAVE_API_KEY` / `CLEAR_API_KEY` / `HAS_API_KEY` / `TEST_INTEGRATION_CONNECTION` / `GET_VT_QUOTAS`). Trusted UI (options/popup) raw key material'i `chrome.storage`'dan okumaz — yalnızca presence / quota DTO ([ADR-012](./adr/012-sw-only-secrets.md))
 - Content script `getContentSettings()` ile yalnızca UI tercihlerini alır
 - Tüm uzak istekler background üzerinden gider
 
@@ -87,7 +88,9 @@ Detay: [MESAJLASMA.md](./MESAJLASMA.md)
 | Kural | Uygulama |
 |-------|----------|
 | Loglama | API key'ler loglanmaz |
-| TTL | 14 gün (`API_KEY_TTL_MS`); süresi dolunca otomatik temizleme |
+| TTL | 14 gün (`API_KEY_TTL_MS`); süresi dolunca `services/storage` (`getApiKeys` / `clearStoredKey`) temizler — UI wipe yok |
+| Persist / form | SW-only vault (`SAVE_API_KEY` / `CLEAR_API_KEY`); UI presence DTO (`HAS_API_KEY`) |
+| HTTP header | Yalnızca SW (`integrationRequest` authHeader) |
 | Content erişimi | API key content script'e **gönderilmez** |
 | Test mesajları | `TEST_INTEGRATION_CONNECTION` options/popup; keyless peer'larda `testConnection` yok |
 | Storage access | `TRUSTED_CONTEXTS` access level (background startup) |

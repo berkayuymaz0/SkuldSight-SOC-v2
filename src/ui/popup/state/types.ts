@@ -2,11 +2,12 @@
 
 import type { ScanResultPayload } from '@/core/schemas/ui-scan-payload';
 import { STORAGE_KEYS } from '@/shared/core';
+import { SINGLE_SCAN_TIMEOUT_MS as SHARED_SINGLE_SCAN_TIMEOUT_MS } from '@/shared/scan/timeouts';
 
 export type { ScanResultPayload, RelationshipPreview } from '@/core/schemas/ui-scan-payload';
 
 /** Service worker yeniden başladıysa tek tarama zaman aşımına düşmeden önceki üst bekleme süresi. */
-export const SINGLE_SCAN_TIMEOUT_MS = 180000;
+export const SINGLE_SCAN_TIMEOUT_MS = SHARED_SINGLE_SCAN_TIMEOUT_MS;
 
 export const NEWS_READ_MAP_KEY = STORAGE_KEYS.newsReadMap;
 export const VT_NEWS_CACHE_KEY = STORAGE_KEYS.newsCache;
@@ -225,7 +226,6 @@ export interface PopupDom {
   resultHeroTags: HTMLElement | null;
   resultHeroChips: HTMLElement | null;
   resultReputation: HTMLElement | null;
-  resultRepSep: HTMLElement | null;
   scanQuotaHint: HTMLElement | null;
   vtQuotaHint: HTMLElement | null;
   copyToast: HTMLElement | null;

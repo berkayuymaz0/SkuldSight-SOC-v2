@@ -202,43 +202,39 @@
       </section>
       <article id="result-card" class="result-card soc-surface" data-level="neutral">
         <div class="result-card-top">
-          <div class="result-surface-head">
-            <span class="scan-input-surface-icon result-surface-icon" data-ui-icon="chart" data-ui-icon-size="18" data-ui-icon-stroke="1.85" aria-hidden="true"></span>
-            <div class="scan-input-surface-copy result-surface-copy sr-only">
-              <span class="scan-input-surface-label" id="result-surface-label" data-i18n="resultSurfaceLabel">Result</span>
-            </div>
-            <button
-              type="button"
-              id="btn-result-close"
-              class="result-surface-close"
-              data-i18n-title="closeResult"
-              data-i18n-aria-label="closeResult"
-            >
-              <span aria-hidden="true">&times;</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            id="btn-result-close"
+            class="result-dismiss"
+            data-i18n-title="closeResult"
+            data-i18n-aria-label="closeResult"
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
           <div class="result-hero-body result-l0">
             <p class="result-ioc" id="result-ioc"></p>
-            <div class="result-hero-meta">
-              <span class="result-kind" id="result-kind"></span>
-              <span class="result-meta-sep" aria-hidden="true">·</span>
-              <span class="result-verdict" id="result-verdict"></span>
-              <span class="result-meta-sep result-rep-sep" id="result-rep-sep" aria-hidden="true" hidden>·</span>
-              <span class="result-reputation" id="result-reputation" hidden></span>
+            <div class="result-hero-summary">
+              <div class="result-hero-meta">
+                <span class="result-kind" id="result-kind"></span>
+                <span class="result-verdict" id="result-verdict"></span>
+                <span class="result-reputation" id="result-reputation" hidden></span>
+                <span id="result-freshness-l0" class="result-freshness-l0" hidden></span>
+              </div>
+              <p id="result-trust-hint" class="result-trust-hint" hidden></p>
+              <p id="result-hero-subline" class="result-hero-subline" hidden></p>
+              <div class="result-hero-badges">
+                <div id="result-hero-tags" class="result-hero-tags" hidden></div>
+                <div id="result-hero-chips" class="result-hero-chips" hidden></div>
+              </div>
+              <div
+                id="result-provenance-rail"
+                class="result-provenance-rail"
+                hidden
+                role="list"
+                data-i18n-aria-label="resultProvenanceAria"
+              ></div>
             </div>
-            <p id="result-trust-hint" class="result-trust-hint" hidden></p>
-            <p id="result-freshness-l0" class="result-freshness-l0" hidden></p>
-            <p id="result-hero-subline" class="result-hero-subline" hidden></p>
-            <div id="result-hero-tags" class="result-hero-tags" hidden></div>
-            <div id="result-hero-chips" class="result-hero-chips" hidden></div>
           </div>
-          <div
-            id="result-provenance-rail"
-            class="result-provenance-rail"
-            hidden
-            role="list"
-            data-i18n-aria-label="resultProvenanceAria"
-          ></div>
         </div>
         <div id="result-card-body" class="result-card-body scroll-area">
           <div id="result-peer-slots" class="result-threat-dashboard result-peer-slots" hidden></div>

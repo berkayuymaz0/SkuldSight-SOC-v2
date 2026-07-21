@@ -19,6 +19,8 @@ vi.mock('@/services/analytics', () => ({
 
 vi.mock('@/services/scan/orchestrator', () => ({
   runScanPrepared: (...args: unknown[]) => runScanPrepared(...args),
+  runScanPreparedStreaming: vi.fn(),
+  completeAsyncScanPeers: vi.fn(async (r: unknown) => r),
 }));
 
 vi.mock('@/services/rate-limiter', () => ({
@@ -50,7 +52,7 @@ vi.mock('./message-handler-registry', () => ({
   registerMessageHandler: vi.fn(),
 }));
 
-import { runScanWithSideEffects, scanErrorResult } from '@/services/scan/with-side-effects';
+import { runScanWithSideEffects, scanErrorResult } from '@/services/scan';
 
 describe('messages side effects', () => {
   beforeEach(() => {

@@ -11,11 +11,12 @@ import type { IntegrationPlugin } from '@/services/integrations/types';
 
 const detectIoc = vi.fn<(raw: string) => DetectedIoc>();
 const storageGet = vi.fn();
-const enqueueScan = vi.fn(async <T>(fn: () => Promise<T>) => fn());
-const queueDepth = vi.fn(() => 0);
+const enqueueScan = vi.fn(async <T>(fn: () => Promise<T>, _opts?: unknown) => fn());
+const queueDepth = vi.fn((_lane?: string) => 0);
 const loadScanPresetProfile = vi.fn();
 const runPeerLookups = vi.fn();
 const runAsyncPeerLookups = vi.fn();
+const runPeerLookupsStreaming = vi.fn();
 
 vi.mock('@/core/ioc/detect', () => ({
   detectIoc: (raw: string) => detectIoc(raw),
@@ -28,8 +29,9 @@ vi.mock('@/services/storage', () => ({
 }));
 
 vi.mock('@/services/rate-limiter/scan-queue', () => ({
-  enqueueScan: (fn: () => Promise<unknown>) => enqueueScan(fn),
-  queueDepth: () => queueDepth(),
+  enqueueScan: (fn: () => Promise<unknown>, opts?: { lane?: string }) => enqueueScan(fn, opts),
+  enqueueBatchScan: (fn: () => Promise<unknown>) => enqueueScan(fn),
+  queueDepth: (lane?: string) => queueDepth(lane),
 }));
 
 vi.mock('./presets-runtime', () => ({
@@ -40,6 +42,7 @@ vi.mock('./presets-runtime', () => ({
 vi.mock('./fan-out', () => ({
   runPeerLookups: (...args: unknown[]) => runPeerLookups(...args),
   runAsyncPeerLookups: (...args: unknown[]) => runAsyncPeerLookups(...args),
+  runPeerLookupsStreaming: (...args: unknown[]) => runPeerLookupsStreaming(...args),
   readEnabledMap: async () => ({ vt: true, abuse: true, usom: true }),
 }));
 
@@ -62,11 +65,13 @@ import {
   needsAsyncPeerPhase,
   runScanPrepared,
   scanIoc,
+  scanIocStreaming,
   type ScanRunResult,
 } from './orchestrator';
 import { clearScanCache } from './scan-cache';
 import { peerData } from '@/core/integrations';
-
+import type { ScanResult } from './result';
+import type { PeerStreamProgress } from './fan-out';
 function asyncUsomPlugin(): IntegrationPlugin {
   return {
     id: 'usom',
@@ -159,13 +164,66 @@ describe('scan orchestrator', () => {
 
   it('returns cached payload when cache hits', async () => {
     detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
-    await scanIoc({ kind: 'domain', value: 'example.com' }, { skipExtras: true });
+    // Sync-only path writes cache; full Phase A defers write to Phase B / streaming.
+    await scanIoc(
+      { kind: 'domain', value: 'example.com' },
+      { skipExtras: true, skipAsyncPeers: true },
+    );
     runPeerLookups.mockClear();
 
-    const cached = await scanIoc({ kind: 'domain', value: 'example.com' }, { skipExtras: true });
+    const cached = await scanIoc(
+      { kind: 'domain', value: 'example.com' },
+      { skipExtras: true, skipAsyncPeers: true },
+    );
 
     expect(cached.ok).toBe(true);
     expect(runPeerLookups).not.toHaveBeenCalled();
+  });
+
+  it('does not cache Phase A under full key when Phase B may follow', async () => {
+    detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
+    await scanIoc({ kind: 'domain', value: 'example.com' }, { skipExtras: true });
+    runPeerLookups.mockClear();
+
+    await scanIoc({ kind: 'domain', value: 'example.com' }, { skipExtras: true });
+
+    expect(runPeerLookups).toHaveBeenCalled();
+  });
+
+  it('runScanPrepared completes Phase B when skipAsyncPeers is unset', async () => {
+    registerPlugin(asyncUsomPlugin());
+    detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
+    runAsyncPeerLookups.mockResolvedValue({
+      ok: true,
+      ioc: 'example.com',
+      iocKind: 'domain',
+      byIntegration: {
+        vt: {
+          integrationId: 'vt',
+          status: 'ok',
+          data: peerData({ threatLevel: 'clean' }, { threatLevel: 'clean' }),
+        },
+        usom: {
+          integrationId: 'usom',
+          status: 'ok',
+          data: peerData({ usom: { listed: false } }, { threatLevel: 'clean' }),
+        },
+      },
+    });
+
+    const result = await runScanPrepared('example.com', { skipExtras: true });
+
+    expect(runAsyncPeerLookups).toHaveBeenCalled();
+    expect(result.scanResult?.byIntegration.usom?.status).toBe('ok');
+  });
+
+  it('runScanPrepared skips Phase B when skipAsyncPeers is true', async () => {
+    registerPlugin(asyncUsomPlugin());
+    detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
+
+    await runScanPrepared('example.com', { skipExtras: true, skipAsyncPeers: true });
+
+    expect(runAsyncPeerLookups).not.toHaveBeenCalled();
   });
 
   describe('needsAsyncPeerPhase / completeAsyncScanPeers', () => {
@@ -250,6 +308,79 @@ describe('scan orchestrator', () => {
       expect(runAsyncPeerLookups).toHaveBeenCalled();
       expect(final.scanResult?.byIntegration.usom?.status).toBe('ok');
       expect(final.presentation).toBeTruthy();
+    });
+  });
+
+  describe('scanIocStreaming', () => {
+    it('emits partial then final for each peer completion', async () => {
+      const phases: string[] = [];
+      const pendingLens: number[] = [];
+
+      runPeerLookupsStreaming.mockImplementation(
+        async (
+          _detected: DetectedIoc,
+          _opts: unknown,
+          onPeerComplete?: (p: PeerStreamProgress) => void | Promise<void>,
+        ) => {
+          const base: ScanResult = {
+            ok: true,
+            ioc: 'example.com',
+            iocKind: 'domain',
+            byIntegration: {},
+          };
+          const afterVt: ScanResult = {
+            ...base,
+            byIntegration: {
+              vt: {
+                integrationId: 'vt',
+                status: 'ok',
+                data: peerData({ threatLevel: 'clean' }, { threatLevel: 'clean' }),
+              },
+            },
+          };
+          if (onPeerComplete) {
+            await onPeerComplete({
+              accumulated: afterVt,
+              completedId: 'vt',
+              pendingIds: ['usom'],
+            });
+          }
+          const afterAll: ScanResult = {
+            ...afterVt,
+            byIntegration: {
+              ...afterVt.byIntegration,
+              usom: {
+                integrationId: 'usom',
+                status: 'ok',
+                data: peerData({ usom: { listed: false } }, { threatLevel: 'clean' }),
+              },
+            },
+          };
+          if (onPeerComplete) {
+            await onPeerComplete({
+              accumulated: afterAll,
+              completedId: 'usom',
+              pendingIds: [],
+            });
+          }
+          return afterAll;
+        },
+      );
+
+      const final = await scanIocStreaming(
+        { kind: 'domain', value: 'example.com' },
+        { skipExtras: true, bypassCache: true },
+        (progress) => {
+          phases.push(progress.phase);
+          pendingLens.push(progress.pendingPeers.length);
+        },
+      );
+
+      expect(phases).toEqual(['partial', 'final']);
+      expect(pendingLens).toEqual([1, 0]);
+      expect(final.scanResult?.byIntegration.vt?.status).toBe('ok');
+      expect(final.scanResult?.byIntegration.usom?.status).toBe('ok');
+      expect(final.pendingPeers).toEqual([]);
     });
   });
 });

@@ -1,26 +1,72 @@
 // Options — API anahtarı göster/gizle düğmeleri.
+// ADR-012: kayıtlı anahtar SW vault’ta kalır; alan boşken Show anlamsızdır.
+// Yalnızca kullanıcı yeni bir anahtar yapıştırdığında type toggle işe yarar.
+
+import { t } from '@/i18n';
 
 import { dom } from './state';
-import { t } from './settings';
+
+type TogglePair = {
+  btn: HTMLButtonElement;
+  input: HTMLInputElement;
+};
+
+const pairs: TogglePair[] = [];
+
+function syncButtonChrome(btn: HTMLButtonElement, input: HTMLInputElement): void {
+  const hasTypedValue = Boolean(input.value.trim());
+  const visible = input.type === 'text';
+
+  btn.disabled = !hasTypedValue;
+  btn.setAttribute('aria-pressed', visible ? 'true' : 'false');
+
+  if (!hasTypedValue) {
+    // Vaulted / empty: cannot reveal; reset to password for next paste.
+    if (input.type !== 'password') {
+      input.type = 'password';
+    }
+    btn.textContent = t('optShowApiKey');
+    btn.setAttribute('aria-label', t('optShowApiKey'));
+    btn.title = t('optApiKeyShowDisabledHint');
+    return;
+  }
+
+  btn.removeAttribute('title');
+  btn.textContent = visible ? t('optHideApiKey') : t('optShowApiKey');
+  btn.setAttribute('aria-label', visible ? t('optHideApiKey') : t('optShowApiKey'));
+}
 
 function bindToggle(btn: HTMLButtonElement | null, input: HTMLInputElement | null): void {
   if (!btn || !input) {
     return;
   }
-  const sync = (visible: boolean): void => {
-    input.type = visible ? 'text' : 'password';
-    btn.setAttribute('aria-pressed', visible ? 'true' : 'false');
-    btn.textContent = visible ? t('optHideApiKey') : t('optShowApiKey');
-    btn.setAttribute('aria-label', visible ? t('optHideApiKey') : t('optShowApiKey'));
-  };
+  pairs.push({ btn, input });
+
   btn.addEventListener('click', () => {
-    sync(input.type === 'password');
+    if (!input.value.trim()) {
+      return;
+    }
+    input.type = input.type === 'password' ? 'text' : 'password';
+    syncButtonChrome(btn, input);
   });
-  sync(false);
+
+  input.addEventListener('input', () => {
+    syncButtonChrome(btn, input);
+  });
+
+  syncButtonChrome(btn, input);
 }
 
 /** VT ve Abuse API anahtarı görünürlük düğmelerini bağlar. */
 export function bindApiKeyVisibilityToggles(): void {
+  pairs.length = 0;
   bindToggle(dom.btnToggleVtKey, dom.apiKey);
   bindToggle(dom.btnToggleAbuseKey, dom.abuseApiKey);
+}
+
+/** Dil / vault hydrate sonrası etiket ve disabled durumunu yeniler. */
+export function refreshApiKeyVisibilityToggles(): void {
+  for (const { btn, input } of pairs) {
+    syncButtonChrome(btn, input);
+  }
 }

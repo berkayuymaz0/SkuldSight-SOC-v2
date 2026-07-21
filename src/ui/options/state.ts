@@ -63,9 +63,11 @@ export interface OptionsDom {
   btnClearHistory: HTMLButtonElement | null;
   btnClearBatch: HTMLButtonElement | null;
   btnTestApi: HTMLButtonElement | null;
+  btnClearVtKey: HTMLButtonElement | null;
   abuseKeyForm: HTMLFormElement | null;
   abuseApiKey: HTMLInputElement | null;
   btnTestAbuseApi: HTMLButtonElement | null;
+  btnClearAbuseKey: HTMLButtonElement | null;
   toast: HTMLElement | null;
   toastText: HTMLElement | null;
   kpiTotal: HTMLElement | null;
@@ -162,9 +164,11 @@ export const dom: OptionsDom = {
   btnClearHistory: document.getElementById('btn-clear-history') as HTMLButtonElement | null,
   btnClearBatch: document.getElementById('btn-clear-batch') as HTMLButtonElement | null,
   btnTestApi: document.getElementById('btn-test-api') as HTMLButtonElement | null,
+  btnClearVtKey: document.getElementById('btn-clear-vt-key') as HTMLButtonElement | null,
   abuseKeyForm: document.getElementById('abuse-key-form') as HTMLFormElement | null,
   abuseApiKey: document.getElementById('abuse-api-key') as HTMLInputElement | null,
   btnTestAbuseApi: document.getElementById('btn-test-abuse-api') as HTMLButtonElement | null,
+  btnClearAbuseKey: document.getElementById('btn-clear-abuse-key') as HTMLButtonElement | null,
   toast: document.getElementById('toast'),
   toastText: document.getElementById('toast-text'),
   kpiTotal: document.getElementById('kpi-total'),

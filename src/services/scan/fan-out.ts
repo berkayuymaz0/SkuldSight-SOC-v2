@@ -13,6 +13,11 @@ import {
 } from '@/shared/integrations/catalog';
 import { prepareUrlForExternalScan } from '@/shared/ioc';
 import { presetToRuntimeFlags, type RuntimeFlags } from '@/shared/presets';
+import {
+  PEER_LOOKUP_TIMEOUT_MS,
+  VT_PEER_LOOKUP_TIMEOUT_MS,
+} from '@/shared/scan/timeouts';
+import { logBackgroundError } from '@/shared/log-background-error';
 
 import { loadScanPresetProfile } from './presets-runtime';
 import {
@@ -21,6 +26,7 @@ import {
   type IntegrationLookupResult,
   type ScanResult,
 } from './result';
+import { isLookupTimeoutError, toLookupError } from './provider-error';
 
 export type FanOutPhase = 'sync' | 'async' | 'all';
 
@@ -93,6 +99,66 @@ async function resolveDetectedForPeers(
   };
 }
 
+function composePeerSignal(
+  scanSignal: AbortSignal | undefined,
+  peerTimeoutMs: number = PEER_LOOKUP_TIMEOUT_MS,
+): { signal: AbortSignal; dispose: () => void } {
+  const ms =
+    typeof peerTimeoutMs === 'number' && Number.isFinite(peerTimeoutMs) && peerTimeoutMs > 0
+      ? peerTimeoutMs
+      : PEER_LOOKUP_TIMEOUT_MS;
+  const peerAc = new AbortController();
+  const timer = setTimeout(() => {
+    const err = new Error('Peer lookup timed out');
+    err.name = 'TimeoutError';
+    peerAc.abort(err);
+  }, ms);
+  const dispose = () => clearTimeout(timer);
+  if (!scanSignal) {
+    return { signal: peerAc.signal, dispose };
+  }
+  return { signal: AbortSignal.any([scanSignal, peerAc.signal]), dispose };
+}
+
+function peerLookupTimeoutMs(
+  pluginId: string,
+  ctx: LookupContext,
+): number {
+  // VT URL submit+poll can run ~160s; default 45s bulkhead would false-timeout.
+  if (pluginId === 'vt' && ctx.vt?.skipPolling !== true) {
+    return VT_PEER_LOOKUP_TIMEOUT_MS;
+  }
+  return PEER_LOOKUP_TIMEOUT_MS;
+}
+
+async function runPluginLookup(
+  plugin: { id: string; lookup: (ctx: LookupContext) => Promise<IntegrationLookupResult> },
+  ctx: LookupContext,
+): Promise<IntegrationLookupResult> {
+  const { signal, dispose } = composePeerSignal(
+    ctx.signal,
+    peerLookupTimeoutMs(plugin.id, ctx),
+  );
+  const peerCtx: LookupContext = { ...ctx, signal };
+  try {
+    return await plugin.lookup(peerCtx);
+  } catch (reason) {
+    if (ctx.signal?.aborted) {
+      throw reason;
+    }
+    const timeoutReason =
+      signal.reason && isLookupTimeoutError(signal.reason) ? signal.reason : reason;
+    const mapped = toLookupError(timeoutReason);
+    return {
+      integrationId: plugin.id,
+      status: 'error',
+      ...mapped,
+    };
+  } finally {
+    dispose();
+  }
+}
+
 export async function runPeerLookups(
   detected: DetectedIoc,
   opts: FanOutOptions = {},
@@ -124,7 +190,7 @@ export async function runPeerLookups(
     settings,
   };
 
-  const settled = await Promise.allSettled(plugins.map((p) => p.lookup(ctx)));
+  const settled = await Promise.allSettled(plugins.map((p) => runPluginLookup(p, ctx)));
   const lookups: IntegrationLookupResult[] = settled.map((row, i) => {
     const id = plugins[i]!.id;
     if (row.status === 'fulfilled') {
@@ -134,11 +200,11 @@ export async function runPeerLookups(
     if (opts.signal?.aborted) {
       throw row.reason;
     }
-    const err = row.reason as Error;
+    const mapped = toLookupError(row.reason);
     return {
       integrationId: id,
       status: 'error' as const,
-      error: err?.message ? String(err.message) : 'lookup failed',
+      ...mapped,
     };
   });
 
@@ -169,4 +235,126 @@ export async function runAsyncPeerLookups(
 ): Promise<ScanResult> {
   const asyncResult = await runPeerLookups(detected, { ...opts, phase: 'async' });
   return mergeScanResults(base, asyncResult);
+}
+
+export type PeerStreamProgress = {
+  accumulated: ScanResult;
+  /** Empty on the initial pending snapshot before any peer completes. */
+  completedId: string;
+  pendingIds: string[];
+};
+
+/**
+ * Tüm enabled peer'ları (phase=all) paralel başlatır; her biri bitince onPeerComplete çağırır.
+ * Disabled peer'lar lookup öncesi damgalanır. Son biriken ScanResult döner.
+ */
+export async function runPeerLookupsStreaming(
+  detected: DetectedIoc,
+  opts: Omit<FanOutOptions, 'phase'> = {},
+  onPeerComplete?: (progress: PeerStreamProgress) => void | Promise<void>,
+): Promise<ScanResult> {
+  const enabled = opts.enabledMap ?? (await readEnabledMap());
+  const skip = new Set(opts.skipIntegrationIds ?? []);
+  const settings = await resolveLookupSettings(detected, opts);
+  const resolved = await resolveDetectedForPeers(detected, settings);
+
+  const plugins = getPluginsForKind(resolved.kind, { phase: 'all' }).filter((p) => {
+    if (skip.has(p.id)) {
+      return false;
+    }
+    if (enabled[p.id] === false) {
+      return false;
+    }
+    return true;
+  });
+
+  const initialLookups: IntegrationLookupResult[] = [];
+  for (const p of getPlugins()) {
+    if (!(p.capabilities.iocKinds as string[]).includes(resolved.kind)) {
+      continue;
+    }
+    if (skip.has(p.id)) {
+      continue;
+    }
+    if (enabled[p.id] === false) {
+      initialLookups.push({ integrationId: p.id, status: 'disabled' });
+    }
+  }
+
+  let accumulated = mergeIntegrationLookups(
+    resolved.value,
+    resolved.kind,
+    initialLookups,
+  );
+
+  if (plugins.length === 0) {
+    return accumulated;
+  }
+
+  const pending = new Set(plugins.map((p) => p.id));
+  const ctx: LookupContext = {
+    detected: resolved,
+    signal: opts.signal,
+    bypassCache: opts.bypassCache,
+    vt: {
+      skipExtras: opts.skipExtras,
+      skipPolling: opts.skipPolling,
+    },
+    settings,
+  };
+
+  // Initial pending snapshot so UI can show peer cards before first completion
+  if (onPeerComplete && pending.size > 0) {
+    try {
+      await onPeerComplete({
+        accumulated,
+        completedId: '',
+        pendingIds: [...pending],
+      });
+    } catch (err) {
+      logBackgroundError('scan:fanOut:initialProgress', err);
+    }
+  }
+
+  // Merge sırası tek zincirde; notify ayrı zincirde — yavaş notify merge'ü bloklamaz
+  let mergeChain: Promise<void> = Promise.resolve();
+  let notifyChain: Promise<void> = Promise.resolve();
+  const applyPeerResult = (lookup: IntegrationLookupResult): Promise<void> => {
+    mergeChain = mergeChain.then(() => {
+      pending.delete(lookup.integrationId);
+      const single = mergeIntegrationLookups(resolved.value, resolved.kind, [lookup]);
+      accumulated = mergeScanResults(accumulated, single);
+      const progress: PeerStreamProgress = {
+        accumulated,
+        completedId: lookup.integrationId,
+        pendingIds: [...pending],
+      };
+      if (onPeerComplete) {
+        notifyChain = notifyChain
+          .then(() => Promise.resolve(onPeerComplete(progress)))
+          .catch((err) => {
+            logBackgroundError('scan:fanOut:notify', err);
+          });
+      }
+    });
+    return mergeChain;
+  };
+
+  await Promise.all(
+    plugins.map(async (p) => {
+      const lookup = await runPluginLookup(p, ctx);
+      await applyPeerResult(lookup);
+    }),
+  );
+  await notifyChain.catch((err) => {
+    logBackgroundError('scan:fanOut:notifyFinal', err);
+  });
+
+  if (opts.signal?.aborted) {
+    const err = new Error('Scan aborted');
+    err.name = 'AbortError';
+    throw err;
+  }
+
+  return accumulated;
 }

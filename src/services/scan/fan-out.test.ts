@@ -19,7 +19,7 @@ vi.mock('./presets-runtime', () => ({
   loadScanPresetProfile: vi.fn(async () => 'quick'),
 }));
 
-import { runPeerLookups } from './fan-out';
+import { runPeerLookups, runPeerLookupsStreaming } from './fan-out';
 
 function makePlugin(
   partial: Pick<IntegrationPlugin, 'id' | 'capabilities'> & {
@@ -173,5 +173,326 @@ describe('runPeerLookups', () => {
         },
       ),
     ).rejects.toThrow();
+  });
+});
+
+describe('runPeerLookupsStreaming', () => {
+  beforeEach(() => {
+    resetPluginRegistryForTests();
+    storageGet.mockResolvedValue({
+      integrationEnabled: { fastPeer: true, slowPeer: true, disabledPeer: false },
+    });
+  });
+
+  afterEach(() => {
+    resetPluginRegistryForTests();
+    vi.clearAllMocks();
+  });
+
+  it('calls onPeerComplete in completion order with shrinking pendingIds', async () => {
+    const order: string[] = [];
+    registerPlugin(
+      makePlugin({
+        id: 'fastPeer',
+        capabilities: {
+          iocKinds: ['domain'],
+          requiresApiKey: false,
+          timing: 'sync',
+        },
+        lookup: async () => {
+          await new Promise((r) => setTimeout(r, 5));
+          return {
+            integrationId: 'fastPeer',
+            status: 'ok' as const,
+            data: peerData({ ok: true }, { threatLevel: 'clean' }),
+          };
+        },
+      }),
+    );
+    registerPlugin(
+      makePlugin({
+        id: 'slowPeer',
+        capabilities: {
+          iocKinds: ['domain'],
+          requiresApiKey: false,
+          timing: 'async',
+        },
+        lookup: async () => {
+          await new Promise((r) => setTimeout(r, 30));
+          return {
+            integrationId: 'slowPeer',
+            status: 'ok' as const,
+            data: peerData({ ok: true }, { threatLevel: 'suspicious' }),
+          };
+        },
+      }),
+    );
+    registerPlugin(
+      makePlugin({
+        id: 'disabledPeer',
+        capabilities: {
+          iocKinds: ['domain'],
+          requiresApiKey: false,
+          timing: 'sync',
+        },
+        lookup: async () => {
+          throw new Error('disabled should not run');
+        },
+      }),
+    );
+
+    const progress: Array<{ id: string; pending: string[] }> = [];
+    const result = await runPeerLookupsStreaming(
+      { kind: 'domain', value: 'example.com' },
+      {
+        skipExtras: true,
+        enabledMap: { fastPeer: true, slowPeer: true, disabledPeer: false },
+      },
+      ({ completedId, pendingIds, accumulated }) => {
+        if (!completedId) {
+          // Initial pending snapshot
+          expect(pendingIds.length).toBeGreaterThan(0);
+          return;
+        }
+        order.push(completedId);
+        progress.push({ id: completedId, pending: [...pendingIds] });
+        expect(accumulated.byIntegration[completedId]?.status).toBe('ok');
+      },
+    );
+
+    expect(order[0]).toBe('fastPeer');
+    expect(order[1]).toBe('slowPeer');
+    expect(progress[0]?.pending).toEqual(['slowPeer']);
+    expect(progress[1]?.pending).toEqual([]);
+    expect(result.byIntegration.fastPeer?.status).toBe('ok');
+    expect(result.byIntegration.slowPeer?.status).toBe('ok');
+    expect(result.byIntegration.disabledPeer?.status).toBe('disabled');
+  });
+
+  it('runs sync and async peers together (phase=all)', async () => {
+    registerPlugin(
+      makePlugin({
+        id: 'syncPeer',
+        capabilities: {
+          iocKinds: ['ip'],
+          requiresApiKey: false,
+          timing: 'sync',
+        },
+      }),
+    );
+    registerPlugin(
+      makePlugin({
+        id: 'asyncPeer',
+        capabilities: {
+          iocKinds: ['ip'],
+          requiresApiKey: false,
+          timing: 'async',
+        },
+      }),
+    );
+
+    const completed: string[] = [];
+    await runPeerLookupsStreaming(
+      { kind: 'ip', value: '1.2.3.4' },
+      { skipExtras: true, enabledMap: { syncPeer: true, asyncPeer: true } },
+      ({ completedId }) => {
+        if (!completedId) {
+          return;
+        }
+        completed.push(completedId);
+      },
+    );
+
+    expect(completed.sort()).toEqual(['asyncPeer', 'syncPeer']);
+  });
+
+  it('keeps onPeerComplete ordered when a callback is slow', async () => {
+    const order: string[] = [];
+    let releaseNotify!: () => void;
+    const notifyGate = new Promise<void>((r) => {
+      releaseNotify = r;
+    });
+
+    registerPlugin(
+      makePlugin({
+        id: 'fastPeer',
+        capabilities: {
+          iocKinds: ['domain'],
+          requiresApiKey: false,
+          timing: 'sync',
+        },
+        lookup: async () => ({
+          integrationId: 'fastPeer',
+          status: 'ok' as const,
+          data: peerData({ ok: true }, { threatLevel: 'clean' }),
+        }),
+      }),
+    );
+    registerPlugin(
+      makePlugin({
+        id: 'slowPeer',
+        capabilities: {
+          iocKinds: ['domain'],
+          requiresApiKey: false,
+          timing: 'async',
+        },
+        lookup: async () => {
+          await new Promise((r) => setTimeout(r, 15));
+          return {
+            integrationId: 'slowPeer',
+            status: 'ok' as const,
+            data: peerData({ ok: true }, { threatLevel: 'suspicious' }),
+          };
+        },
+      }),
+    );
+
+    const done = runPeerLookupsStreaming(
+      { kind: 'domain', value: 'example.com' },
+      { skipExtras: true, enabledMap: { fastPeer: true, slowPeer: true } },
+      async ({ completedId }) => {
+        if (!completedId) {
+          return;
+        }
+        order.push(`start:${completedId}`);
+        if (completedId === 'fastPeer') {
+          await notifyGate;
+        }
+        order.push(`end:${completedId}`);
+      },
+    );
+
+    await new Promise((r) => setTimeout(r, 40));
+    // notifyChain stays ordered: slow notify must not start while fast is held
+    expect(order).toEqual(['start:fastPeer']);
+    releaseNotify();
+    const result = await done;
+    expect(order).toEqual([
+      'start:fastPeer',
+      'end:fastPeer',
+      'start:slowPeer',
+      'end:slowPeer',
+    ]);
+    expect(result.byIntegration.fastPeer?.status).toBe('ok');
+    expect(result.byIntegration.slowPeer?.status).toBe('ok');
+  });
+
+  it('isolates onPeerComplete reject so other progress still completes', async () => {
+    registerPlugin(
+      makePlugin({
+        id: 'boomPeer',
+        capabilities: {
+          iocKinds: ['domain'],
+          requiresApiKey: false,
+          timing: 'sync',
+        },
+        lookup: async () => ({
+          integrationId: 'boomPeer',
+          status: 'ok' as const,
+          data: peerData({ ok: true }, { threatLevel: 'clean' }),
+        }),
+      }),
+    );
+    registerPlugin(
+      makePlugin({
+        id: 'okPeer',
+        capabilities: {
+          iocKinds: ['domain'],
+          requiresApiKey: false,
+          timing: 'async',
+        },
+        lookup: async () => {
+          await new Promise((r) => setTimeout(r, 10));
+          return {
+            integrationId: 'okPeer',
+            status: 'ok' as const,
+            data: peerData({ ok: true }, { threatLevel: 'clean' }),
+          };
+        },
+      }),
+    );
+
+    const ids: string[] = [];
+    const result = await runPeerLookupsStreaming(
+      { kind: 'domain', value: 'example.com' },
+      { skipExtras: true, enabledMap: { boomPeer: true, okPeer: true } },
+      ({ completedId }) => {
+        if (!completedId) {
+          return;
+        }
+        ids.push(completedId);
+        if (completedId === 'boomPeer') {
+          throw new Error('notify boom');
+        }
+      },
+    );
+    expect(ids).toContain('boomPeer');
+    expect(ids).toContain('okPeer');
+    expect(result.byIntegration.boomPeer?.status).toBe('ok');
+    expect(result.byIntegration.okPeer?.status).toBe('ok');
+  });
+
+  it('times out a hanging peer without aborting sibling completion', async () => {
+    vi.useFakeTimers();
+    try {
+      registerPlugin(
+        makePlugin({
+          id: 'hangPeer',
+          capabilities: {
+            iocKinds: ['domain'],
+            requiresApiKey: false,
+            timing: 'sync',
+          },
+          lookup: async (ctx) => {
+            await new Promise<void>((_resolve, reject) => {
+              const onAbort = () => {
+                reject(ctx.signal?.reason ?? new Error('aborted'));
+              };
+              if (ctx.signal?.aborted) {
+                onAbort();
+                return;
+              }
+              ctx.signal?.addEventListener('abort', onAbort, { once: true });
+            });
+            return {
+              integrationId: 'hangPeer',
+              status: 'ok' as const,
+              data: peerData({ ok: true }, { threatLevel: 'clean' }),
+            };
+          },
+        }),
+      );
+      registerPlugin(
+        makePlugin({
+          id: 'okPeer',
+          capabilities: {
+            iocKinds: ['domain'],
+            requiresApiKey: false,
+            timing: 'sync',
+          },
+          lookup: async () => ({
+            integrationId: 'okPeer',
+            status: 'ok' as const,
+            data: peerData({ ok: true }, { threatLevel: 'clean' }),
+          }),
+        }),
+      );
+
+      const pending = runPeerLookups(
+        { kind: 'domain', value: 'example.com' },
+        {
+          skipExtras: true,
+          phase: 'all',
+          enabledMap: { hangPeer: true, okPeer: true },
+        },
+      );
+      await vi.advanceTimersByTimeAsync(45_000);
+      const result = await pending;
+      expect(result.byIntegration.hangPeer?.status).toBe('error');
+      expect(result.byIntegration.hangPeer?.errorKey).toBe('errorPeerTimeout');
+      expect(result.byIntegration.okPeer?.status).toBe('ok');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

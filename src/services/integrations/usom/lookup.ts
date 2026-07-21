@@ -3,17 +3,28 @@
 import {
   USOM_ADDRESS_INDEX_URL,
   USOM_ADDRESS_PORTAL_URL,
+  USOM_DESC_MAX_LEN,
   usomThreatFromCriticality,
 } from '@/shared/feeds/usom-address';
 
-import { integrationRequest } from '@/services/integrations/http';
-import { NEWS_FETCH_TIMEOUT_MS } from '@/services/feeds/cache';
+import { integrationRequest } from '@/services/http-client';
+import { getCatalogEntry } from '@/shared/integrations/catalog';
+import { isLookupTimeoutError } from '@/services/scan/provider-error';
+import { PEER_LOOKUP_TIMEOUT_MS } from '@/shared/scan/timeouts';
 
 export { USOM_ADDRESS_INDEX_URL, USOM_ADDRESS_PORTAL_URL, usomThreatFromCriticality };
 
 const USOM_ADDRESS_MAX_RESULTS = 50;
 const USOM_URL_MAX_LEN = 2048;
-const USOM_DESC_MAX_LEN = 2000;
+
+function usomHttpTimeoutMs(): number {
+  const fromCatalog = getCatalogEntry('usom')?.httpTimeoutMs;
+  if (typeof fromCatalog === 'number' && fromCatalog > 0) {
+    return fromCatalog;
+  }
+  // Keep under PEER_LOOKUP_TIMEOUT_MS budget with retries
+  return Math.min(12_000, PEER_LOOKUP_TIMEOUT_MS);
+}
 
 export type UsomAddressType = 'domain' | 'url' | 'ip' | 'ip6' | 'ip6net';
 
@@ -42,6 +53,7 @@ export interface UsomAddressSearchResult {
   page: number;
   pageCount: number;
   error?: string;
+  errorKey?: string;
 }
 
 export interface UsomLookupResult {
@@ -52,6 +64,7 @@ export interface UsomLookupResult {
   totalCount?: number;
   criticality?: number | null;
   error?: string;
+  errorKey?: string;
 }
 
 // API satırını güvenli sınırlarla UsomAddress struct'ına dönüştürür.
@@ -190,6 +203,7 @@ export async function searchUsomAddresses(
   if (page > 1) {
     url.searchParams.set('page', String(page));
   }
+  url.searchParams.set('per-page', String(USOM_ADDRESS_MAX_RESULTS));
 
   try {
     const { ok, text } = await integrationRequest({
@@ -198,7 +212,7 @@ export async function searchUsomAddresses(
       method: 'GET',
       signal: opts.signal,
       responseType: 'text',
-      timeoutMs: NEWS_FETCH_TIMEOUT_MS,
+      timeoutMs: usomHttpTimeoutMs(),
     });
     if (!ok) {
       return {
@@ -242,13 +256,19 @@ export async function searchUsomAddresses(
     if (opts.signal?.aborted) {
       throw err;
     }
+    const timedOut = isLookupTimeoutError(err);
     return {
       ok: false,
       models: [],
       totalCount: 0,
       page: 0,
       pageCount: 0,
-      error: err instanceof Error ? err.message : 'USOM address search failed',
+      error: timedOut
+        ? 'Peer lookup timed out'
+        : err instanceof Error
+          ? err.message
+          : 'USOM address search failed',
+      ...(timedOut ? { errorKey: 'errorPeerTimeout' as const } : {}),
     };
   }
 }
@@ -277,6 +297,7 @@ export async function lookupUsomForIoc(
         applicable: true,
         listed: false,
         error: result.error || 'search_failed',
+        ...(result.errorKey ? { errorKey: result.errorKey } : {}),
       };
     }
 
@@ -293,11 +314,17 @@ export async function lookupUsomForIoc(
     if (opts.signal?.aborted) {
       throw err;
     }
+    const timedOut = isLookupTimeoutError(err);
     return {
       ok: false,
       applicable: true,
       listed: false,
-      error: err instanceof Error ? err.message : 'lookup_failed',
+      error: timedOut
+        ? 'Peer lookup timed out'
+        : err instanceof Error
+          ? err.message
+          : 'lookup_failed',
+      ...(timedOut ? { errorKey: 'errorPeerTimeout' } : {}),
     };
   }
 }

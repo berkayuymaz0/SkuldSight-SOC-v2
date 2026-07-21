@@ -10,6 +10,8 @@ import type { ScanResultPayload } from '@/ui/popup/state';
 
 import { clearElement } from '@/ui/popup/helpers';
 import { shouldShowPeerCard } from '@/shared/scan/presentation';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
+import { peerHasRenderableData, resolveAbuseDetail } from '@/shared/scan/peer-slot-read';
 import { normalizeUiThreatLevel } from './render-context-shared';
 
 export function setProviderPill(el: HTMLElement | null, text: string, levelClass: string): void {
@@ -31,11 +33,6 @@ export function isIpScanPayload(payload: ScanResultPayload | null): boolean {
   return !!(payload && payload.iocKind === 'ip');
 }
 
-function peerSlotStatus(payload: ScanResultPayload | null, id: string): string | undefined {
-  const slot = payload?.peerSlots?.[id];
-  return typeof slot?.status === 'string' ? slot.status : undefined;
-}
-
 /** Kart gösterilsin mi — disabled/skipped veya veri yok → gizle (USOM sözleşmesi ile aynı). */
 export function shouldShowAbuseCard(payload: ScanResultPayload | null): boolean {
   if (!isIpScanPayload(payload) || !payload) {
@@ -43,8 +40,8 @@ export function shouldShowAbuseCard(payload: ScanResultPayload | null): boolean 
   }
   return shouldShowPeerCard({
     status: peerSlotStatus(payload, 'abuse'),
-    hasData: !!payload.abuseipdb,
-    asyncPeersPending: payload.asyncPeersPending,
+    hasData: peerHasRenderableData(payload, 'abuse'),
+    isPendingPeer: isPeerPending(payload, 'abuse'),
   });
 }
 
@@ -94,7 +91,7 @@ export function updateAbuseInlineSummary(payload: ScanResultPayload): void {
     dom.resultAbuseInlineSummary.textContent = '';
     return;
   }
-  const abuse = payload.abuseipdb;
+  const abuse = resolveAbuseDetail(payload);
   if (!abuse) {
     dom.resultAbuseInlineSummary.textContent = '';
     return;
@@ -218,7 +215,7 @@ export function renderAbuseBlock(payload: ScanResultPayload): void {
     syncAbuseCardVisibility(payload);
     return;
   }
-  const abuse = payload.abuseipdb;
+  const abuse = resolveAbuseDetail(payload);
   if (!abuse || abuse.ok !== true) {
     if (abuse && abuse.error === 'not_configured') {
       const note = document.createElement('p');

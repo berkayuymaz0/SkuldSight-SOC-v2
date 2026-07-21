@@ -3,11 +3,21 @@
 
 import type { Runtime } from 'webextension-polyfill';
 
+import {
+  safeParseScanBatchRequest,
+  safeParseScanSingleRequest,
+  type ScanBatchRequest,
+  type ScanSingleRequest,
+} from '@/messaging/port-protocol';
+
+export {
+  MAX_BATCH_LINE_LEN,
+  MAX_BATCH_LINES,
+  MAX_MESSAGE_TYPE_LEN,
+  MAX_SCAN_PAYLOAD_LEN,
+} from '@/messaging/port-protocol';
+
 export const ALLOWED_PORTS = new Set(['vt-single', 'vt-batch']);
-export const MAX_MESSAGE_TYPE_LEN = 64;
-export const MAX_SCAN_PAYLOAD_LEN = 4096;
-export const MAX_BATCH_LINES = 250;
-export const MAX_BATCH_LINE_LEN = 4096;
 export const CONTENT_SCAN_RATE_LIMIT = 10;
 export const CONTENT_SCAN_WINDOW_MS = 60_000;
 
@@ -32,18 +42,13 @@ export const MESSAGE_CONTEXT_MATRIX: Record<string, SenderContext[]> = {
   VT_REANALYZE: ['popup', 'options'],
   GET_VT_QUOTAS: ['popup', 'options'],
   TEST_INTEGRATION_CONNECTION: ['popup', 'options'],
+  SAVE_API_KEY: ['options'],
+  CLEAR_API_KEY: ['options'],
+  HAS_API_KEY: ['popup', 'options'],
   RUN_INTEGRATION_LOOKUP: ['popup', 'options'],
   APPLY_UI_MODE: ['popup', 'options'],
   CLEAR_SCAN_CACHE: ['options'],
 };
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== 'object') {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
 
 /** Gönderen URL'sinin kendi eklenti origin'i + beklenen pathname ile eşleşmesini doğrular. */
 function isOwnExtensionPageUrl(urlStr: string, pathSuffix: string): boolean {
@@ -188,62 +193,30 @@ export function registerContentScanRateLimitCleanup(): void {
   });
 }
 
-/** Tek IOC scan port mesajı (doğrulanmış). */
-export interface SingleScanPortMessage {
-  type: 'SCAN_SINGLE';
-  payload?: unknown;
-  source?: unknown;
-  stripNoise?: unknown;
-  forceRefresh?: unknown;
-}
+/** Tek IOC scan port mesajı (doğrulanmış) — PortProtocolMap SCAN_SINGLE. */
+export type SingleScanPortMessage = ScanSingleRequest;
 
-/** Toplu scan port mesajı (doğrulanmış). */
-export interface BatchScanPortMessage {
-  type: 'SCAN_BATCH';
-  lines: unknown[];
-  stripNoise?: unknown;
-  skipIntegrationIds?: unknown;
-}
+/** Toplu scan port mesajı (doğrulanmış) — PortProtocolMap SCAN_BATCH. */
+export type BatchScanPortMessage = ScanBatchRequest;
 
 /** Tek IOC scan port mesajının tip, boyut ve yapı kurallarına uyduğunu doğrular. */
 export function isValidSingleScanMessage(msg: unknown): msg is SingleScanPortMessage {
-  if (!isPlainObject(msg)) {
-    return false;
-  }
-  if (typeof msg.type !== 'string' || msg.type.length > MAX_MESSAGE_TYPE_LEN) {
-    return false;
-  }
-  if (msg.type !== 'SCAN_SINGLE') {
-    return false;
-  }
-  const payload = msg.payload != null ? String(msg.payload) : '';
-  if (payload.length > MAX_SCAN_PAYLOAD_LEN) {
-    return false;
-  }
-  return true;
+  return safeParseScanSingleRequest(msg).success;
 }
 
 /** Toplu scan port mesajının satır sayısı ve satır uzunluğu limitlerine uyduğunu doğrular. */
 export function isValidBatchScanMessage(msg: unknown): msg is BatchScanPortMessage {
-  if (!isPlainObject(msg)) {
-    return false;
-  }
-  if (typeof msg.type !== 'string' || msg.type.length > MAX_MESSAGE_TYPE_LEN) {
-    return false;
-  }
-  if (msg.type !== 'SCAN_BATCH') {
-    return false;
-  }
-  if (!Array.isArray(msg.lines)) {
-    return false;
-  }
-  if (msg.lines.length > MAX_BATCH_LINES) {
-    return false;
-  }
-  for (let i = 0; i < msg.lines.length; i++) {
-    if (String(msg.lines[i] ?? '').length > MAX_BATCH_LINE_LEN) {
-      return false;
-    }
-  }
-  return true;
+  return safeParseScanBatchRequest(msg).success;
+}
+
+/** Geçerli SCAN_SINGLE mesajını parse eder; geçersizse null. */
+export function parseSingleScanMessage(msg: unknown): SingleScanPortMessage | null {
+  const parsed = safeParseScanSingleRequest(msg);
+  return parsed.success ? parsed.data : null;
+}
+
+/** Geçerli SCAN_BATCH mesajını parse eder; geçersizse null. */
+export function parseBatchScanMessage(msg: unknown): BatchScanPortMessage | null {
+  const parsed = safeParseScanBatchRequest(msg);
+  return parsed.success ? parsed.data : null;
 }

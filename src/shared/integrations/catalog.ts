@@ -6,6 +6,13 @@ export type IocKindId = 'ip' | 'domain' | 'url' | 'file';
 
 export type IntegrationTiming = 'sync' | 'async' | 'either';
 
+/** HTTP retry defaults owned by catalog (ADR-005 / ADR-013). */
+export type IntegrationRetryConfig = {
+  maxAttempts: number;
+  backoffBaseMs: number;
+  backoffMaxMs: number;
+};
+
 export interface IntegrationCatalogEntry {
   id: string;
   displayNameKey: string;
@@ -17,6 +24,9 @@ export interface IntegrationCatalogEntry {
     timing: IntegrationTiming;
   };
   rateLimit?: { default: IntegrationRateLimitConfig };
+  retry?: IntegrationRetryConfig;
+  /** Per-request HTTP timeout for peer lookups (ms). Distinct from news feed timeout. */
+  httpTimeoutMs?: number;
   /** Options sekme / panel id (DOM). */
   optionsTabId?: string;
   /** Popup result kart sırası (düşük önce). */
@@ -41,8 +51,10 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
       timing: 'sync',
     },
     rateLimit: {
+      // VT public API: 4 req/min — https://docs.virustotal.com/reference/public-vs-premium-api
       default: { enabled: true, intervalMs: 16_000, intervalCap: 1 },
     },
+    retry: { maxAttempts: 3, backoffBaseMs: 16_000, backoffMaxMs: 60_000 },
     optionsTabId: 'vt',
     resultCardOrder: 10,
     enabledByDefault: true,
@@ -60,6 +72,7 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     rateLimit: {
       default: { enabled: false, intervalMs: 5_000, intervalCap: 1 },
     },
+    retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 8_000 },
     optionsTabId: 'abuse',
     resultCardOrder: 20,
     enabledByDefault: true,
@@ -75,8 +88,11 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
       timing: 'async',
     },
     rateLimit: {
-      default: { enabled: true, intervalMs: 1_000, intervalCap: 2 },
+      // SGB/USOM: resmi limit yok; topluluk ~3 sn/istek (~20/dk) öneriyor.
+      default: { enabled: true, intervalMs: 3_000, intervalCap: 1 },
     },
+    retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 6_000 },
+    httpTimeoutMs: 12_000,
     optionsTabId: 'usom',
     resultCardOrder: 30,
     enabledByDefault: true,

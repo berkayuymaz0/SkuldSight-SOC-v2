@@ -9,7 +9,7 @@ import {
   cs,
 } from '@/content/state';
 import { isTextNodeInViewport, estimateVisibleCharWindow, isDomRangeInViewport } from '@/content/badge-visibility';
-import { textMayContainIoc } from '@/core/ioc/extract/registry';
+import { textMayContainIoc } from '@/shared/page-ioc';
 import { inlineCacheKey, shouldBlockOnPageIoc } from '@/content/page-ioc';
 import { isContentIocKindEnabled } from '@/shared/page-ioc/prefs';
 import { clearDomainDecorations, hideDomainPanel } from '@/content/panel/index';

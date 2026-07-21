@@ -111,7 +111,11 @@ export function toLegacyScanPayload(result: ScanResult): ScanPayload {
   return payload;
 }
 
-/** Legacy ScanPayload → ScanResult (byIntegration slot’ları doluysa). */
+/**
+ * Legacy ScanPayload → ScanResult (byIntegration slot’ları doluysa).
+ * @deprecated Test-only / history migration. Prefer ScanResult + presentation wire.
+ * Runtime UI should not call this — use presentation hydrate instead.
+ */
 export function fromLegacyScanPayload(payload: ScanPayload): ScanResult {
   const byIntegration: Record<string, IntegrationLookupResult> = {};
   const ioc = String(payload.ioc ?? '');

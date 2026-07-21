@@ -78,7 +78,6 @@ export const dom: PopupDom = {
   resultHeroTags: null,
   resultHeroChips: null,
   resultReputation: null,
-  resultRepSep: null,
   scanQuotaHint: null,
   vtQuotaHint: null,
   copyToast: null,
@@ -210,7 +209,6 @@ export function bindDomRefs(): void {
   dom.resultHeroTags = document.getElementById('result-hero-tags');
   dom.resultHeroChips = document.getElementById('result-hero-chips');
   dom.resultReputation = document.getElementById('result-reputation');
-  dom.resultRepSep = document.getElementById('result-rep-sep');
   dom.scanQuotaHint = document.getElementById('scan-quota-hint');
   dom.vtQuotaHint = document.getElementById('vt-quota-hint');
   dom.copyToast = document.getElementById('copy-toast');

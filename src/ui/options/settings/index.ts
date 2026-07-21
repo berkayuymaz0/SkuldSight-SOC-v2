@@ -9,7 +9,7 @@ export {
   setCopySummaryConfigToForm,
   setEditingCopySummaryProfile,
 } from './copy-summary';
-export { loadStoredApiKeys, testAbuseConnection, testVtConnection } from './api-keys';
+export { loadStoredApiKeys, saveApiKeyViaSw, clearApiKeyViaSw, testAbuseConnection, testVtConnection } from './api-keys';
 export {
   kindLabel,
   readPresetInputs,
@@ -28,10 +28,12 @@ export {
   readAbuseRateLimitsFromForm,
   mergeVtRateLimits,
   mergeAbuseRateLimits,
+  mergeUsomRateLimits,
   saveIntegrationRateLimits,
   setIntegrationRateLimitsToForm,
   updateAllRateLimitLabels,
   updateRateLimitLabel,
+  readUsomRateLimitsFromForm,
 } from './rate-limits';
 export {
   applyOptionsLang,

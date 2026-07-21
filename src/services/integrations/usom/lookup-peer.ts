@@ -4,6 +4,7 @@ import { lookupUsomForIoc, usomThreatFromCriticality } from '@/services/integrat
 import type { LookupContext } from '@/services/integrations/types';
 import type { IntegrationLookupResult } from '@/core/integrations';
 import { peerData } from '@/core/integrations';
+import { toLookupError } from '@/services/scan/provider-error';
 
 export async function lookupUsom(ctx: LookupContext): Promise<IntegrationLookupResult> {
   const kind = ctx.detected.kind;
@@ -18,6 +19,7 @@ export async function lookupUsom(ctx: LookupContext): Promise<IntegrationLookupR
         integrationId: 'usom',
         status: 'error',
         error: usom.error || 'USOM lookup failed',
+        ...(usom.errorKey ? { errorKey: usom.errorKey } : {}),
         data: peerData({ usom }),
       };
     }
@@ -40,11 +42,10 @@ export async function lookupUsom(ctx: LookupContext): Promise<IntegrationLookupR
     if (ctx.signal?.aborted) {
       throw e;
     }
-    const err = e as Error;
     return {
       integrationId: 'usom',
       status: 'error',
-      error: err.message ? String(err.message) : 'USOM lookup failed',
+      ...toLookupError(e, 'USOM lookup failed'),
     };
   }
 }

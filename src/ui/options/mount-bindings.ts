@@ -71,11 +71,16 @@ import {
   t,
   testAbuseConnection,
   testVtConnection,
+  saveApiKeyViaSw,
+  clearApiKeyViaSw,
+  loadStoredApiKeys,
   updateRateLimitLabel,
   mergeVtRateLimits,
   mergeAbuseRateLimits,
+  mergeUsomRateLimits,
   readVtRateLimitsFromForm,
   readAbuseRateLimitsFromForm,
+  readUsomRateLimitsFromForm,
   getPageIocListPayload,
   setPageIocListsFromStorage,
   refreshPageIocListsI18n,
@@ -176,6 +181,17 @@ function bindStorageListener(): void {
       applyOptionsLang();
       refreshPageIocListsI18n();
       scheduleAnalyticsRefresh(true);
+    }
+    if (
+      changes[VT_API_KEY] ||
+      changes[VT_API_KEY_SAVED_AT] ||
+      changes[ABUSE_API_KEY] ||
+      changes[ABUSE_API_KEY_SAVED_AT]
+    ) {
+      void loadStoredApiKeys({ preserveDraft: true });
+      void refreshVtIntegrationStatus();
+      void refreshAbuseIntegrationStatus();
+      notifySetupChecklistRefresh();
     }
     if (changes.vtPopupTheme) {
       applyOptionsTheme(changes.vtPopupTheme.newValue === 'light' ? 'light' : 'dark');
@@ -307,15 +323,20 @@ function bindForms(): void {
     const key = (dom.apiKey?.value || '').trim();
     const submitBtn = dom.keyForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
     setButtonBusy(submitBtn, true);
-    void storageSet({
-      [VT_API_KEY]: key,
-      [VT_API_KEY_SAVED_AT]: key ? Date.now() : 0,
-    })
-      .then(() => {
-        showToast(t('toastApiSaved'));
+    void saveApiKeyViaSw('vt', key)
+      .then((result) => {
+        if (result === 'noop') {
+          showToast(t('toastApiKeyUnchanged'), 'warn');
+        } else {
+          showToast(t('toastApiSaved'));
+        }
         resetFormDirtyState('key-form');
-        void refreshVtIntegrationStatus(key);
+        if (dom.apiKey) {
+          dom.apiKey.value = '';
+        }
+        void refreshVtIntegrationStatus(key || undefined);
         notifySetupChecklistRefresh();
+        return loadStoredApiKeys();
       })
       .catch(() => showToast(chromeErrorMessage(t('toastErrApiKeySave'))))
       .finally(() => setButtonBusy(submitBtn, false));
@@ -326,15 +347,20 @@ function bindForms(): void {
     const key = (dom.abuseApiKey?.value || '').trim();
     const submitBtn = dom.abuseKeyForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
     setButtonBusy(submitBtn, true);
-    void storageSet({
-      [ABUSE_API_KEY]: key,
-      [ABUSE_API_KEY_SAVED_AT]: key ? Date.now() : 0,
-    })
-      .then(() => {
-        showToast(t('toastAbuseApiSaved'));
+    void saveApiKeyViaSw('abuse', key)
+      .then((result) => {
+        if (result === 'noop') {
+          showToast(t('toastApiKeyUnchanged'), 'warn');
+        } else {
+          showToast(t('toastAbuseApiSaved'));
+        }
         resetFormDirtyState('abuse-key-form');
-        void refreshAbuseIntegrationStatus(key);
+        if (dom.abuseApiKey) {
+          dom.abuseApiKey.value = '';
+        }
+        void refreshAbuseIntegrationStatus(key || undefined);
         notifySetupChecklistRefresh();
+        return loadStoredApiKeys();
       })
       .catch(() => showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave'))))
       .finally(() => setButtonBusy(submitBtn, false));
@@ -346,6 +372,40 @@ function bindForms(): void {
 
   dom.btnTestApi?.addEventListener('click', () => {
     void testVtConnection((dom.apiKey?.value || '').trim());
+  });
+
+  dom.btnClearVtKey?.addEventListener('click', () => {
+    setButtonBusy(dom.btnClearVtKey, true);
+    void clearApiKeyViaSw('vt')
+      .then(() => {
+        if (dom.apiKey) {
+          dom.apiKey.value = '';
+        }
+        resetFormDirtyState('key-form');
+        showToast(t('toastApiKeyCleared'));
+        void refreshVtIntegrationStatus();
+        notifySetupChecklistRefresh();
+        return loadStoredApiKeys();
+      })
+      .catch(() => showToast(chromeErrorMessage(t('toastErrApiKeySave'))))
+      .finally(() => setButtonBusy(dom.btnClearVtKey, false));
+  });
+
+  dom.btnClearAbuseKey?.addEventListener('click', () => {
+    setButtonBusy(dom.btnClearAbuseKey, true);
+    void clearApiKeyViaSw('abuse')
+      .then(() => {
+        if (dom.abuseApiKey) {
+          dom.abuseApiKey.value = '';
+        }
+        resetFormDirtyState('abuse-key-form');
+        showToast(t('toastAbuseApiKeyCleared'));
+        void refreshAbuseIntegrationStatus();
+        notifySetupChecklistRefresh();
+        return loadStoredApiKeys();
+      })
+      .catch(() => showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave'))))
+      .finally(() => setButtonBusy(dom.btnClearAbuseKey, false));
   });
 
   dom.vtIntegrationForm?.addEventListener('submit', (e) => {
@@ -404,8 +464,18 @@ function bindForms(): void {
       'button[type="submit"]',
     ) as HTMLButtonElement | null;
     setButtonBusy(submitBtn, true);
-    void withUpdatedEnabledFlag('usom', readEnabledFromForm('usom'))
-      .then((enabledMap) => storageSet({ [INTEGRATION_ENABLED_KEY]: enabledMap }))
+    void storageGet([INTEGRATION_RATE_LIMITS_KEY])
+      .then(async (data) => {
+        const current =
+          (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
+          DEFAULT_RATE_LIMITS;
+        const limits = mergeUsomRateLimits(current, readUsomRateLimitsFromForm());
+        const enabledMap = await withUpdatedEnabledFlag('usom', readEnabledFromForm('usom'));
+        return storageSet({
+          [INTEGRATION_RATE_LIMITS_KEY]: limits,
+          [INTEGRATION_ENABLED_KEY]: enabledMap,
+        });
+      })
       .then(() => {
         showToast(t('toastUsomSettingsSaved'));
         resetFormDirtyState('usom-integration-form');

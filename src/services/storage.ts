@@ -19,6 +19,7 @@ import {
   RECENT_HISTORY_KEY,
   VT_API_KEY,
   VT_API_KEY_SAVED_AT,
+  VT_USER_HANDLE,
 } from '@/shared/storage-keys';
 import type { NewsSourceCategory } from '@/shared/news-sources';
 
@@ -114,6 +115,7 @@ export interface StorageSchema {
   [INTEGRATION_RATE_LIMITS_KEY]: IntegrationRateLimits;
   [VT_API_KEY]: string;
   [VT_API_KEY_SAVED_AT]: number;
+  [VT_USER_HANDLE]: string;
   [ABUSE_API_KEY]: string;
   [ABUSE_API_KEY_SAVED_AT]: number;
   [RECENT_HISTORY_KEY]: unknown[];
@@ -153,9 +155,61 @@ async function readStoredKey(keyName: string, savedAtName: string): Promise<ApiK
   return { key, expired };
 }
 
-// Süresi dolmuş API anahtarını storage'dan temizler.
-async function clearStoredKey(keyName: string, savedAtName: string): Promise<void> {
-  await storageSet({ [keyName]: '', [savedAtName]: 0 });
+/**
+ * API anahtarını ve kayıt zamanını storage'dan temizler (TTL veya kullanıcı silme).
+ * Tek yazıcı: UI TTL wipe yapmaz; yalnızca bu helper / `getApiKeys` temizler.
+ */
+export async function clearStoredKey(keyName: string, savedAtName: string): Promise<void> {
+  const patch: Record<string, string | number> = { [keyName]: '', [savedAtName]: 0 };
+  if (keyName === VT_API_KEY) {
+    patch[VT_USER_HANDLE] = '';
+  }
+  await storageSet(patch);
+}
+
+const API_KEY_STORAGE: Record<'vt' | 'abuse', { key: string; savedAt: string }> = {
+  vt: { key: VT_API_KEY, savedAt: VT_API_KEY_SAVED_AT },
+  abuse: { key: ABUSE_API_KEY, savedAt: ABUSE_API_KEY_SAVED_AT },
+};
+
+/** SW-only: persist API key (Options via SAVE_API_KEY). */
+export async function saveStoredApiKey(
+  integrationId: 'vt' | 'abuse',
+  apiKey: string,
+): Promise<void> {
+  const { key, savedAt } = API_KEY_STORAGE[integrationId];
+  const trimmed = String(apiKey || '').trim();
+  if (!trimmed) {
+    await clearStoredKey(key, savedAt);
+    return;
+  }
+  const patch: Record<string, string | number> = {
+    [key]: trimmed,
+    [savedAt]: Date.now(),
+  };
+  if (integrationId === 'vt') {
+    patch[VT_USER_HANDLE] = '';
+  }
+  await storageSet(patch);
+}
+
+/** SW-only: presence check without returning material (HAS_API_KEY). */
+export async function hasStoredApiKey(integrationId: 'vt' | 'abuse'): Promise<boolean> {
+  const state = await getStoredApiKeyState(integrationId);
+  return !!state.key;
+}
+
+/** Single-integration key read (1× storageGet) — prefer over getApiKeys on hot paths. */
+export async function getStoredApiKeyState(
+  integrationId: 'vt' | 'abuse',
+): Promise<ApiKeyState> {
+  const { key, savedAt } = API_KEY_STORAGE[integrationId];
+  const state = await readStoredKey(key, savedAt);
+  if (state.expired) {
+    await clearStoredKey(key, savedAt);
+    return { key: '', expired: true };
+  }
+  return state;
 }
 
 // VT ve Abuse entegrasyonları için rate limit yapılandırmasını okur.

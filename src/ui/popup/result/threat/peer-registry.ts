@@ -15,6 +15,17 @@ export type PeerCardRenderer = {
   isHostile?: (payload: ScanResultPayload) => boolean;
   render: (payload: ScanResultPayload) => void;
   syncVisibility?: (payload: ScanResultPayload) => void;
+  /** Build collapsible body DOM once on mount (VT chart shell, abuse/usom blocks). */
+  buildBody?: (body: HTMLElement) => void;
+  /** Provider title for summary row. */
+  displayTitle?: () => string;
+  /** Whether this peer currently has renderable data (mount gate). */
+  hasData?: (payload: ScanResultPayload) => boolean;
+  /**
+   * Dominant open-policy score among mounted peers (higher wins).
+   * Return null when not a candidate.
+   */
+  dominanceScore?: (payload: ScanResultPayload) => number | null;
 };
 
 const REGISTRY = new Map<string, PeerCardRenderer>();

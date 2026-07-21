@@ -7,24 +7,8 @@ export const MIN_RATE_INTERVAL_SEC = 15;
 export const MAX_RATE_INTERVAL_SEC = 20;
 export const API_KEY_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
-export const STORAGE_KEYS = {
-  contextScanResult: 'vtContextScanResult',
-  scanPreset: 'vtScanPreset',
-  scanPresets: 'vtScanPresets',
-  copySummaryFields: 'vtCopySummaryFields',
-  copySummaryConfig: 'vtCopySummaryConfig',
-  newsReadMap: 'vtNewsReadMap',
-  newsCache: 'vtNewsCache',
-  newsFetchedAt: 'vtNewsFetchedAt',
-  newsSourcePrefs: 'vtNewsSourcePrefs',
-  popupActiveTab: 'vtPopupActiveTab',
-  analytics: 'vtAnalytics',
-  uiMode: 'vtUiMode',
-  scanFullUrls: 'vtScanFullUrls',
-  heimdallEnabled: 'vtHeimdallEnabled',
-} as const;
-
-export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
+/** @deprecated Import from `@/shared/storage-keys` — re-export for compat. */
+export { STORAGE_KEYS, type StorageKey } from '@/shared/storage-keys';
 
 // Kayıtlı VirusTotal API anahtarının 14 günlük yenileme uyarısı için süresi dolmuş mu kontrol eder.
 export function isApiKeyExpired(savedAt: unknown): boolean {

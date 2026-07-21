@@ -59,6 +59,19 @@ export const testIntegrationConnectionPayloadSchema = z.object({
   apiKey: z.string().optional(),
 });
 
+export const saveApiKeyPayloadSchema = z.object({
+  integrationId: z.enum(['vt', 'abuse']),
+  apiKey: z.string().min(1).max(512),
+});
+
+export const clearApiKeyPayloadSchema = z.object({
+  integrationId: z.enum(['vt', 'abuse']),
+});
+
+export const hasApiKeyPayloadSchema = z.object({
+  integrationId: z.enum(['vt', 'abuse']),
+});
+
 export const runIntegrationLookupPayloadSchema = z.object({
   integrationId: z.enum(INTEGRATION_IDS),
   ioc: z.string().min(1),
@@ -116,6 +129,18 @@ export const historyEntrySchema = z
     vtObjectId: z.string().optional(),
     vtUnavailable: z.boolean().optional(),
     customVerdict: z.record(z.string(), z.unknown()).optional(),
+    presentation: z
+      .object({
+        ioc: z.string().optional(),
+        iocKind: z.string().optional(),
+        ok: z.boolean().optional(),
+        cards: z.array(z.record(z.string(), z.unknown())).optional(),
+        aggregateThreat: z.string().optional(),
+        error: z.string().optional(),
+        errorKey: z.string().optional(),
+      })
+      .passthrough()
+      .optional(),
   })
   .passthrough();
 
@@ -149,6 +174,11 @@ export const testConnectionResponseSchema = z.object({
   detail: z.string().optional(),
 });
 
+export const hasApiKeyResponseSchema = z.object({
+  ok: z.literal(true),
+  hasKey: z.boolean(),
+});
+
 export const runIntegrationLookupResponseSchema = z.object({
   ok: z.boolean(),
   integrationId: z.string().optional(),
@@ -157,6 +187,7 @@ export const runIntegrationLookupResponseSchema = z.object({
   data: z.unknown().optional(),
   error: z.string().optional(),
   errorKey: z.string().optional(),
+  errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
 });
 
 export const applyUiModeResponseSchema = z.object({
@@ -182,6 +213,9 @@ export type ClearHistorySectionPayload = z.infer<typeof clearHistorySectionPaylo
 export type VtReanalyzePayload = z.infer<typeof vtReanalyzePayloadSchema>;
 export type ApiKeyPayload = z.infer<typeof apiKeyPayloadSchema>;
 export type TestIntegrationConnectionPayload = z.infer<typeof testIntegrationConnectionPayloadSchema>;
+export type SaveApiKeyPayload = z.infer<typeof saveApiKeyPayloadSchema>;
+export type ClearApiKeyPayload = z.infer<typeof clearApiKeyPayloadSchema>;
+export type HasApiKeyPayload = z.infer<typeof hasApiKeyPayloadSchema>;
 export type RunIntegrationLookupPayload = z.infer<typeof runIntegrationLookupPayloadSchema>;
 export type ApplyUiModePayload = z.infer<typeof applyUiModePayloadSchema>;
 
@@ -194,6 +228,7 @@ export type OkResponse = z.infer<typeof okResponseSchema>;
 export type GetVtQuotasResponse = z.infer<typeof getVtQuotasResponseSchema>;
 export type VtReanalyzeResponse = z.infer<typeof vtReanalyzeResponseSchema>;
 export type TestConnectionResponse = z.infer<typeof testConnectionResponseSchema>;
+export type HasApiKeyResponse = z.infer<typeof hasApiKeyResponseSchema>;
 export type RunIntegrationLookupResponse = z.infer<typeof runIntegrationLookupResponseSchema>;
 export type ApplyUiModeResponse = z.infer<typeof applyUiModeResponseSchema>;
 export type UnauthorizedResponse = z.infer<typeof unauthorizedResponseSchema>;
@@ -215,6 +250,9 @@ export interface ProtocolMap {
   VT_REANALYZE(data: VtReanalyzePayload): VtReanalyzeResponse;
   GET_VT_QUOTAS(data?: ApiKeyPayload): GetVtQuotasResponse;
   TEST_INTEGRATION_CONNECTION(data: TestIntegrationConnectionPayload): TestConnectionResponse;
+  SAVE_API_KEY(data: SaveApiKeyPayload): OkResponse;
+  CLEAR_API_KEY(data: ClearApiKeyPayload): OkResponse;
+  HAS_API_KEY(data: HasApiKeyPayload): HasApiKeyResponse;
   RUN_INTEGRATION_LOOKUP(data: RunIntegrationLookupPayload): RunIntegrationLookupResponse;
   APPLY_UI_MODE(data: ApplyUiModePayload): ApplyUiModeResponse;
   CLEAR_SCAN_CACHE(): OkResponse;
@@ -235,6 +273,9 @@ export const payloadSchemas = {
   VT_REANALYZE: vtReanalyzePayloadSchema,
   GET_VT_QUOTAS: apiKeyPayloadSchema,
   TEST_INTEGRATION_CONNECTION: testIntegrationConnectionPayloadSchema,
+  SAVE_API_KEY: saveApiKeyPayloadSchema,
+  CLEAR_API_KEY: clearApiKeyPayloadSchema,
+  HAS_API_KEY: hasApiKeyPayloadSchema,
   RUN_INTEGRATION_LOOKUP: runIntegrationLookupPayloadSchema,
   APPLY_UI_MODE: applyUiModePayloadSchema,
   CLEAR_SCAN_CACHE: clearScanCachePayloadSchema,

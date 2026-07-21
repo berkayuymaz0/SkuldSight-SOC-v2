@@ -21,8 +21,39 @@ export {
   isTrustedRuntimeSender,
   isValidBatchScanMessage,
   isValidSingleScanMessage,
+  parseBatchScanMessage,
+  parseSingleScanMessage,
 } from '@/messaging/sender-guards';
-export type { SenderContext } from '@/messaging/sender-guards';
+export type {
+  BatchScanPortMessage,
+  SenderContext,
+  SingleScanPortMessage,
+} from '@/messaging/sender-guards';
+
+export {
+  batchDoneMessageSchema,
+  batchErrorMessageSchema,
+  batchLineMessageSchema,
+  portResponseSchemas,
+  resolveBatchSkipIntegrationIds,
+  safeParseScanBatchRequest,
+  safeParseScanResultMessage,
+  safeParseScanSingleRequest,
+  scanBatchRequestSchema,
+  scanPortPhaseSchema,
+  scanResultMessageSchema,
+  scanSingleRequestSchema,
+} from '@/messaging/port-protocol';
+export type {
+  BatchDoneMessage,
+  BatchErrorMessage,
+  BatchLineMessage,
+  PortProtocolMap,
+  ScanBatchRequest,
+  ScanPortPhase,
+  ScanResultMessage,
+  ScanSingleRequest,
+} from '@/messaging/port-protocol';
 
 export {
   CONTENT_SETTINGS_KEYS,

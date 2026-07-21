@@ -2,7 +2,7 @@
 
 import { isInsideOwnVtDecoration } from '@/content/own-ui';
 
-export { collectIocRanges } from '@/core/ioc/extract/collect-ranges';
+export { collectIocRanges } from '@/shared/page-ioc';
 
 /** Returns whether text node must be excluded from IoC scanning. */
 export function shouldSkipTextNode(node: Text | null): boolean {

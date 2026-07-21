@@ -4,6 +4,7 @@ import { t as i18nT, lang, setLang } from '@/i18n';
 import { applyI18n } from '@/shared/summary';
 import { showUiToast } from '@/shared/ui-toast';
 
+import { refreshApiKeyVisibilityToggles } from '../key-visibility';
 import { dom, state } from '../state';
 import { updateAllRateLimitLabels } from './rate-limits';
 
@@ -19,6 +20,11 @@ export function applyOptionsLang(): void {
     titleSuffixKey: 'optSettingsDocTitle',
   });
   updateAllRateLimitLabels();
+  // Show/Hide labels are set in JS (not data-i18n); refresh after lang apply.
+  refreshApiKeyVisibilityToggles();
+  // data-i18n-placeholder resets paste placeholders — restore vault presence hint
+  // without wiping an in-progress draft key.
+  void import('./api-keys').then((m) => m.loadStoredApiKeys({ preserveDraft: true }));
 }
 /** Açık/koyu temayı sayfa köküne uygular. */
 export function applyOptionsTheme(theme: string): void {

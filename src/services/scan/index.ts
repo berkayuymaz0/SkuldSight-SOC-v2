@@ -2,12 +2,20 @@
 
 export {
   scanIoc,
+  scanIocStreaming,
   runScanPrepared,
+  runScanPreparedStreaming,
   handleScanInput,
   completeAsyncScanPeers,
   needsAsyncPeerPhase,
+  prepareScanContext,
 } from './orchestrator';
-export type { ScanOptions, ScanRunResult } from './orchestrator';
+export type {
+  ScanOptions,
+  ScanRunResult,
+  ScanStreamProgress,
+  PreparedScanContext,
+} from './orchestrator';
 
 export { requestVtReanalysis } from './reanalyze';
 export type { VtReanalyzeMessage, VtReanalyzeResult } from './reanalyze';
@@ -24,13 +32,26 @@ export type { ScanPayload, VtStats, AbuseHistorySummary, UsomPayloadSummary } fr
 export { toLegacyScanPayload, fromLegacyScanPayload } from './payload';
 export { composePresentation, composeAggregateThreat } from './compose';
 export type { ScanPresentation, ScanPresentationCard } from './compose';
-export { runPeerLookups, runAsyncPeerLookups } from './fan-out';
+export { runPeerLookups, runAsyncPeerLookups, runPeerLookupsStreaming, readEnabledMap } from './fan-out';
 export type { ProviderError } from './provider-error';
 export { makeProviderError } from './provider-error';
+export { clearScanCache, buildScanCacheKey } from './scan-cache';
+export {
+  PopupLive,
+  ContentCached,
+  BatchFast,
+  ContextFull,
+  ReanalyzeSyncOnly,
+  resolveLiveScanPolicy,
+  policyToOptions,
+} from './policy';
+export type { ScanPolicy, ScanPhaseMode } from './policy';
 export {
   runScanWithSideEffects,
   handleScanInputWithSource,
+  handleScanInputStreaming,
   persistFinalScanResult,
+  persistPartialScanResult,
   scanErrorResult,
 } from './with-side-effects';
 export type { ScanSource, ScanSideEffectOptions } from './with-side-effects';

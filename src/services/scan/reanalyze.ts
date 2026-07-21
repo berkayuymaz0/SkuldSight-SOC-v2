@@ -11,6 +11,7 @@ import type { ScanPayload } from '@/shared/scan/legacy-payload';
 import type { ProviderError } from './provider-error';
 import { makeProviderError } from './provider-error';
 import { scanIoc } from './orchestrator';
+import { policyToOptions, ReanalyzeSyncOnly } from './policy';
 
 export interface VtReanalyzeMessage {
   iocKind?: string;
@@ -118,7 +119,7 @@ export async function requestVtReanalysis(message: VtReanalyzeMessage): Promise<
     if (poll.ok) {
       const detected = detectIoc(ioc);
       if (detected.kind !== 'unknown') {
-        result.scan = await scanIoc(detected, { skipExtras: false, skipPolling: true });
+        result.scan = await scanIoc(detected, policyToOptions(ReanalyzeSyncOnly));
       }
     }
   }

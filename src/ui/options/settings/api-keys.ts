@@ -1,14 +1,6 @@
-// Options ayar formları — VT ve AbuseIPDB API anahtarları.
+// Options ayar formları — VT ve AbuseIPDB API anahtarları (SW-only vault via messaging).
 
 import { sendMessage } from '@/messaging/protocol';
-import {
-  ABUSE_API_KEY,
-  ABUSE_API_KEY_SAVED_AT,
-  VT_API_KEY,
-  VT_API_KEY_SAVED_AT,
-} from '@/shared/storage-keys';
-import { storageSet } from '@/shared/storage-gateway';
-import { isApiKeyExpired } from '@/shared/core';
 
 import { dom } from '../state';
 import {
@@ -16,31 +8,72 @@ import {
   finalizeVtTestResult,
 } from '../integration-status';
 import { notifySetupChecklistRefresh } from '../onboarding';
+import { refreshApiKeyVisibilityToggles } from '../key-visibility';
 import { setButtonBusy, showToast, t } from './shared';
 
-/** VT ve Abuse API anahtarlarını storage'dan forma yükler; süresi dolmuşları temizler. */
-export async function loadStoredApiKeys(data: Record<string, unknown>): Promise<void> {
-  if (data[VT_API_KEY] && !isApiKeyExpired(data[VT_API_KEY_SAVED_AT])) {
-    if (dom.apiKey) {
-      dom.apiKey.value = String(data[VT_API_KEY]);
+/**
+ * Presence-only load — raw keys never leave the service worker (ADR-012).
+ * Password fields stay empty; placeholder shows when a key is stored.
+ */
+export async function loadStoredApiKeys(opts?: { preserveDraft?: boolean }): Promise<void> {
+  const preserveDraft = opts?.preserveDraft === true;
+  const [vt, abuse] = await Promise.all([
+    sendMessage('HAS_API_KEY', { integrationId: 'vt' }),
+    sendMessage('HAS_API_KEY', { integrationId: 'abuse' }),
+  ]);
+  if (dom.apiKey) {
+    if (!preserveDraft || !dom.apiKey.value.trim()) {
+      dom.apiKey.value = '';
     }
-  } else if (data[VT_API_KEY] && isApiKeyExpired(data[VT_API_KEY_SAVED_AT])) {
-    await storageSet({ [VT_API_KEY]: '', [VT_API_KEY_SAVED_AT]: 0 });
+    dom.apiKey.placeholder = vt?.hasKey
+      ? t('optApiKeySavedPlaceholder')
+      : t('optApiKeyPlaceholder');
   }
-
   if (dom.abuseApiKey) {
-    if (data[ABUSE_API_KEY] && !isApiKeyExpired(data[ABUSE_API_KEY_SAVED_AT])) {
-      dom.abuseApiKey.value = String(data[ABUSE_API_KEY]);
-    } else if (data[ABUSE_API_KEY] && isApiKeyExpired(data[ABUSE_API_KEY_SAVED_AT])) {
-      await storageSet({ [ABUSE_API_KEY]: '', [ABUSE_API_KEY_SAVED_AT]: 0 });
+    if (!preserveDraft || !dom.abuseApiKey.value.trim()) {
+      dom.abuseApiKey.value = '';
     }
+    dom.abuseApiKey.placeholder = abuse?.hasKey
+      ? t('optAbuseApiKeySavedPlaceholder')
+      : t('optAbuseApiKeyPlaceholder');
   }
+  refreshApiKeyVisibilityToggles();
 }
+
+export type SaveApiKeyResult = 'saved' | 'noop' | 'cleared';
+
+/**
+ * Persist VT/Abuse key via SW.
+ * Empty submit with an existing vault key is a no-op (does not clear).
+ * Use clearApiKeyViaSw / Clear control for revoke.
+ */
+export async function saveApiKeyViaSw(
+  integrationId: 'vt' | 'abuse',
+  apiKey: string,
+): Promise<SaveApiKeyResult> {
+  const trimmed = String(apiKey || '').trim();
+  if (!trimmed) {
+    return 'noop';
+  }
+  await sendMessage('SAVE_API_KEY', { integrationId, apiKey: trimmed });
+  return 'saved';
+}
+
+export async function clearApiKeyViaSw(
+  integrationId: 'vt' | 'abuse',
+): Promise<void> {
+  await sendMessage('CLEAR_API_KEY', { integrationId });
+}
+
 /** VT API anahtarını test eder; başarıda kota bilgisini toast ile gösterir. */
 export async function testVtConnection(apiKey: string): Promise<void> {
   setButtonBusy(dom.btnTestApi, true);
   try {
-    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', { integrationId: 'vt', apiKey });
+    const override = String(apiKey || '').trim();
+    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', {
+      integrationId: 'vt',
+      ...(override ? { apiKey: override } : {}),
+    });
     if (!res) {
       showToast(t('toastTestFail'));
       return;
@@ -51,7 +84,7 @@ export async function testVtConnection(apiKey: string): Promise<void> {
         okMsg += `: ${res.username}`;
       }
       try {
-        const q = await sendMessage('GET_VT_QUOTAS', { apiKey });
+        const q = await sendMessage('GET_VT_QUOTAS', override ? { apiKey: override } : undefined);
         if (q?.ok && q.daily && (q.daily.allowed ?? 0) > 0) {
           okMsg += ` · ${t('vtQuotaDaily', {
             remaining: q.daily.remaining ?? 0,
@@ -62,7 +95,7 @@ export async function testVtConnection(apiKey: string): Promise<void> {
         // quota fetch is optional
       }
       showToast(okMsg);
-      await finalizeVtTestResult(apiKey, res);
+      await finalizeVtTestResult(override || 'saved', res);
       notifySetupChecklistRefresh();
       return;
     }
@@ -76,20 +109,25 @@ export async function testVtConnection(apiKey: string): Promise<void> {
     } else {
       showToast(t('toastTestFail'));
     }
-    await finalizeVtTestResult(apiKey, res);
+    await finalizeVtTestResult(override || 'saved', res);
     notifySetupChecklistRefresh();
   } catch (err) {
     showToast(`${t('toastTestFail')}: ${String(err)}`);
-    await finalizeVtTestResult(apiKey, null);
+    await finalizeVtTestResult('', null);
   } finally {
     setButtonBusy(dom.btnTestApi, false);
   }
 }
+
 /** AbuseIPDB API anahtarını test isteği ile doğrular. */
 export async function testAbuseConnection(apiKey: string): Promise<void> {
   setButtonBusy(dom.btnTestAbuseApi, true);
   try {
-    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', { integrationId: 'abuse', apiKey });
+    const override = String(apiKey || '').trim();
+    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', {
+      integrationId: 'abuse',
+      ...(override ? { apiKey: override } : {}),
+    });
     if (!res?.ok) {
       const detail = res?.detail ? `: ${res.detail}` : '';
       showToast(`${t('toastAbuseTestFail')}${detail}`);

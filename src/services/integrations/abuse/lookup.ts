@@ -5,6 +5,23 @@ import type { IntegrationLookupResult } from '@/core/integrations';
 import { peerData } from '@/core/integrations';
 import { abuseThreatFromScore } from '@/services/integrations/abuse/abuse-parse';
 import { enrichAbuseForIp, hasAbuseApiKey } from '@/services/integrations/abuse';
+import { toLookupError } from '@/services/scan/provider-error';
+import { presetToAbuseFlags, type AbuseFlags } from '@/shared/presets';
+
+/** Fan-out injects scanPreset (or abuseFlags) via LookupContext.settings. */
+function abuseFlagsFromContext(ctx: LookupContext): AbuseFlags {
+  const settings = ctx.settings ?? {};
+  const direct = settings.abuseFlags;
+  if (direct && typeof direct === 'object') {
+    const f = direct as AbuseFlags;
+    return {
+      includeReports: f.includeReports === true,
+      maxAgeInDays: Number(f.maxAgeInDays) || 30,
+      overallDays: Number(f.overallDays) || 90,
+    };
+  }
+  return presetToAbuseFlags(settings.scanPreset);
+}
 
 export async function lookupAbuse(ctx: LookupContext): Promise<IntegrationLookupResult> {
   if (ctx.detected.kind !== 'ip') {
@@ -15,7 +32,10 @@ export async function lookupAbuse(ctx: LookupContext): Promise<IntegrationLookup
   }
 
   try {
-    const result = await enrichAbuseForIp(ctx.detected.value, { signal: ctx.signal });
+    const result = await enrichAbuseForIp(ctx.detected.value, {
+      signal: ctx.signal,
+      abuseFlags: abuseFlagsFromContext(ctx),
+    });
     if (result.ok === true) {
       const level = abuseThreatFromScore(result.score);
       return {
@@ -34,17 +54,20 @@ export async function lookupAbuse(ctx: LookupContext): Promise<IntegrationLookup
       integrationId: 'abuse',
       status: 'error',
       error: result.error ? String(result.error) : 'Abuse lookup failed',
+      ...('errorKey' in result && result.errorKey
+        ? { errorKey: String(result.errorKey) }
+        : {}),
       data: peerData({ abuseipdb: result }),
     };
   } catch (e) {
     if (ctx.signal?.aborted) {
       throw e;
     }
-    const err = e as Error;
+    const mapped = toLookupError(e, 'Abuse lookup failed');
     return {
       integrationId: 'abuse',
       status: 'error',
-      error: err.message ? String(err.message) : 'Abuse lookup failed',
+      ...mapped,
     };
   }
 }

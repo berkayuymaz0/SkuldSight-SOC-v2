@@ -104,5 +104,8 @@ export type SummaryPayloadLike = {
     error?: string;
   };
   peerSlots?: Record<string, { status?: string }>;
+  /** Streaming: hâlâ beklenen peer id'leri. */
+  pendingPeers?: string[];
+  /** Streaming / legacy Phase B — pending peer kartları loading gösterebilir. */
   asyncPeersPending?: boolean;
 };

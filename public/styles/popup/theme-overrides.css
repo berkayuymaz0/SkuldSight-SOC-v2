@@ -266,16 +266,17 @@ html[data-theme="light"] .news-item-link:hover .news-item-title {
   color: var(--soc-accent-2);
 }
 
-html[data-theme="light"] .result-surface-close {
+html[data-theme="light"] .result-dismiss {
   color: #64748b;
-  background: rgba(15, 23, 42, 0.04);
-  border-color: rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
-html[data-theme="light"] .result-surface-close:hover {
+html[data-theme="light"] .result-dismiss:hover {
   color: var(--text);
-  border-color: rgba(15, 23, 42, 0.16);
-  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.18);
+  background: rgba(255, 255, 255, 0.98);
 }
 
 html[data-theme='light'] .result-ioc {
@@ -313,30 +314,6 @@ html[data-theme='light'] .result-collapsible-summary {
 html[data-theme="light"] .recent-item:hover {
   border-color: rgba(15, 23, 42, 0.16);
   background: rgba(255, 255, 255, 0.92);
-}
-
-html[data-theme="light"] .result-card[data-level='malicious'] .result-surface-icon {
-  color: #b91c1c;
-  background: var(--malicious-bg);
-  border-color: color-mix(in srgb, var(--sev-malicious) 30%, transparent);
-}
-
-html[data-theme="light"] .result-card[data-level='suspicious'] .result-surface-icon {
-  color: #b45309;
-  background: var(--suspicious-bg);
-  border-color: color-mix(in srgb, var(--sev-suspicious) 30%, transparent);
-}
-
-html[data-theme="light"] .result-card[data-level='clean'] .result-surface-icon {
-  color: #047857;
-  background: var(--clean-bg);
-  border-color: color-mix(in srgb, var(--sev-clean) 30%, transparent);
-}
-
-html[data-theme="light"] .result-card[data-level='neutral'] .result-surface-icon {
-  color: #475569;
-  background: var(--neutral-bg);
-  border-color: color-mix(in srgb, var(--sev-neutral) 30%, transparent);
 }
 
 html[data-theme="light"] .result-verdict.is-malicious {

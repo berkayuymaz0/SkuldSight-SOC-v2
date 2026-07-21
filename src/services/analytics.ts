@@ -1,6 +1,6 @@
 // Scan istatistikleri, recent/batch geçmişi ve tek yazım kuyruğu ile storage günceller.
 
-import { buildRecentHistoryItem } from '@/services/integrations/vt/parse/history-trim';
+import { buildRecentHistoryItem } from '@/shared/scan/history-trim';
 import type { ScanPayload } from '@/shared/scan/legacy-payload';
 import {
   BATCH_HISTORY_KEY,

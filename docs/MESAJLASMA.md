@@ -60,6 +60,9 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `VT_REANALYZE` | popup, options | `{ iocKind, ioc, vtObjectId?, waitForCompletion? }` | VtReanalyzeResponse | VT yeniden analiz |
 | `GET_VT_QUOTAS` | popup, options | `{ apiKey? }` | Quota bilgisi | VT API kota sorgusu |
 | `TEST_INTEGRATION_CONNECTION` | popup, options | `{ integrationId, apiKey? }` | `{ ok, error? }` | Peer bağlantı testi |
+| `SAVE_API_KEY` | **options only** | `{ integrationId, apiKey }` | `{ ok }` | SW vault'a API key yaz (ADR-012) |
+| `CLEAR_API_KEY` | **options only** | `{ integrationId }` | `{ ok }` | SW vault'tan API key sil |
+| `HAS_API_KEY` | popup, options | `{ integrationId }` | `{ ok, hasKey }` | Presence-only (raw key yok) |
 | `RUN_INTEGRATION_LOOKUP` | popup, options | `{ integrationId, ioc, iocKind }` | `{ ok, integrationId, status, data? }` | Tek peer lookup (`PeerLookupData` envelope) |
 | `APPLY_UI_MODE` | popup, options | `{ mode }` | `{ ok, mode }` | Popup ↔ side panel modu |
 | `CLEAR_SCAN_CACHE` | **options only** | — | `{ ok }` | In-memory scan cache temizle; content'e `SCAN_CACHE_CLEARED` yayınlar |
@@ -117,19 +120,48 @@ Port bağlantısı: `canConnectPort(portName, sender)` — `ALLOWED_PORTS` allow
   type: 'SCAN_BATCH',
   lines: string[],       // max 250 satır, satır başına max 4096 karakter
   stripNoise?: boolean,
-  skipIntegrationIds?: string[]  // örn. ['abuse'] — bu koşuda atlanacak peer'lar
+  batchUseAbuse?: boolean,           // tercih — BG abuse skip listesini üretir
+  skipIntegrationIds?: string[]      // legacy compat; INTEGRATION_IDS ile doğrulanır
 }
 ```
 
+Background: `batchUseAbuse === false` → `skipIntegrationIds: ['abuse']`. Preference yoksa legacy `skipIntegrationIds` kullanılır.
+
 **SCAN_RESULT** (background → client, `vt-single`)
 
-Tarama sonucu veya hata; popup/content UI tarafından işlenir.
+`vt-single` **per-peer streaming** kullanır (Phase A/B sync değil). Her peer tamamlanınca partial, hepsi bitince final:
 
+```typescript
+{
+  type: 'SCAN_RESULT',
+  result: ScanRunResult,       // presentation + pendingPeers / asyncPeersPending
+  phase: 'partial' | 'final',  // legacy `sync` → `partial` (Zod alias)
+  pendingPeers?: string[]      // henüz bitmemiş peer id'leri; final'da []
+}
+```
+
+- `phase: 'partial'` — en az bir peer bitti; UI kartı güncellenir, history yazılmaz
+- `phase: 'final'` — tüm peer'lar bitti (veya cache hit / sıfır peer); history + analytics
+- `pendingPeers` — streaming progress; boş dizi = final adayı
+
+**Wire (ADR-010):** Default `SCAN_RESULT.result` = presentation view (`cards`/`status`) + `scanResult` + meta (`ioc`, `ok`, `pendingPeers`). Flat peer alanları (`abuseipdb`/`usom`/`stats`) history/CSV içindir; runtime wire'a yalnız `LEGACY_FLAT_BRIDGE=1` ile yayılır.
+
+### Timeout matrisi (`src/shared/scan/timeouts.ts`)
+
+| Sabit | ms | Kullanım |
+|-------|-----|----------|
+| `PEER_LOOKUP_TIMEOUT_MS` | 45_000 | Peer hang bulkhead (`fan-out` `composePeerSignal`) |
+| `PHASE_B_TIMEOUT_MS` | 45_000 | Popup/content Phase B watchdog |
+| `INLINE_SCAN_TIMEOUT_MS` | 45_000 | Content overall soft timeout |
+| `SINGLE_SCAN_TIMEOUT_MS` | 180_000 | Popup overall soft timeout |
+| `INTEGRATION_LOOKUP_TIMEOUT_MS` | 45_000 | `RUN_INTEGRATION_LOOKUP` message path |
+
+Phase A (sync|either) + Phase B (`completeAsyncScanPeers`) yalnız **reanalyze** gibi sync-only ikincil yollarda kalır. **batch** ve **context-menu** streaming core kullanır (batch progress no-op / final only).
 **BATCH_LINE / BATCH_DONE / BATCH_ERROR** (background → client, `vt-batch`)
 
 Satır sonucu, tamamlanma veya toplu hata.
 
-Doğrulama fonksiyonları: `isValidSingleScanMessage()`, `isValidBatchScanMessage()`.
+Doğrulama: Zod `PortProtocolMap` (`src/messaging/port-protocol.ts`) + `isValidSingleScanMessage()` / `isValidBatchScanMessage()`.
 
 ### İptal / abort sözleşmesi
 

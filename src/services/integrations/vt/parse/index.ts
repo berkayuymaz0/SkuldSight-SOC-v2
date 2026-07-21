@@ -72,5 +72,5 @@ export {
   trimAbuseForHistory,
   trimUsomForHistory,
   trimPayloadForHistory,
-} from './history-trim';
+} from '@/shared/scan/history-trim';
 export { guiPermalink } from './permalink';

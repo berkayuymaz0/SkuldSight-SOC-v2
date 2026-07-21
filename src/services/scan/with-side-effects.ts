@@ -1,4 +1,5 @@
 // Tarama yan etkileri — history, analytics, context-menu bildirimleri.
+// Phase B (async peers) orchestrator sahipliğindedir; bu modül yalnız persist.
 
 import { detectIoc } from '@/core/ioc/detect';
 import {
@@ -7,11 +8,12 @@ import {
   recordScanStat,
 } from '@/services/analytics';
 import {
-  completeAsyncScanPeers,
   runScanPrepared,
+  runScanPreparedStreaming,
   type ScanOptions,
   type ScanRunResult,
-} from '@/services/scan/orchestrator';
+  type ScanStreamProgress,
+} from './orchestrator';
 import {
   isContextMenuScanSource,
   isExternalScanPersistSource,
@@ -20,20 +22,17 @@ import {
 } from '@/services/settings/uimode';
 import { normalizeIocInput } from '@/shared/core';
 import { logBackgroundError } from '@/shared/log-background-error';
+import {
+  clearScanSessionIntent,
+  writeScanSessionIntent,
+} from '@/shared/scan/session-intent';
 
 export type ScanSource = 'popup' | 'content' | 'context' | 'batch';
 
 export interface ScanSideEffectOptions extends ScanOptions {
   skipRecent?: boolean;
   skipAnalytics?: boolean;
-  /**
-   * true: yalnız Phase A (sync); Phase B ve persist çağıran sorumluluğunda
-   * (vt-single port progressive UX).
-   */
-  deferAsyncPeers?: boolean;
-  /** Batch vb. — async peer'ları hiç çalıştırma. */
-  skipAsyncPeers?: boolean;
-  /** Persist/analytics atlanır (port sync aşaması). */
+  /** Persist/analytics atlanır (port streaming persist'i kendisi yönetir). */
   skipPersist?: boolean;
 }
 
@@ -77,7 +76,7 @@ async function persistScanOutcome(
 }
 
 /**
- * Phase B sonrası history/context güncellemesi (port final SCAN_RESULT).
+ * Streaming final sonrası history/context güncellemesi.
  * Analytics sayaçlarını tekrar artırmaz — yalnız recent/context yazar.
  */
 export async function persistFinalScanResult(
@@ -92,12 +91,32 @@ export async function persistFinalScanResult(
   if (source !== 'batch' && opts.skipRecent !== true) {
     await persistSingleScanSuccess(result);
   }
-  if (isExternalScanPersistSource(source) && ioc) {
+  // Side panel senkronu: content + popup (açık panel / son hydrate)
+  if ((isExternalScanPersistSource(source) || source === 'popup') && ioc) {
     await persistContextScanResult(result, ioc);
   }
   if (isContextMenuScanSource(source)) {
     await notifyContextMenuScanOutcome(result);
   }
+}
+
+/** Partial sonuçları side panel storage köprüsüne yazar (history yok). */
+export async function persistPartialScanResult(
+  result: ScanRunResult,
+  source: ScanSource,
+  opts: Pick<ScanSideEffectOptions, 'signal'> = {},
+): Promise<void> {
+  if (opts.signal?.aborted) {
+    return;
+  }
+  if (source !== 'content' && source !== 'popup') {
+    return;
+  }
+  const ioc = String(result.ioc ?? '').trim();
+  if (!ioc && !result.ok) {
+    return;
+  }
+  await persistContextScanResult(result, ioc || String(result.ioc ?? ''));
 }
 
 export async function runScanWithSideEffects(
@@ -121,28 +140,11 @@ export async function runScanWithSideEffects(
     return errPayload;
   }
 
-  let result = await runScanPrepared(prepared, {
+  const result = await runScanPrepared(prepared, {
     ...scanOpts,
     useBatchQueue: source === 'batch' || scanOpts.useBatchQueue === true,
+    scanQueueLane: source === 'content' ? 'content' : 'ui',
   });
-
-  if (scanOpts.signal?.aborted) {
-    return result;
-  }
-
-  // Context / mesaj yolu: Phase B burada; port defer, batch skip eder.
-  // result.ok değil scanResult — sync peer fail/disabled iken async peer'lar yine çalışır.
-  if (!scanOpts.deferAsyncPeers && !scanOpts.skipAsyncPeers && result.scanResult) {
-    try {
-      result = await completeAsyncScanPeers(result, scanOpts);
-    } catch (err) {
-      if (scanOpts.signal?.aborted) {
-        throw err;
-      }
-      logBackgroundError('scan:completeAsyncPeers', err);
-      // Sync sonuç korunur
-    }
-  }
 
   if (scanOpts.signal?.aborted) {
     return result;
@@ -159,6 +161,96 @@ export async function handleScanInputWithSource(
 ): Promise<ScanRunResult> {
   const prepared = opts.stripNoise ? normalizeIocInput(raw) : String(raw ?? '').trim();
   return runScanWithSideEffects(prepared, source, opts);
+}
+
+/**
+ * Per-peer streaming tarama — her partial'ta onProgress; history yalnız final'da.
+ */
+export async function handleScanInputStreaming(
+  raw: string,
+  source: ScanSource,
+  opts: ScanSideEffectOptions = {},
+  onProgress?: (progress: ScanStreamProgress) => void | Promise<void>,
+): Promise<ScanRunResult> {
+  const prepared = opts.stripNoise ? normalizeIocInput(raw) : String(raw ?? '').trim();
+  const detected = detectIoc(prepared);
+  if (detected.kind === 'unknown') {
+    const errPayload: ScanRunResult = {
+      ok: false,
+      errorKey: 'errorEmptyIoc',
+      error: 'Could not classify IoC. Enter a valid IP, domain, URL, or file hash.',
+    };
+    if (onProgress) {
+      await onProgress({ result: errPayload, phase: 'final', pendingPeers: [] });
+    }
+    return errPayload;
+  }
+
+  let sawFinalProgress = false;
+  let partialPersistChain: Promise<void> = Promise.resolve();
+  void writeScanSessionIntent({
+    ioc: prepared,
+    source,
+    startedAt: Date.now(),
+  }).catch((err) => {
+    logBackgroundError('scan:sessionIntent', err);
+  });
+  const result = await runScanPreparedStreaming(
+    prepared,
+    {
+      ...opts,
+      useBatchQueue: source === 'batch' || opts.useBatchQueue === true,
+      scanQueueLane: source === 'content' ? 'content' : 'ui',
+    },
+    async (progress) => {
+      if (opts.signal?.aborted) {
+        return;
+      }
+      if (progress.phase === 'final') {
+        sawFinalProgress = true;
+      } else if (!opts.skipPersist) {
+        // Serialize partial writes so a late partial cannot overwrite final
+        partialPersistChain = partialPersistChain
+          .then(() => persistPartialScanResult(progress.result, source, opts))
+          .catch((err) => {
+            logBackgroundError('scan:persistPartial', err);
+          });
+      }
+      if (onProgress) {
+        await onProgress(progress);
+      }
+    },
+  );
+
+  if (opts.signal?.aborted) {
+    // Drain in-flight partial persists so a late write cannot clobber a newer scan.
+    await partialPersistChain;
+    void clearScanSessionIntent();
+    return result;
+  }
+
+  // Drain partial writes before final persist
+  await partialPersistChain;
+
+  // Cache hit / sıfır peer: onProgress final kaçırılmış olabilir
+  if (!sawFinalProgress && onProgress) {
+    await onProgress({
+      result: { ...result, pendingPeers: [], asyncPeersPending: false },
+      phase: 'final',
+      pendingPeers: [],
+    });
+  }
+
+  if (!opts.skipPersist) {
+    try {
+      await persistFinalScanResult(result, source, opts);
+    } catch (err) {
+      logBackgroundError('scan:persistFinal', err);
+    }
+  }
+
+  void clearScanSessionIntent();
+  return result;
 }
 
 export function scanErrorResult(err: unknown): ScanRunResult {

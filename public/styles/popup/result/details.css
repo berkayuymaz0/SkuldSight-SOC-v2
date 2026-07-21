@@ -80,7 +80,7 @@
 
 .result-hero-subline {
   margin: 0;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   line-height: 1.35;
   color: var(--text-muted, var(--muted));
   word-break: break-word;
@@ -94,8 +94,12 @@
 }
 
 .result-hero-tags .result-hero-chip.is-tag {
-  font-size: 0.62rem;
-  font-weight: 500;
+  font-size: 0.6rem;
+  font-weight: 550;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+  border-radius: 999px;
+  padding: 0.14rem 0.45rem;
 }
 
 .result-hero-chip.is-tag-threat {
@@ -131,17 +135,18 @@
 .result-hero-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: 0.3rem;
   margin: 0;
 }
 
 .result-hero-chip {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   max-width: 100%;
-  padding: 0.12rem 0.45rem;
-  border-radius: var(--radius-sm, 4px);
-  font-size: 0.65rem;
-  line-height: 1.3;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  line-height: 1.25;
   background: var(--soc-track, rgba(255, 255, 255, 0.06));
   border: 1px solid var(--soc-track-border, rgba(255, 255, 255, 0.1));
   color: var(--text);

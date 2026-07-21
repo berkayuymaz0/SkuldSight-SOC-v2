@@ -17,7 +17,7 @@ describe('scan-queue', () => {
     expect(result).toBe('scan-ok');
   });
 
-  it('processes single-scan tasks sequentially', async () => {
+  it('processes single-scan tasks sequentially within a lane', async () => {
     const order: number[] = [];
     const firstGate = createGate();
     const first = enqueueScan(async () => {
@@ -29,10 +29,41 @@ describe('scan-queue', () => {
       order.push(2);
       return 2;
     });
-    expect(queueDepth()).toBeGreaterThan(0);
+    expect(queueDepth('ui')).toBeGreaterThan(0);
     firstGate.resolve();
     await Promise.all([first, second]);
     expect(order).toEqual([1, 2]);
+    expect(queueDepth()).toBe(0);
+  });
+
+  it('allows content and ui lanes to run concurrently', async () => {
+    const started: string[] = [];
+    const contentGate = createGate();
+    const uiGate = createGate();
+    const content = enqueueScan(
+      async () => {
+        started.push('content');
+        await contentGate.promise;
+        return 'content';
+      },
+      { lane: 'content' },
+    );
+    const ui = enqueueScan(
+      async () => {
+        started.push('ui');
+        await uiGate.promise;
+        return 'ui';
+      },
+      { lane: 'ui' },
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(started.sort()).toEqual(['content', 'ui']);
+    expect(queueDepth('content')).toBeGreaterThan(0);
+    expect(queueDepth('ui')).toBeGreaterThan(0);
+    contentGate.resolve();
+    uiGate.resolve();
+    await Promise.all([content, ui]);
     expect(queueDepth()).toBe(0);
   });
 

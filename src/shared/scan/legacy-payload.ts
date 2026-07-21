@@ -187,6 +187,8 @@ export interface ScanPayload {
   };
   queued?: boolean;
   queueAhead?: number;
+  /** Presentation view for history rehydrate (optional; flat remains fallback). */
+  presentation?: import('@/shared/scan/presentation').ScanPresentationView;
 }
 
 export interface RecentHistoryItem {
@@ -213,6 +215,8 @@ export interface RecentHistoryItem {
   analysisFreshness?: AnalysisFreshness | null;
   vtObjectId?: string;
   vtUnavailable?: boolean;
+  /** Slim presentation for rehydrate (prefer over inventing peerSlots from flat). */
+  presentation?: import('@/shared/scan/presentation').ScanPresentationView;
 }
 
 /** Kanonik legacy flat tip adı — yeni kod bunu tercih etsin. */

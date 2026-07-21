@@ -17,7 +17,10 @@ import {
   renderPanelResult,
 } from '@/content/panel/index';
 import { cs, type ContentIocKind, type ContentScanResult } from '@/content/state';
+import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import { createSingleScanPortSession } from '@/shared/scan/port-session';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
+import { INLINE_SCAN_TIMEOUT_MS, PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
 
 function wakeServiceWorkerThen(callback: () => void): void {
   void sendToBackground('GET_QUEUE').finally(() => {
@@ -86,15 +89,11 @@ function runInlineScan(
     if (generation !== cs.inlineScanGeneration) {
       return;
     }
-    const cport = chrome.runtime.connect({ name: 'vt-single' });
-    cs.inlineScanPort = cport;
+
     let handled = false;
     let awaitingFinal = false;
     let timeoutTimer: number | null = null;
-    let phaseBWatchdog: number | null = null;
-    /** Popup port-client Phase B ile aynı üst sınır. */
-    const PHASE_B_TIMEOUT_MS = 45_000;
-    const INLINE_SCAN_TIMEOUT_MS = 45_000;
+    let sessionHandle: ReturnType<typeof createSingleScanPortSession> | null = null;
 
     function isStale(): boolean {
       return generation !== cs.inlineScanGeneration;
@@ -107,39 +106,14 @@ function runInlineScan(
       }
     }
 
-    function clearPhaseBWatchdog(): void {
-      if (phaseBWatchdog !== null) {
-        window.clearTimeout(phaseBWatchdog);
-        phaseBWatchdog = null;
-      }
-    }
-
     function finishPort(): void {
       handled = true;
       awaitingFinal = false;
       clearTimeoutTimer();
-      clearPhaseBWatchdog();
-      if (cs.inlineScanPort === cport) {
+      if (cs.inlineScanPort === sessionHandle?.port) {
         cs.inlineScanPort = null;
       }
-      try {
-        cport.disconnect();
-      } catch {
-        // Port may already be gone.
-      }
-    }
-
-    function armPhaseBWatchdog(): void {
-      clearPhaseBWatchdog();
-      phaseBWatchdog = window.setTimeout(() => {
-        phaseBWatchdog = null;
-        if (handled || isStale()) {
-          return;
-        }
-        // Final gelmezse partial sonucu koru — sync UI'yi silme
-        awaitingFinal = false;
-        finishPort();
-      }, PHASE_B_TIMEOUT_MS);
+      sessionHandle?.finish();
     }
 
     function finishWithError(message: string): void {
@@ -149,30 +123,29 @@ function runInlineScan(
       handled = true;
       awaitingFinal = false;
       clearTimeoutTimer();
-      clearPhaseBWatchdog();
-      if (cs.inlineScanPort === cport) {
+      if (cs.inlineScanPort === sessionHandle?.port) {
         cs.inlineScanPort = null;
       }
       cs.panelLastScanResult = null;
       renderPanelError(panel, label, message || ct('domainBadgeScanFailed'));
       attachPanelHandlers(value);
       positionPanelNear(anchorEl);
-      try {
-        cport.disconnect();
-      } catch {
-        // Port may already be gone.
-      }
+      sessionHandle?.finish();
     }
 
-    function applyPanelResult(res: ContentScanResult, phase: 'sync' | 'final'): void {
+    function applyPanelResult(
+      res: ContentScanResult,
+      phase: 'partial' | 'final',
+      opts?: { cache?: boolean },
+    ): void {
       const normalized = { ...res } as ContentScanResult & Record<string, unknown>;
       if (res.presentation) {
         applyPresentationToFlatPayload(normalized, res.presentation);
       }
       const finalRes = normalized as ContentScanResult;
       cs.panelLastScanResult = finalRes;
-      // Cache yalnız final — sync partial yazma (Phase B öncesi stale cache)
-      if (phase === 'final') {
+      // Cache yalnız gerçek final — timeout demote'u yeniden taramayı engellemesin
+      if (phase === 'final' && opts?.cache !== false) {
         inlineScanCacheSet(inlineCacheKey(iocKind, value), finalRes);
       }
       applyMarkRiskStateForAll(iocKind, value, finalRes);
@@ -182,91 +155,104 @@ function runInlineScan(
       positionPanelNear(anchorEl);
     }
 
-    cport.onMessage.addListener(
-      (msg: { type?: string; result?: ContentScanResult; phase?: 'sync' | 'final' }) => {
-        if (!msg || msg.type !== 'SCAN_RESULT' || isStale()) {
+    function finalizePartialAsTerminal(): void {
+      awaitingFinal = false;
+      handled = true;
+      clearTimeoutTimer();
+      if (cs.inlineScanPort === sessionHandle?.port) {
+        cs.inlineScanPort = null;
+      }
+      const last = cs.panelLastScanResult;
+      if (last && (last.asyncPeersPending || (last.pendingPeers?.length ?? 0) > 0)) {
+        applyPanelResult(finalizePendingScanPayload(last) as ContentScanResult, 'final', {
+          cache: false,
+        });
+      }
+    }
+
+    sessionHandle = createSingleScanPortSession({
+      isStale,
+      phaseBTimeoutMs: PHASE_B_TIMEOUT_MS,
+      onPhaseBTimeout: () => {
+        // Final gelmezse partial'ı terminalize et — stuck pending önle
+        finalizePartialAsTerminal();
+      },
+      onDisconnect: () => {
+        if (cs.inlineScanPort === sessionHandle?.port) {
+          cs.inlineScanPort = null;
+        }
+        if (handled || isStale()) {
           return;
         }
-        const phase = msg.phase ?? 'final';
-        const res = msg.result;
+        if (awaitingFinal && cs.panelLastScanResult) {
+          finalizePartialAsTerminal();
+          return;
+        }
+        finishWithError(ct('errorScanTimeout'));
+      },
+      onDecision: (decision) => {
+        if (isStale()) {
+          return;
+        }
 
-        if (!res?.ok) {
-          // Phase B beklenirken partial hata — portu öldürme
-          if (res?.asyncPeersPending === true && phase !== 'final') {
-            awaitingFinal = true;
-            clearTimeoutTimer();
-            applyPanelResult(res, 'sync');
-            armPhaseBWatchdog();
-            return;
-          }
+        if (decision.kind === 'error_missing_result') {
+          finishWithError(ct('domainBadgeScanFailed'));
+          return;
+        }
+
+        if (decision.kind === 'error_finish') {
           if (handled && !awaitingFinal) {
             return;
           }
           handled = true;
           awaitingFinal = false;
           clearTimeoutTimer();
-          clearPhaseBWatchdog();
-          if (cs.inlineScanPort === cport) {
+          if (cs.inlineScanPort === sessionHandle?.port) {
             cs.inlineScanPort = null;
           }
           cs.panelLastScanResult = null;
-          renderPanelError(panel, label, res || { errorKey: 'errorScanFailed' });
+          renderPanelError(
+            panel,
+            label,
+            (decision.result as ContentScanResult) || { errorKey: 'errorScanFailed' },
+          );
           attachPanelHandlers(value);
           positionPanelNear(anchorEl);
-          try {
-            cport.disconnect();
-          } catch {
-            // Port may already be gone.
-          }
+          sessionHandle?.finish();
           return;
         }
 
-        applyPanelResult(res, phase);
-
-        if (phase === 'final') {
-          finishPort();
-        } else if (res.asyncPeersPending === true) {
+        if (decision.kind === 'apply_wait') {
           awaitingFinal = true;
-          clearTimeoutTimer();
-          armPhaseBWatchdog();
-        } else {
+          if (decision.clearOverallTimeout) {
+            clearTimeoutTimer();
+          }
+          applyPanelResult(decision.result as ContentScanResult, 'partial');
+          return;
+        }
+
+        if (decision.kind === 'apply_finish') {
+          applyPanelResult(decision.result as ContentScanResult, decision.phase);
           finishPort();
         }
       },
-    );
-
-    cport.onDisconnect.addListener(() => {
-      void chrome.runtime.lastError;
-      if (cs.inlineScanPort === cport) {
-        cs.inlineScanPort = null;
-      }
-      clearPhaseBWatchdog();
-      if (handled || isStale()) {
-        return;
-      }
-      // Sync partial geldiyse disconnect'te hata gösterme — partial UI kalsın
-      if (awaitingFinal && cs.panelLastScanResult) {
-        handled = true;
-        return;
-      }
-      finishWithError(ct('domainBadgeScanFailed'));
     });
+
+    cs.inlineScanPort = sessionHandle.port;
 
     timeoutTimer = window.setTimeout(() => {
       if (handled || isStale()) {
         return;
       }
-      // Phase B beklenirken partial varsa ana zaman aşımı UI'yi silmesin
+      // Phase B beklenirken partial varsa demote et — stuck pending önle
       if (awaitingFinal && cs.panelLastScanResult) {
-        awaitingFinal = false;
-        finishPort();
+        finalizePartialAsTerminal();
         return;
       }
-      finishWithError(ct('domainBadgeScanFailed'));
+      finishWithError(ct('errorScanTimeout'));
     }, INLINE_SCAN_TIMEOUT_MS);
 
-    cport.postMessage({
-      type: 'SCAN_SINGLE',
+    sessionHandle.postScan({
       payload: value,
       stripNoise: false,
       source: 'content',
