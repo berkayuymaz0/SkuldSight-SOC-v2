@@ -26,7 +26,7 @@ import {
   type IntegrationLookupResult,
   type ScanResult,
 } from './result';
-import { isLookupTimeoutError, toLookupError } from './provider-error';
+import { isLookupTimeoutError, toLookupError } from '@/core/integrations/provider-error';
 
 export type FanOutPhase = 'sync' | 'async' | 'all';
 
@@ -102,7 +102,7 @@ async function resolveDetectedForPeers(
 function composePeerSignal(
   scanSignal: AbortSignal | undefined,
   peerTimeoutMs: number = PEER_LOOKUP_TIMEOUT_MS,
-): { signal: AbortSignal; dispose: () => void } {
+): { signal: AbortSignal; dispose: () => void; abortTimeout: () => void } {
   const ms =
     typeof peerTimeoutMs === 'number' && Number.isFinite(peerTimeoutMs) && peerTimeoutMs > 0
       ? peerTimeoutMs
@@ -114,10 +114,18 @@ function composePeerSignal(
     peerAc.abort(err);
   }, ms);
   const dispose = () => clearTimeout(timer);
+  const abortTimeout = () => {
+    dispose();
+    if (!peerAc.signal.aborted) {
+      const err = new Error('Peer lookup timed out');
+      err.name = 'TimeoutError';
+      peerAc.abort(err);
+    }
+  };
   if (!scanSignal) {
-    return { signal: peerAc.signal, dispose };
+    return { signal: peerAc.signal, dispose, abortTimeout };
   }
-  return { signal: AbortSignal.any([scanSignal, peerAc.signal]), dispose };
+  return { signal: AbortSignal.any([scanSignal, peerAc.signal]), dispose, abortTimeout };
 }
 
 function peerLookupTimeoutMs(
@@ -135,26 +143,45 @@ async function runPluginLookup(
   plugin: { id: string; lookup: (ctx: LookupContext) => Promise<IntegrationLookupResult> },
   ctx: LookupContext,
 ): Promise<IntegrationLookupResult> {
-  const { signal, dispose } = composePeerSignal(
-    ctx.signal,
-    peerLookupTimeoutMs(plugin.id, ctx),
-  );
+  const timeoutMs = peerLookupTimeoutMs(plugin.id, ctx);
+  const { signal, dispose, abortTimeout } = composePeerSignal(ctx.signal, timeoutMs);
   const peerCtx: LookupContext = { ...ctx, signal };
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  const timeoutResult = new Promise<IntegrationLookupResult>((resolve) => {
+    timeoutId = setTimeout(() => {
+      timeoutId = null;
+      // Abort in-flight lookup (cooperative plugins) before settling the race.
+      abortTimeout();
+      resolve({
+        integrationId: plugin.id,
+        status: 'error',
+        error: 'peer lookup timeout',
+        errorKey: 'errorPeerTimeout',
+      });
+    }, timeoutMs);
+  });
+  // Supervise lookup so a late reject after race-win is never unhandled.
+  const lookupP = plugin.lookup(peerCtx).then(
+    (result) => result,
+    (reason: unknown) => {
+      if (ctx.signal?.aborted) {
+        throw reason;
+      }
+      const timeoutReason =
+        signal.reason && isLookupTimeoutError(signal.reason) ? signal.reason : reason;
+      return {
+        integrationId: plugin.id,
+        status: 'error' as const,
+        ...toLookupError(timeoutReason),
+      };
+    },
+  );
   try {
-    return await plugin.lookup(peerCtx);
-  } catch (reason) {
-    if (ctx.signal?.aborted) {
-      throw reason;
-    }
-    const timeoutReason =
-      signal.reason && isLookupTimeoutError(signal.reason) ? signal.reason : reason;
-    const mapped = toLookupError(timeoutReason);
-    return {
-      integrationId: plugin.id,
-      status: 'error',
-      ...mapped,
-    };
+    return await Promise.race([lookupP, timeoutResult]);
   } finally {
+    if (timeoutId != null) {
+      clearTimeout(timeoutId);
+    }
     dispose();
   }
 }

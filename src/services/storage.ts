@@ -8,6 +8,10 @@ import { STORAGE_KEYS } from '@/shared/core';
 import type { Analytics } from '@/shared/analytics';
 import { CONTENT_SETTINGS_KEYS, type ContentSettingsKey } from '@/shared/storage-keys';
 import { isApiKeyExpired } from '@/shared/core';
+import {
+  isVaultIntegrationId,
+  type VaultIntegrationId,
+} from '@/shared/integrations/catalog';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 import {
   ABUSE_API_KEY,
@@ -167,17 +171,36 @@ export async function clearStoredKey(keyName: string, savedAtName: string): Prom
   await storageSet(patch);
 }
 
-const API_KEY_STORAGE: Record<'vt' | 'abuse', { key: string; savedAt: string }> = {
+/** Storage key pairs for catalog vault peers (`requiresApiKey`). */
+const API_KEY_STORAGE = {
   vt: { key: VT_API_KEY, savedAt: VT_API_KEY_SAVED_AT },
   abuse: { key: ABUSE_API_KEY, savedAt: ABUSE_API_KEY_SAVED_AT },
-};
+} as const satisfies Record<string, { key: string; savedAt: string }>;
+
+type VaultStorageId = keyof typeof API_KEY_STORAGE;
+
+/** Fitness: storage map keys for vault peers (must match catalog requiresApiKey). */
+export function vaultStorageIds(): readonly VaultIntegrationId[] {
+  return Object.keys(API_KEY_STORAGE) as VaultIntegrationId[];
+}
+
+function resolveVaultId(integrationId: string): VaultStorageId {
+  if (!isVaultIntegrationId(integrationId)) {
+    throw new Error(`Unknown vault integration: ${integrationId}`);
+  }
+  if (!(integrationId in API_KEY_STORAGE)) {
+    throw new Error(`Vault storage mapping missing for: ${integrationId}`);
+  }
+  return integrationId as VaultStorageId;
+}
 
 /** SW-only: persist API key (Options via SAVE_API_KEY). */
 export async function saveStoredApiKey(
-  integrationId: 'vt' | 'abuse',
+  integrationId: string,
   apiKey: string,
 ): Promise<void> {
-  const { key, savedAt } = API_KEY_STORAGE[integrationId];
+  const id = resolveVaultId(integrationId);
+  const { key, savedAt } = API_KEY_STORAGE[id];
   const trimmed = String(apiKey || '').trim();
   if (!trimmed) {
     await clearStoredKey(key, savedAt);
@@ -187,23 +210,24 @@ export async function saveStoredApiKey(
     [key]: trimmed,
     [savedAt]: Date.now(),
   };
-  if (integrationId === 'vt') {
+  if (id === 'vt') {
     patch[VT_USER_HANDLE] = '';
   }
   await storageSet(patch);
 }
 
 /** SW-only: presence check without returning material (HAS_API_KEY). */
-export async function hasStoredApiKey(integrationId: 'vt' | 'abuse'): Promise<boolean> {
+export async function hasStoredApiKey(integrationId: string): Promise<boolean> {
   const state = await getStoredApiKeyState(integrationId);
   return !!state.key;
 }
 
 /** Single-integration key read (1× storageGet) — prefer over getApiKeys on hot paths. */
 export async function getStoredApiKeyState(
-  integrationId: 'vt' | 'abuse',
+  integrationId: string,
 ): Promise<ApiKeyState> {
-  const { key, savedAt } = API_KEY_STORAGE[integrationId];
+  const id = resolveVaultId(integrationId);
+  const { key, savedAt } = API_KEY_STORAGE[id];
   const state = await readStoredKey(key, savedAt);
   if (state.expired) {
     await clearStoredKey(key, savedAt);

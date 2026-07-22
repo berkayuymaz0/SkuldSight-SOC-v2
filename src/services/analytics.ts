@@ -2,6 +2,7 @@
 
 import { buildRecentHistoryItem } from '@/shared/scan/history-trim';
 import type { ScanPayload } from '@/shared/scan/legacy-payload';
+import { resolveAbuseDetail, resolveVtStats } from '@/shared/scan/peer-slot-read';
 import {
   BATCH_HISTORY_KEY,
   localStorage,
@@ -203,10 +204,15 @@ export function analyticsEntryFromPayload(payload: ScanPayload): ScanStatEntry {
     kind: String(payload.iocKind ?? ''),
     threatLevel: payload.threatLevel,
   };
-  if (payload.iocKind === 'ip' && payload.abuseipdb && payload.abuseipdb.ok === true) {
-    const score = payload.abuseipdb.score;
-    if (score != null && Number.isFinite(Number(score))) {
-      entry.abuseScore = Number(score);
+  if (payload.iocKind === 'ip') {
+    const abuse =
+      resolveAbuseDetail(payload) ||
+      (payload.abuseipdb as { ok?: boolean; score?: number } | undefined);
+    if (abuse && abuse.ok === true) {
+      const score = abuse.score;
+      if (score != null && Number.isFinite(Number(score))) {
+        entry.abuseScore = Number(score);
+      }
     }
   }
   return entry;

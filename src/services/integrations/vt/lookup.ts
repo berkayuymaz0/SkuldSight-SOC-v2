@@ -20,7 +20,7 @@ import type { LookupContext } from '@/services/integrations/types';
 import { storageGet } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/core';
 import { peerData } from '@/core/integrations';
-import { toLookupError } from '@/services/scan/provider-error';
+import { toLookupError } from '@/core/integrations/provider-error';
 import { prepareUrlForExternalScan } from '@/shared/ioc';
 import type { RuntimeFlags } from '@/shared/presets';
 

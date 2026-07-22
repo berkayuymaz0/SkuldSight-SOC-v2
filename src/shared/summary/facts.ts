@@ -1,6 +1,12 @@
 // SummaryFactBag — core + peer contributor merge.
 
 import type { IocKindId } from '@/shared/integrations/catalog';
+import {
+  peerSignals,
+  resolveAbuseDetail,
+  resolveVtDetails,
+  resolveVtUiField,
+} from '@/shared/scan/peer-slot-read';
 import { ensureSummaryContributorsRegistered } from './contributors/register-all';
 import { getRegisteredSummaryContributors } from './contributors/registry';
 import type { CoreFactBag, SummaryFactBag, SummaryPayloadLike } from './types';
@@ -35,11 +41,14 @@ function sanitizeAbuseUrl(raw: unknown): string {
 function extractCore(payload: SummaryPayloadLike): CoreFactBag {
   const kind = String(payload.iocKind || '');
   const links: CoreFactBag['links'] = [];
-  const vtLink = sanitizeVtPermalink(payload.permalink);
+  const vtLink = sanitizeVtPermalink(
+    resolveVtUiField<string>(payload, 'permalink') ?? payload.permalink,
+  );
   if (vtLink) {
     links.push({ id: 'vt', labelKey: 'openReportShort', href: vtLink });
   }
-  const abuseLink = sanitizeAbuseUrl(payload.abuseipdb?.abuseLink);
+  const abuse = resolveAbuseDetail(payload);
+  const abuseLink = sanitizeAbuseUrl(abuse?.abuseLink ?? payload.abuseipdb?.abuseLink);
   if (abuseLink) {
     links.push({ id: 'abuse', labelKey: 'panelAbuseOpenShort', href: abuseLink });
   }
@@ -47,19 +56,29 @@ function extractCore(payload: SummaryPayloadLike): CoreFactBag {
   // usom match id can appear in usom.match section text.
 
   const peerLevels: Record<string, string> = {};
-  if (payload.threatLevelVt) peerLevels.vt = String(payload.threatLevelVt);
-  if (payload.threatLevelAbuse) peerLevels.abuse = String(payload.threatLevelAbuse);
-  if (payload.threatLevelUsom) peerLevels.usom = String(payload.threatLevelUsom);
+  const vtLevel =
+    payload.threatLevelVt ||
+    resolveVtUiField<string>(payload, 'threatLevelVt') ||
+    peerSignals(payload, 'vt')?.threatLevel;
+  const abuseLevel =
+    payload.threatLevelAbuse || peerSignals(payload, 'abuse')?.threatLevel;
+  const usomLevel =
+    payload.threatLevelUsom || peerSignals(payload, 'usom')?.threatLevel;
+  if (vtLevel) peerLevels.vt = String(vtLevel);
+  if (abuseLevel) peerLevels.abuse = String(abuseLevel);
+  if (usomLevel) peerLevels.usom = String(usomLevel);
 
   let scannedAt: string | null = null;
-  const days = payload.analysisFreshness?.days;
+  const freshness = resolveVtUiField<{ days?: number | null }>(payload, 'analysisFreshness');
+  const days = freshness?.days ?? payload.analysisFreshness?.days;
   if (days != null && Number.isFinite(Number(days))) {
     // Prefer relative age; absolute scan timestamp often absent on flat payload.
     scannedAt = null;
   }
   // detailLastAnalysis if present
-  if (Array.isArray(payload.details)) {
-    const row = payload.details.find((r) => r.id === 'detailLastAnalysis');
+  const details = resolveVtDetails(payload) || payload.details;
+  if (Array.isArray(details)) {
+    const row = details.find((r) => r.id === 'detailLastAnalysis');
     if (row?.value != null && String(row.value).trim()) {
       scannedAt = String(row.value).trim();
     }

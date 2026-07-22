@@ -14,7 +14,7 @@ flowchart LR
 ```
 
 - **HTTP auth header'larına API key ekleme yalnızca background service worker'da** yapılır
-- **API key persist ve okuma yalnızca service worker'dadır** (`SAVE_API_KEY` / `CLEAR_API_KEY` / `HAS_API_KEY` / `TEST_INTEGRATION_CONNECTION` / `GET_VT_QUOTAS`). Trusted UI (options/popup) raw key material'i `chrome.storage`'dan okumaz — yalnızca presence / quota DTO ([ADR-012](./adr/012-sw-only-secrets.md))
+- **API key persist ve okuma yalnızca service worker'dadır** (`SAVE_API_KEY` / `CLEAR_API_KEY` = **options only**; `HAS_API_KEY` / `TEST_INTEGRATION_CONNECTION` / `GET_VT_QUOTAS` = trusted UI). Trusted UI (options/popup) raw key material'i `chrome.storage`'dan okumaz — yalnızca presence / quota DTO ([ADR-012](./adr/012-sw-only-secrets.md); matris: [MESAJLASMA.md](./MESAJLASMA.md))
 - Content script `getContentSettings()` ile yalnızca UI tercihlerini alır
 - Tüm uzak istekler background üzerinden gider
 

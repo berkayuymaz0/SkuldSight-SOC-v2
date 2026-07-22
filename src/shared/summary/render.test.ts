@@ -77,4 +77,35 @@ describe('renderCopySummary', () => {
     expect(vtIdx).toBeGreaterThanOrEqual(0);
     expect(linkIdx).toBeGreaterThan(vtIdx);
   });
+
+  it('reads VT/Abuse from peerSlots detail when flat bags absent', () => {
+    const cfg = buildDefaultCopySummaryConfig();
+    const line = renderCopySummary(
+      {
+        ioc: '8.8.8.8',
+        iocKind: 'ip',
+        threatLevel: 'suspicious',
+        peerSlots: {
+          vt: {
+            status: 'ok',
+            detail: {
+              stats: { malicious: 3, suspicious: 0, undetected: 60, harmless: 5 },
+              permalink: 'https://www.virustotal.com/gui/ip-address/8.8.8.8',
+            },
+          },
+          abuse: {
+            status: 'ok',
+            detail: {
+              abuseipdb: { ok: true, score: 55, totalReports: 4 },
+            },
+          },
+          usom: { status: 'disabled' },
+        },
+      },
+      { translate: t, config: cfg, profile: 'triage' },
+    );
+    expect(line).toContain('summaryVtDetections');
+    expect(line).toContain('summaryAbuseScore');
+    expect(line).toContain('summaryReportLink');
+  });
 });

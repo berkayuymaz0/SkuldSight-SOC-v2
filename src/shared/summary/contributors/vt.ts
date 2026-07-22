@@ -2,6 +2,12 @@
 
 import type { IocKindId } from '@/shared/integrations/catalog';
 import {
+  peerSignals,
+  resolveVtDetails,
+  resolveVtStats,
+  resolveVtUiField,
+} from '@/shared/scan/peer-slot-read';
+import {
   formatDetailRowValue,
   formatReputationSummary,
   type TranslateFn,
@@ -101,7 +107,7 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
   if (status === 'error') {
     return { status: 'error', error: 'vt_error' };
   }
-  const s = payload.stats || {};
+  const s = resolveVtStats(payload) || payload.stats || {};
   const mal = Number(s.malicious) || 0;
   const susp = Number(s.suspicious) || 0;
   const und = Number(s.undetected) || 0;
@@ -113,8 +119,9 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
   const detailMap: Record<string, string> = {};
   const allow = DETAIL_ALLOWLIST[String(payload.iocKind || '')] || [];
   let whois = '';
-  if (Array.isArray(payload.details)) {
-    for (const row of payload.details) {
+  const detailRows = resolveVtDetails(payload) || payload.details;
+  if (Array.isArray(detailRows)) {
+    for (const row of detailRows) {
       if (!row?.id || row.value == null) continue;
       const raw = String(row.value).trim();
       if (!raw) continue;
@@ -128,7 +135,10 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
     }
   }
 
-  const engines = (payload.engineBreakdown?.engines || [])
+  const engineBreakdown = resolveVtUiField<{
+    engines?: Array<{ engine?: string; category?: string; result?: string }>;
+  }>(payload, 'engineBreakdown');
+  const engines = (engineBreakdown?.engines || payload.engineBreakdown?.engines || [])
     .map((row) => {
       const name = row?.engine ? String(row.engine).trim() : '';
       if (!name) return '';
@@ -138,8 +148,14 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
     .filter(Boolean)
     .slice(0, 8);
 
-  const tc = payload.threatContext;
-  const tags = (payload.hero?.tagChips || [])
+  const tc =
+    resolveVtUiField<{
+      suggestedLabel?: string;
+      popularNames?: Array<{ value?: string }>;
+      distinctLabels?: Array<{ label?: string; count?: number }>;
+    }>(payload, 'threatContext') || payload.threatContext;
+  const hero = resolveVtUiField<{ tagChips?: Array<{ value?: string }> }>(payload, 'hero');
+  const tags = (hero?.tagChips || payload.hero?.tagChips || [])
     .map((c) => (c?.value ? String(c.value).trim() : ''))
     .filter(Boolean)
     .slice(0, 12);
@@ -157,7 +173,11 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
     .filter(Boolean)
     .slice(0, 8);
 
-  const sandbox = (payload.sandboxVerdicts || [])
+  const sandboxVerdicts =
+    resolveVtUiField<
+      Array<{ name?: string; category?: string; malwareNames?: string[] }>
+    >(payload, 'sandboxVerdicts') || payload.sandboxVerdicts;
+  const sandbox = (sandboxVerdicts || [])
     .slice(0, 3)
     .map((sv) => {
       const name = String(sv.name || '').trim();
@@ -167,6 +187,16 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
     })
     .filter(Boolean);
 
+  const mitre = resolveVtUiField<{ ids?: string[] }>(payload, 'mitreTechniques');
+  const permalink =
+    resolveVtUiField<string>(payload, 'permalink') ||
+    (payload.permalink ? String(payload.permalink).trim() : '');
+  const threatLevelVt =
+    payload.threatLevelVt ||
+    resolveVtUiField<string>(payload, 'threatLevelVt') ||
+    peerSignals(payload, 'vt')?.threatLevel ||
+    '';
+
   return {
     status: status || 'ok',
     data: {
@@ -175,7 +205,7 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
       und,
       sum,
       ratio,
-      reputation: payload.reputation,
+      reputation: resolveVtUiField(payload, 'reputation') ?? payload.reputation,
       suggestedLabel: tc?.suggestedLabel ? String(tc.suggestedLabel).trim() : '',
       tags,
       popularNames,
@@ -183,10 +213,10 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
       details: detailMap,
       whois,
       engines,
-      mitreIds: payload.mitreTechniques?.ids?.slice(0, 12) || [],
+      mitreIds: mitre?.ids?.slice(0, 12) || payload.mitreTechniques?.ids?.slice(0, 12) || [],
       sandbox,
-      permalink: payload.permalink ? String(payload.permalink).trim() : '',
-      threatLevelVt: payload.threatLevelVt || '',
+      permalink: permalink ? String(permalink).trim() : '',
+      threatLevelVt,
     },
   };
 }

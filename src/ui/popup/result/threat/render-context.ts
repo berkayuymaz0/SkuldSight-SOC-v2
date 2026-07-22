@@ -3,8 +3,8 @@
 import { t } from '@/i18n';
 
 import { vtThreatFromStats } from '@/shared/threat-level';
-import { resolveAbuseDetail, resolveVtStats } from '@/shared/scan/peer-slot-read';
-import { isPeerPending } from '@/shared/scan/peer-status';
+import { resolveAbuseDetail, resolveVtStats, resolveVtUiField } from '@/shared/scan/peer-slot-read';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
@@ -54,11 +54,24 @@ function updateHybridVerdict(payload: ScanResultPayload): void {
   if (payload.iocKind === 'ip') {
     dom.resultVerdict.textContent = threatLabelFromLevel(combined);
     const abuse = resolveAbuseDetail(payload);
-    if (payload.vtUnavailable) {
-      setProviderPill(dom.resultVtPill, t('vtNotConfiguredShort'), 'neutral');
+    const vtStatus = peerSlotStatus(payload, 'vt');
+    const vtPending =
+      vtStatus === 'pending' ||
+      isPeerPending(payload, 'vt') ||
+      (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('vt'));
+    if (payload.vtUnavailable || vtStatus === 'error' || vtStatus === 'disabled') {
+      setProviderPill(
+        dom.resultVtPill,
+        payload.vtUnavailable ? t('vtNotConfiguredShort') : t('resultVtNoStats'),
+        'neutral',
+      );
+    } else if (vtPending) {
+      setProviderPill(dom.resultVtPill, '…', 'neutral');
     } else {
       const vtLevel = normalizeUiThreatLevel(
-        payload.threatLevelVt || vtThreatFromStats(resolveVtStats(payload)),
+        resolveVtUiField<string>(payload, 'threatLevelVt') ||
+          payload.threatLevelVt ||
+          vtThreatFromStats(resolveVtStats(payload)),
       );
       setProviderPill(dom.resultVtPill, threatLabelFromLevel(vtLevel), vtLevel);
     }
@@ -81,7 +94,10 @@ function renderAnalysisFreshness(payload: ScanResultPayload): void {
   if (!dom.resultVtFreshness) {
     return;
   }
-  const fresh = payload.analysisFreshness;
+  const fresh = resolveVtUiField<ScanResultPayload['analysisFreshness']>(
+    payload,
+    'analysisFreshness',
+  );
   // Normal yaş L0’da; VT gövdede yalnızca stale CTA (reanalyze yanında).
   if (!fresh || fresh.days == null || !fresh.stale) {
     dom.resultVtFreshness.hidden = true;
@@ -121,12 +137,28 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
     dom.resultVtInlineSummary.textContent = t('vtNotConfiguredShort');
     return;
   }
+  const vtStatus = peerSlotStatus(payload, 'vt');
+  if (vtStatus === 'error' || vtStatus === 'disabled') {
+    dom.resultVtInlineSummary.textContent = t('resultVtNoStats');
+    return;
+  }
+  const pending =
+    vtStatus === 'pending' ||
+    isPeerPending(payload, 'vt') ||
+    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('vt'));
+  if (pending) {
+    dom.resultVtInlineSummary.textContent = '…';
+    return;
+  }
   const totals = engineTotals(resolveVtStats(payload));
   if (totals.sum <= 0) {
     dom.resultVtInlineSummary.textContent = t('resultVtNoStats');
     return;
   }
-  const vtLevel = payload.threatLevelVt || vtThreatFromStats(resolveVtStats(payload));
+  const vtLevel =
+    resolveVtUiField<string>(payload, 'threatLevelVt') ||
+    payload.threatLevelVt ||
+    vtThreatFromStats(resolveVtStats(payload));
   dom.resultVtInlineSummary.textContent = `${t('chartRatioLine', { d: totals.detected, sum: totals.sum })} · ${threatLabelFromLevel(vtLevel)}`;
 }
 

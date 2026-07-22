@@ -3,6 +3,14 @@
 import { resolveErrorMessage } from '@/i18n';
 
 import { renderCopySummary } from '@/shared/summary';
+import {
+  resolveAbuseDetail,
+  resolveUsomDetail,
+  resolveVtDetails,
+  resolveVtStats,
+  resolveVtUiField,
+} from '@/shared/scan/peer-slot-read';
+import { peerSlotStatus } from '@/shared/scan/peer-status';
 import { ct } from '@/content/page-ioc';
 import { cs, type ContentIocKind, type ContentScanResult } from '@/content/state';
 
@@ -124,14 +132,38 @@ function appendFact(host: HTMLElement, label: string, value: unknown): void {
 }
 
 function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
-  const slotStatus = res.peerSlots?.abuse?.status;
+  const slotStatus = peerSlotStatus(res, 'abuse');
   if (slotStatus === 'disabled' || slotStatus === 'skipped') {
     return;
   }
-  const abuse = res.abuseipdb;
+  const abuse = resolveAbuseDetail(res) as
+    | {
+        ok?: boolean;
+        score?: number;
+        totalReports?: number;
+        categoryBreakdown?: Array<{ categoryId?: unknown; categoryName?: string; count?: number }>;
+        error?: string;
+        abuseLink?: string;
+      }
+    | undefined;
   if (!abuse || abuse.ok !== true) {
     if (abuse && abuse.error === 'not_configured') {
       host.appendChild(el('div', 'vt-panel-abuse-compact is-note', ct('abuseNotConfigured')));
+      return;
+    }
+    if (res.asyncPeersPending === true || slotStatus === 'pending') {
+      host.appendChild(el('div', 'vt-panel-abuse-compact is-note', ct('abuseChecking')));
+      return;
+    }
+    if (slotStatus === 'error' || (abuse && abuse.ok === false)) {
+      const abuseSlot = res.peerSlots?.abuse;
+      const msg = resolveErrorMessage({
+        errorKey: (abuse as { errorKey?: string } | undefined)?.errorKey || abuseSlot?.errorKey,
+        error: abuse?.error || abuseSlot?.error,
+      });
+      host.appendChild(
+        el('div', 'vt-panel-abuse-compact is-note', msg || ct('abuseLookupFailed')),
+      );
     }
     return;
   }
@@ -181,11 +213,13 @@ function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
 }
 
 function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
-  const slotStatus = res.peerSlots?.usom?.status;
+  const slotStatus = peerSlotStatus(res, 'usom');
   if (slotStatus === 'disabled' || slotStatus === 'skipped') {
     return;
   }
-  const usom = res.usom;
+  const usom = resolveUsomDetail(res) as
+    | { ok?: boolean; listed?: boolean; error?: string; errorKey?: string }
+    | undefined;
   const usomSlot = res.peerSlots?.usom;
   if (!usom) {
     if (res.asyncPeersPending === true || slotStatus === 'pending') {
@@ -205,7 +239,7 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
   }
   if (usom.ok === false) {
     const msg = resolveErrorMessage({
-      errorKey: (usom as { errorKey?: string }).errorKey || usomSlot?.errorKey,
+      errorKey: usom.errorKey || usomSlot?.errorKey,
       error: usom.error,
     });
     host.appendChild(
@@ -250,8 +284,10 @@ export function renderPanelResult(
   clearPanel(panel);
   appendPanelHead(panel, label);
 
-  const s = res.stats ?? {};
-  const permalink = sanitizePermalink(res.permalink ?? '');
+  const s = resolveVtStats(res) ?? {};
+  const permalink = sanitizePermalink(
+    resolveVtUiField<string>(res, 'permalink') ?? res.permalink ?? '',
+  );
   const totalEngines =
     (Number(s.malicious) || 0) +
     (Number(s.suspicious) || 0) +
@@ -280,7 +316,7 @@ export function renderPanelResult(
   }
   panel.appendChild(metrics);
 
-  const details = Array.isArray(res.details) ? res.details : [];
+  const details = resolveVtDetails(res) || [];
   let creationDate = '—';
   let lastAnalysis = '—';
   for (let i = 0; i < details.length; i++) {
@@ -295,26 +331,30 @@ export function renderPanelResult(
       lastAnalysis = String(row.value);
     }
   }
-  const threatLabel = res.threatContext?.suggestedLabel
-    ? String(res.threatContext.suggestedLabel).slice(0, 48)
+  const threatContext = resolveVtUiField<{ suggestedLabel?: string }>(res, 'threatContext');
+  const threatLabel = threatContext?.suggestedLabel
+    ? String(threatContext.suggestedLabel).slice(0, 48)
     : '';
   let severityLine = '';
-  if (res.threatSeverity?.level) {
-    const short = String(res.threatSeverity.level).replace(/^SEVERITY_/, '');
+  const threatSeverity = resolveVtUiField<{ level?: string }>(res, 'threatSeverity');
+  if (threatSeverity?.level) {
+    const short = String(threatSeverity.level).replace(/^SEVERITY_/, '');
     const skey = 'vtSeverity_' + short;
     const sl = ct(skey);
     severityLine = sl !== skey ? sl : short;
   }
   let freshnessLine = '';
-  if (res.analysisFreshness?.days != null) {
+  const analysisFreshness = resolveVtUiField<{ days?: number | null }>(res, 'analysisFreshness');
+  if (analysisFreshness?.days != null) {
     freshnessLine =
-      res.analysisFreshness.days === 0
+      analysisFreshness.days === 0
         ? ct('analysisFreshnessToday')
-        : ct('analysisFreshnessDays', { n: res.analysisFreshness.days });
+        : ct('analysisFreshnessDays', { n: analysisFreshness.days });
   }
+  const reputation = resolveVtUiField(res, 'reputation');
   const repRaw =
-    res.reputation !== undefined && res.reputation !== null && res.reputation !== ''
-      ? String(res.reputation)
+    reputation !== undefined && reputation !== null && reputation !== ''
+      ? String(reputation)
       : '';
   const rep = repRaw && repRaw !== '0' && repRaw !== '—' ? repRaw : '';
 
@@ -343,7 +383,7 @@ export function renderPanelResult(
   foot.appendChild(copyBtn);
 
   if (iocKind === 'ip') {
-    const abuse = res.abuseipdb;
+    const abuse = resolveAbuseDetail(res) as { ok?: boolean; abuseLink?: string } | undefined;
     if (abuse && abuse.ok === true && abuse.abuseLink) {
       const href = sanitizeAbuseReportUrl(abuse.abuseLink);
       if (href) {

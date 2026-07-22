@@ -1,9 +1,14 @@
 // Şablon IntegrationPlugin — register-all'a import edin; catalog'a meta ekleyin.
+// Abort/signal/kit: abuse/usom + .cursor/skills/skuldsight-add-integration/patterns.md
+//
+// Bu dosyayı "uncomment edip çalıştır" diye kullanma — `_template` iskelet.
+// Production peer: `integrations/abuse/plugin.ts` kopyala; meta = getCatalogEntry(id)!
 
 import type { LookupContext } from '@/services/integrations/types';
-import { registerPlugin } from '@/services/integrations/registry';
+import { registerIntegrationKit } from '@/services/integrations/register-kit';
 import type { IntegrationLookupResult } from '@/core/integrations';
 import { peerData } from '@/core/integrations';
+import { toLookupError } from '@/core/integrations/provider-error';
 
 import { hasApiKey, integrationFetch, INTEGRATION_ID } from './client';
 import { parseExampleResponse } from './parse';
@@ -13,7 +18,9 @@ async function lookupExample(ctx: LookupContext): Promise<IntegrationLookupResul
     return { integrationId: INTEGRATION_ID, status: 'disabled', errorKey: 'errorNoKey' };
   }
   try {
-    const json = await integrationFetch(`/lookup?q=${encodeURIComponent(ctx.detected.value)}`);
+    const json = await integrationFetch(`/lookup?q=${encodeURIComponent(ctx.detected.value)}`, {
+      signal: ctx.signal,
+    });
     const data = parseExampleResponse(json);
     return {
       integrationId: INTEGRATION_ID,
@@ -23,27 +30,18 @@ async function lookupExample(ctx: LookupContext): Promise<IntegrationLookupResul
       }),
     };
   } catch (e) {
-    const err = e as Error;
+    if (ctx.signal?.aborted) throw e;
     return {
       integrationId: INTEGRATION_ID,
       status: 'error',
-      error: err.message || 'lookup failed',
+      ...toLookupError(e, 'lookup failed'),
     };
   }
 }
 
-// Kopya sonrası: catalog + register-all'a ekleyip bu satırı açın.
-// registerPlugin({
-//   id: INTEGRATION_ID,
-//   displayNameKey: 'optTabExample',
-//   origins: ['https://example.com'],
-//   capabilities: {
-//     iocKinds: ['ip', 'domain'],
-//     requiresApiKey: true,
-//     timing: 'sync',
-//   },
-//   lookup: lookupExample,
-// });
+// Kopya sonrası: `register-all.ts` içinde
+//   registerIntegrationKit({ plugin: examplePlugin, summary: exampleSummaryContributor })
+// Fan-out: honour `ctx.signal`; peer hang also capped by Promise.race → errorPeerTimeout.
 
 void lookupExample;
-void registerPlugin;
+void registerIntegrationKit;

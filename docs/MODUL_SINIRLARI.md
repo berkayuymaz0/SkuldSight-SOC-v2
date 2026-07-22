@@ -36,8 +36,19 @@ flowchart TD
 | `background/` | `services/`, `messaging/`, `core/` | `ui/` |
 | `services/` | `core/`, `messaging/`, `shared/` (utils) | `ui/`, `content/` |
 | `core/` | Yalnızca npm / diğer `core/` | Chrome API, `ui/`, `services/` |
-| `shared/` | `core/` | `services/`, `ui/` |
+| `shared/` | `core/` | `services/`, `ui/`, `messaging/` |
 | `messaging/` | `core/schemas`, `shared/storage-gateway` | `services/`, `ui/` |
+
+### Fitness (CI)
+
+Architectural fences run in CI via `npm run fitness`:
+
+| Script | Kural |
+|--------|--------|
+| `fitness:chrome-core` | `src/core` içinde `chrome.` / `browser.` yok |
+| `fitness:layer-imports` | Yasak katman import’ları ([yukarıdaki tablo](#import-kuralları)); geçici allowlist: `scripts/fitness-layer-imports.allowlist` |
+| `fitness:ui-flat-peers` | UI flat peer alan kullanımı — baseline ratchet (`scripts/fitness-ui-flat-peers-baseline.json`) |
+| `fitness:catalog-drift` | Catalog ↔ registry ↔ PEER_TO_FLAT drift testi |
 
 ### Tercih edilen import stili
 
@@ -86,6 +97,10 @@ flowchart TD
 | Fan-out orchestrator | `src/services/scan/fan-out.ts` + `orchestrator.ts` |
 | Scan result tipi (UI) | `src/core/schemas/ui-scan-payload.ts` → `ScanResultPayload` |
 | Scan result Zod şeması | `src/core/schemas/scan-result.ts` |
+| Port wire Zod (SCAN_RESULT / BATCH_*) | `src/core/schemas/scan-port-wire.ts` → messaging re-export |
+| Lookup / peer timeout hata tipi | `src/core/integrations/provider-error.ts` |
+| Batch port oturumu (popup vt-batch) | `src/shared/scan/batch-port-session.ts` |
+| Single port oturumu | `src/shared/scan/port-session.ts` |
 | VT parse (VT-özel) | `src/services/integrations/vt/parse/` |
 | VT threat level (provider) | `src/services/integrations/vt/parse/stats.ts` |
 | Abuse threat level (provider) | `src/services/integrations/abuse/abuse-parse.ts` |

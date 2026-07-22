@@ -49,7 +49,7 @@ describe('applyPresentationToFlatPayload', () => {
     expect(payload.peerSlots).toBeUndefined();
   });
 
-  it('writes peerSlots, threatLevel, and flat fields from ok cards', () => {
+  it('writes peerSlots and threatLevel without flat peer bags', () => {
     const presentation: ScanPresentationView = {
       ioc: '1.2.3.4',
       iocKind: 'ip',
@@ -76,10 +76,10 @@ describe('applyPresentationToFlatPayload', () => {
     const slots = payload.peerSlots as Record<string, { status: string } | undefined>;
     expect(slots.abuse?.status).toBe('ok');
     expect(slots.usom?.status).toBe('pending');
-    expect(payload.abuseipdb).toBeDefined();
+    expect(payload.abuseipdb).toBeUndefined();
   });
 
-  it('marks vtUnavailable on vt error card', () => {
+  it('does not mark vtUnavailable (flat) on vt error — peerSlots only', () => {
     const presentation: ScanPresentationView = {
       ioc: 'evil.com',
       iocKind: 'domain',
@@ -96,6 +96,8 @@ describe('applyPresentationToFlatPayload', () => {
     };
     const payload: Record<string, unknown> = {};
     applyPresentationToFlatPayload(payload, presentation);
-    expect(payload.vtUnavailable).toBe(true);
+    expect(payload.vtUnavailable).toBeUndefined();
+    const slots = payload.peerSlots as Record<string, { status: string } | undefined>;
+    expect(slots.vt?.status).toBe('error');
   });
 });

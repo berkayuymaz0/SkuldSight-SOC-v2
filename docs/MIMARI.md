@@ -205,7 +205,7 @@ sequenceDiagram
   BG->>Store: persistFinal plus history
 ```
 
-> Not: Batch (`vt-batch`) ve context-menu de **streaming core** kullanır (`handleScanInputStreaming`). Batch satırları partial'ı yok sayar (final only); `skipAsyncPeers` → async peer id'leri `skipIntegrationIds`'e genişletilir. Sync `completeAsyncScanPeers` yalnız legacy/reanalyze yollarında kalır. Peer lookup hang bulkhead: `PEER_LOOKUP_TIMEOUT_MS` (45s) — [`src/shared/scan/timeouts.ts`](../src/shared/scan/timeouts.ts).
+> Not: Batch (`vt-batch`) ve context-menu de **streaming core** kullanır (`handleScanInputStreaming`). Batch satırları partial'ı yok sayar (final only); `skipAsyncPeers` → async peer id'leri `skipIntegrationIds`'e genişletilir. Sync `completeAsyncScanPeers` yalnız legacy/reanalyze yollarında kalır. Peer hang bulkhead: `PEER_LOOKUP_TIMEOUT_MS` (45s Abuse/USOM) + `VT_PEER_LOOKUP_TIMEOUT_MS` (180s VT poll); client Phase-B `PHASE_B_TIMEOUT_MS = max(PEER, VT)` (180s) — [`src/shared/scan/timeouts.ts`](../src/shared/scan/timeouts.ts). Timeout matrisi: [`MESAJLASMA.md`](./MESAJLASMA.md).
 
 ## Batch tarama akışı
 

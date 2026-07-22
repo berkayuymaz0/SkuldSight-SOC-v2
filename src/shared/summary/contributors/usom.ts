@@ -4,6 +4,7 @@ import {
   USOM_ADDRESS_PORTAL_URL,
   usomAddressDetailUrl,
 } from '@/shared/feeds/usom-address';
+import { peerSignals, resolveUsomDetail } from '@/shared/scan/peer-slot-read';
 import type { TranslateFn } from '../fields';
 import type { PeerFactSlice, SummaryPayloadLike, SummarySectionDef } from '../types';
 import type { SummaryContributor } from './registry';
@@ -64,9 +65,9 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
   if (status === 'disabled' || status === 'skipped') {
     return { status };
   }
-  const usom = payload.usom;
+  const usom = resolveUsomDetail(payload) || (payload.usom as Record<string, unknown> | undefined);
   if (status === 'error' || (usom && usom.ok !== true && usom.error)) {
-    return { status: 'error', error: usom?.error || 'usom_error' };
+    return { status: 'error', error: String(usom?.error || 'usom_error') };
   }
   if (!usom) {
     return { status: status || (payload.asyncPeersPending ? 'pending' : 'ok') };
@@ -74,7 +75,7 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
   if (usom.ok !== true) {
     return { status: 'error', error: 'usom_error' };
   }
-  const match = usom.match || {};
+  const match = (usom.match as Record<string, unknown> | undefined) || {};
   const desc = match.desc != null ? String(match.desc).slice(0, 160) : '';
   const matchId = match.id != null ? Number(match.id) : 0;
   return {
@@ -88,7 +89,8 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
       date: match.date != null ? String(match.date).slice(0, 16) : '',
       desc,
       link: resolveUsomLink(matchId),
-      threatLevelUsom: payload.threatLevelUsom || '',
+      threatLevelUsom:
+        payload.threatLevelUsom || peerSignals(payload, 'usom')?.threatLevel || '',
     },
   };
 }

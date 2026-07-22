@@ -150,8 +150,9 @@ Background: `batchUseAbuse === false` → `skipIntegrationIds: ['abuse']`. Prefe
 
 | Sabit | ms | Kullanım |
 |-------|-----|----------|
-| `PEER_LOOKUP_TIMEOUT_MS` | 45_000 | Peer hang bulkhead (`fan-out` `composePeerSignal`) |
-| `PHASE_B_TIMEOUT_MS` | 45_000 | Popup/content Phase B watchdog |
+| `PEER_LOOKUP_TIMEOUT_MS` | 45_000 | Peer hang bulkhead (`fan-out` `composePeerSignal` + `Promise.race`) |
+| `VT_PEER_LOOKUP_TIMEOUT_MS` | 180_000 | VT URL poll hang budget (`skipPolling` değilken) |
+| `PHASE_B_TIMEOUT_MS` | 180_000 | Popup/content Phase B watchdog — `max(PEER, VT)` hiyerarşisi |
 | `INLINE_SCAN_TIMEOUT_MS` | 45_000 | Content overall soft timeout |
 | `SINGLE_SCAN_TIMEOUT_MS` | 180_000 | Popup overall soft timeout |
 | `INTEGRATION_LOOKUP_TIMEOUT_MS` | 45_000 | `RUN_INTEGRATION_LOOKUP` message path |
@@ -161,7 +162,7 @@ Phase A (sync|either) + Phase B (`completeAsyncScanPeers`) yalnız **reanalyze**
 
 Satır sonucu, tamamlanma veya toplu hata.
 
-Doğrulama: Zod `PortProtocolMap` (`src/messaging/port-protocol.ts`) + `isValidSingleScanMessage()` / `isValidBatchScanMessage()`.
+Doğrulama: Zod SoT `src/core/schemas/scan-port-wire.ts` → messaging re-export (`src/messaging/port-protocol.ts`) + `isValidSingleScanMessage()` / `isValidBatchScanMessage()`. Batch client: `src/shared/scan/batch-port-session.ts`; single: `src/shared/scan/port-session.ts`.
 
 ### İptal / abort sözleşmesi
 

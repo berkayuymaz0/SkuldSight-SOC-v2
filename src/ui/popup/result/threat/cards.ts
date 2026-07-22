@@ -9,10 +9,12 @@ import {
   resolveAbuseDetail,
   resolveUsomDetail,
   resolveVtStats,
+  resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
 import type { ScanResultPayload } from '@/ui/popup/state';
 
-import { getRegisteredPeerRenderers, registerPeerCardRenderer } from './peer-registry';
+import { getRegisteredPeerRenderers } from './peer-registry';
+import { registerPeerUiKit } from './peer-ui-kit';
 import {
   renderAbuseBlock,
   shouldShowAbuseCard,
@@ -109,6 +111,17 @@ function vtChipSummary(payload: ScanResultPayload): string {
   if (payload.vtUnavailable) {
     return t('vtNotConfiguredShort');
   }
+  const status = peerSlotStatus(payload, 'vt');
+  const pending =
+    status === 'pending' ||
+    isPeerPending(payload, 'vt') ||
+    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('vt'));
+  if (pending) {
+    return '…';
+  }
+  if (status === 'error' || status === 'disabled') {
+    return '—';
+  }
   const totals = engineTotals(resolveVtStats(payload));
   if (totals.sum <= 0) {
     return '—';
@@ -176,148 +189,171 @@ export function ensurePeerCardRenderersRegistered(): void {
   }
   registered = true;
 
-  registerPeerCardRenderer({
-    id: 'vt',
-    order: 10,
-    shortId: 'VT',
-    applies: (p) => ['ip', 'domain', 'url', 'file'].includes(String(p.iocKind || '')),
-    chipSummary: vtChipSummary,
-    chipLevel: (p) => {
-      const status = peerSlotStatus(p, 'vt');
-      if (p.vtUnavailable || status === 'error' || status === 'disabled') {
+  registerPeerUiKit([
+    {
+      id: 'vt',
+      order: 10,
+      shortId: 'VT',
+      applies: (p) => ['ip', 'domain', 'url', 'file'].includes(String(p.iocKind || '')),
+      chipSummary: vtChipSummary,
+      chipLevel: (p) => {
+        const status = peerSlotStatus(p, 'vt');
+        if (
+          p.vtUnavailable ||
+          status === 'error' ||
+          status === 'disabled' ||
+          status === 'pending' ||
+          isPeerPending(p, 'vt')
+        ) {
+          return 'neutral';
+        }
+        const signals = peerSignals(p, 'vt');
+        if (signals?.threatLevel) {
+          return normalizeUiThreatLevel(signals.threatLevel);
+        }
+        return normalizeUiThreatLevel(
+          resolveVtUiField<string>(p, 'threatLevelVt') ||
+            p.threatLevelVt ||
+            vtThreatFromStats(resolveVtStats(p)),
+        );
+      },
+      isHostile: (p) => {
+        const status = peerSlotStatus(p, 'vt');
+        if (
+          p.vtUnavailable ||
+          status === 'error' ||
+          status === 'disabled' ||
+          status === 'pending' ||
+          isPeerPending(p, 'vt')
+        ) {
+          return false;
+        }
+        const level = normalizeUiThreatLevel(
+          peerSignals(p, 'vt')?.threatLevel ||
+            resolveVtUiField<string>(p, 'threatLevelVt') ||
+            p.threatLevelVt ||
+            vtThreatFromStats(resolveVtStats(p)),
+        );
+        return level === 'malicious' || level === 'suspicious';
+      },
+      hasData: (p) => peerHasRenderableData(p, 'vt'),
+      buildBody: buildVtBody,
+      displayTitle: () => t('resultVtProvider'),
+      dominanceScore: (p) => {
+        if (resolveVtStats(p) || p.vtUnavailable || peerSlotStatus(p, 'vt') === 'error') {
+          return DOMINANCE_VT;
+        }
+        return null;
+      },
+      render: () => {
+        /* chart: renderThreatDashboard */
+      },
+    },
+    {
+      id: 'abuse',
+      order: 20,
+      shortId: 'ABU',
+      applies: shouldShowAbuseCard,
+      chipSummary: abuseChipSummary,
+      chipLevel: (p) => {
+        const status = peerSlotStatus(p, 'abuse');
+        if (status === 'error' || status === 'disabled') return 'neutral';
+        const signals = peerSignals(p, 'abuse');
+        if (p.threatLevelAbuse) {
+          return normalizeUiThreatLevel(p.threatLevelAbuse);
+        }
+        if (signals?.threatLevel) {
+          return normalizeUiThreatLevel(signals.threatLevel);
+        }
+        const abuse = resolveAbuseDetail(p) as { ok?: boolean; score?: number } | undefined;
+        if (abuse?.ok === true && abuse.score != null) {
+          return normalizeUiThreatLevel(abuseThreatFromScore(Number(abuse.score)));
+        }
         return 'neutral';
-      }
-      const signals = peerSignals(p, 'vt');
-      if (signals?.threatLevel) {
-        return normalizeUiThreatLevel(signals.threatLevel);
-      }
-      return normalizeUiThreatLevel(p.threatLevelVt || vtThreatFromStats(resolveVtStats(p)));
+      },
+      isHostile: (p) => {
+        const signals = peerSignals(p, 'abuse');
+        const abuse = resolveAbuseDetail(p) as { ok?: boolean; score?: number } | undefined;
+        const score =
+          typeof signals?.score === 'number'
+            ? signals.score
+            : abuse?.ok === true && abuse.score != null
+              ? Number(abuse.score)
+              : NaN;
+        if (!Number.isFinite(score)) return false;
+        const level = normalizeUiThreatLevel(
+          p.threatLevelAbuse || signals?.threatLevel || abuseThreatFromScore(score),
+        );
+        return level === 'malicious' || level === 'suspicious';
+      },
+      hasData: (p) => peerHasRenderableData(p, 'abuse'),
+      buildBody: buildAbuseBody,
+      displayTitle: () => t('abuseBlockTitle'),
+      dominanceScore: (p) => {
+        const signals = peerSignals(p, 'abuse');
+        const abuse = resolveAbuseDetail(p) as { ok?: boolean; score?: number } | undefined;
+        const score =
+          typeof signals?.score === 'number'
+            ? signals.score
+            : abuse?.ok === true && abuse.score != null
+              ? Number(abuse.score)
+              : NaN;
+        if (Number.isFinite(score) && score >= ABUSE_DOMINANT_PEER_SCORE) {
+          return DOMINANCE_ABUSE;
+        }
+        return null;
+      },
+      syncVisibility: syncAbuseCardVisibility,
+      render: renderAbuseBlock,
     },
-    isHostile: (p) => {
-      const level = normalizeUiThreatLevel(
-        peerSignals(p, 'vt')?.threatLevel || p.threatLevelVt || vtThreatFromStats(resolveVtStats(p)),
-      );
-      return level === 'malicious' || level === 'suspicious';
+    {
+      id: 'usom',
+      order: 30,
+      shortId: 'USOM',
+      applies: shouldShowUsomCard,
+      chipSummary: usomChipSummary,
+      chipLevel: (p) => {
+        const status = peerSlotStatus(p, 'usom');
+        if (status === 'error' || status === 'disabled') return 'neutral';
+        if (p.threatLevelUsom) {
+          return normalizeUiThreatLevel(p.threatLevelUsom);
+        }
+        const signals = peerSignals(p, 'usom');
+        if (signals?.threatLevel) {
+          return normalizeUiThreatLevel(signals.threatLevel);
+        }
+        if (signals?.listed === true) return 'malicious';
+        if (signals?.listed === false) return 'clean';
+        const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
+        if (usom?.ok === true && usom.listed === true) return 'malicious';
+        if (usom?.ok === true) return 'clean';
+        return 'neutral';
+      },
+      isHostile: (p) => {
+        const signals = peerSignals(p, 'usom');
+        if (signals?.listed === true) return true;
+        const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
+        if (usom?.ok === true && usom.listed === true) return true;
+        return normalizeUiThreatLevel(p.threatLevelUsom || signals?.threatLevel) === 'malicious';
+      },
+      hasData: (p) => peerHasRenderableData(p, 'usom'),
+      buildBody: buildUsomBody,
+      displayTitle: () => t('usomBlockTitle'),
+      dominanceScore: (p) => {
+        const signals = peerSignals(p, 'usom');
+        if (signals?.listed === true) {
+          return DOMINANCE_USOM;
+        }
+        const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
+        if (usom?.ok === true && usom.listed === true) {
+          return DOMINANCE_USOM;
+        }
+        return null;
+      },
+      syncVisibility: syncUsomCardVisibility,
+      render: renderUsomBlock,
     },
-    hasData: (p) => peerHasRenderableData(p, 'vt'),
-    buildBody: buildVtBody,
-    displayTitle: () => t('resultVtProvider'),
-    dominanceScore: (p) => {
-      if (resolveVtStats(p) || p.vtUnavailable) {
-        return DOMINANCE_VT;
-      }
-      return null;
-    },
-    render: () => {
-      /* chart: renderThreatDashboard */
-    },
-  });
-
-  registerPeerCardRenderer({
-    id: 'abuse',
-    order: 20,
-    shortId: 'ABU',
-    applies: shouldShowAbuseCard,
-    chipSummary: abuseChipSummary,
-    chipLevel: (p) => {
-      const status = peerSlotStatus(p, 'abuse');
-      if (status === 'error' || status === 'disabled') return 'neutral';
-      const signals = peerSignals(p, 'abuse');
-      if (p.threatLevelAbuse) {
-        return normalizeUiThreatLevel(p.threatLevelAbuse);
-      }
-      if (signals?.threatLevel) {
-        return normalizeUiThreatLevel(signals.threatLevel);
-      }
-      const abuse = resolveAbuseDetail(p) as { ok?: boolean; score?: number } | undefined;
-      if (abuse?.ok === true && abuse.score != null) {
-        return normalizeUiThreatLevel(abuseThreatFromScore(Number(abuse.score)));
-      }
-      return 'neutral';
-    },
-    isHostile: (p) => {
-      const signals = peerSignals(p, 'abuse');
-      const abuse = resolveAbuseDetail(p) as { ok?: boolean; score?: number } | undefined;
-      const score =
-        typeof signals?.score === 'number'
-          ? signals.score
-          : abuse?.ok === true && abuse.score != null
-            ? Number(abuse.score)
-            : NaN;
-      if (!Number.isFinite(score)) return false;
-      const level = normalizeUiThreatLevel(
-        p.threatLevelAbuse || signals?.threatLevel || abuseThreatFromScore(score),
-      );
-      return level === 'malicious' || level === 'suspicious';
-    },
-    hasData: (p) => peerHasRenderableData(p, 'abuse'),
-    buildBody: buildAbuseBody,
-    displayTitle: () => t('abuseBlockTitle'),
-    dominanceScore: (p) => {
-      const signals = peerSignals(p, 'abuse');
-      const abuse = resolveAbuseDetail(p) as { ok?: boolean; score?: number } | undefined;
-      const score =
-        typeof signals?.score === 'number'
-          ? signals.score
-          : abuse?.ok === true && abuse.score != null
-            ? Number(abuse.score)
-            : NaN;
-      if (Number.isFinite(score) && score >= ABUSE_DOMINANT_PEER_SCORE) {
-        return DOMINANCE_ABUSE;
-      }
-      return null;
-    },
-    syncVisibility: syncAbuseCardVisibility,
-    render: renderAbuseBlock,
-  });
-
-  registerPeerCardRenderer({
-    id: 'usom',
-    order: 30,
-    shortId: 'USOM',
-    applies: shouldShowUsomCard,
-    chipSummary: usomChipSummary,
-    chipLevel: (p) => {
-      const status = peerSlotStatus(p, 'usom');
-      if (status === 'error' || status === 'disabled') return 'neutral';
-      if (p.threatLevelUsom) {
-        return normalizeUiThreatLevel(p.threatLevelUsom);
-      }
-      const signals = peerSignals(p, 'usom');
-      if (signals?.threatLevel) {
-        return normalizeUiThreatLevel(signals.threatLevel);
-      }
-      if (signals?.listed === true) return 'malicious';
-      if (signals?.listed === false) return 'clean';
-      const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
-      if (usom?.ok === true && usom.listed === true) return 'malicious';
-      if (usom?.ok === true) return 'clean';
-      return 'neutral';
-    },
-    isHostile: (p) => {
-      const signals = peerSignals(p, 'usom');
-      if (signals?.listed === true) return true;
-      const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
-      if (usom?.ok === true && usom.listed === true) return true;
-      return normalizeUiThreatLevel(p.threatLevelUsom || signals?.threatLevel) === 'malicious';
-    },
-    hasData: (p) => peerHasRenderableData(p, 'usom'),
-    buildBody: buildUsomBody,
-    displayTitle: () => t('usomBlockTitle'),
-    dominanceScore: (p) => {
-      const signals = peerSignals(p, 'usom');
-      if (signals?.listed === true) {
-        return DOMINANCE_USOM;
-      }
-      const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
-      if (usom?.ok === true && usom.listed === true) {
-        return DOMINANCE_USOM;
-      }
-      return null;
-    },
-    syncVisibility: syncUsomCardVisibility,
-    render: renderUsomBlock,
-  });
+  ]);
 }
 
 /** Catalog sırasıyla peer body render (mount sonrası). */

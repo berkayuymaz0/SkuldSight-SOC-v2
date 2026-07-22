@@ -36,6 +36,21 @@ export {
   type NewsFeedResponse,
 } from '@/core/schemas/feeds';
 export {
+  scanPortPhaseSchema,
+  scanPortResultBodySchema,
+  scanResultMessageSchema,
+  safeParseScanResultMessage,
+  batchLineMessageSchema,
+  batchDoneMessageSchema,
+  batchErrorMessageSchema,
+  safeParseBatchPortMessage,
+  type ScanPortPhase,
+  type ScanResultMessage,
+  type BatchLineMessage,
+  type BatchDoneMessage,
+  type BatchErrorMessage,
+} from '@/core/schemas/scan-port-wire';
+export {
   scanResultSchema,
   threatLevelSchema,
   verdictSchema,

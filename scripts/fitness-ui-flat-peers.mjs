@@ -1,11 +1,19 @@
 #!/usr/bin/env node
-// Strangler fitness: list UI usage of legacy flat peer fields (abuseipdb|usom|stats).
-// Exit 0 always; prints count for trend tracking (ban-list tighten later).
+// Strangler fitness: UI usage of legacy flat peer fields (abuseipdb|usom|stats).
+// Fails if count exceeds scripts/fitness-ui-flat-peers-baseline.json maxCount (ratchet).
 
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = 'src/ui';
-const PATTERN = '\\b(abuseipdb|\\.usom\\b|payload\\.stats|e\\.stats)\\b';
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const baseline = JSON.parse(
+  readFileSync(join(__dirname, 'fitness-ui-flat-peers-baseline.json'), 'utf8'),
+);
+const ROOT = baseline.root || 'src/ui';
+const PATTERN = baseline.pattern || '\\b(abuseipdb|\\.usom\\b|payload\\.stats|e\\.stats)\\b';
+const maxCount = Number(baseline.maxCount);
 
 try {
   const out = execSync(`rg -n "${PATTERN}" ${ROOT} || true`, {
@@ -17,9 +25,15 @@ try {
     .split('\n')
     .filter((line) => line.length > 0);
   const count = hits.length;
-  console.log(`fitness:ui-flat-peers count=${count}`);
+  console.log(`fitness:ui-flat-peers count=${count} max=${maxCount}`);
   if (count > 0) {
     console.log(hits.join('\n'));
+  }
+  if (count > maxCount) {
+    console.error(
+      `fitness:ui-flat-peers FAILED — count ${count} exceeds baseline max ${maxCount}. Lower debt or raise max only with review.`,
+    );
+    process.exit(1);
   }
   process.exit(0);
 } catch (err) {

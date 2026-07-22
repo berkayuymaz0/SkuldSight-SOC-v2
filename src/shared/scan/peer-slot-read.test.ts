@@ -5,7 +5,9 @@ import {
   peerSignals,
   resolveAbuseDetail,
   resolveUsomDetail,
+  resolveVtDetails,
   resolveVtStats,
+  resolveVtUiField,
 } from './peer-slot-read';
 
 describe('peer-slot-read', () => {
@@ -61,5 +63,30 @@ describe('peer-slot-read', () => {
       },
     };
     expect(resolveVtStats(payload)?.malicious).toBe(5);
+  });
+
+  it('resolves vt details/hero from slot detail without flat hydrate', () => {
+    const payload = {
+      peerSlots: {
+        vt: {
+          status: 'ok',
+          detail: {
+            details: [{ id: 'detailCountry', value: 'US' }],
+            hero: { subtitle: 'Cloudflare', iocDisplay: '1.1.1.1' },
+            permalink: 'https://www.virustotal.com/gui/ip-address/1.1.1.1',
+          },
+        },
+      },
+    };
+    expect(resolveVtDetails(payload)?.[0]?.id).toBe('detailCountry');
+    expect(resolveVtUiField<{ subtitle?: string }>(payload, 'hero')?.subtitle).toBe('Cloudflare');
+    expect(resolveVtUiField<string>(payload, 'permalink')).toContain('virustotal.com');
+    expect(payload).not.toHaveProperty('details');
+  });
+
+  it('falls back to flat vt details when slots absent', () => {
+    expect(
+      resolveVtDetails({ details: [{ id: 'detailAsn', value: 'AS13335' }] })?.[0]?.value,
+    ).toBe('AS13335');
   });
 });

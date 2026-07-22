@@ -243,6 +243,10 @@ export default tseslint.config(
               group: ['@/ui', '@/ui/*'],
               message: 'shared/ cannot import ui/',
             },
+            {
+              group: ['@/messaging', '@/messaging/*'],
+              message: 'shared/ cannot import messaging/ — use core/schemas for wire parse',
+            },
           ],
         },
       ],

@@ -4,7 +4,7 @@ import { lookupUsomForIoc, usomThreatFromCriticality } from '@/services/integrat
 import type { LookupContext } from '@/services/integrations/types';
 import type { IntegrationLookupResult } from '@/core/integrations';
 import { peerData } from '@/core/integrations';
-import { toLookupError } from '@/services/scan/provider-error';
+import { toLookupError } from '@/core/integrations/provider-error';
 
 export async function lookupUsom(ctx: LookupContext): Promise<IntegrationLookupResult> {
   const kind = ctx.detected.kind;

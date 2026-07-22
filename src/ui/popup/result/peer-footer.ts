@@ -5,11 +5,20 @@ import {
   USOM_ADDRESS_PORTAL_URL,
   usomAddressDetailUrl,
 } from '@/shared/feeds/usom-address';
+import {
+  resolveAbuseDetail,
+  resolveUsomDetail,
+  resolveVtUiField,
+} from '@/shared/scan/peer-slot-read';
 import { ABUSE_DOMINANT_PEER_SCORE } from '@/shared/threat-level';
 import { applySafeExternalLink } from '@/ui/popup/helpers';
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
 import { sanitizeVtPermalink } from './threat';
+
+function resolveVtPermalinkHref(payload: ScanResultPayload): string {
+  return sanitizeVtPermalink(resolveVtUiField<string>(payload, 'permalink') || '');
+}
 
 type FootLink = {
   id: string;
@@ -72,27 +81,29 @@ function makeFootLink(link: FootLink, primary: boolean): HTMLAnchorElement {
 }
 
 /** Open-policy sırası ile aynı: USOM listed → Abuse≥25 → VT. */
-function dominantPeerForFooter(payload: ScanResultPayload): 'vt' | 'abuse' | 'usom' | null {
-  const usom = payload.usom as { ok?: boolean; listed?: boolean } | undefined;
+function dominantPeerForFooter(
+  usom: ReturnType<typeof resolveUsomDetail>,
+  abuse: ReturnType<typeof resolveAbuseDetail>,
+  vtHref: string,
+): 'vt' | 'abuse' | 'usom' | null {
   if (usom?.ok === true && usom.listed === true) {
     return 'usom';
   }
-  const abuse = payload.abuseipdb as { ok?: boolean; score?: number } | undefined;
   const score = abuse?.ok === true && abuse.score != null ? Number(abuse.score) : NaN;
   if (Number.isFinite(score) && score >= ABUSE_DOMINANT_PEER_SCORE) {
     return 'abuse';
   }
-  const vtHref = sanitizeVtPermalink(payload.permalink || '');
   if (vtHref && vtHref !== '#') {
     return 'vt';
   }
   return null;
 }
 
-function collectFootLinks(payload: ScanResultPayload): FootLink[] {
+/** Pure link list for footer + unit tests (presentation/peerSlots dual-read). */
+export function collectFootLinks(payload: ScanResultPayload): FootLink[] {
   const out: FootLink[] = [];
 
-  const vtHref = sanitizeVtPermalink(payload.permalink || '');
+  const vtHref = resolveVtPermalinkHref(payload);
   if (vtHref && vtHref !== '#') {
     out.push({
       id: 'result-link',
@@ -102,7 +113,7 @@ function collectFootLinks(payload: ScanResultPayload): FootLink[] {
     });
   }
 
-  const abuse = payload.abuseipdb as { ok?: boolean; abuseLink?: string } | undefined;
+  const abuse = resolveAbuseDetail(payload);
   const abuseHref =
     abuse?.ok === true && abuse.abuseLink ? sanitizeAbuseReportUrl(abuse.abuseLink) : '';
   if (abuseHref) {
@@ -114,11 +125,10 @@ function collectFootLinks(payload: ScanResultPayload): FootLink[] {
     });
   }
 
-  const usom = payload.usom as
-    | { ok?: boolean; listed?: boolean; match?: { id?: unknown } }
-    | undefined;
+  const usom = resolveUsomDetail(payload);
   if (usom && usom.ok === true) {
-    const matchId = usom.match?.id != null ? Number(usom.match.id) : 0;
+    const match = usom.match as { id?: unknown } | undefined;
+    const matchId = match?.id != null ? Number(match.id) : 0;
     const detailUrl = matchId > 0 ? usomAddressDetailUrl(matchId) : '';
     const usomHref = sanitizeUsomUrl(detailUrl || USOM_ADDRESS_PORTAL_URL);
     if (usomHref) {
@@ -131,7 +141,7 @@ function collectFootLinks(payload: ScanResultPayload): FootLink[] {
     }
   }
 
-  const dominant = dominantPeerForFooter(payload);
+  const dominant = dominantPeerForFooter(usom, abuse, vtHref);
   if (dominant) {
     out.sort((a, b) => {
       if (a.peer === dominant) return -1;

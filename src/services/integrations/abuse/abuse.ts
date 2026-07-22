@@ -2,7 +2,7 @@
 
 import { assertPublicRoutableIp } from '@/core/ioc/detect';
 import { integrationRequest } from '@/services/integrations/http';
-import { isLookupTimeoutError } from '@/services/scan/provider-error';
+import { isLookupTimeoutError } from '@/core/integrations/provider-error';
 import { getStoredApiKeyState } from '@/services/storage';
 import { presetToAbuseFlags } from '@/shared/presets';
 import type { AbuseFlags } from '@/shared/presets';

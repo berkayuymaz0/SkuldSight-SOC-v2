@@ -7,6 +7,7 @@ import {
 import { APP_NAME, showNotification } from '@/services/notifications';
 import { trimPayloadForHistory } from '@/shared/scan/history-trim';
 import type { ScanPayload, VtStats } from '@/shared/scan/legacy-payload';
+import { resolveVtStats } from '@/shared/scan/peer-slot-read';
 import {
   localStorage,
   NOTIFY_CONTEXT_KEY,
@@ -180,7 +181,7 @@ export async function notifyContextMenuScanOutcome(payload: ScanPayload | null |
     return;
   }
   if (payload?.ok) {
-    const s: Partial<VtStats> = payload.stats ?? {};
+    const s: Partial<VtStats> = resolveVtStats(payload) ?? payload.stats ?? {};
     showNotification(
       'context',
       `${APP_NAME} — ${payload.iocKind || 'IoC'}`,

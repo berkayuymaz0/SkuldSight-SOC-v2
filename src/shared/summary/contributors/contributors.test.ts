@@ -54,6 +54,23 @@ describe('summary contributors', () => {
     expect(lines[0]).toContain('summaryPeerError');
   });
 
+  it('VT contribute builds detection ratio from peerSlots detail without flat stats', () => {
+    const ok = vtSummaryContributor.contribute(
+      {
+        iocKind: 'ip',
+        peerSlots: {
+          vt: {
+            status: 'ok',
+            detail: { stats: { malicious: 2, suspicious: 1, undetected: 10, harmless: 5 } },
+          },
+        },
+      },
+      { kind: 'ip' },
+    );
+    expect(ok.status).toBe('ok');
+    expect(ok.data?.ratio).toBe('3/18');
+  });
+
   it('Abuse applies only to IP', () => {
     expect(abuseSummaryContributor.applies('ip')).toBe(true);
     expect(abuseSummaryContributor.applies('domain')).toBe(false);
@@ -114,8 +131,8 @@ describe('summary contributors', () => {
           ok: true,
           score: 40,
           categoryBreakdown: [
-            { name: 'Brute-Force', count: 5 },
-            { name: 'SSH', count: 2 },
+            { categoryName: 'Brute-Force', count: 5 },
+            { categoryName: 'SSH', count: 2 },
           ],
         },
       },

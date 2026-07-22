@@ -1,6 +1,7 @@
 // Options ayar formları — VT ve AbuseIPDB API anahtarları (SW-only vault via messaging).
 
 import { sendMessage } from '@/messaging/protocol';
+import type { VaultIntegrationId } from '@/shared/integrations/catalog';
 
 import { dom } from '../state';
 import {
@@ -48,7 +49,7 @@ export type SaveApiKeyResult = 'saved' | 'noop' | 'cleared';
  * Use clearApiKeyViaSw / Clear control for revoke.
  */
 export async function saveApiKeyViaSw(
-  integrationId: 'vt' | 'abuse',
+  integrationId: VaultIntegrationId,
   apiKey: string,
 ): Promise<SaveApiKeyResult> {
   const trimmed = String(apiKey || '').trim();
@@ -59,9 +60,7 @@ export async function saveApiKeyViaSw(
   return 'saved';
 }
 
-export async function clearApiKeyViaSw(
-  integrationId: 'vt' | 'abuse',
-): Promise<void> {
+export async function clearApiKeyViaSw(integrationId: VaultIntegrationId): Promise<void> {
   await sendMessage('CLEAR_API_KEY', { integrationId });
 }
 

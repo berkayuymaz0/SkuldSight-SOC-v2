@@ -29,6 +29,7 @@ export {
   mergeVtRateLimits,
   mergeAbuseRateLimits,
   mergeUsomRateLimits,
+  mergeIntegrationRateLimits,
   saveIntegrationRateLimits,
   setIntegrationRateLimitsToForm,
   updateAllRateLimitLabels,

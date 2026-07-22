@@ -8,8 +8,8 @@ import {
 } from '@/services/integrations/vt';
 import type { ScanPayload } from '@/shared/scan/legacy-payload';
 
-import type { ProviderError } from './provider-error';
-import { makeProviderError } from './provider-error';
+import type { ProviderError } from '@/core/integrations/provider-error';
+import { makeProviderError } from '@/core/integrations/provider-error';
 import { scanIoc } from './orchestrator';
 import { policyToOptions, ReanalyzeSyncOnly } from './policy';
 

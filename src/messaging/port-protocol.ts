@@ -2,19 +2,41 @@
 
 import { z } from 'zod';
 
+import {
+  batchDoneMessageSchema,
+  batchErrorMessageSchema,
+  batchLineMessageSchema,
+  scanPortPhaseSchema,
+  scanPortResultBodySchema,
+  scanResultMessageSchema,
+  safeParseScanResultMessage,
+  type BatchDoneMessage,
+  type BatchErrorMessage,
+  type BatchLineMessage,
+  type ScanPortPhase,
+  type ScanResultMessage,
+} from '@/core/schemas/scan-port-wire';
 import { INTEGRATION_IDS } from '@/shared/integrations/catalog';
+
+export {
+  batchDoneMessageSchema,
+  batchErrorMessageSchema,
+  batchLineMessageSchema,
+  scanPortPhaseSchema,
+  scanPortResultBodySchema,
+  scanResultMessageSchema,
+  safeParseScanResultMessage,
+  type BatchDoneMessage,
+  type BatchErrorMessage,
+  type BatchLineMessage,
+  type ScanPortPhase,
+  type ScanResultMessage,
+};
 
 export const MAX_MESSAGE_TYPE_LEN = 64;
 export const MAX_SCAN_PAYLOAD_LEN = 4096;
 export const MAX_BATCH_LINES = 250;
 export const MAX_BATCH_LINE_LEN = 4096;
-
-/** Wire phase; legacy `sync` → `partial`. */
-export const scanPortPhaseSchema = z
-  .enum(['partial', 'final', 'sync'])
-  .transform((phase): 'partial' | 'final' => (phase === 'sync' ? 'partial' : phase));
-
-export type ScanPortPhase = 'partial' | 'final';
 
 const integrationIdSchema = z.enum(INTEGRATION_IDS);
 
@@ -54,54 +76,8 @@ export const scanBatchRequestSchema = z.object({
   skipIntegrationIds: z.array(integrationIdSchema).optional(),
 });
 
-/** SCAN_RESULT.result — geniş scan payload; envelope doğrulanır. */
-export const scanPortResultBodySchema = z
-  .object({
-    ok: z.boolean().optional(),
-    pendingPeers: z.array(z.string()).optional(),
-    asyncPeersPending: z.boolean().optional(),
-    error: z.string().optional(),
-    errorKey: z.string().optional(),
-  })
-  .passthrough();
-
-export const scanResultMessageSchema = z.object({
-  type: z.literal('SCAN_RESULT'),
-  result: scanPortResultBodySchema.optional(),
-  phase: scanPortPhaseSchema.optional().default('final'),
-  pendingPeers: z.array(z.string()).optional(),
-});
-
-export const batchLineMessageSchema = z
-  .object({
-    type: z.literal('BATCH_LINE'),
-    index: z.number(),
-    total: z.number().optional(),
-    status: z.string().optional(),
-    raw: z.string().optional(),
-    line: z.string().optional(),
-    ok: z.boolean().optional(),
-    error: z.string().optional(),
-    errorKey: z.string().optional(),
-  })
-  .passthrough();
-
-export const batchDoneMessageSchema = z.object({
-  type: z.literal('BATCH_DONE'),
-});
-
-export const batchErrorMessageSchema = z.object({
-  type: z.literal('BATCH_ERROR'),
-  error: z.string().optional(),
-  errorKey: z.string().optional(),
-});
-
 export type ScanSingleRequest = z.infer<typeof scanSingleRequestSchema>;
 export type ScanBatchRequest = z.infer<typeof scanBatchRequestSchema>;
-export type ScanResultMessage = z.infer<typeof scanResultMessageSchema>;
-export type BatchLineMessage = z.infer<typeof batchLineMessageSchema>;
-export type BatchDoneMessage = z.infer<typeof batchDoneMessageSchema>;
-export type BatchErrorMessage = z.infer<typeof batchErrorMessageSchema>;
 
 /** Port mesaj tipi → Zod şema haritası (request + response). */
 export interface PortProtocolMap {
@@ -126,10 +102,6 @@ export function safeParseScanSingleRequest(raw: unknown) {
 
 export function safeParseScanBatchRequest(raw: unknown) {
   return scanBatchRequestSchema.safeParse(raw);
-}
-
-export function safeParseScanResultMessage(raw: unknown) {
-  return scanResultMessageSchema.safeParse(raw);
 }
 
 /**

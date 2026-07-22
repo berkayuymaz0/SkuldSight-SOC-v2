@@ -5,7 +5,7 @@ import type { IntegrationLookupResult } from '@/core/integrations';
 import { peerData } from '@/core/integrations';
 import { abuseThreatFromScore } from '@/services/integrations/abuse/abuse-parse';
 import { enrichAbuseForIp, hasAbuseApiKey } from '@/services/integrations/abuse';
-import { toLookupError } from '@/services/scan/provider-error';
+import { toLookupError } from '@/core/integrations/provider-error';
 import { presetToAbuseFlags, type AbuseFlags } from '@/shared/presets';
 
 /** Fan-out injects scanPreset (or abuseFlags) via LookupContext.settings. */

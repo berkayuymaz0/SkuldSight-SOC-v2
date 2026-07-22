@@ -150,8 +150,10 @@ describe('port-session-reducer', () => {
 
 describe('scan timeouts', () => {
   it('exports shared Phase B and scan timeout constants', () => {
-    expect(PHASE_B_TIMEOUT_MS).toBe(45_000);
-    expect(INLINE_SCAN_TIMEOUT_MS).toBe(45_000);
-    expect(SINGLE_SCAN_TIMEOUT_MS).toBe(180_000);
+    // Phase B soft watchdog ≥ longest peer hang (VT poll) — max(PEER, VT).
+    // Content inline + popup single walls align with Phase B so VT poll is not cut early.
+    expect(PHASE_B_TIMEOUT_MS).toBe(SINGLE_SCAN_TIMEOUT_MS);
+    expect(PHASE_B_TIMEOUT_MS).toBe(INLINE_SCAN_TIMEOUT_MS);
+    expect(PHASE_B_TIMEOUT_MS).toBe(180_000);
   });
 });

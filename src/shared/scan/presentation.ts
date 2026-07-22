@@ -1,7 +1,6 @@
 // Chrome-free ScanPresentation wire tipi — UI/content `services/` import etmez.
 
 import type { PeerSignals } from '@/shared/integrations/peer-data';
-import { applyPeerDetailToFlat } from '@/shared/scan/peer-to-flat';
 
 export type ScanPresentationCardStatus =
   | 'ok'
@@ -56,7 +55,7 @@ export function shouldShowPeerCard(opts: {
   return false;
 }
 
-/** presentation.cards → peerSlots + flat legacy alanlar (tek hydrate sınırı). */
+/** presentation.cards → peerSlots (+ meta). Flat peer bags are not written here — UI reads via peer-slot-read. */
 export function applyPresentationToFlatPayload(
   payload: Record<string, unknown>,
   presentation: ScanPresentationView | null | undefined,
@@ -91,15 +90,6 @@ export function applyPresentationToFlatPayload(
       errorKey: card.errorKey,
       ...(card.errorVars ? { errorVars: card.errorVars } : {}),
     };
-
-    if (card.status === 'ok' || card.status === 'error') {
-      applyPeerDetailToFlat(
-        payload,
-        card.id,
-        { detail: card.detail, signals: card.signals },
-        { markVtError: card.status === 'error' && card.id === 'vt' },
-      );
-    }
   }
 
   payload.peerSlots = peerSlots;

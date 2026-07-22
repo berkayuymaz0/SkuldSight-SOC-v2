@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { isLookupTimeoutError, toLookupError } from '@/services/scan/provider-error';
+import { isLookupTimeoutError, toLookupError } from '@/core/integrations/provider-error';
 
 describe('toLookupError', () => {
   it('maps TimeoutError to errorPeerTimeout', () => {

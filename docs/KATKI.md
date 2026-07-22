@@ -66,11 +66,11 @@ Güvenlik değişikliklerinde [GUVENLIK.md](./GUVENLIK.md) smoke test checklist'
 
 ### Yeni HTTP endpoint / entegrasyon
 
-- [ ] `wxt.config.ts` — `host_permissions` + CSP `connect-src`
-- [ ] `integrations/_template/` deseni takip edildi
-- [ ] Rate limiter registry güncellendi
-- [ ] `services/scan/orchestrator.ts` / `fan-out.ts` entegrasyonu
-- [ ] Options API key + test bağlantısı
+- [ ] [`.cursor/skills/skuldsight-add-integration/`](../.cursor/skills/skuldsight-add-integration/) checklist (catalog + `registerIntegrationKit` + `PEER_TO_FLAT` + Options `mount-bindings`)
+- [ ] `wxt.config.ts` — elle dokunma; `host_permissions` + CSP `connect-src` catalog’dan türetilir
+- [ ] `configs.ts` / rate retry — elle dokunma; `catalog.retry` → `RETRY_CONFIGS`
+- [ ] Fan-out / compose — dokunma (peer-agnostic)
+- [ ] Key’li: vault enum + Options API key / test; keyless: enable + rate-save yeterli
 - [ ] [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md) güncellendi (gerekirse)
 
 ### Storage değişikliği

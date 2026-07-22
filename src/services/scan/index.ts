@@ -6,6 +6,7 @@ export {
   runScanPrepared,
   runScanPreparedStreaming,
   handleScanInput,
+  /** @deprecated Prefer streaming; retained for reanalyze/tests (ADR-011 secondary). */
   completeAsyncScanPeers,
   needsAsyncPeerPhase,
   prepareScanContext,
@@ -33,8 +34,6 @@ export { toLegacyScanPayload, fromLegacyScanPayload } from './payload';
 export { composePresentation, composeAggregateThreat } from './compose';
 export type { ScanPresentation, ScanPresentationCard } from './compose';
 export { runPeerLookups, runAsyncPeerLookups, runPeerLookupsStreaming, readEnabledMap } from './fan-out';
-export type { ProviderError } from './provider-error';
-export { makeProviderError } from './provider-error';
 export { clearScanCache, buildScanCacheKey } from './scan-cache';
 export {
   PopupLive,

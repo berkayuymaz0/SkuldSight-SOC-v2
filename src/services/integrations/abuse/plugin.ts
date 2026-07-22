@@ -5,7 +5,6 @@ import { testAbuseApiConnection } from './abuse';
 import { lookupAbuse } from './lookup';
 import { abuseToLegacyFields } from '@/shared/scan/peer-to-flat';
 import type { IntegrationPlugin } from '../types';
-import { registerIntegrationKit } from '../register-kit';
 import { ABUSE_API_KEY, ABUSE_API_KEY_SAVED_AT } from '@/shared/storage-keys';
 
 const meta = getCatalogEntry('abuse')!;
@@ -22,4 +21,3 @@ export const abusePlugin: IntegrationPlugin = {
   toLegacyFields: abuseToLegacyFields,
 };
 
-registerIntegrationKit(abusePlugin);

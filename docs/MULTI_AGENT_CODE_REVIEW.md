@@ -44,7 +44,7 @@ Kullanıcı “branch / PR / tüm repo” derse ona göre genişlet.
 ## SÜREÇ (Inspect-then-Plan) — her agent için zorunlu
 1. **Keşif:** Diff + ilgili çağrı zincirini oku; bağımlılık yönünü (`core` ← `shared` ← `services` ← UI/background/content) bozma.
 2. **Odaklanma:** Spekülatif / nice-to-have / projenin genelini bozan büyük refactor YASAK.
-   Bilinçli split’leri (port-*, options/bindings/*, result/render-*, content/state/*) “over-split” diye flagleme.
+   Bilinçli split’leri (port-*, `ui/options/mount-bindings.ts` / `mount-*.ts`, result/render-*, `ui/popup/state/*`, `content/state.ts`, `content/highlight/*`, `content/panel/*`) “over-split” diye flagleme.
 3. **Kanıt:** Yalnızca dosya yolu + satır / net çağrı zinciri ile kanıtlanan bulgular.
 4. **Uygulama önerisi:** Nokta atışı, anında iyileştiren minimal patch; “yeniden yazalım” yok.
 
@@ -100,14 +100,14 @@ AST/temizlik.
 - God object / dev fonksiyon; yarım helper migrasyonu (`withFormSubmit` vb.)
 
 ## [Agent 6: Test & Coverage Stratejisti]
-- Yeni riskli modül testsiz mi? (ports, fan-out timeout, annotate-pending, ranges, async-peers)
+- Yeni riskli modül testsiz mi? (ports, fan-out timeout, `finalize-pending-payload` / streaming `pendingPeers`, ranges, async-peers)
 - Boundary: 0 / NaN / empty / abort / timeout / duplicate batch line
 - Brittle test (implementation detail vs davranış)
 - Mocklenebilirlik (Chrome-free core, registry reset, storage mock)
 - `vitest.config.ts` coverage include/threshold yeni yüzeyi kapsıyor mu?
 
 ## [Agent 7: Messaging & Port Protokol Uzmanı]
-Odak: `src/messaging/**`, `src/background/handlers/port-*.ts`, `*-port-client.ts`
+Odak: `src/messaging/**`, `src/background/handlers/ports.ts`, `*-port-client.ts`
 - Mesaj şema doğrulama (`isValid*ScanMessage`)
 - Port lifecycle: `attachAbortOnDisconnect`, `isPortAlive`, `safePortPost`
 - Phase sync/final ordering; BATCH_LINE / DONE / ERROR tutarlılığı
@@ -117,16 +117,16 @@ Odak: `src/messaging/**`, `src/background/handlers/port-*.ts`, `*-port-client.ts
 ## [Agent 8: Scan Pipeline & Orchestration]
 Odak: `src/services/scan/**`
 - `runScanPrepared` / side-effects / persist / analytics flags
-- `needsAsyncPeerPhase` / `annotatePendingAsyncPeers` / `completeAsyncScanPeers`
+- `needsAsyncPeerPhase` / `completeAsyncScanPeers` / streaming `pendingPeers` + `composePresentation(..., { pendingPeerIds })`
 - Cache key (`enabledMap`, preset); bypassCache anlamı
-- `skipAsyncPeers` / `deferAsyncPeers` / `skipPersist` kombinasyonları
-- Partial success / peer merge / composePresentation ↔ legacy hydrate
+- `skipAsyncPeers` / `skipPersist` / `bypassCache` kombinasyonları (`deferAsyncPeers` yok)
+- Partial success / peer merge / `composePresentation` ↔ `toLegacyScanPayload` / `applyPresentationToFlatPayload`
 
 ## [Agent 9: Entegrasyon Plugin & Rate-Limit]
 Odak: `src/services/integrations/**`, `src/shared/integrations/**`, `src/services/rate-limiter/**`
 - Plugin contract (`lookup`, capabilities, timing sync|async)
-- Katalog ↔ registry drift; `asyncTimeoutMs` no-op / yanlış default
-- VT parse / Abuse parse / USOM lookup hata ve timeout mapping (`errorIntegrationTimeout`)
+- Katalog ↔ registry drift; `httpTimeoutMs` / catalog.retry SoT
+- VT parse / Abuse parse / USOM lookup hata ve timeout mapping (`errorPeerTimeout` / `toLookupError`)
 - `integrationRequest` + throttle signal; retry/maxAttempts
 - Enabled map / requiresApiKey davranışları
 

@@ -1,7 +1,7 @@
 // Geçmiş ve batch özet mesaj handler kayıtları.
 
 import type { MessageHandlerRegistrar } from './message-handler-registry';
-import { appendBatchHistoryAndRecent } from '@/services/analytics';
+import { appendBatchHistoryAndRecent, enqueueLocalDataWrite } from '@/services/analytics';
 import { BATCH_HISTORY_KEY, RECENT_HISTORY_KEY, storageGet, storageSet } from '@/services/storage';
 
 export function registerHistoryMessageHandlers(register: MessageHandlerRegistrar): void {
@@ -24,20 +24,22 @@ export function registerHistoryMessageHandlers(register: MessageHandlerRegistrar
 
   register('CLEAR_HISTORY_SECTION', async (data) => {
     const section = data?.section === 'batch' ? 'batch' : 'general';
-    if (section === 'batch') {
-      const stored = await storageGet([RECENT_HISTORY_KEY]);
-      const list = Array.isArray(stored[RECENT_HISTORY_KEY]) ? stored[RECENT_HISTORY_KEY] : [];
-      const filtered = list.filter((entry: unknown) => {
-        const row = entry as { type?: string };
-        return !(row && row.type === 'batch-summary');
-      });
-      await storageSet({
-        [BATCH_HISTORY_KEY]: [],
-        [RECENT_HISTORY_KEY]: filtered,
-      });
-      return { ok: true };
-    }
-    await storageSet({ [RECENT_HISTORY_KEY]: [] });
+    await enqueueLocalDataWrite(async () => {
+      if (section === 'batch') {
+        const stored = await storageGet([RECENT_HISTORY_KEY]);
+        const list = Array.isArray(stored[RECENT_HISTORY_KEY]) ? stored[RECENT_HISTORY_KEY] : [];
+        const filtered = list.filter((entry: unknown) => {
+          const row = entry as { type?: string };
+          return !(row && row.type === 'batch-summary');
+        });
+        await storageSet({
+          [BATCH_HISTORY_KEY]: [],
+          [RECENT_HISTORY_KEY]: filtered,
+        });
+        return;
+      }
+      await storageSet({ [RECENT_HISTORY_KEY]: [] });
+    });
     return { ok: true };
   });
 }

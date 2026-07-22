@@ -9,7 +9,7 @@ import {
 
 import { integrationRequest } from '@/services/http-client';
 import { getCatalogEntry } from '@/shared/integrations/catalog';
-import { isLookupTimeoutError } from '@/services/scan/provider-error';
+import { isLookupTimeoutError } from '@/core/integrations/provider-error';
 import { PEER_LOOKUP_TIMEOUT_MS } from '@/shared/scan/timeouts';
 
 export { USOM_ADDRESS_INDEX_URL, USOM_ADDRESS_PORTAL_URL, usomThreatFromCriticality };

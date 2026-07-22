@@ -95,7 +95,7 @@ export type SummaryPayloadLike = {
     lastReportedAt?: string;
     abuseLink?: string;
     error?: string;
-    categoryBreakdown?: Array<{ name?: string; count?: number }>;
+    categoryBreakdown?: Array<{ categoryName?: string; name?: string; count?: number }>;
   };
   usom?: {
     ok?: boolean;
@@ -103,7 +103,28 @@ export type SummaryPayloadLike = {
     match?: Record<string, unknown>;
     error?: string;
   };
-  peerSlots?: Record<string, { status?: string }>;
+  peerSlots?: Record<
+    string,
+    {
+      status?: string;
+      signals?: unknown;
+      detail?: unknown;
+      error?: string;
+      errorKey?: string;
+      errorVars?: Record<string, string | number>;
+    }
+  >;
+  presentation?: {
+    cards?: Array<{
+      id: string;
+      status?: string;
+      signals?: unknown;
+      detail?: unknown;
+      error?: string;
+      errorKey?: string;
+      errorVars?: Record<string, string | number>;
+    }>;
+  };
   /** Streaming: hâlâ beklenen peer id'leri. */
   pendingPeers?: string[];
   /** Streaming / legacy Phase B — pending peer kartları loading gösterebilir. */

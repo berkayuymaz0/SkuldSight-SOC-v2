@@ -11,7 +11,7 @@ import { readEnabledMap, requestVtReanalysis, clearScanCache, type VtReanalyzeMe
 import { broadcastScanCacheCleared } from '@/messaging/broadcast';
 import { applyUiMode } from '@/services/settings/uimode';
 import { hasStoredApiKey, saveStoredApiKey } from '@/services/storage';
-import { toLookupError } from '@/services/scan/provider-error';
+import { toLookupError } from '@/core/integrations/provider-error';
 
 import type { MessageHandlerRegistrar } from './message-handler-registry';
 import { INTEGRATION_LOOKUP_TIMEOUT_MS } from '@/shared/scan/timeouts';
@@ -61,20 +61,17 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
   });
 
   register('SAVE_API_KEY', async (data) => {
-    const id = data.integrationId === 'abuse' ? 'abuse' : 'vt';
-    await saveStoredApiKey(id, String(data.apiKey ?? ''));
+    await saveStoredApiKey(String(data.integrationId), String(data.apiKey ?? ''));
     return { ok: true as const };
   });
 
   register('CLEAR_API_KEY', async (data) => {
-    const id = data.integrationId === 'abuse' ? 'abuse' : 'vt';
-    await saveStoredApiKey(id, '');
+    await saveStoredApiKey(String(data.integrationId), '');
     return { ok: true as const };
   });
 
   register('HAS_API_KEY', async (data) => {
-    const id = data.integrationId === 'abuse' ? 'abuse' : 'vt';
-    const hasKey = await hasStoredApiKey(id);
+    const hasKey = await hasStoredApiKey(String(data.integrationId));
     return { ok: true as const, hasKey };
   });
 

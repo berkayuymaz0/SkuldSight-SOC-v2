@@ -1,5 +1,6 @@
 // Options sayfası — form olayları, storage dinleyicisi ve preset canlı güncelleme.
 
+import { sendMessage } from '@/messaging/protocol';
 import {
   INTEGRATION_CATALOG,
   INTEGRATION_ENABLED_KEY,
@@ -75,12 +76,8 @@ import {
   clearApiKeyViaSw,
   loadStoredApiKeys,
   updateRateLimitLabel,
-  mergeVtRateLimits,
-  mergeAbuseRateLimits,
-  mergeUsomRateLimits,
-  readVtRateLimitsFromForm,
-  readAbuseRateLimitsFromForm,
-  readUsomRateLimitsFromForm,
+  mergeIntegrationRateLimits,
+  readRateLimitsForIntegration,
   getPageIocListPayload,
   setPageIocListsFromStorage,
   refreshPageIocListsI18n,
@@ -417,7 +414,11 @@ function bindForms(): void {
         const current =
           (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
           DEFAULT_RATE_LIMITS;
-        const limits = mergeVtRateLimits(current, readVtRateLimitsFromForm());
+        const limits = mergeIntegrationRateLimits(
+          current,
+          'vt',
+          readRateLimitsForIntegration('vt'),
+        );
         const enabledMap = await withUpdatedEnabledFlag('vt', readEnabledFromForm('vt'));
         return storageSet({
           [INTEGRATION_RATE_LIMITS_KEY]: limits,
@@ -442,7 +443,11 @@ function bindForms(): void {
         const current =
           (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
           DEFAULT_RATE_LIMITS;
-        const limits = mergeAbuseRateLimits(current, readAbuseRateLimitsFromForm());
+        const limits = mergeIntegrationRateLimits(
+          current,
+          'abuse',
+          readRateLimitsForIntegration('abuse'),
+        );
         const enabledMap = await withUpdatedEnabledFlag('abuse', readEnabledFromForm('abuse'));
         return storageSet({
           [INTEGRATION_RATE_LIMITS_KEY]: limits,
@@ -469,7 +474,11 @@ function bindForms(): void {
         const current =
           (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
           DEFAULT_RATE_LIMITS;
-        const limits = mergeUsomRateLimits(current, readUsomRateLimitsFromForm());
+        const limits = mergeIntegrationRateLimits(
+          current,
+          'usom',
+          readRateLimitsForIntegration('usom'),
+        );
         const enabledMap = await withUpdatedEnabledFlag('usom', readEnabledFromForm('usom'));
         return storageSet({
           [INTEGRATION_RATE_LIMITS_KEY]: limits,
@@ -598,9 +607,12 @@ function bindForms(): void {
         return;
       }
       setButtonBusy(dom.btnClearHistory, true);
-      void storageSet({ vtRecentHistory: [] })
+      void sendMessage('CLEAR_HISTORY_SECTION', { section: 'general' })
         .then(() => showToast(t('toastHistoryCleared')))
-        .catch(() => showToast(chromeErrorMessage(t('toastErrHistoryClear'))))
+        .catch((err) => {
+          console.error('[SkuldSight:options:clearHistory]', err);
+          showToast(chromeErrorMessage(t('toastErrHistoryClear')));
+        })
         .finally(() => setButtonBusy(dom.btnClearHistory, false));
     });
   });
@@ -616,14 +628,12 @@ function bindForms(): void {
         return;
       }
       setButtonBusy(dom.btnClearBatch, true);
-      void storageGet(['vtRecentHistory'])
-        .then((data) => {
-          const list = Array.isArray(data.vtRecentHistory) ? data.vtRecentHistory : [];
-          const filtered = list.filter((it) => !(it && (it as { type?: string }).type === 'batch-summary'));
-          return storageSet({ vtBatchHistory: [], vtRecentHistory: filtered });
-        })
+      void sendMessage('CLEAR_HISTORY_SECTION', { section: 'batch' })
         .then(() => showToast(t('toastBatchCleared')))
-        .catch(() => showToast(chromeErrorMessage(t('toastErrBatchClear'))))
+        .catch((err) => {
+          console.error('[SkuldSight:options:clearHistory]', err);
+          showToast(chromeErrorMessage(t('toastErrBatchClear')));
+        })
         .finally(() => setButtonBusy(dom.btnClearBatch, false));
     });
   });

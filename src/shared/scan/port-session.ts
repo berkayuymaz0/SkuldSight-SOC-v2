@@ -1,7 +1,7 @@
 // Thin chrome.runtime.connect wrapper — popup + content ortak vt-single oturumu.
 
+import { safeParseScanResultMessage } from '@/core/schemas/scan-port-wire';
 import { PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
-import { safeParseScanResultMessage } from '@/messaging/port-protocol';
 import {
   decideSingleScanPortMessage,
   type ScanPortResultLike,

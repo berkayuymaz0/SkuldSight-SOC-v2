@@ -5,7 +5,6 @@ import { VT_API_KEY, VT_API_KEY_SAVED_AT } from '@/shared/storage-keys';
 import { testVtApiConnection } from './vt';
 import { lookupVt } from './lookup';
 import { vtToLegacyFields, vtToLegacyErrorFields } from '@/shared/scan/peer-to-flat';
-import { registerIntegrationKit } from '../register-kit';
 import type { IntegrationPlugin } from '../types';
 
 const meta = getCatalogEntry('vt')!;
@@ -23,4 +22,3 @@ export const vtPlugin: IntegrationPlugin = {
   toLegacyErrorFields: vtToLegacyErrorFields,
 };
 
-registerIntegrationKit(vtPlugin);

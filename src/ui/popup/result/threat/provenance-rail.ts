@@ -3,6 +3,7 @@
 import { t } from '@/i18n';
 import { catalogEntriesForResultCards } from '@/shared/integrations/catalog';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
+import { resolveVtUiField } from '@/shared/scan/peer-slot-read';
 import { clearElement } from '@/ui/popup/helpers';
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
@@ -168,7 +169,10 @@ export function renderL0Freshness(payload: ScanResultPayload): void {
   if (!el) {
     return;
   }
-  const fresh = payload.analysisFreshness;
+  const fresh = resolveVtUiField<ScanResultPayload['analysisFreshness']>(
+    payload,
+    'analysisFreshness',
+  );
   if (!fresh || fresh.days == null) {
     el.hidden = true;
     el.textContent = '';

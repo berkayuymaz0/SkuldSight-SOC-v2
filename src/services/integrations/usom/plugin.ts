@@ -4,7 +4,6 @@ import { getCatalogEntry } from '@/shared/integrations/catalog';
 import { lookupUsom } from './lookup-peer';
 import { usomToLegacyFields } from '@/shared/scan/peer-to-flat';
 import type { IntegrationPlugin } from '../types';
-import { registerIntegrationKit } from '../register-kit';
 
 const meta = getCatalogEntry('usom')!;
 
@@ -18,4 +17,3 @@ export const usomPlugin: IntegrationPlugin = {
   toLegacyFields: usomToLegacyFields,
 };
 
-registerIntegrationKit(usomPlugin);

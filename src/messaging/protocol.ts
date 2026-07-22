@@ -11,7 +11,7 @@ import {
   newsFeedResponseSchema,
   scanResultSchema,
 } from '@/core/schemas';
-import { INTEGRATION_IDS } from '@/shared/integrations/catalog';
+import { INTEGRATION_IDS, VAULT_INTEGRATION_IDS } from '@/shared/integrations/catalog';
 
 export {
   CONTENT_SETTINGS_KEYS,
@@ -60,16 +60,16 @@ export const testIntegrationConnectionPayloadSchema = z.object({
 });
 
 export const saveApiKeyPayloadSchema = z.object({
-  integrationId: z.enum(['vt', 'abuse']),
+  integrationId: z.enum(VAULT_INTEGRATION_IDS),
   apiKey: z.string().min(1).max(512),
 });
 
 export const clearApiKeyPayloadSchema = z.object({
-  integrationId: z.enum(['vt', 'abuse']),
+  integrationId: z.enum(VAULT_INTEGRATION_IDS),
 });
 
 export const hasApiKeyPayloadSchema = z.object({
-  integrationId: z.enum(['vt', 'abuse']),
+  integrationId: z.enum(VAULT_INTEGRATION_IDS),
 });
 
 export const runIntegrationLookupPayloadSchema = z.object({

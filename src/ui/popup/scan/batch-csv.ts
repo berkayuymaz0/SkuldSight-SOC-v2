@@ -2,6 +2,12 @@
 
 import { t } from '@/i18n';
 
+import {
+  peerSignals,
+  resolveAbuseDetail,
+  resolveVtStats,
+  resolveVtUiField,
+} from '@/shared/scan/peer-slot-read';
 import { popupState, type BatchExportRow, type BatchLineEl, type BatchSummaryRow, type ScanResultPayload } from '@/ui/popup/state';
 
 import { resolveErrorMessage } from '@/ui/popup/helpers';
@@ -81,7 +87,7 @@ export function escapeCsvField(val: unknown): string {
 // Tarama sonucundan AbuseIPDB ve VT tehdit alanlarını CSV satırı için hazırlar.
 
 export function abuseCsvFields(msg: ScanResultPayload) {
-  const abuse = msg.abuseipdb;
+  const abuse = resolveAbuseDetail(msg) || msg.abuseipdb;
   const top =
     abuse && abuse.ok === true && Array.isArray(abuse.categoryBreakdown)
       ? (abuse.categoryBreakdown as Array<{ categoryId?: number; categoryName?: string }>)[0]
@@ -98,8 +104,13 @@ export function abuseCsvFields(msg: ScanResultPayload) {
       abuse && abuse.ok === true && abuse.lastReportedAt
         ? String(abuse.lastReportedAt).slice(0, 19).replace('T', ' ')
         : '',
-    vt_threat_level: msg.threatLevelVt || '',
-    abuse_threat_level: msg.threatLevelAbuse || '',
+    vt_threat_level:
+      peerSignals(msg, 'vt')?.threatLevel ||
+      resolveVtUiField<string>(msg, 'threatLevelVt') ||
+      msg.threatLevelVt ||
+      '',
+    abuse_threat_level:
+      peerSignals(msg, 'abuse')?.threatLevel || msg.threatLevelAbuse || '',
   };
 }
 // Henüz taranmamış bir satır için boş detay ve tehdit alanları şablonu döndürür.
@@ -187,7 +198,7 @@ export function appendBatchExportRow(msg: ScanResultPayload, lines: string[], id
     });
     return;
   }
-  const s = msg.stats || {};
+  const s = resolveVtStats(msg) || msg.stats || {};
   const total =
     (Number(s.malicious) || 0) +
     (Number(s.suspicious) || 0) +
@@ -198,7 +209,8 @@ export function appendBatchExportRow(msg: ScanResultPayload, lines: string[], id
     (Number(s.confirmedTimeout) || 0) +
     (Number(s.typeUnsupported) || 0);
   const detected = (Number(s.malicious) || 0) + (Number(s.suspicious) || 0);
-  const details = Array.isArray(msg.details) ? msg.details : [];
+  const details = resolveVtUiField<Array<{ id?: string; value?: string }>>(msg, 'details') ||
+    (Array.isArray(msg.details) ? msg.details : []);
   const detailById: Record<string, string> = {};
   const detailSummary: string[] = [];
   details.forEach((row) => {
@@ -212,11 +224,20 @@ export function appendBatchExportRow(msg: ScanResultPayload, lines: string[], id
     detailById[row.id] = value;
     detailSummary.push(`${row.id}: ${value}`);
   });
-  const suggestedLabel = msg.threatContext?.suggestedLabel ? String(msg.threatContext.suggestedLabel) : '';
-  const threatSeverity = msg.threatSeverity?.level
-    ? String(msg.threatSeverity.level).replace(/^SEVERITY_/, '')
+  const threatContext =
+    resolveVtUiField<ScanResultPayload['threatContext']>(msg, 'threatContext') || msg.threatContext;
+  const threatSeverity =
+    resolveVtUiField<ScanResultPayload['threatSeverity']>(msg, 'threatSeverity') || msg.threatSeverity;
+  const hero = resolveVtUiField<ScanResultPayload['hero']>(msg, 'hero') || msg.hero;
+  const suggestedLabel = threatContext?.suggestedLabel ? String(threatContext.suggestedLabel) : '';
+  const threatSeverityLevel = threatSeverity?.level
+    ? String(threatSeverity.level).replace(/^SEVERITY_/, '')
     : '';
   const abuseFields = abuseCsvFields(msg);
+  const permalink =
+    resolveVtUiField<string>(msg, 'permalink') || msg.permalink || '';
+  const reputation =
+    resolveVtUiField<ScanResultPayload['reputation']>(msg, 'reputation') ?? msg.reputation;
   popupState.lastBatchExportRows.push({
     ...buildBatchExportBaseRow(src, idx, nowIso),
     input_scanned: msg.line != null ? msg.line : src,
@@ -233,7 +254,7 @@ export function appendBatchExportRow(msg: ScanResultPayload, lines: string[], id
     detected_engines: detected,
     total_engines: total,
     ratio: total > 0 ? `${detected}/${total}` : '',
-    rep: msg.reputation !== undefined && msg.reputation !== null && msg.reputation !== '' ? msg.reputation : '',
+    rep: reputation !== undefined && reputation !== null && reputation !== '' ? reputation : '',
     abuse_enabled: popupState.batchUseAbuse ? 'yes' : 'no',
     ...abuseFields,
     detail_creation_date: detailById.detailCreationDate || '',
@@ -245,16 +266,16 @@ export function appendBatchExportRow(msg: ScanResultPayload, lines: string[], id
     detail_asn: detailById.detailAsn || '',
     detail_as_owner: detailById.detailAsOwner || '',
     detail_tags:
-      msg.hero && Array.isArray(msg.hero.tagChips) && msg.hero.tagChips.length
-        ? msg.hero.tagChips
+      hero && Array.isArray(hero.tagChips) && hero.tagChips.length
+        ? hero.tagChips
             .map((c) => (c?.value ? String(c.value) : ''))
             .filter(Boolean)
             .join(', ')
         : '',
     suggested_label: suggestedLabel,
-    threat_severity: threatSeverity,
+    threat_severity: threatSeverityLevel,
     details_summary: detailSummary.join(' | '),
-    permalink: msg.permalink || '',
+    permalink,
     error: '',
   } as BatchExportRow);
 }

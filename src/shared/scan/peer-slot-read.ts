@@ -9,6 +9,7 @@ export type PeerSlotLike = {
   detail?: unknown;
   error?: string;
   errorKey?: string;
+  errorVars?: Record<string, string | number>;
 };
 
 /** Loose payload shape compatible with ScanResultPayload dual-read. */
@@ -22,11 +23,26 @@ export type PeerReadPayload = {
       detail?: unknown;
       error?: string;
       errorKey?: string;
+      errorVars?: Record<string, string | number>;
     }>;
   } | null;
   abuseipdb?: unknown;
   usom?: unknown;
   stats?: unknown;
+  details?: unknown;
+  permalink?: unknown;
+  hero?: unknown;
+  reputation?: unknown;
+  threatContext?: unknown;
+  threatSeverity?: unknown;
+  analysisFreshness?: unknown;
+  engineBreakdown?: unknown;
+  sandboxVerdicts?: unknown;
+  mitreTechniques?: unknown;
+  relationshipPreview?: unknown;
+  relationshipPreviewSecondary?: unknown;
+  vtObjectId?: unknown;
+  threatLevelVt?: unknown;
   vtUnavailable?: boolean;
 } | null | undefined;
 
@@ -64,6 +80,7 @@ export function getPeerSlot(payload: PeerReadPayload, id: string): PeerSlotLike 
     detail: card.detail,
     error: card.error,
     errorKey: card.errorKey,
+    ...(card.errorVars ? { errorVars: card.errorVars } : {}),
   };
 }
 
@@ -161,18 +178,46 @@ export function resolveUsomDetail(
   return asRecord(payload?.usom);
 }
 
+/** VT peer detail bag — peerSlots/presentation first (ADR-010 dual-read). */
+export function resolveVtDetail(payload: PeerReadPayload): Record<string, unknown> | undefined {
+  return asRecord(getPeerSlot(payload, 'vt')?.detail);
+}
+
+/**
+ * VT UI field — prefer peerSlots/presentation detail[key], else flat payload[key].
+ * Used for details/hero/rel/permalink/etc. after hydrate stopped spreading VT flat bags.
+ */
+export function resolveVtUiField<T = unknown>(
+  payload: PeerReadPayload,
+  key: string,
+): T | undefined {
+  const detail = resolveVtDetail(payload);
+  if (detail && detail[key] !== undefined && detail[key] !== null) {
+    return detail[key] as T;
+  }
+  const flat = payload as (PeerReadPayload & Record<string, unknown>) | null | undefined;
+  const fromFlat = flat?.[key];
+  if (fromFlat !== undefined && fromFlat !== null) {
+    return fromFlat as T;
+  }
+  return undefined;
+}
+
+/** VT IoC detail rows for the popup "Details" collapsible. */
+export function resolveVtDetails(
+  payload: PeerReadPayload,
+): Array<{ id: string; value: string }> | undefined {
+  const rows = resolveVtUiField<unknown>(payload, 'details');
+  return Array.isArray(rows) ? (rows as Array<{ id: string; value: string }>) : undefined;
+}
+
 /** VT engine stats — slot/presentation detail.stats first, flat stats fallback. */
 export function resolveVtStats(
   payload: PeerReadPayload,
 ): Record<string, number | undefined> | undefined {
-  const slot = getPeerSlot(payload, 'vt');
-  const detail = asRecord(slot?.detail);
-  const fromDetail = detail?.stats;
+  const fromDetail = resolveVtUiField<unknown>(payload, 'stats');
   if (fromDetail && typeof fromDetail === 'object') {
     return fromDetail as Record<string, number | undefined>;
-  }
-  if (payload?.stats && typeof payload.stats === 'object') {
-    return payload.stats as Record<string, number | undefined>;
   }
   return undefined;
 }
@@ -185,7 +230,13 @@ export function peerHasRenderableData(payload: PeerReadPayload, id: string): boo
     return !!resolveUsomDetail(payload);
   }
   if (id === 'vt') {
-    return !!(resolveVtStats(payload) || payload?.vtUnavailable);
+    const status = peerSlotStatus(payload, 'vt');
+    return !!(
+      resolveVtStats(payload) ||
+      payload?.vtUnavailable ||
+      status === 'error' ||
+      status === 'pending'
+    );
   }
   const slot = getPeerSlot(payload, id);
   return slot?.detail != null || slot?.status === 'ok' || slot?.status === 'error';

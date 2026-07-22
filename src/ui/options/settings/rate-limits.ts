@@ -123,28 +123,37 @@ export function readIntegrationRateLimitsFromForm(): IntegrationRateLimits {
   return out;
 }
 
-/** Mevcut limitlerle VT form değerlerini birleştirir. */
+/** Mevcut limitlerle belirli bir entegrasyon form değerini birleştirir. */
+export function mergeIntegrationRateLimits(
+  current: IntegrationRateLimits,
+  id: string,
+  cfg: IntegrationRateLimitConfig,
+): IntegrationRateLimits {
+  return { ...current, [id]: cfg };
+}
+
+/** @deprecated Prefer mergeIntegrationRateLimits(current, 'vt', cfg) */
 export function mergeVtRateLimits(
   current: IntegrationRateLimits,
   vt: IntegrationRateLimits['vt'],
 ): IntegrationRateLimits {
-  return { ...current, vt };
+  return mergeIntegrationRateLimits(current, 'vt', vt ?? defaultFor('vt'));
 }
 
-/** Mevcut limitlerle Abuse form değerlerini birleştirir. */
+/** @deprecated Prefer mergeIntegrationRateLimits(current, 'abuse', cfg) */
 export function mergeAbuseRateLimits(
   current: IntegrationRateLimits,
   abuse: IntegrationRateLimits['abuse'],
 ): IntegrationRateLimits {
-  return { ...current, abuse };
+  return mergeIntegrationRateLimits(current, 'abuse', abuse ?? defaultFor('abuse'));
 }
 
-/** Mevcut limitlerle USOM form değerlerini birleştirir. */
+/** @deprecated Prefer mergeIntegrationRateLimits(current, 'usom', cfg) */
 export function mergeUsomRateLimits(
   current: IntegrationRateLimits,
   usom: IntegrationRateLimits['usom'],
 ): IntegrationRateLimits {
-  return { ...current, usom };
+  return mergeIntegrationRateLimits(current, 'usom', usom ?? defaultFor('usom'));
 }
 
 /** @deprecated Prefer readRateLimitsForIntegration('usom') */

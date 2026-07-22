@@ -1,4 +1,4 @@
-// Scan provider hata tipi (entegrasyon-nötr).
+// Lookup / provider hata tipi (entegrasyon-nötr, Chrome-free).
 
 export interface ProviderError extends Error {
   errorKey?: string;

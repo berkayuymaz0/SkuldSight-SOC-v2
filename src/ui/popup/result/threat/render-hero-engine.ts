@@ -3,6 +3,7 @@
 import { t } from '@/i18n';
 
 import { resolveSignatureState } from '@/shared/summary';
+import { resolveVtUiField } from '@/shared/scan/peer-slot-read';
 
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
@@ -10,29 +11,30 @@ import { appendFragment, clearElement } from '@/ui/popup/helpers';
 
 import { severityChipLabel, vtSeverityToUiLevel } from './render-context-shared';
 
-function suggestedLabelInHero(payload: ScanResultPayload): boolean {
-  const chips = payload.hero?.chips;
+function suggestedLabelInHero(hero: ScanResultPayload['hero']): boolean {
+  const chips = hero?.chips;
   return Array.isArray(chips) && chips.some((c) => c?.type === 'label' && c.value);
 }
 
 function threatContextHasExtraContent(
   tc: ScanResultPayload['threatContext'],
-  payload: ScanResultPayload,
+  hero: ScanResultPayload['hero'],
+  extendedThreatLabels: boolean,
 ): boolean {
   if (!tc || typeof tc !== 'object') {
     return false;
   }
-  const hasLabel = !!(tc.suggestedLabel && String(tc.suggestedLabel).trim()) && !suggestedLabelInHero(payload);
+  const hasLabel = !!(tc.suggestedLabel && String(tc.suggestedLabel).trim()) && !suggestedLabelInHero(hero);
   const hasLists =
     (tc.popularNames && tc.popularNames.length > 0) ||
     (tc.popularCategories && tc.popularCategories.length > 0) ||
-    (payload.extendedThreatLabels && tc.distinctLabels && tc.distinctLabels.length > 0);
+    (extendedThreatLabels && tc.distinctLabels && tc.distinctLabels.length > 0);
   return hasLabel || !!hasLists;
 }
 
 /** Sonuç kartı hero bölümünü IoC, alt satır, itibar ve chip'lerle doldurur. */
 export function renderHeroFromPayload(payload: ScanResultPayload): void {
-  const hero = payload.hero || {};
+  const hero = resolveVtUiField<NonNullable<ScanResultPayload['hero']>>(payload, 'hero') || {};
   if (dom.resultIoc) {
     const fullIoc = payload.ioc || hero.iocDisplay || '';
     dom.resultIoc.textContent = fullIoc;
@@ -55,8 +57,9 @@ export function renderHeroFromPayload(payload: ScanResultPayload): void {
     }
   }
   let repVal = '';
-  if (payload.reputation !== undefined && payload.reputation !== null && payload.reputation !== '') {
-    repVal = String(payload.reputation);
+  const reputation = resolveVtUiField(payload, 'reputation');
+  if (reputation !== undefined && reputation !== null && reputation !== '') {
+    repVal = String(reputation);
   }
   const chips = Array.isArray(hero.chips) ? hero.chips : [];
   chips.forEach((c) => {
@@ -140,9 +143,11 @@ export function renderEngineThreatBlock(payload: ScanResultPayload): void {
   if (!dom.resultEngineBlock || !dom.resultEngineSummary || !dom.resultEngineList) {
     return;
   }
-  const tc = payload.threatContext;
-  const eb = payload.engineBreakdown;
-  const hasTc = tc && threatContextHasExtraContent(tc, payload);
+  const hero = resolveVtUiField<ScanResultPayload['hero']>(payload, 'hero');
+  const tc = resolveVtUiField<ScanResultPayload['threatContext']>(payload, 'threatContext');
+  const eb = resolveVtUiField<ScanResultPayload['engineBreakdown']>(payload, 'engineBreakdown');
+  const extendedThreatLabels = !!resolveVtUiField(payload, 'extendedThreatLabels');
+  const hasTc = tc && threatContextHasExtraContent(tc, hero, extendedThreatLabels);
   const hasEb = eb && Array.isArray(eb.engines) && eb.engines.length > 0;
     if (hasTc || hasEb) {
     dom.resultEngineBlock.hidden = false;
@@ -168,7 +173,7 @@ export function renderEngineThreatBlock(payload: ScanResultPayload): void {
       labelsHdr.className = 'result-extra-section-title';
       labelsHdr.textContent = t('threatLabelsHeading');
       dom.resultEngineList!.appendChild(labelsHdr);
-      if (tc.suggestedLabel && !suggestedLabelInHero(payload)) {
+      if (tc.suggestedLabel && !suggestedLabelInHero(hero)) {
         const sug = document.createElement('div');
         sug.className = 'threat-suggested';
         sug.textContent = tc.suggestedLabel;
@@ -184,7 +189,7 @@ export function renderEngineThreatBlock(payload: ScanResultPayload): void {
         const c = Number(row.count) || 0;
         return row.value + (c > 1 ? ` (${c}×)` : '');
       });
-      if (payload.extendedThreatLabels) {
+      if (extendedThreatLabels) {
         addSection('threatDistinctLabelsHeading', tc.distinctLabels || [], (it) => {
           const row = it as { label: string; count?: number };
           const c = Number(row.count) || 0;

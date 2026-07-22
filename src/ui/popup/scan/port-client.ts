@@ -1,8 +1,9 @@
 // vt-single ve vt-batch portları üzerinden tarama istekleri.
 
 import { t } from '@/i18n';
-import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import { createBatchScanPortSession } from '@/shared/scan/batch-port-session';
 import { createSingleScanPortSession } from '@/shared/scan/port-session';
+import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
 
 import {
   renderResult,
@@ -234,120 +235,132 @@ export function runBatchScan(lines: string[], session: number): void {
       return;
     }
 
-    const port = chrome.runtime.connect({ name: 'vt-batch' });
-    popupState.batchPort = port;
     let completed = 0;
     let batchEndExpected = false;
     const processedBatchIndexes = new Set<number>();
 
-    port.onDisconnect.addListener(() => {
-      void chrome.runtime.lastError;
-      if (session !== popupState.scanSessionId) {
-        return;
-      }
-      if (batchEndExpected) {
+    const sessionPort = createBatchScanPortSession({
+      isStale: () => session !== popupState.scanSessionId,
+      onInvalidMessage: () => {
+        if (session !== popupState.scanSessionId) {
+          return;
+        }
+        batchEndExpected = true;
+        popupState.batchUserCancelled = false;
+        sessionPort.finish();
+        finalizeBatchScanInterrupted(items, processedBatchIndexes, false);
+        clearBatchPort();
+      },
+      onDisconnect: () => {
+        if (session !== popupState.scanSessionId) {
+          return;
+        }
+        if (batchEndExpected) {
+          batchEndExpected = false;
+          clearBatchPort();
+          return;
+        }
+        if (popupState.batchUserCancelled) {
+          popupState.batchUserCancelled = false;
+          clearBatchPort();
+          return;
+        }
+        finalizeBatchScanInterrupted(items, processedBatchIndexes, false);
         batchEndExpected = false;
-        clearBatchPort();
-        return;
-      }
-      if (popupState.batchUserCancelled) {
-        popupState.batchUserCancelled = false;
-        clearBatchPort();
-        return;
-      }
-      finalizeBatchScanInterrupted(items, processedBatchIndexes, false);
-      batchEndExpected = false;
-    });
-
-    port.onMessage.addListener((msg: ScanResultPayload & { type?: string; index?: number }) => {
-      if (session !== popupState.scanSessionId || !msg?.type) {
-        return;
-      }
-      if (msg.type === 'BATCH_LINE') {
-        const idx = Number(msg.index);
-        if (!Number.isFinite(idx) || idx < 0 || idx >= total || processedBatchIndexes.has(idx)) {
+      },
+      onMessage: (msg) => {
+        if (session !== popupState.scanSessionId) {
           return;
         }
-        processedBatchIndexes.add(idx);
-        appendBatchSummaryRowFromMessage(msg);
-        const li = items[idx];
-        if (!li) {
-          return;
-        }
-        completed += 1;
-        const frac = total ? Math.round((completed / total) * 100) : 100;
-        dom.batchBarFill!.style.width = `${frac}%`;
-        dom.batchProgressLabel!.textContent = `${completed} / ${total}`;
-
-        if (msg.status === 'empty') {
-          setBatchLineStatus(li, t('batchEmpty'), 'is-empty');
-          appendBatchExportRow(msg, popupState.lastBatchSourceLines, idx);
-          return;
-        }
-        if (msg.line) {
-          const lineText = li._lineTextEl || li.querySelector('.batch-line-text');
-          if (lineText) {
-            lineText.textContent = msg.line;
+        if (msg.type === 'BATCH_LINE') {
+          const idx = Number(msg.index);
+          if (!Number.isFinite(idx) || idx < 0 || idx >= total || processedBatchIndexes.has(idx)) {
+            return;
           }
-        }
-        if (msg.ok) {
-          const tl = msg.threatLevel || 'clean';
-          let cls = 'is-clean';
-          if (tl === 'malicious') cls = 'is-malicious';
-          else if (tl === 'suspicious') cls = 'is-suspicious';
-          setBatchLineStatus(li, threatLabelFromLevel(tl), cls);
-        } else {
-          const errText = resolveErrorMessage(msg);
-          setBatchLineStatus(li, errText, 'is-error');
-          li.title = errText;
-        }
-        appendBatchExportRow(msg, popupState.lastBatchSourceLines, idx);
-      }
-      if (msg.type === 'BATCH_DONE') {
-        batchEndExpected = true;
-        popupState.batchUserCancelled = false;
-        port.disconnect();
-        setLoading(false);
-        stopQueuePoll();
-        syncBatchStopButton(false);
-        clearBatchPort();
-        void updateQueueBadge();
-        void saveBatchSummary(
-          popupState.lastBatchSummaryRows.length ? popupState.lastBatchSummaryRows : popupState.lastBatchExportRows,
-          popupState.lastBatchExportRows,
-        );
-        collapseScanInput();
-        if (dom.resultCard) {
-          dom.resultCard.hidden = true;
-        }
-        if (popupState.lastBatchExportRows.length > 0) {
-          setFileActionMode('download');
-        }
-        syncBatchDownloadButton();
-      }
-      if (msg.type === 'BATCH_ERROR') {
-        batchEndExpected = true;
-        popupState.batchUserCancelled = false;
-        port.disconnect();
-        setLoading(false);
-        stopQueuePoll();
-        syncBatchStopButton(false);
-        clearBatchPort();
-        void updateQueueBadge();
-        showError(msg.error || t('errorBatchFailed'));
-        collapseScanInput();
-        if (dom.resultCard) {
-          dom.resultCard.hidden = true;
-        }
-        if (popupState.lastBatchExportRows.length > 0) {
-          setFileActionMode('download');
-        }
-        syncBatchDownloadButton();
-      }
-    });
+          processedBatchIndexes.add(idx);
+          appendBatchSummaryRowFromMessage(msg as ScanResultPayload & { type?: string; index?: number });
+          const li = items[idx];
+          if (!li) {
+            return;
+          }
+          completed += 1;
+          const frac = total ? Math.round((completed / total) * 100) : 100;
+          dom.batchBarFill!.style.width = `${frac}%`;
+          dom.batchProgressLabel!.textContent = `${completed} / ${total}`;
 
-    port.postMessage({
-      type: 'SCAN_BATCH',
+          if (msg.status === 'empty') {
+            setBatchLineStatus(li, t('batchEmpty'), 'is-empty');
+            appendBatchExportRow(msg as ScanResultPayload, popupState.lastBatchSourceLines, idx);
+            return;
+          }
+          if (msg.line) {
+            const lineText = li._lineTextEl || li.querySelector('.batch-line-text');
+            if (lineText) {
+              lineText.textContent = msg.line;
+            }
+          }
+          const lineMsg = msg as ScanResultPayload & { type: string };
+          if (lineMsg.ok) {
+            const tl = lineMsg.threatLevel || 'clean';
+            let cls = 'is-clean';
+            if (tl === 'malicious') cls = 'is-malicious';
+            else if (tl === 'suspicious') cls = 'is-suspicious';
+            setBatchLineStatus(li, threatLabelFromLevel(tl), cls);
+          } else {
+            const errText = resolveErrorMessage(lineMsg);
+            setBatchLineStatus(li, errText, 'is-error');
+            li.title = errText;
+          }
+          appendBatchExportRow(lineMsg, popupState.lastBatchSourceLines, idx);
+        }
+        if (msg.type === 'BATCH_DONE') {
+          batchEndExpected = true;
+          popupState.batchUserCancelled = false;
+          sessionPort.finish();
+          setLoading(false);
+          stopQueuePoll();
+          syncBatchStopButton(false);
+          clearBatchPort();
+          void updateQueueBadge();
+          void saveBatchSummary(
+            popupState.lastBatchSummaryRows.length
+              ? popupState.lastBatchSummaryRows
+              : popupState.lastBatchExportRows,
+            popupState.lastBatchExportRows,
+          );
+          collapseScanInput();
+          if (dom.resultCard) {
+            dom.resultCard.hidden = true;
+          }
+          if (popupState.lastBatchExportRows.length > 0) {
+            setFileActionMode('download');
+          }
+          syncBatchDownloadButton();
+        }
+        if (msg.type === 'BATCH_ERROR') {
+          batchEndExpected = true;
+          popupState.batchUserCancelled = false;
+          sessionPort.finish();
+          setLoading(false);
+          stopQueuePoll();
+          syncBatchStopButton(false);
+          clearBatchPort();
+          void updateQueueBadge();
+          showError(msg.error || t('errorBatchFailed'));
+          collapseScanInput();
+          if (dom.resultCard) {
+            dom.resultCard.hidden = true;
+          }
+          if (popupState.lastBatchExportRows.length > 0) {
+            setFileActionMode('download');
+          }
+          syncBatchDownloadButton();
+        }
+      },
+    });
+    popupState.batchPort = sessionPort.port;
+
+    sessionPort.postBatch({
       lines,
       stripNoise: true,
       batchUseAbuse: popupState.batchUseAbuse,

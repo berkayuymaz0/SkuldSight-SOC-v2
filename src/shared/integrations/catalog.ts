@@ -107,6 +107,17 @@ export const INTEGRATION_IDS = INTEGRATION_CATALOG.map((e) => e.id) as [
   ...IntegrationId[],
 ];
 
+/** Catalog peers that use the SW API-key vault (ADR-012). */
+export const VAULT_INTEGRATION_IDS = INTEGRATION_CATALOG.filter(
+  (e) => e.capabilities.requiresApiKey,
+).map((e) => e.id) as [IntegrationId, ...IntegrationId[]];
+
+export type VaultIntegrationId = (typeof VAULT_INTEGRATION_IDS)[number];
+
+export function isVaultIntegrationId(id: string): id is VaultIntegrationId {
+  return (VAULT_INTEGRATION_IDS as readonly string[]).includes(id);
+}
+
 export function getCatalogEntry(id: string): IntegrationCatalogEntry | undefined {
   return INTEGRATION_CATALOG.find((e) => e.id === id);
 }

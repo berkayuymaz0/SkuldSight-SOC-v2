@@ -1,6 +1,6 @@
 {
   "name": "skuldsight-soc",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,7 +17,9 @@
     "lint:css": "stylelint \"public/styles/**/*.css\"",
     "fitness:chrome-core": "node scripts/fitness-chrome-core.mjs",
     "fitness:ui-flat-peers": "node scripts/fitness-ui-flat-peers.mjs",
+    "fitness:layer-imports": "node scripts/fitness-layer-imports.mjs",
     "fitness:catalog-drift": "vitest run src/services/integrations/registry.drift.test.ts",
+    "fitness": "npm run fitness:chrome-core && npm run fitness:layer-imports && npm run fitness:ui-flat-peers && npm run fitness:catalog-drift",
     "postinstall": "wxt prepare"
   },
   "dependencies": {

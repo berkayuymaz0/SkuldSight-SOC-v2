@@ -26,9 +26,13 @@ describe('integration catalog ↔ registry drift', () => {
     expect(pluginIds).toEqual(catalogIds);
   });
 
-  it('every catalog id has PEER_TO_FLAT mapper', () => {
-    for (const id of INTEGRATION_IDS) {
-      expect(PEER_TO_FLAT[id], `PEER_TO_FLAT missing ${id}`).toBeTypeOf('function');
+  it('plugin.toLegacyFields identity with PEER_TO_FLAT[id]', () => {
+    for (const plugin of getPlugins()) {
+      const flat = PEER_TO_FLAT[plugin.id];
+      expect(flat, `PEER_TO_FLAT ${plugin.id}`).toBeTypeOf('function');
+      if (plugin.toLegacyFields) {
+        expect(plugin.toLegacyFields).toBe(flat);
+      }
     }
   });
 
@@ -59,6 +63,41 @@ describe('integration catalog ↔ registry drift', () => {
       if (entry.rateLimit?.default && plugin?.rateLimit?.default) {
         expect(plugin.rateLimit.default).toEqual(entry.rateLimit.default);
       }
+    }
+  });
+
+  it('VAULT_INTEGRATION_IDS === catalog requiresApiKey and storage mapping covers them', async () => {
+    const { VAULT_INTEGRATION_IDS } = await import('@/shared/integrations/catalog');
+    const { vaultStorageIds } = await import('@/services/storage');
+    const fromCatalog = INTEGRATION_CATALOG.filter((e) => e.capabilities.requiresApiKey).map(
+      (e) => e.id,
+    );
+    expect([...VAULT_INTEGRATION_IDS].sort()).toEqual([...fromCatalog].sort());
+    expect([...vaultStorageIds()].sort()).toEqual([...fromCatalog].sort());
+  });
+
+  it('catalog ids ⊆ summary contributors (kit + UI register-all)', async () => {
+    const { getRegisteredSummaryContributors, clearSummaryContributorsForTests } = await import(
+      '@/shared/summary/contributors/registry'
+    );
+    const { ensureSummaryContributorsRegistered, resetSummaryContributorRegistrationForTests } =
+      await import('@/shared/summary/contributors/register-all');
+    clearSummaryContributorsForTests();
+    resetSummaryContributorRegistrationForTests();
+    ensureSummaryContributorsRegistered();
+    const summaryIds = new Set(getRegisteredSummaryContributors().map((c) => c.id));
+    for (const id of INTEGRATION_IDS) {
+      expect(summaryIds.has(id), `UI summary contributor missing for ${id}`).toBe(true);
+    }
+  });
+
+  it('catalog ids ⊆ summary contributors (kit wires summary)', async () => {
+    const { getRegisteredSummaryContributors } = await import(
+      '@/shared/summary/contributors/registry'
+    );
+    const summaryIds = new Set(getRegisteredSummaryContributors().map((c) => c.id));
+    for (const id of INTEGRATION_IDS) {
+      expect(summaryIds.has(id), `summary contributor missing for ${id}`).toBe(true);
     }
   });
 });

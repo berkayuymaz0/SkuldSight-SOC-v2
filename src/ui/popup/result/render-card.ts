@@ -15,6 +15,7 @@ import {
   sendToBackground,
 } from '@/ui/popup/helpers';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
+import { resolveVtDetails, resolveVtUiField } from '@/shared/scan/peer-slot-read';
 import { syncResultFooterLinks } from './peer-footer';
 import {
   canVtReanalyze,
@@ -161,7 +162,7 @@ export async function handleVtReanalyzeClick(): Promise<void> {
     }>('VT_REANALYZE', {
       iocKind: payload!.iocKind,
       ioc: payload!.ioc,
-      vtObjectId: payload!.vtObjectId || '',
+      vtObjectId: String(resolveVtUiField(payload!, 'vtObjectId') || ''),
       waitForCompletion: true,
     });
     const stillSameResult =
@@ -235,8 +236,14 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
   renderEngineThreatBlock(payload);
 
   if (dom.resultRelBlock && dom.resultRelError && dom.resultRelList) {
-    const rp = payload.relationshipPreview;
-    const rp2 = payload.relationshipPreviewSecondary;
+    const rp = resolveVtUiField<ScanResultPayload['relationshipPreview']>(
+      payload,
+      'relationshipPreview',
+    );
+    const rp2 = resolveVtUiField<ScanResultPayload['relationshipPreviewSecondary']>(
+      payload,
+      'relationshipPreviewSecondary',
+    );
     let anyRel = false;
     clearElement(dom.resultRelList);
     const pivot = (label: string) => {
@@ -307,7 +314,10 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
   }
 
   if (dom.resultSandboxBlock && dom.resultSandboxList) {
-    const sand = payload.sandboxVerdicts;
+    const sand = resolveVtUiField<ScanResultPayload['sandboxVerdicts']>(
+      payload,
+      'sandboxVerdicts',
+    );
     if (Array.isArray(sand) && sand.length > 0) {
       dom.resultSandboxDetails && (dom.resultSandboxDetails.hidden = false);
       dom.resultSandboxBlock.hidden = false;
@@ -332,7 +342,7 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
   }
 
   if (dom.resultMitreBlock && dom.resultMitreError && dom.resultMitreMeta && dom.resultMitreList) {
-    const mt = payload.mitreTechniques;
+    const mt = resolveVtUiField<ScanResultPayload['mitreTechniques']>(payload, 'mitreTechniques');
     if (mt && (mt.error || (Array.isArray(mt.ids) && mt.ids.length > 0))) {
       dom.resultMitreBlock.hidden = false;
       if (mt.error) {
@@ -367,7 +377,7 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
   }
 
   if (dom.resultDetailsEl && dom.resultDetailsBlock) {
-    const rows = payload.details;
+    const rows = resolveVtDetails(payload);
     clearElement(dom.resultDetailsEl);
     if (!Array.isArray(rows) || rows.length === 0) {
       dom.resultDetailsBlock.hidden = true;
@@ -405,14 +415,18 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
   const syncDeepOpen = (
     details: HTMLDetailsElement | null | undefined,
     blockHidden: boolean,
+    opts?: { defaultOpen?: boolean },
   ): void => {
     if (!details) {
       return;
     }
+    const wasHidden = details.hidden;
     const wasOpen = details.open;
     details.hidden = blockHidden;
     if (blockHidden) {
       details.open = false;
+    } else if (wasHidden && opts?.defaultOpen) {
+      details.open = true;
     } else {
       details.open = wasOpen;
     }
@@ -422,7 +436,9 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
   syncDeepOpen(dom.resultRelDetails, !!(dom.resultRelBlock?.hidden));
   syncDeepOpen(dom.resultMitreDetails, !!(dom.resultMitreBlock?.hidden));
   syncDeepOpen(dom.resultSandboxDetails, !!(dom.resultSandboxBlock?.hidden));
-  syncDeepOpen(dom.resultDetailsCollapsible, !!(dom.resultDetailsBlock?.hidden));
+  syncDeepOpen(dom.resultDetailsCollapsible, !!(dom.resultDetailsBlock?.hidden), {
+    defaultOpen: true,
+  });
 
   applyDominantPeerOpenPolicy(payload);
 

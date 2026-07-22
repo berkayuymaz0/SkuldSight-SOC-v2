@@ -1,5 +1,6 @@
 // AbuseIPDB summary contributor — IP only.
 
+import { peerSignals, resolveAbuseDetail } from '@/shared/scan/peer-slot-read';
 import type { TranslateFn } from '../fields';
 import type { PeerFactSlice, SummaryPayloadLike, SummarySectionDef } from '../types';
 import type { SummaryContributor } from './registry';
@@ -33,17 +34,22 @@ function peerStatus(payload: SummaryPayloadLike): string | undefined {
   return typeof s === 'string' ? s : undefined;
 }
 
-function categoryLines(abuse: SummaryPayloadLike['abuseipdb']): string[] {
+function categoryLines(abuse: Record<string, unknown> | undefined): string[] {
   const rows = abuse?.categoryBreakdown;
   if (!Array.isArray(rows) || !rows.length) return [];
   return rows
     .slice()
-    .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0))
+    .sort(
+      (a, b) =>
+        (Number((b as { count?: number }).count) || 0) -
+        (Number((a as { count?: number }).count) || 0),
+    )
     .slice(0, 6)
     .map((r) => {
-      const name = r.name ? String(r.name).trim() : '';
+      const row = r as { categoryName?: string; name?: string; count?: number };
+      const name = String(row.categoryName || row.name || '').trim();
       if (!name) return '';
-      const count = Number(r.count) || 0;
+      const count = Number(row.count) || 0;
       return count > 0 ? `${name} (${count})` : name;
     })
     .filter(Boolean);
@@ -54,12 +60,12 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
   if (status === 'disabled' || status === 'skipped') {
     return { status };
   }
-  const abuse = payload.abuseipdb;
+  const abuse = resolveAbuseDetail(payload) || (payload.abuseipdb as Record<string, unknown> | undefined);
   if (abuse?.error === 'not_configured') {
     return { status: 'disabled' };
   }
   if (status === 'error' || (abuse && abuse.ok !== true && abuse.error)) {
-    return { status: 'error', error: abuse?.error || 'abuse_error' };
+    return { status: 'error', error: String(abuse?.error || 'abuse_error') };
   }
   if (!abuse || abuse.ok !== true) {
     return { status: status || 'pending' };
@@ -72,7 +78,8 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
       lastReportedAt: abuse.lastReportedAt || '',
       categories: categoryLines(abuse),
       abuseLink: abuse.abuseLink || '',
-      threatLevelAbuse: payload.threatLevelAbuse || '',
+      threatLevelAbuse:
+        payload.threatLevelAbuse || peerSignals(payload, 'abuse')?.threatLevel || '',
     },
   };
 }

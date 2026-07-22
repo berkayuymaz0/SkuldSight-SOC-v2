@@ -27,7 +27,7 @@ detectIoc
   UI re-export: [`src/shared/integrations/peer-data.ts`](../src/shared/integrations/peer-data.ts)
 - Compose: [`src/services/scan/compose.ts`](../src/services/scan/compose.ts)
 - Legacy düz payload (history/CSV): [`src/services/scan/payload.ts`](../src/services/scan/payload.ts)
-- Fan-out: [`src/services/scan/fan-out.ts`](../src/services/scan/fan-out.ts) — streaming primary; sync Phase A/B secondary (reanalyze)
+- Fan-out: [`src/services/scan/fan-out.ts`](../src/services/scan/fan-out.ts) — streaming primary; sync Phase A/B secondary (reanalyze); peer hang = `AbortSignal` + **`Promise.race`** (`errorPeerTimeout`). Plugin `lookup` **must** honour `LookupContext.signal`.
 - Registry: [`src/services/integrations/registry.ts`](../src/services/integrations/registry.ts)
 - One-off peer API: `RUN_INTEGRATION_LOOKUP` (history enrich vb.; tarama Phase B değil)
 
@@ -58,27 +58,31 @@ src/services/integrations/<id>/
 | Mesaj | Amaç |
 |-------|------|
 | `TEST_INTEGRATION_CONNECTION` | `{ integrationId, apiKey? }` — key yoksa SW storage |
-| `SAVE_API_KEY` / `CLEAR_API_KEY` / `HAS_API_KEY` | SW-only secret vault (options/popup) |
+| `SAVE_API_KEY` / `CLEAR_API_KEY` | SW-only secret vault (**options only** — ADR-012 / MESAJLASMA) |
+| `HAS_API_KEY` | Presence-only DTO (options + popup; raw key yok) |
 | `RUN_INTEGRATION_LOOKUP` | Tek peer one-off; cevap `{ status, data: PeerLookupData }` — tarama Phase B değil |
 
 ## Yeni entegrasyon ekleme
 
-1. `_template` kopyala → `integrations/<id>/`
-2. [`catalog.ts`](../src/shared/integrations/catalog.ts) satırı (`resultCardOrder` dahil)
-3. `plugin.ts` + [`register-all.ts`](../src/services/integrations/register-all.ts)
-4. i18n EN/TR
-5. **Popup result kartı:** `registerPeerCardRenderer` — [`threat/peer-registry.ts`](../src/ui/popup/result/threat/peer-registry.ts) / [`threat/cards.ts`](../src/ui/popup/result/threat/cards.ts)  
+Agent skill (kanonik checklist): [`.cursor/skills/skuldsight-add-integration/`](../.cursor/skills/skuldsight-add-integration/) (`SKILL.md` + `touch-list.md` + `patterns.md`).
+
+1. `_template` iskelet + **patterns/abuse/usom** kopyala → `integrations/<id>/` (`registerIntegrationKit`; meta = `getCatalogEntry(id)!`)
+2. [`catalog.ts`](../src/shared/integrations/catalog.ts) satırı — `retry` zorunlu; opsiyonel `httpTimeoutMs` (set ise client’ta `integrationRequest({ timeoutMs })`); `resultCardOrder` dahil
+3. [`register-all.ts`](../src/services/integrations/register-all.ts) + [`peer-to-flat.ts`](../src/shared/scan/peer-to-flat.ts) (`PEER_TO_FLAT`)
+4. Key’li ise: vault `VAULT_INTEGRATION_IDS` ← catalog `requiresApiKey` + `API_KEY_STORAGE` mapping + Options api-keys (ADR-012); Options HTML hâlâ elle
+5. i18n EN/TR
+6. **Options** (`optionsTabId`): HTML panel + [`mount-bindings.ts`](../src/ui/options/mount-bindings.ts) enable/rate-save (+ key form) — load otomatik ≠ save otomatik
+7. **Popup result kartı:** `registerPeerUiKit` — [`threat/peer-ui-kit.ts`](../src/ui/popup/result/threat/peer-ui-kit.ts) (iç API: `registerPeerCardRenderer` / [`threat/peer-registry.ts`](../src/ui/popup/result/threat/peer-registry.ts) / [`threat/cards.ts`](../src/ui/popup/result/threat/cards.ts))  
    - `chipSummary` / `chipLevel` / `isHostile` (provenance rail)
    - `render(payload)` body (shell dinamik; HTML’e `<details>` eklenmez)
-6. **Copy summary contributor:** `registerSummaryContributor` — [`shared/summary/contributors/`](../src/shared/summary/contributors/) + [`register-all.ts`](../src/shared/summary/contributors/register-all.ts)  
+8. **Copy summary contributor:** `registerSummaryContributor` — [`shared/summary/contributors/`](../src/shared/summary/contributors/) + [`register-all.ts`](../src/shared/summary/contributors/register-all.ts)  
    - `applies(kind)` + `sections[]` (`defaultOn` triage/report)  
    - `contribute(payload) → PeerFactSlice` (önemli sinyaller; `disabled`/`skipped` → satır yok; `error` → triage’de tek uyarı)  
    - `renderSection(sectionId, slice, t)`  
    - i18n: `optCopySection…` + `summary…` satır anahtarları  
    - Birim test: contribute + renderSection (mock slice)
-7. (opsiyonel) Options panel
 
-**Dokunulmaz (ideal):** fan-out döngüsü, protocol generic mesajlar, compose, wxt origins.
+**Dokunulmaz (ideal):** fan-out / compose; `wxt.config.ts` + `configs.ts` catalog’dan türetilir (elle origin/retry ekleme); yeni mesaj **tipi** yok (`TEST_*` / `RUN_*` generic). Vault enum key’li peer’da istisna.
 
 ## Kullanıcı enable
 

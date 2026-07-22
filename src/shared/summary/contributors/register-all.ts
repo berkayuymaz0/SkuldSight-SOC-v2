@@ -1,4 +1,5 @@
-// Tüm summary contributor kayıtları.
+// Summary contributor kayıtları — Chrome-free path (UI/content without services).
+// SW also registers the same contributors via `registerIntegrationKit({ summary })`.
 
 import { abuseSummaryContributor } from './abuse';
 import { registerSummaryContributor, getRegisteredSummaryContributors } from './registry';
