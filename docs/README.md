@@ -24,7 +24,9 @@ Yeni gelen geliştirici için önerilen okuma sırası:
 | [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md) | VT/Abuse plugin deseni, yeni provider ekleme |
 | [GUVENLIK.md](./GUVENLIK.md) | CSP, trust boundary, smoke test checklist |
 | [KATKI.md](./KATKI.md) | PR öncesi kontrol listesi, kod kuralları |
-| [MODUL_SINIRLARI.md](./MODUL_SINIRLARI.md) | Import kuralları, modül sahipliği, paralel çalışma |
+| [MODUL_SINIRLARI.md](./MODUL_SINIRLARI.md) | Import kuralları, modül sahipliği, fitness (`npm run fitness`) |
+| [MULTI_AGENT_CODE_REVIEW.md](./MULTI_AGENT_CODE_REVIEW.md) | 16 agent Inspect-then-Plan code review orkestrasyonu |
+| [adr/](./adr/) | Mimari karar kayıtları (presentation-first, streaming, SW-only vault, …) |
 
 ## Rol bazlı yönlendirme
 
@@ -50,7 +52,8 @@ Yeni gelen geliştirici için önerilen okuma sırası:
 
 ### Entegrasyon / threat intel geliştiricisi
 
-- [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md) — `_template/` plugin deseni
+- [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md) — `_template/` plugin deseni + `registerIntegrationKit` / `registerPeerUiKit`
+- Skill: [`.cursor/skills/skuldsight-add-integration/`](../.cursor/skills/skuldsight-add-integration/)
 - [DEPOLAMA.md](./DEPOLAMA.md) — Rate limit yapılandırması
 - [GUVENLIK.md](./GUVENLIK.md) — CSP `connect-src` güncellemesi
 
@@ -58,7 +61,19 @@ Yeni gelen geliştirici için önerilen okuma sırası:
 
 - [GUVENLIK.md](./GUVENLIK.md) — Pre-release ve smoke test checklist
 - [GELISTIRME.md](./GELISTIRME.md) — `npm run zip` ile paketleme
+- [MULTI_AGENT_CODE_REVIEW.md](./MULTI_AGENT_CODE_REVIEW.md) — yayın öncesi 16 agent review
+
+## Fitness & CI
+
+PR / `main` CI `npm run fitness` çalıştırır (ripgrep `rg` gerekir). Detay: [MODUL_SINIRLARI.md — Fitness](./MODUL_SINIRLARI.md#fitness-ci).
+
+| Komut | Amaç |
+|-------|------|
+| `fitness:chrome-core` | `src/core` Chrome-free |
+| `fitness:layer-imports` | Yasak katman import’ları |
+| `fitness:ui-flat-peers` | UI flat peer alan ratchet |
+| `fitness:catalog-drift` | Catalog ↔ registry ↔ PEER_TO_FLAT |
 
 ## Kök README
 
-Proje kökündeki [README.md](../README.md) İngilizce ürün sayfasıdır (özellikler, kurulum, yapılandırma); bu `docs/` klasörü ise Türkçe yazılım ekibi referansıdır.
+Proje kökündeki [README.md](../README.md) İngilizce ürün sayfasıdır (özellikler, kurulum, yapılandırma); bu `docs/` klasörü ise Türkçe yazılım ekibi referansıdır. Tek paket yükseltme notları (2.0.1 → 2.1.2) ekip bilgilendirmesinde / release açıklamasında tutulur.

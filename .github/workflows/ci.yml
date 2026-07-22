@@ -18,6 +18,9 @@ jobs:
 
       - run: npm ci
 
+      # Fitness scripts use ripgrep (`rg`) via spawnSync (no shell).
+      - run: sudo apt-get update && sudo apt-get install -y ripgrep
+
       - run: npm test
       - run: npm run test:coverage
       - run: npm run typecheck

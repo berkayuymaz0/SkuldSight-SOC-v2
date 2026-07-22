@@ -46,7 +46,7 @@ Architectural fences run in CI via `npm run fitness`:
 | Script | Kural |
 |--------|--------|
 | `fitness:chrome-core` | `src/core` içinde `chrome.` / `browser.` yok |
-| `fitness:layer-imports` | Yasak katman import’ları ([yukarıdaki tablo](#import-kuralları)); geçici allowlist: `scripts/fitness-layer-imports.allowlist` |
+| `fitness:layer-imports` | Yasak katman import’ları ([yukarıdaki tablo](#import-kuralları) ile hizalı alt küme + eslint); `rg` + `spawnSync` (shell yok); geçici allowlist: `scripts/fitness-layer-imports.allowlist` |
 | `fitness:ui-flat-peers` | UI flat peer alan kullanımı — baseline ratchet (`scripts/fitness-ui-flat-peers-baseline.json`) |
 | `fitness:catalog-drift` | Catalog ↔ registry ↔ PEER_TO_FLAT drift testi |
 

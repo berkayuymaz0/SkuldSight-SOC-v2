@@ -40,11 +40,13 @@ Scan IPs, domains, URLs and file hashes via VirusTotal and AbuseIPDB, run batch 
 
 Look up any **IP, domain, URL, or file hash** from the popup or side panel and get the full picture in a single result card: reputation score, per-engine VirusTotal detections, and network intel (ASN, owner, country, last analysis).
 
+- **Progressive (streaming) scan** — sync peers paint first; async peers (e.g. USOM address) update the card when ready.
 - **VirusTotal API v3** engine breakdown — malicious / suspicious / undetected / clean.
 - **AbuseIPDB enrichment** for IPs — confidence score, report counts, last-reported time.
-- **Heimdall** composite verdict — SkuldSight's scoring layer on top of VT/Abuse threat levels.
+- **USOM malicious-address** peer on the same result card (async phase).
+- **Heimdall** composite verdict — SkuldSight's scoring layer on top of peer threat levels.
 - **Reanalyze** straight from the card to force a fresh VirusTotal run.
-- One-click **Copy summary** for ticket-ready notes.
+- One-click **Copy summary** — peer contributor sections (VT / Abuse / USOM) with triage & report profiles in Options.
 
 ### Triage a whole batch at once
 
@@ -136,9 +138,9 @@ Open **Settings** and add your API keys:
 | AbuseIPDB API | No | IP enrichment only |
 
 > [!IMPORTANT]
-> Keys are stored in `chrome.storage.local` only (14-day TTL) and are never logged or transmitted anywhere except VirusTotal / AbuseIPDB. Private/reserved IPs are blocked before any outbound request. Rotate keys periodically — expired keys are cleared automatically.
+> API keys live in a **service-worker-only vault** (ADR-012): Options shows presence only; content scripts never see secrets. Keys stay in `chrome.storage.local` (14-day TTL) and are sent only to the matching provider. Private/reserved IPs are blocked before any outbound request. Rotate keys periodically — expired keys are cleared automatically.
 
-Rate limits are configurable under **Options → General → Behavior → Rate limits**. Defaults: VirusTotal enabled at 16s interval; AbuseIPDB disabled (5s interval when enabled).
+Per-integration rate limits are under each Options integration tab (catalog defaults). Global scan queue settings live under Behavior.
 
 ---
 
@@ -370,6 +372,7 @@ API keys are read only in the background service worker and never exposed to con
 | `npm run zip` | Packaged `.zip` for Chrome Web Store |
 | `npm test` | Vitest unit tests |
 | `npm run typecheck` | `tsc --noEmit` |
+| `npm run fitness` | Architecture fences (needs [ripgrep](https://github.com/BurntSushi/ripgrep) / `rg` on `PATH`) |
 
 Full setup, dev config, testing, and release workflow: [`docs/GELISTIRME.md`](docs/GELISTIRME.md) (see [Dev yapılandırması](docs/GELISTIRME.md#dev-yapılandırması)).
 
@@ -388,3 +391,5 @@ Engineering reference (Turkish): [`docs/README.md`](docs/README.md)
 | [docs/ENTEGRASYONLAR.md](./docs/ENTEGRASYONLAR.md) | Threat intel integrations |
 | [docs/GUVENLIK.md](./docs/GUVENLIK.md) | Security checklist |
 | [docs/KATKI.md](./docs/KATKI.md) | Contributing guide |
+| [docs/MODUL_SINIRLARI.md](./docs/MODUL_SINIRLARI.md) | Layer import rules + fitness |
+| [docs/MULTI_AGENT_CODE_REVIEW.md](./docs/MULTI_AGENT_CODE_REVIEW.md) | 16-agent Inspect-then-Plan review |

@@ -30,8 +30,9 @@ npm ci
 | `npm run lint` | ESLint (`src/`) |
 | `npm run lint:css` | Stylelint (`public/styles/`) |
 | `npm run sync:html` | `popup/index.html` → `sidepanel.html` senkronu |
+| `npm run fitness` | Mimari fence’ler (`chrome-core`, `layer-imports`, `ui-flat-peers`, `catalog-drift`) |
 
-Kaynak: [`package.json`](../package.json)
+`npm run fitness` alt script’leri **ripgrep** (`rg`) kullanır — macOS: `brew install ripgrep`; CI: `apt` ile kurulur. Kaynak: [`package.json`](../package.json) · kurallar: [MODUL_SINIRLARI.md](./MODUL_SINIRLARI.md#fitness-ci).
 
 ## Chrome'a yükleme
 

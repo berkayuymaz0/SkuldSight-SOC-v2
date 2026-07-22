@@ -1,17 +1,27 @@
 #!/usr/bin/env node
 // Fail if chrome./browser. APIs appear under src/core (Chrome-free fitness).
 
-import { execSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 
-try {
-  const out = execSync(
-    `rg -n "chrome\\.|browser\\.|from ['\\"]chrome" src/core || true`,
-    { encoding: 'utf8', shell: '/bin/zsh' },
-  );
-  const hits = out
+function runRg(args) {
+  const result = spawnSync('rg', args, { encoding: 'utf8' });
+  if (result.error) {
+    console.error(result.error);
+    process.exit(1);
+  }
+  // rg exits 1 when there are no matches — that is success for this check.
+  if (result.status !== 0 && result.status !== 1) {
+    console.error(result.stderr || `rg exited ${result.status}`);
+    process.exit(1);
+  }
+  return (result.stdout || '')
     .trim()
     .split('\n')
     .filter((line) => line.length > 0);
+}
+
+try {
+  const hits = runRg(['-n', String.raw`chrome\.|browser\.|from ['"]chrome`, 'src/core']);
   if (hits.length > 0) {
     console.error('fitness:chrome-core FAILED — chrome/browser usage in src/core:\n');
     console.error(hits.join('\n'));

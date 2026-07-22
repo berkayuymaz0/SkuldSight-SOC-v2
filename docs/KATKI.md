@@ -29,10 +29,11 @@ npm run test:coverage
 npm run typecheck
 npm run lint
 npm run lint:css
+npm run fitness
 npm run build
 ```
 
-Güvenlik değişikliklerinde [GUVENLIK.md](./GUVENLIK.md) smoke test checklist'ini manuel uygulayın.
+`fitness` için yerel `rg` (ripgrep) gerekir. Güvenlik değişikliklerinde [GUVENLIK.md](./GUVENLIK.md) smoke test checklist'ini manuel uygulayın. Büyük değişikliklerde [MULTI_AGENT_CODE_REVIEW.md](./MULTI_AGENT_CODE_REVIEW.md) / skill `skuldsight-multi-agent-review` önerilir.
 
 ## Değişiklik türüne göre checklist
 

@@ -3,9 +3,11 @@
  * Fail on forbidden cross-layer imports (docs/MODUL_SINIRLARI.md).
  * Temporary allowlist: scripts/fitness-layer-imports.allowlist (exact "file:line:..." prefixes optional;
  * lines matching allowlisted path substrings are ignored).
+ *
+ * Portable: uses `rg` via spawnSync (no shell). CI must have ripgrep installed.
  */
 
-import { execSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,35 +15,39 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ALLOWLIST_PATH = join(__dirname, 'fitness-layer-imports.allowlist');
 
-/** @type {{ name: string; cmd: string }[]} */
+/** @type {{ name: string; args: string[] }[]} */
 const CHECKS = [
   {
     name: 'ui|content ↛ services|background',
-    cmd: `rg -n "from ['\\"]@/(services|background)" src/ui src/content || true`,
+    args: ['-n', String.raw`from ['"]@/(services|background)`, 'src/ui', 'src/content'],
   },
   {
     name: 'core ↛ ui|services|background',
-    cmd: `rg -n "from ['\\"]@/(ui|services|background)" src/core || true`,
+    args: ['-n', String.raw`from ['"]@/(ui|services|background)`, 'src/core'],
   },
   {
     name: 'shared ↛ messaging|services|ui',
-    cmd: `rg -n "from ['\\"]@/(messaging|services|ui)" src/shared || true`,
+    args: ['-n', String.raw`from ['"]@/(messaging|services|ui)`, 'src/shared'],
   },
   {
     name: 'messaging ↛ services|ui',
-    cmd: `rg -n "from ['\\"]@/(services|ui)" src/messaging || true`,
+    args: ['-n', String.raw`from ['"]@/(services|ui)`, 'src/messaging'],
   },
   {
     name: 'services ↛ ui|content',
-    cmd: `rg -n "from ['\\"]@/(ui|content)" src/services || true`,
+    args: ['-n', String.raw`from ['"]@/(ui|content)`, 'src/services'],
   },
   {
     name: 'content ↛ messaging',
-    cmd: `rg -n "from ['\\"]@/messaging" src/content || true`,
+    args: ['-n', String.raw`from ['"]@/messaging`, 'src/content'],
   },
   {
     name: 'ui ↛ direct history storageSet',
-    cmd: `rg -n "storageSet\\([^)]*(vtRecentHistory|vtBatchHistory|RECENT_HISTORY_KEY|BATCH_HISTORY_KEY)" src/ui || true`,
+    args: [
+      '-n',
+      String.raw`storageSet\([^)]*(vtRecentHistory|vtBatchHistory|RECENT_HISTORY_KEY|BATCH_HISTORY_KEY)`,
+      'src/ui',
+    ],
   },
 ];
 
@@ -57,9 +63,18 @@ function isAllowlisted(line, allowlist) {
   return allowlist.some((entry) => line.includes(entry));
 }
 
-function runRg(cmd) {
-  const out = execSync(cmd, { encoding: 'utf8', shell: '/bin/zsh' });
-  return out
+function runRg(args) {
+  const result = spawnSync('rg', args, { encoding: 'utf8' });
+  if (result.error) {
+    console.error(result.error);
+    process.exit(1);
+  }
+  // rg exits 1 when there are no matches — OK for fitness (zero hits = pass).
+  if (result.status !== 0 && result.status !== 1) {
+    console.error(result.stderr || `rg exited ${result.status}`);
+    process.exit(1);
+  }
+  return (result.stdout || '')
     .trim()
     .split('\n')
     .filter((line) => line.length > 0);
@@ -69,7 +84,7 @@ let failed = false;
 const allowlist = loadAllowlist();
 
 for (const check of CHECKS) {
-  const hits = runRg(check.cmd).filter((line) => !isAllowlisted(line, allowlist));
+  const hits = runRg(check.args).filter((line) => !isAllowlisted(line, allowlist));
   if (hits.length > 0) {
     failed = true;
     console.error(`fitness:layer-imports FAILED — ${check.name}:\n`);

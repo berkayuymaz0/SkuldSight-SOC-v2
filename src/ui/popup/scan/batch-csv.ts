@@ -87,7 +87,7 @@ export function escapeCsvField(val: unknown): string {
 // Tarama sonucundan AbuseIPDB ve VT tehdit alanlarını CSV satırı için hazırlar.
 
 export function abuseCsvFields(msg: ScanResultPayload) {
-  const abuse = resolveAbuseDetail(msg) || msg.abuseipdb;
+  const abuse = resolveAbuseDetail(msg);
   const top =
     abuse && abuse.ok === true && Array.isArray(abuse.categoryBreakdown)
       ? (abuse.categoryBreakdown as Array<{ categoryId?: number; categoryName?: string }>)[0]
