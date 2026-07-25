@@ -799,6 +799,24 @@
   color: #f87171;
 }
 
+.result-abuse-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.result-abuse-spinner {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 2px solid rgba(148, 163, 184, 0.3);
+  border-top-color: var(--accent, #f97316);
+  animation: usom-spin 0.75s linear infinite;
+}
+
 .result-card-body {
   max-height: min(58vh, 480px);
   min-height: 0;

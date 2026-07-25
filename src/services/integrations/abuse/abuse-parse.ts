@@ -72,6 +72,7 @@ export interface AbuseLookupFailure {
   ok: false;
   error: string;
   errorKey?: string;
+  errorVars?: Record<string, string | number>;
   abuseStatus?: number | null;
 }
 

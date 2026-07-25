@@ -32,6 +32,59 @@ describe('peer-slot-read', () => {
     expect(resolveVtStats({ stats: { malicious: 2 } })?.malicious).toBe(2);
   });
 
+  it('ignores stale flat usom/abuse while peer slot is pending', () => {
+    expect(
+      resolveUsomDetail({
+        usom: { ok: false, errorKey: 'errorPeerTimeout', error: 'Peer lookup timed out' },
+        peerSlots: { usom: { status: 'pending' } },
+        pendingPeers: ['usom'],
+      }),
+    ).toBeUndefined();
+    expect(
+      resolveAbuseDetail({
+        abuseipdb: { ok: false, errorKey: 'errorPeerTimeout' },
+        peerSlots: { abuse: { status: 'pending' } },
+        pendingPeers: ['abuse'],
+      }),
+    ).toBeUndefined();
+  });
+
+  it('ignores stale flat usom when listed only in pendingPeers', () => {
+    expect(
+      resolveUsomDetail({
+        usom: { ok: false, errorKey: 'errorPeerTimeout' },
+        pendingPeers: ['usom'],
+      }),
+    ).toBeUndefined();
+  });
+
+  it('ignores stale flat abuse via isPeerPending (pendingPeers only)', () => {
+    expect(
+      resolveAbuseDetail({
+        abuseipdb: { ok: false, errorKey: 'errorPeerTimeout' },
+        pendingPeers: ['abuse'],
+      }),
+    ).toBeUndefined();
+  });
+
+  it('ignores flat usom while asyncPeersPending legacy flag is set', () => {
+    expect(
+      resolveUsomDetail({
+        usom: { ok: false, errorKey: 'errorPeerTimeout' },
+        asyncPeersPending: true,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('ignores flat abuse while asyncPeersPending legacy flag is set', () => {
+    expect(
+      resolveAbuseDetail({
+        abuseipdb: { ok: false, errorKey: 'errorPeerTimeout' },
+        asyncPeersPending: true,
+      }),
+    ).toBeUndefined();
+  });
+
   it('reads presentation.cards when peerSlots absent', () => {
     const payload = {
       presentation: {
@@ -82,6 +135,25 @@ describe('peer-slot-read', () => {
     expect(resolveVtUiField<{ subtitle?: string }>(payload, 'hero')?.subtitle).toBe('Cloudflare');
     expect(resolveVtUiField<string>(payload, 'permalink')).toContain('virustotal.com');
     expect(payload).not.toHaveProperty('details');
+  });
+
+  it('merges slot errorKey/errorVars onto detail bag when detail omits them', () => {
+    expect(
+      resolveUsomDetail({
+        peerSlots: {
+          usom: {
+            status: 'error',
+            errorKey: 'errorPeerTimeout',
+            errorVars: { seconds: 45 },
+            detail: { usom: { ok: false, listed: false, error: 'Peer lookup timed out' } },
+          },
+        },
+      }),
+    ).toMatchObject({
+      ok: false,
+      errorKey: 'errorPeerTimeout',
+      errorVars: { seconds: 45 },
+    });
   });
 
   it('falls back to flat vt details when slots absent', () => {

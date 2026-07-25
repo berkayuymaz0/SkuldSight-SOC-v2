@@ -18,7 +18,7 @@ export interface ScanResult {
   byIntegration: Record<string, IntegrationLookupResult>;
   error?: string;
   errorKey?: string;
-  errorVars?: Record<string, string>;
+  errorVars?: Record<string, string | number>;
 }
 
 /** Partial success: herhangi bir peer status===ok ise tarama başarılı sayılır. */

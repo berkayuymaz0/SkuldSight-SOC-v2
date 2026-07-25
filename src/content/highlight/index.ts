@@ -16,6 +16,7 @@ export {
   removeMarksForTextNode,
   removeStaleMarksForTextNode,
   hasMarkForRange,
+  hasAnyMarkForTextNode,
   canAcceptMoreMarksNow,
   clearAllMarks,
   resetAllMarkStatesToPending,

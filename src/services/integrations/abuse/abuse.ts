@@ -2,7 +2,7 @@
 
 import { assertPublicRoutableIp } from '@/core/ioc/detect';
 import { integrationRequest } from '@/services/integrations/http';
-import { isLookupTimeoutError } from '@/core/integrations/provider-error';
+import { isLookupTimeoutError, toLookupError } from '@/core/integrations/provider-error';
 import { getStoredApiKeyState } from '@/services/storage';
 import { presetToAbuseFlags } from '@/shared/presets';
 import type { AbuseFlags } from '@/shared/presets';
@@ -12,7 +12,6 @@ import {
   buildAbuseCategorySummary,
   classifyAbuseHttpError,
   type AbuseEnrichmentResult,
-  type AbuseLookupResult,
   type AbuseLookupSuccess,
 } from './abuse-parse';
 
@@ -204,23 +203,24 @@ export async function enrichAbuseForIp(
       opts.signal,
     );
   } catch (e) {
+    const asPeerTimeout = () => {
+      const mapped = toLookupError(e, 'Peer lookup timed out');
+      return {
+        ok: false as const,
+        error: mapped.error,
+        errorKey: mapped.errorKey ?? 'errorPeerTimeout',
+        ...(mapped.errorVars ? { errorVars: mapped.errorVars } : {}),
+      };
+    };
     if ((e as Error)?.name === 'AbortError' || opts.signal?.aborted) {
       // AbortSignal.timeout uses AbortError — map to peer timeout for UI
       if (isLookupTimeoutError(e) && !opts.signal?.aborted) {
-        return {
-          ok: false,
-          error: 'Peer lookup timed out',
-          errorKey: 'errorPeerTimeout',
-        };
+        return asPeerTimeout();
       }
       throw e;
     }
     if (isLookupTimeoutError(e)) {
-      return {
-        ok: false,
-        error: 'Peer lookup timed out',
-        errorKey: 'errorPeerTimeout',
-      };
+      return asPeerTimeout();
     }
     const err = e as AbuseHttpError;
     return {

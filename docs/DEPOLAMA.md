@@ -39,10 +39,13 @@ UI katmanı `@/services/storage` import etmemelidir ([MODUL_SINIRLARI.md](./MODU
 ### TTL (Time To Live)
 
 - Sabit: `API_KEY_TTL_MS` = **14 gün** (`src/shared/core.ts`)
-- **Tek temizleme sahibi:** `src/services/storage.ts` — `getApiKeys()` / `clearStoredKey()`
+- **Tek secret wipe sahibi:** `src/services/storage.ts` — `getStoredApiKeyState()` / `getApiKeys()`
 - `isApiKeyExpired(savedAt)` ile kontrol edilir
-- UI (popup/options) süresi dolmuş anahtarı forma yazmaz / missing gibi gösterir; storage wipe yapmaz
-- VT/Abuse istemcileri TTL clear için `getApiKeys()` çağırır (yerel wipe yok)
+- **TTL:** key (+ VT handle) silinir; **`savedAt` korunur** → boş key + geçmiş `savedAt` = durable `expired` marker (`HAS_API_KEY.expired`)
+- **`clearStoredKey`:** yalnızca `CLEAR_API_KEY` / boş `SAVE_API_KEY` (explicit clear → `savedAt = 0`)
+- **Legacy:** key var, `savedAt` yok/≤0 → one-time `savedAt = Date.now()`
+- UI (popup/options) süresi dolmuş anahtarı forma yazmaz; popup `errorVtKeyExpired`, Options `optStatusKeyExpired`
+- VT/Abuse istemcileri TTL wipe için `getStoredApiKeyState` / `getApiKeys()` çağırır (yerel wipe yok)
 
 **Güvenlik:** API key'ler content script'e gönderilmez. Content yalnızca `getContentSettings()` ile UI tercihlerini alır. HTTP header'lara ekleme yalnızca service worker'da yapılır. **SW-only vault (ADR-012 Accepted):** trusted UI raw `storageGet(vtApiKey|…)` yapmaz; persist/presence `SAVE_API_KEY` / `CLEAR_API_KEY` / `HAS_API_KEY` mesajları ile SW üzerinden yapılır. Ayrıntı: [ADR-012](./adr/012-sw-only-secrets.md), [GUVENLIK.md](./GUVENLIK.md).
 
@@ -86,7 +89,7 @@ API key içermez; content script'e gönderilmez.
 | Anahtar | Açıklama |
 |---------|----------|
 | `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `general` / `copy-summary` / `page-badges` / `news-sources` / `data`) |
-| `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse`) |
+| `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse` / `usom`) |
 | `vtOptionsSetupDismissed` | Kurulum checklist banner'ı kapatıldı mı |
 
 Sekme konumu ayrıca URL hash ile paylaşılabilir (`#integrations/vt`, `#copy-summary`, `#page-badges`, `#general`, `#news-sources`, …). Kaynak: `src/ui/options/tabs.ts`.
@@ -119,9 +122,9 @@ Defaults: `defaultRateLimitsFromCatalog()` (`src/shared/integrations/catalog.ts`
 
 ```typescript
 {
-  vt:   { enabled: true,  intervalMs: /* catalog */, intervalCap: 1 },
-  abuse:{ enabled: true,  intervalMs: /* catalog */, intervalCap: 1 },
-  usom: { enabled: true,  intervalMs: 3000,          intervalCap: 1 },
+  vt:   { enabled: true,  intervalMs: 16000, intervalCap: 1 },
+  abuse:{ enabled: false, intervalMs: 5000,  intervalCap: 1 },
+  usom: { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
 }
 ```
 
@@ -129,10 +132,14 @@ Kullanıcı aralığı clamp: `clampIntervalMs()` → **1–60 saniye** (peer ba
 
 ## Geçmiş (history)
 
-| Anahtar | İçerik |
-|---------|--------|
-| `vtRecentHistory` | Tekil tarama kayıtları (IoC, timestamp, payload özeti) |
-| `vtBatchHistory` | Batch özet kayıtları (`batchSummarySchema`) |
+| Anahtar | İçerik | Prune limiti |
+|---------|--------|--------------|
+| `vtRecentHistory` | Tekil tarama kayıtları (IoC, timestamp, payload özeti) | **max 50** (`MAX_RECENT_ENTRIES`, `services/analytics.ts`) — insertion order, en yeni önce |
+| `vtBatchHistory` | Batch özet kayıtları (`batchSummarySchema`) | **max 5** (`MAX_BATCH_HISTORY_ENTRIES`, `services/analytics.ts`); batch `csv` max **100_000** karakter, `csvFileName` max **240** (`MAX_BATCH_HISTORY_CSV_CHARS` / `normalizeBatchSummary`) |
+
+Her yazımda liste `slice(0, MAX_*)` ile kırpılır; aynı `id`/`ioc` varsa önce dedupe edilir (bkz. `appendBatchHistoryAndRecent`, `persistSingleScanSuccess`).
+
+**Recent History v2 (ADR-010):** Kayıt hem flat liste alanlarını hem `presentation.cards` tutar. Zengin VT alanları (hero/details/engineBreakdown/ilişki vb.) **yalnız flat**'te saklanır; presentation VT `detail` hafif stub (stats / threatLevel / permalink) — `chrome.storage.local` kota için çift yazım yok. Wire sparse ise flat, **ham** VT presentation detail'den seed edilir (`seedPayloadFromVtPresentation`); saklanan presentation VT detail sonra stub'lanır. Abuse/USOM detail özet + hata `errorKey`/`errorVars`. Eski stub kayıtlar Recent'ten açılınca eksik kalır — IoC'yi yeniden tara.
 
 Temizleme: `CLEAR_HISTORY_SECTION` mesajı (`section: 'batch' | 'general'`).
 
@@ -150,13 +157,13 @@ Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden yönetilir
 
 | Veri | Anahtar / konum | TTL / limit | Temizleyen |
 |------|-----------------|-------------|------------|
-| VT / Abuse API key | `vtApiKey` + `*SavedAt`, `abuseipdbApiKey` + `*SavedAt` | **14 gün** (`API_KEY_TTL_MS`) | `services/storage` → `getApiKeys` / `clearStoredKey` |
+| VT / Abuse API key | `vtApiKey` + `*SavedAt`, `abuseipdbApiKey` + `*SavedAt` | **14 gün** (`API_KEY_TTL_MS`); TTL wipe secret’ı siler, `savedAt` marker bırakır | `getStoredApiKeyState` / `getApiKeys` (TTL); `clearStoredKey` (explicit clear) |
 | News RSS+USOM cache | `vtNewsCache` / `vtNewsFetchedAt` | **10 dk** (`NEWS_CACHE_TTL_MS`) | `services/feeds/rss` (stale → refetch) |
 | News okundu map | `vtNewsReadMap` | TTL yok; **max 500** (insertion order) | Popup `pruneNewsReadMap` (load + save) |
 | Scan sonucu cache | in-memory `scan-cache` | **5 dk** (`SCAN_CACHE_TTL_MS`) | `services/scan/scan-cache` |
 | Popup VT status cache | in-memory `vt-status-cache` | **5 dk** (`VT_STATUS_CACHE_TTL_MS`) | Popup invalidate / TTL |
 | Context scan sonucu | `vtContextScanResult` | tek seferlik consume | Popup mount / clear |
-| History | `vtRecentHistory` / `vtBatchHistory` | kullanıcı silene kadar | `CLEAR_HISTORY_SECTION` |
+| History | `vtRecentHistory` / `vtBatchHistory` | max **50** / max **5** (+ CSV **100_000**); ayrıca kullanıcı silme | analytics slice + `CLEAR_HISTORY_SECTION` |
 
 ## Storage access level
 

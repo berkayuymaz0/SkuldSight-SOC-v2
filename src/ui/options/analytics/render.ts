@@ -90,7 +90,8 @@ export function refreshAnalytics(force?: boolean): void {
       };
       renderAnalytics(data[ANALYTICS_KEY], data.vtBatchHistory, force === true);
     })
-    .catch(() => {
+    .catch((err) => {
+      console.error('[SkuldSight:options:analyticsRefresh]', err);
       showToast(chromeErrorMessage(t('toastErrAnalyticsRefresh')));
     })
     .finally(() => {

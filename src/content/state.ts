@@ -12,6 +12,8 @@ export type { IocMarkState } from '@/content/highlight/registry';
 export interface AbusePanelData {
   ok?: boolean;
   error?: string;
+  errorKey?: string;
+  errorVars?: Record<string, string | number>;
   score?: number;
   totalReports?: number;
   categoryBreakdown?: Array<{
@@ -27,6 +29,8 @@ export interface UsomPanelData {
   listed?: boolean;
   applicable?: boolean;
   error?: string;
+  errorKey?: string;
+  errorVars?: Record<string, string | number>;
 }
 
 export interface ContentScanResult extends SummaryPayload {
@@ -41,10 +45,18 @@ export interface ContentScanResult extends SummaryPayload {
   analysisFreshness?: { days?: number | null };
   pendingPeers?: string[];
   asyncPeersPending?: boolean;
+  asyncPeersFailed?: boolean;
   presentation?: ScanPresentationView;
   peerSlots?: Record<
     string,
-    { status?: string; signals?: unknown; detail?: unknown; error?: string; errorKey?: string }
+    {
+      status?: string;
+      signals?: unknown;
+      detail?: unknown;
+      error?: string;
+      errorKey?: string;
+      errorVars?: Record<string, string | number>;
+    }
   >;
 }
 
@@ -58,6 +70,9 @@ export const MAX_MARKS = 600;
 export const MAX_TEXT_NODES_PER_FLUSH = 400;
 // Upper bound for mutation roots processed per flush.
 export const MAX_MUTATION_ROOTS_PER_FLUSH = 60;
+// Upper bound for pendingMutationRoots backlog before falling back to a full viewport pass
+// (guards against unbounded growth on pages that dump many nodes between flushes).
+export const MAX_PENDING_MUTATION_ROOTS = 500;
 export const INLINE_SCAN_CACHE_MAX = 50;
 // Debounce for mutation-driven domain scans.
 export const DOMAIN_SCAN_DEBOUNCE_MS = 120;
@@ -89,6 +104,11 @@ export const cs = {
   inlineScanGeneration: 0,
   inlineScanPort: null as chrome.runtime.Port | null,
   domainPanel: null as HTMLDivElement | null,
+  /**
+   * IoC mark whose Range anchors the open panel across scroll.
+   * Prefer this over a hover-chip element (chip is hidden on scroll → 0×0 rect).
+   */
+  panelAnchorMark: null as IocMark | null,
   iocMarks: [] as IocMark[],
   hoverChip: null as HTMLButtonElement | null,
   hoverChipMark: null as IocMark | null,

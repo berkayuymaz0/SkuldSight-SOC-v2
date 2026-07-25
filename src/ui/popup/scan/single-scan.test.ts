@@ -1,0 +1,80 @@
+/**
+ * @vitest-environment happy-dom
+ */
+// Escape / collapse must cancel an active batch (Stop visible) before dismissing UI.
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./port-client', async () => {
+  const actual = await vi.importActual<typeof import('./port-client')>('./port-client');
+  return {
+    ...actual,
+    stopBatchScan: vi.fn(),
+    runBatchScan: vi.fn(),
+    runSingleScan: vi.fn(),
+  };
+});
+
+vi.mock('@/ui/popup/result', () => ({
+  dismissScanResultView: vi.fn(),
+  stopQueuePoll: vi.fn(),
+}));
+
+vi.mock('./file-input', () => ({
+  setFileActionMode: vi.fn(),
+  validateBatchLines: vi.fn(() => ({ ok: true })),
+}));
+
+vi.mock('@/ui/popup/helpers', () => ({
+  setScanInputExpanded: vi.fn(),
+  showError: vi.fn(),
+}));
+
+vi.mock('./scan-lifecycle', () => ({
+  cancelInFlightScans: vi.fn(),
+}));
+
+import { dom } from '@/ui/popup/state';
+import { dismissScanResultView } from '@/ui/popup/result';
+import { stopBatchScan } from './port-client';
+import { cancelInFlightScans } from './scan-lifecycle';
+import { expandScanInput } from './single-scan';
+
+describe('expandScanInput', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    if (!dom.btnBatchStop) {
+      dom.btnBatchStop = document.createElement('button');
+    }
+    if (!dom.batchWrap) {
+      dom.batchWrap = document.createElement('div');
+    }
+    if (!dom.btnBatchDownload) {
+      dom.btnBatchDownload = document.createElement('button');
+    }
+    if (!dom.input) {
+      dom.input = document.createElement('textarea');
+    }
+    dom.btnBatchStop.hidden = true;
+    dom.btnBatchStop.disabled = true;
+    dom.batchWrap.hidden = false;
+    dom.btnBatchDownload.hidden = true;
+  });
+
+  it('calls stopBatchScan when batch Stop is visible', () => {
+    dom.btnBatchStop!.hidden = false;
+    expandScanInput();
+    expect(stopBatchScan).toHaveBeenCalledTimes(1);
+    expect(cancelInFlightScans).not.toHaveBeenCalled();
+    expect(dismissScanResultView).toHaveBeenCalled();
+    expect(dom.btnBatchStop?.hidden).toBe(true);
+  });
+
+  it('cancels in-flight single scan when batch is idle', () => {
+    dom.btnBatchStop!.hidden = true;
+    expandScanInput();
+    expect(stopBatchScan).not.toHaveBeenCalled();
+    expect(cancelInFlightScans).toHaveBeenCalledTimes(1);
+    expect(dismissScanResultView).toHaveBeenCalled();
+  });
+});

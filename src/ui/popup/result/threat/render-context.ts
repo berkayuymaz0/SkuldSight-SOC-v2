@@ -3,7 +3,12 @@
 import { t } from '@/i18n';
 
 import { vtThreatFromStats } from '@/shared/threat-level';
-import { resolveAbuseDetail, resolveVtStats, resolveVtUiField } from '@/shared/scan/peer-slot-read';
+import {
+  getPeerSlot,
+  resolveAbuseDetail,
+  resolveVtStats,
+  resolveVtUiField,
+} from '@/shared/scan/peer-slot-read';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 
 import { dom } from '@/ui/popup/state';
@@ -80,6 +85,8 @@ function updateHybridVerdict(payload: ScanResultPayload): void {
       setProviderPill(dom.resultAbusePill, '', '');
     } else if (abuse && abuse.error === 'not_configured') {
       setProviderPill(dom.resultAbusePill, t('abuseNotConfiguredShort'), 'neutral');
+    } else if (abuse && abuse.ok !== true) {
+      setProviderPill(dom.resultAbusePill, t('abuseLookupFailed'), 'neutral');
     } else {
       setProviderPill(dom.resultAbusePill, '', '');
     }
@@ -112,6 +119,16 @@ function renderAnalysisFreshness(payload: ScanResultPayload): void {
   dom.resultVtFreshness.title = t('analysisFreshnessStale');
 }
 
+/** VT hata metnini errorKey ile çözer; yoksa jenerik "stats yok" metnine düşer. */
+function vtErrorMessage(payload: ScanResultPayload): string {
+  const slot = getPeerSlot(payload, 'vt');
+  const errorKey = slot?.errorKey;
+  if (errorKey && t(errorKey) !== errorKey) {
+    return t(errorKey, slot?.errorVars);
+  }
+  return t('resultVtNoStats');
+}
+
 /** VirusTotal permalink'ini yalnızca https://www.virustotal.com alan adına kısıtlar. */
 export function sanitizeVtPermalink(rawUrl: string): string {
   const href = String(rawUrl || '').trim();
@@ -139,7 +156,7 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   }
   const vtStatus = peerSlotStatus(payload, 'vt');
   if (vtStatus === 'error' || vtStatus === 'disabled') {
-    dom.resultVtInlineSummary.textContent = t('resultVtNoStats');
+    dom.resultVtInlineSummary.textContent = vtErrorMessage(payload);
     return;
   }
   const pending =
@@ -152,7 +169,7 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   }
   const totals = engineTotals(resolveVtStats(payload));
   if (totals.sum <= 0) {
-    dom.resultVtInlineSummary.textContent = t('resultVtNoStats');
+    dom.resultVtInlineSummary.textContent = vtErrorMessage(payload);
     return;
   }
   const vtLevel =

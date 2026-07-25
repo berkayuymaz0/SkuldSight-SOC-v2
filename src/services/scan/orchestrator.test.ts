@@ -17,6 +17,7 @@ const loadScanPresetProfile = vi.fn();
 const runPeerLookups = vi.fn();
 const runAsyncPeerLookups = vi.fn();
 const runPeerLookupsStreaming = vi.fn();
+const readEnabledMap = vi.fn(async () => ({ vt: true, abuse: true, usom: true }));
 
 vi.mock('@/core/ioc/detect', () => ({
   detectIoc: (raw: string) => detectIoc(raw),
@@ -43,7 +44,7 @@ vi.mock('./fan-out', () => ({
   runPeerLookups: (...args: unknown[]) => runPeerLookups(...args),
   runAsyncPeerLookups: (...args: unknown[]) => runAsyncPeerLookups(...args),
   runPeerLookupsStreaming: (...args: unknown[]) => runPeerLookupsStreaming(...args),
-  readEnabledMap: async () => ({ vt: true, abuse: true, usom: true }),
+  readEnabledMap: () => readEnabledMap(),
 }));
 
 vi.mock('@/services/integrations/vt', () => ({
@@ -66,6 +67,7 @@ import {
   runScanPrepared,
   scanIoc,
   scanIocStreaming,
+  toWireScanPayload,
   type ScanRunResult,
 } from './orchestrator';
 import { clearScanCache } from './scan-cache';
@@ -87,6 +89,28 @@ function asyncUsomPlugin(): IntegrationPlugin {
 }
 
 describe('scan orchestrator', () => {
+  it('toWireScanPayload strips SW-internal scanResult and keeps meta', () => {
+    const wire = toWireScanPayload({
+      ok: true,
+      ioc: '1.1.1.1',
+      iocKind: 'ip',
+      pendingPeers: [],
+      asyncPeersPending: false,
+      asyncPeersFailed: true,
+      scanResult: {
+        ok: true,
+        ioc: '1.1.1.1',
+        iocKind: 'ip',
+        byIntegration: { vt: { integrationId: 'vt', status: 'ok' } },
+      },
+      presentation: { ioc: '1.1.1.1', iocKind: 'ip', ok: true, cards: [] },
+    });
+    expect(wire).not.toHaveProperty('scanResult');
+    expect(wire.ok).toBe(true);
+    expect(wire.asyncPeersFailed).toBe(true);
+    expect(wire.presentation?.ioc).toBe('1.1.1.1');
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     clearScanCache();
@@ -211,10 +235,14 @@ describe('scan orchestrator', () => {
       },
     });
 
+    readEnabledMap.mockClear();
     const result = await runScanPrepared('example.com', { skipExtras: true });
 
     expect(runAsyncPeerLookups).toHaveBeenCalled();
     expect(result.scanResult?.byIntegration.usom?.status).toBe('ok');
+    // Phase A + Phase B should share enabledMap (at least one read; exact count is an
+    // optimization detail, not a behavior contract).
+    expect(readEnabledMap).toHaveBeenCalled();
   });
 
   it('runScanPrepared skips Phase B when skipAsyncPeers is true', async () => {
@@ -224,6 +252,21 @@ describe('scan orchestrator', () => {
     await runScanPrepared('example.com', { skipExtras: true, skipAsyncPeers: true });
 
     expect(runAsyncPeerLookups).not.toHaveBeenCalled();
+  });
+
+  it('runScanPrepared marks asyncPeersFailed and clears pending state when Phase B rejects', async () => {
+    registerPlugin(asyncUsomPlugin());
+    detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
+    runAsyncPeerLookups.mockRejectedValue(new Error('boom'));
+
+    const result = await runScanPrepared('example.com', { skipExtras: true });
+
+    // Sync (vt) result is still returned — Phase B failure must not lose it.
+    expect(result.ok).toBe(true);
+    expect(result.scanResult?.byIntegration.vt?.status).toBe('ok');
+    expect(result.asyncPeersFailed).toBe(true);
+    expect(result.pendingPeers).toEqual([]);
+    expect(result.asyncPeersPending).toBe(false);
   });
 
   describe('needsAsyncPeerPhase / completeAsyncScanPeers', () => {

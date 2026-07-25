@@ -16,7 +16,7 @@ export interface IntegrationLookupResult {
   status: IntegrationLookupStatus;
   error?: string;
   errorKey?: string;
-  errorVars?: Record<string, string>;
+  errorVars?: Record<string, string | number>;
   /** Standart envelope: `{ signals?, detail }`. */
   data?: PeerLookupData;
 }

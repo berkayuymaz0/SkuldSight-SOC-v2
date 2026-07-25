@@ -70,10 +70,26 @@ export function pruneNewsReadMap(
   return next;
 }
 
-/** Okunmuş haber anahtarlarını storage'a yazar (önce prune). */
+let newsReadMapWriteChain: Promise<void> = Promise.resolve();
+
+/**
+ * Okunmuş haber anahtarlarını storage'a yazar (önce prune).
+ * Art arda hızlı tıklamalarda yarış koşulunu önlemek için yazımlar sıraya alınır
+ * (bkz. `services/analytics.ts` `enqueueLocalDataWrite`).
+ */
 function saveNewsReadMap(): void {
   popupState.newsReadMap = pruneNewsReadMap(popupState.newsReadMap);
-  void storageSet({ [NEWS_READ_MAP_KEY]: popupState.newsReadMap });
+  const snapshot = { ...popupState.newsReadMap };
+  newsReadMapWriteChain = newsReadMapWriteChain
+    .catch((err) => {
+      console.error('[SkuldSight:popup:newsReadMapWrite]', err);
+    })
+    .then(() => storageSet({ [NEWS_READ_MAP_KEY]: snapshot }));
+}
+
+/** Mount hydrate prune sonrası storage yazımını aynı zincire alır. */
+export function enqueueNewsReadMapPersist(): void {
+  saveNewsReadMap();
 }
 
 /** Options'taki aktif kaynak tercihlerini popup filtre listesine uygular. */
@@ -408,7 +424,8 @@ export async function loadNews(forceRefresh: boolean, autoRefresh = false): Prom
     }
     renderNews(res);
     popupState.lastNewsFetchAt = Date.now();
-  } catch {
+  } catch (err) {
+    console.error('[SkuldSight:popup:newsLoad]', err);
     setNewsStatus(t('newsErrorLoad'), true);
   } finally {
     popupState.newsLoading = false;

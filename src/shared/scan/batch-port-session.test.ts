@@ -65,7 +65,7 @@ describe('createBatchScanPortSession', () => {
     expect(onMessage).toHaveBeenCalledTimes(3);
   });
 
-  it('drops invalid wire and calls onInvalidMessage', () => {
+  it('drops invalid wire, calls onInvalidMessage, and disconnects', () => {
     installPort();
     const onMessage = vi.fn();
     const onInvalidMessage = vi.fn();
@@ -74,6 +74,7 @@ describe('createBatchScanPortSession', () => {
     port.onMessage._emit({ type: 'NOPE' });
     expect(onMessage).not.toHaveBeenCalled();
     expect(onInvalidMessage).toHaveBeenCalledTimes(1);
+    expect(port.disconnect).toHaveBeenCalled();
     expect(errSpy).toHaveBeenCalled();
   });
 

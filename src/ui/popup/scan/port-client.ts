@@ -4,6 +4,7 @@ import { t } from '@/i18n';
 import { createBatchScanPortSession } from '@/shared/scan/batch-port-session';
 import { createSingleScanPortSession } from '@/shared/scan/port-session';
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 
 import {
   renderResult,
@@ -50,6 +51,10 @@ import {
   disconnectActiveSingleScanPort,
 } from './scan-lifecycle';
 
+// Aktif batch taramasının işlenen satır index'leri — interrupt yolunda pending satırları
+// "cancelled" olarak işaretlemek için (bkz. `finalizeBatchScanInterrupted`).
+let currentBatchProcessedIndexes: Set<number> = new Set();
+
 function syncBatchStopButton(running: boolean): void {
   if (!dom.btnBatchStop) {
     return;
@@ -77,6 +82,21 @@ function markPendingBatchLinesCancelled(
   });
 }
 
+function setBatchProgress(completed: number, total: number): void {
+  const frac = total ? Math.round((completed / total) * 100) : 0;
+  if (dom.batchBarFill) {
+    dom.batchBarFill.style.width = `${frac}%`;
+    const bar = dom.batchBarFill.parentElement;
+    if (bar?.getAttribute('role') === 'progressbar') {
+      bar.setAttribute('aria-valuenow', String(frac));
+      bar.setAttribute('aria-valuemax', '100');
+    }
+  }
+  if (dom.batchProgressLabel) {
+    dom.batchProgressLabel.textContent = `${completed} / ${total}`;
+  }
+}
+
 function clearBatchScanUi(): void {
   if (dom.batchWrap) {
     dom.batchWrap.hidden = true;
@@ -86,6 +106,10 @@ function clearBatchScanUi(): void {
   }
   if (dom.batchBarFill) {
     dom.batchBarFill.style.width = '0%';
+    const bar = dom.batchBarFill.parentElement;
+    if (bar?.getAttribute('role') === 'progressbar') {
+      bar.setAttribute('aria-valuenow', '0');
+    }
   }
   if (dom.batchProgressLabel) {
     dom.batchProgressLabel.textContent = '';
@@ -109,6 +133,7 @@ function clearBatchScanUi(): void {
   resetBatchExport();
   setScanInputExpanded(true);
   hideError();
+  currentBatchProcessedIndexes = new Set();
 }
 
 function isBatchScanUiActive(): boolean {
@@ -129,6 +154,7 @@ function finishBatchScanCancelled(): void {
     void saveBatchSummary(summaryRows, exportRows);
   }
 
+  // clearBatchScanUi wipes the line list — skip mark-then-clear (cancelled state would be invisible).
   clearBatchScanUi();
   showCopyToast(t('batchStopped'));
   popupState.batchUserCancelled = false;
@@ -195,8 +221,7 @@ export function runBatchScan(lines: string[], session: number): void {
   popupState.batchUserCancelled = false;
   syncBatchStopButton(true);
   clearElement(dom.batchLinesEl);
-  dom.batchBarFill.style.width = '0%';
-  dom.batchProgressLabel.textContent = `0 / ${total}`;
+  setBatchProgress(0, total);
 
   const pendingLabel = t('batchPending');
   const items: BatchLineEl[] = lines.map((line, idx) => {
@@ -217,6 +242,7 @@ export function runBatchScan(lines: string[], session: number): void {
     return li;
   });
   appendFragment(dom.batchLinesEl, items);
+  currentBatchProcessedIndexes = new Set<number>();
 
   setLoading(true);
   startQueuePoll();
@@ -237,7 +263,7 @@ export function runBatchScan(lines: string[], session: number): void {
 
     let completed = 0;
     let batchEndExpected = false;
-    const processedBatchIndexes = new Set<number>();
+    const processedBatchIndexes = currentBatchProcessedIndexes;
 
     const sessionPort = createBatchScanPortSession({
       isStale: () => session !== popupState.scanSessionId,
@@ -284,9 +310,7 @@ export function runBatchScan(lines: string[], session: number): void {
             return;
           }
           completed += 1;
-          const frac = total ? Math.round((completed / total) * 100) : 100;
-          dom.batchBarFill!.style.width = `${frac}%`;
-          dom.batchProgressLabel!.textContent = `${completed} / ${total}`;
+          setBatchProgress(completed, total);
 
           if (msg.status === 'empty') {
             setBatchLineStatus(li, t('batchEmpty'), 'is-empty');
@@ -346,7 +370,7 @@ export function runBatchScan(lines: string[], session: number): void {
           syncBatchStopButton(false);
           clearBatchPort();
           void updateQueueBadge();
-          showError(msg.error || t('errorBatchFailed'));
+          showError({ error: msg.error || t('errorBatchFailed'), errorKey: msg.errorKey });
           collapseScanInput();
           if (dom.resultCard) {
             dom.resultCard.hidden = true;
@@ -444,7 +468,7 @@ export function runSingleScan(line: string, session: number): void {
       stopQueuePoll();
       void updateQueueBadge();
       const last = popupState.lastResultPayload;
-      if (last && (last.asyncPeersPending || (last.pendingPeers?.length ?? 0) > 0)) {
+      if (last && hasAnyPendingPeer(last)) {
         renderResult(finalizePendingScanPayload(last) as ScanResultPayload);
       }
     }
@@ -454,6 +478,24 @@ export function runSingleScan(line: string, session: number): void {
       onPhaseBTimeout: () => {
         // Final gelmezse partial'ı terminalize et — stuck pending spinner önle
         finalizePartialAsTerminal();
+      },
+      onInvalidMessage: () => {
+        if (didTimeout || session !== popupState.scanSessionId) {
+          return;
+        }
+        if (popupState.singleScanPort === sessionHandle?.port) {
+          clearSingleScanPort();
+        }
+        // Zod parse fail — treat like an interrupted stream so UI does not stick loading.
+        if (awaitingFinal || sawOkResult) {
+          finalizePartialAsTerminal();
+          return;
+        }
+        clearSingleScanTimer(session);
+        setLoading(false);
+        stopQueuePoll();
+        void updateQueueBadge();
+        showError(t('errorNoResponse'));
       },
       onDisconnect: () => {
         if (popupState.singleScanPort === sessionHandle?.port) {
@@ -511,11 +553,16 @@ export function runSingleScan(line: string, session: number): void {
             void loadRecentList();
           }
           renderResult(res);
-          if (decision.kind === 'apply_wait') {
-            awaitingFinal = true;
+          if (decision.kind === 'apply_finish') {
+            if (res.persistError) {
+              showCopyToast(t('toastScanPersistFailed'));
+            } else if (res.asyncPeersFailed) {
+              showCopyToast(t('toastAsyncPeersIncomplete'));
+            }
+            finishPort();
             return;
           }
-          finishPort();
+          awaitingFinal = true;
         }
       },
     });

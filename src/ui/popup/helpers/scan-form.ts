@@ -128,7 +128,7 @@ export function setScanInputExpanded(expanded: boolean): void {
   }
   if (dom.input) {
     dom.input.rows = 4;
-    dom.input.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+    dom.input.removeAttribute('aria-expanded');
   }
   if (!isExpanded) {
     updateScanCompactPreview();
@@ -167,6 +167,7 @@ export function setLoading(on: boolean): void {
   if (dom.btnScan) {
     dom.btnScan.disabled = on;
     dom.btnScan.classList.toggle('is-loading', on);
+    dom.btnScan.setAttribute('aria-busy', on ? 'true' : 'false');
   }
   if (dom.input) {
     dom.input.setAttribute('aria-busy', on ? 'true' : 'false');

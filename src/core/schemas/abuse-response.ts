@@ -30,6 +30,7 @@ export const abuseLookupFailureSchema = z.object({
   ok: z.literal(false),
   error: z.string(),
   errorKey: z.string().optional(),
+  errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   abuseStatus: z.number().nullable().optional(),
 });
 

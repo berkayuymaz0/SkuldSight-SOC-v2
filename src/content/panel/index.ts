@@ -7,11 +7,14 @@ export {
 export {
   clearDomainDecorations,
   clearInlineScanCache,
+  disconnectInlineScanPort,
   ensureDomainPanel,
   hideDomainPanel,
   inlineScanCacheSet,
+  isPanelDismissedForCurrentScan,
   panelDisplayLabel,
-  positionPanelNear,
+  positionPanelNearMark,
+  scheduleRepositionOpenPanelOnScroll,
 } from './mount';
 export {
   buildPanelSummaryLine,

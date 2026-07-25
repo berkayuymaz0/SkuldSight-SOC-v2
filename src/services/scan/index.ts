@@ -10,10 +10,12 @@ export {
   completeAsyncScanPeers,
   needsAsyncPeerPhase,
   prepareScanContext,
+  toWireScanPayload,
 } from './orchestrator';
 export type {
   ScanOptions,
   ScanRunResult,
+  WireScanRunResult,
   ScanStreamProgress,
   PreparedScanContext,
 } from './orchestrator';

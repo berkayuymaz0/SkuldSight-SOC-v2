@@ -3,6 +3,7 @@
 import type { MessageHandlerRegistrar } from './message-handler-registry';
 import { appendBatchHistoryAndRecent, enqueueLocalDataWrite } from '@/services/analytics';
 import { BATCH_HISTORY_KEY, RECENT_HISTORY_KEY, storageGet, storageSet } from '@/services/storage';
+import { logBackgroundError } from '@/shared/log-background-error';
 
 export function registerHistoryMessageHandlers(register: MessageHandlerRegistrar): void {
   register('GET_RECENT_HISTORY', async () => {
@@ -18,7 +19,13 @@ export function registerHistoryMessageHandlers(register: MessageHandlerRegistrar
   });
 
   register('SAVE_BATCH_HISTORY', async (data) => {
-    await appendBatchHistoryAndRecent(data.summary);
+    try {
+      await appendBatchHistoryAndRecent(data.summary);
+    } catch (err) {
+      // e.g. QUOTA_BYTES_PER_ITEM exceeded on a large batch CSV — surface for diagnosis.
+      logBackgroundError('history:saveBatchHistory', err);
+      throw err;
+    }
     return { ok: true };
   });
 

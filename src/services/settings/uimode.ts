@@ -4,8 +4,9 @@ import {
   applyStorageConfig,
   INTEGRATION_RATE_LIMITS_KEY,
 } from '@/services/rate-limiter';
+import { resolveErrorMessage, setLang, t } from '@/i18n';
 import { APP_NAME, showNotification } from '@/services/notifications';
-import { trimPayloadForHistory } from '@/shared/scan/history-trim';
+import { trimErrorVars, trimPayloadForHistory } from '@/shared/scan/history-trim';
 import type { ScanPayload, VtStats } from '@/shared/scan/legacy-payload';
 import { resolveVtStats } from '@/shared/scan/peer-slot-read';
 import {
@@ -56,11 +57,56 @@ export function getCurrentUiMode(): UiMode {
   return currentUiMode;
 }
 
+/**
+ * Content panel "Open in SkuldSight" — opens side panel or popup for the sender tab.
+ * Requires a user gesture; may fail when Chrome blocks programmatic open.
+ */
+export async function openSkuldSightUi(sender: {
+  tab?: { id?: number; windowId?: number } | null;
+}): Promise<{ ok: boolean; mode: UiMode; error?: string }> {
+  const mode = getCurrentUiMode();
+  try {
+    if (mode === 'sidepanel') {
+      const sidePanel = chrome.sidePanel as typeof chrome.sidePanel & {
+        open?: (opts: { windowId?: number; tabId?: number }) => Promise<void>;
+      };
+      if (!sidePanel || typeof sidePanel.open !== 'function') {
+        return { ok: false, mode, error: 'sidepanel_unavailable' };
+      }
+      const windowId = sender.tab?.windowId;
+      if (windowId != null) {
+        await sidePanel.open({ windowId });
+        return { ok: true, mode };
+      }
+      const tabId = sender.tab?.id;
+      if (tabId != null) {
+        await sidePanel.open({ tabId });
+        return { ok: true, mode };
+      }
+      return { ok: false, mode, error: 'missing_tab' };
+    }
+
+    const action = chrome.action as typeof chrome.action & {
+      openPopup?: () => Promise<void>;
+    };
+    if (typeof action?.openPopup === 'function') {
+      await action.openPopup();
+      return { ok: true, mode };
+    }
+    return { ok: false, mode, error: 'popup_unavailable' };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'open_failed';
+    logBackgroundError('settings/uimode:openUi', err);
+    return { ok: false, mode, error: message.slice(0, 120) };
+  }
+}
+
 interface SettingsSnapshot {
   [NOTIFY_QUEUED_KEY]?: boolean;
   [NOTIFY_NEWS_KEY]?: boolean;
   [NOTIFY_CONTEXT_KEY]?: boolean;
   [UI_MODE_KEY]?: string;
+  vtUiLang?: string;
 }
 
 // Storage'dan okunan bildirim tercihlerini bellek state'ine yazar.
@@ -69,6 +115,10 @@ function applySettingsSnapshot(data: SettingsSnapshot): void {
   notifyQueuedEnabled = src[NOTIFY_QUEUED_KEY] !== false;
   notifyNewsEnabled = src[NOTIFY_NEWS_KEY] !== false;
   notifyContextEnabled = src[NOTIFY_CONTEXT_KEY] !== false;
+  if (src.vtUiLang) {
+    // Background service worker'da `t()` çağırabilmek için (bildirim metinleri) dili senkron tut.
+    setLang(src.vtUiLang);
+  }
 }
 
 // Bildirim ve UI modu ayarlarını storage'dan yeniden yükler.
@@ -78,9 +128,18 @@ export async function refreshSettingsFromStorage(): Promise<void> {
     NOTIFY_NEWS_KEY,
     NOTIFY_CONTEXT_KEY,
     UI_MODE_KEY,
+    'vtUiLang',
   ]);
   applySettingsSnapshot(data);
   currentUiMode = data[UI_MODE_KEY] === 'sidepanel' ? 'sidepanel' : 'popup';
+}
+
+/** SW cold-start: hydrate vtUiLang before t() in notification paths. */
+export async function ensureUiLangHydrated(): Promise<void> {
+  const data = await storageGet(['vtUiLang']);
+  if (data.vtUiLang) {
+    setLang(String(data.vtUiLang));
+  }
 }
 
 // chrome.storage.onChanged ile gelen bildirim tercihi değişikliklerini uygular.
@@ -93,6 +152,9 @@ function applySettingChanges(changes: Record<string, chrome.storage.StorageChang
   }
   if (changes[NOTIFY_CONTEXT_KEY]) {
     notifyContextEnabled = changes[NOTIFY_CONTEXT_KEY].newValue !== false;
+  }
+  if (changes.vtUiLang?.newValue) {
+    setLang(String(changes.vtUiLang.newValue));
   }
 }
 
@@ -169,9 +231,12 @@ export async function refreshUiModeFromStorage(): Promise<void> {
 
 // Sağ tık tarama sonucu için bildirim gösterilip gösterilmeyeceğini belirler (yalnızca popup modunda).
 export async function shouldNotifyContextMenuScan(): Promise<boolean> {
-  const data = await storageGet([NOTIFY_CONTEXT_KEY, UI_MODE_KEY]);
+  const data = await storageGet([NOTIFY_CONTEXT_KEY, UI_MODE_KEY, 'vtUiLang']);
   notifyContextEnabled = data[NOTIFY_CONTEXT_KEY] !== false;
   currentUiMode = data[UI_MODE_KEY] === 'sidepanel' ? 'sidepanel' : 'popup';
+  if (data.vtUiLang) {
+    setLang(String(data.vtUiLang));
+  }
   return notifyContextEnabled && currentUiMode === 'popup';
 }
 
@@ -185,15 +250,15 @@ export async function notifyContextMenuScanOutcome(payload: ScanPayload | null |
     showNotification(
       'context',
       `${APP_NAME} — ${payload.iocKind || 'IoC'}`,
-      `Malicious: ${Number(s.malicious) || 0}, Suspicious: ${Number(s.suspicious) || 0}, Undetected: ${Number(s.undetected) || 0}`,
+      t('notifyContextScanResult', {
+        malicious: Number(s.malicious) || 0,
+        suspicious: Number(s.suspicious) || 0,
+        undetected: Number(s.undetected) || 0,
+      }),
     );
     return;
   }
-  showNotification(
-    'context',
-    APP_NAME,
-    payload?.error ? String(payload.error) : 'Scan failed',
-  );
+  showNotification('context', APP_NAME, resolveErrorMessage(payload));
 }
 
 // Context veya sayfa içi chip tarama sonucunu popup/sidepanel açılışında gösterilmek üzere storage'a yazar.
@@ -208,13 +273,24 @@ export async function persistContextScanResult(
       payload?.ok
         ? (trimPayloadForHistory(payload) as ContextScanResult['payload'])
         : payload && typeof payload === 'object'
-          ? {
-              ok: false,
-              error: payload.error
-                ? String(payload.error).slice(0, 500)
-                : 'Scan failed',
-            }
-          : { ok: false, error: 'Scan failed' },
+          ? (() => {
+              const errorVars = trimErrorVars(
+                payload.errorVars && typeof payload.errorVars === 'object'
+                  ? (payload.errorVars as Record<string, string | number>)
+                  : undefined,
+              );
+              return {
+                ok: false as const,
+                error: payload.error
+                  ? String(payload.error).slice(0, 500)
+                  : 'Scan failed',
+                errorKey: payload.errorKey
+                  ? String(payload.errorKey).slice(0, 80)
+                  : 'errorScanFailed',
+                ...(errorVars ? { errorVars } : {}),
+              };
+            })()
+          : { ok: false, error: 'Scan failed', errorKey: 'errorScanFailed' },
   };
   if (!row.ioc && row.payload?.ioc) {
     row.ioc = String(row.payload.ioc);

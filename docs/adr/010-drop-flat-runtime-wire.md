@@ -23,8 +23,14 @@ Faz A presentation-first sonrası flat hâlâ wire’da spread ediliyor.
 - Negative: History migration; old clients.
 - Rollback: `LEGACY_FLAT_BRIDGE=1`.
 
+## History v2 (Recent)
+
+`trimPresentationForHistory` keeps Abuse/USOM card detail summaries and stubs VT card detail to stats / threatLevel / permalink only (no hero/details/engineBreakdown in presentation). Rich VT fields live on the **flat** history payload. When the ADR-010 wire is sparse, `buildRecentHistoryItem` seeds flat list fields from the **raw** VT presentation detail via `seedPayloadFromVtPresentation`, then stubs the stored presentation.
+
+Entries persisted **before** this History v2 trim remain stubby (stats/permalink only); re-scan the IoC to refresh Recent.
+
 ## Fitness / verification
 
-- [ ] No flat peer fields on wire types
-- [ ] History migrate + export
+- [x] No flat peer fields on wire types (default path; `LEGACY_FLAT_BRIDGE=1` rollback)
+- [x] History v2: VT presentation stub + flat seed from raw VT detail for Recent reopen
 - [ ] Smoke popup/content

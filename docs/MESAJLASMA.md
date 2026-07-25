@@ -53,8 +53,8 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `GET_QUEUE` | content, popup, options | — | `{ pending }` | Scan kuyruk derinliği |
 | `GET_NEWS` | popup, options | — | `{ ok, items, ... }` | Haber cache (RSS + USOM) |
 | `REFRESH_NEWS` | popup, options | `{ autoRefresh? }` | NewsFeedResponse | Haberleri yenile |
-| `GET_RECENT_HISTORY` | popup, options | — | `{ ok, items }` | Son taramalar |
-| `GET_BATCH_HISTORY` | popup, options | — | `{ ok, items }` | Batch özet geçmişi |
+| `GET_RECENT_HISTORY` | popup, options | — | `{ entries }` | Son taramalar |
+| `GET_BATCH_HISTORY` | popup, options | — | `{ entries }` | Batch özet geçmişi |
 | `SAVE_BATCH_HISTORY` | popup, options | `{ summary }` | `{ ok }` | Batch özeti kaydet |
 | `CLEAR_HISTORY_SECTION` | popup, options | `{ section? }` | `{ ok }` | Geçmiş temizle (`batch` / `general`) |
 | `VT_REANALYZE` | popup, options | `{ iocKind, ioc, vtObjectId?, waitForCompletion? }` | VtReanalyzeResponse | VT yeniden analiz |
@@ -62,10 +62,11 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `TEST_INTEGRATION_CONNECTION` | popup, options | `{ integrationId, apiKey? }` | `{ ok, error? }` | Peer bağlantı testi |
 | `SAVE_API_KEY` | **options only** | `{ integrationId, apiKey }` | `{ ok }` | SW vault'a API key yaz (ADR-012) |
 | `CLEAR_API_KEY` | **options only** | `{ integrationId }` | `{ ok }` | SW vault'tan API key sil |
-| `HAS_API_KEY` | popup, options | `{ integrationId }` | `{ ok, hasKey }` | Presence-only (raw key yok) |
+| `HAS_API_KEY` | popup, options | `{ integrationId }` | `{ ok, hasKey, expired? }` | Presence-only (raw key yok); `expired` = TTL wipe sonrası UI uyarısı |
 | `RUN_INTEGRATION_LOOKUP` | popup, options | `{ integrationId, ioc, iocKind }` | `{ ok, integrationId, status, data? }` | Tek peer lookup (`PeerLookupData` envelope) |
 | `APPLY_UI_MODE` | popup, options | `{ mode }` | `{ ok, mode }` | Popup ↔ side panel modu |
 | `CLEAR_SCAN_CACHE` | **options only** | — | `{ ok }` | In-memory scan cache temizle; content'e `SCAN_CACHE_CLEARED` yayınlar |
+| `OPEN_UI` | **content** | — | `{ ok, mode?, error? }` | Sayfa içi panelden popup/side panel aç |
 
 Matris kaynağı: `MESSAGE_CONTEXT_MATRIX` in `sender-guards.ts`.
 
@@ -86,7 +87,7 @@ onMessage('GET_VT_QUOTAS', async (message) => {
 });
 ```
 
-Response şemaları da `protocol.ts` içinde tanımlıdır (`scanResultSchema`, `feedItemSchema`, vb.).
+Response şemaları da `protocol.ts` içinde tanımlıdır (`hasApiKeyResponseSchema`, `historyResponseSchema`, `feedItemSchema`, vb.). `VT_REANALYZE.scan` = wire `ScanRunResult` (`toWireScanPayload` — `scanResult`/byIntegration yok).
 
 ## Port tabanlı tarama
 
@@ -134,7 +135,7 @@ Background: `batchUseAbuse === false` → `skipIntegrationIds: ['abuse']`. Prefe
 ```typescript
 {
   type: 'SCAN_RESULT',
-  result: ScanRunResult,       // presentation + pendingPeers / asyncPeersPending
+  result: WireScanRunResult,   // presentation + meta; SW-internal scanResult stripped
   phase: 'partial' | 'final',  // legacy `sync` → `partial` (Zod alias)
   pendingPeers?: string[]      // henüz bitmemiş peer id'leri; final'da []
 }
@@ -144,7 +145,9 @@ Background: `batchUseAbuse === false` → `skipIntegrationIds: ['abuse']`. Prefe
 - `phase: 'final'` — tüm peer'lar bitti (veya cache hit / sıfır peer); history + analytics
 - `pendingPeers` — streaming progress; boş dizi = final adayı
 
-**Wire (ADR-010):** Default `SCAN_RESULT.result` = presentation view (`cards`/`status`) + `scanResult` + meta (`ioc`, `ok`, `pendingPeers`). Flat peer alanları (`abuseipdb`/`usom`/`stats`) history/CSV içindir; runtime wire'a yalnız `LEGACY_FLAT_BRIDGE=1` ile yayılır.
+**Wire (ADR-010):** Default wire = presentation view (`cards`/`status`) + meta (`ioc`, `ok`, `pendingPeers`, `asyncPeersPending`, isteğe `asyncPeersFailed` / `persistError`). `scanResult` (byIntegration) SW-internal'dır; postMessage öncesi `toWireScanPayload` ile strip edilir. Flat peer alanları (`abuseipdb`/`usom`/`stats`) history/CSV içindir; runtime wire'a yalnız `LEGACY_FLAT_BRIDGE=1` ile yayılır.
+
+**Non-streaming Phase B hata yolu:** `completeAsyncScanPeers` throw + non-abort → `finalizePendingScanPayload` pending'i terminalize eder ve `asyncPeersFailed: true` set eder (streaming path ayrı kalır; stuck spinner önlenir). Streaming final öncesi history persist fail → `persistError: true` (UI toast; tarama `ok` kalır).
 
 ### Timeout matrisi (`src/shared/scan/timeouts.ts`)
 
@@ -153,7 +156,7 @@ Background: `batchUseAbuse === false` → `skipIntegrationIds: ['abuse']`. Prefe
 | `PEER_LOOKUP_TIMEOUT_MS` | 45_000 | Peer hang bulkhead (`fan-out` `composePeerSignal` + `Promise.race`) |
 | `VT_PEER_LOOKUP_TIMEOUT_MS` | 180_000 | VT URL poll hang budget (`skipPolling` değilken) |
 | `PHASE_B_TIMEOUT_MS` | 180_000 | Popup/content Phase B watchdog — `max(PEER, VT)` hiyerarşisi |
-| `INLINE_SCAN_TIMEOUT_MS` | 45_000 | Content overall soft timeout |
+| `INLINE_SCAN_TIMEOUT_MS` | 180_000 | Content overall soft timeout — `= PHASE_B_TIMEOUT_MS` (max(PEER, VT), aligned with longest peer hang) |
 | `SINGLE_SCAN_TIMEOUT_MS` | 180_000 | Popup overall soft timeout |
 | `INTEGRATION_LOOKUP_TIMEOUT_MS` | 45_000 | `RUN_INTEGRATION_LOOKUP` message path |
 

@@ -1,5 +1,6 @@
 // Tekil/batch tarama port ve timer yaşam döngüsü yardımcıları.
 
+import { setLoading } from '@/ui/popup/helpers';
 import { dom, popupState } from '@/ui/popup/state';
 
 export function clearSingleScanTimer(forSession?: number): void {
@@ -70,4 +71,7 @@ export function cancelInFlightScans(): void {
   }
   popupState.batchUserCancelled = false;
   clearSingleScanTimer();
+  // Callers previously had to remember this separately — bake it in so scan button
+  // never stays stuck disabled/aria-busy after a cancel path.
+  setLoading(false);
 }

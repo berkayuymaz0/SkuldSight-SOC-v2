@@ -15,6 +15,7 @@ import { checkboxesFromRelMode, relModeFromCheckboxes } from '@/shared/ioc';
 import { iocKindLabel } from '@/shared/ioc';
 
 import { KIND_ORDER, SCAN_PRESETS_KEY, dom, presetInputs, type PresetName } from '../state';
+import { withFormSubmit } from '../form-dirty';
 import { chromeErrorMessage, setButtonBusy, showToast, t } from './shared';
 
 /** IoC türü kodunu yerelleştirilmiş etikete çevirir. */
@@ -229,24 +230,36 @@ function mergeAbuseDefaultsIntoMap(map: ScanPresetsMap): ScanPresetsMap {
 export function resetVtScanPresetsToDefaults(): void {
   const map = mergeVtDefaultsIntoMap(readPresetInputs());
   renderPresetInputs(map);
-  const btn = dom.btnResetVtPresets;
-  setButtonBusy(btn, true);
-  void storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) })
-    .then(() => showToast(t('toastVtPresetsReset')))
-    .catch(() => showToast(chromeErrorMessage(t('toastErrPresetReset'))))
-    .finally(() => setButtonBusy(btn, false));
+  withFormSubmit(
+    'vt-presets-form',
+    dom.btnResetVtPresets,
+    async () => {
+      await storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) });
+    },
+    {
+      successToastKey: 'toastVtPresetsReset',
+      errToastKey: 'toastErrPresetReset',
+      logTag: 'vtPresetsReset',
+    },
+  );
 }
 
 /** Abuse preset alanlarını fabrika ayarlarına sıfırlar. */
 export function resetAbuseScanPresetsToDefaults(): void {
   const map = mergeAbuseDefaultsIntoMap(readPresetInputs());
   renderPresetInputs(map);
-  const btn = dom.btnResetAbusePresets;
-  setButtonBusy(btn, true);
-  void storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) })
-    .then(() => showToast(t('toastAbusePresetsReset')))
-    .catch(() => showToast(chromeErrorMessage(t('toastErrPresetReset'))))
-    .finally(() => setButtonBusy(btn, false));
+  withFormSubmit(
+    'abuse-presets-form',
+    dom.btnResetAbusePresets,
+    async () => {
+      await storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) });
+    },
+    {
+      successToastKey: 'toastAbusePresetsReset',
+      errToastKey: 'toastErrPresetReset',
+      logTag: 'abusePresetsReset',
+    },
+  );
 }
 
 /** Tüm preset'leri fabrika ayarlarına sıfırlar (geriye dönük uyumluluk). */
@@ -257,7 +270,10 @@ export function resetScanPresetsToDefaults(): void {
   setButtonBusy(btn, true);
   void storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) })
     .then(() => showToast(t('toastScanPresetsReset')))
-    .catch(() => showToast(chromeErrorMessage(t('toastErrPresetReset'))))
+    .catch((err) => {
+      console.error('[SkuldSight:options:scanPresetsReset]', err);
+      showToast(chromeErrorMessage(t('toastErrPresetReset')));
+    })
     .finally(() => setButtonBusy(btn, false));
 }
 

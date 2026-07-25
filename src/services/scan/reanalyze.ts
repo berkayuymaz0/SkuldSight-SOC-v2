@@ -6,11 +6,10 @@ import {
   urlToVtId,
   vtFetch,
 } from '@/services/integrations/vt';
-import type { ScanPayload } from '@/shared/scan/legacy-payload';
 
 import type { ProviderError } from '@/core/integrations/provider-error';
 import { makeProviderError } from '@/core/integrations/provider-error';
-import { scanIoc } from './orchestrator';
+import { scanIoc, toWireScanPayload, type WireScanRunResult } from './orchestrator';
 import { policyToOptions, ReanalyzeSyncOnly } from './policy';
 
 export interface VtReanalyzeMessage {
@@ -32,7 +31,8 @@ export interface VtReanalyzeResult {
   vtObjectId: string;
   analysisId: string;
   poll?: Awaited<ReturnType<typeof pollVtAnalysis>>;
-  scan?: ScanPayload;
+  /** Wire-safe scan payload (presentation-based) — no SW-internal scanResult (ADR-010). */
+  scan?: WireScanRunResult;
 }
 
 // VT reanalysis isteği için nesne kimliğini IoC türüne göre belirler.
@@ -119,7 +119,9 @@ export async function requestVtReanalysis(message: VtReanalyzeMessage): Promise<
     if (poll.ok) {
       const detected = detectIoc(ioc);
       if (detected.kind !== 'unknown') {
-        result.scan = await scanIoc(detected, policyToOptions(ReanalyzeSyncOnly));
+        result.scan = toWireScanPayload(
+          await scanIoc(detected, policyToOptions(ReanalyzeSyncOnly)),
+        );
       }
     }
   }

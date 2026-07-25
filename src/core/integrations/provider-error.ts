@@ -2,13 +2,13 @@
 
 export interface ProviderError extends Error {
   errorKey?: string;
-  errorVars?: Record<string, string>;
+  errorVars?: Record<string, string | number>;
 }
 
 export function makeProviderError(
   message: string,
   errorKey?: string,
-  errorVars?: Record<string, string>,
+  errorVars?: Record<string, string | number>,
 ): ProviderError {
   const err = new Error(message) as ProviderError;
   if (errorKey) {
@@ -42,11 +42,15 @@ export function isLookupTimeoutError(err: unknown): boolean {
 export function toLookupError(
   err: unknown,
   fallback = 'lookup failed',
-): { error: string; errorKey?: string; errorVars?: Record<string, string> } {
+): { error: string; errorKey?: string; errorVars?: Record<string, string | number> } {
   const e = err as ProviderError | undefined;
   const message =
     e?.message && String(e.message).trim() ? String(e.message) : fallback;
-  const out: { error: string; errorKey?: string; errorVars?: Record<string, string> } = {
+  const out: {
+    error: string;
+    errorKey?: string;
+    errorVars?: Record<string, string | number>;
+  } = {
     error: message,
   };
   if (e?.errorKey) {

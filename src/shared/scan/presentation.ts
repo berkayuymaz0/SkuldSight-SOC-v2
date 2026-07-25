@@ -77,9 +77,12 @@ export function applyPresentationToFlatPayload(
     payload.errorVars = presentation.errorVars;
   }
 
-  const peerSlots: Record<string, unknown> = {
-    ...((payload.peerSlots as Record<string, unknown>) || {}),
-  };
+  // Drop stale flat peer bags so pending cards cannot resolve to a prior timeout/error.
+  delete payload.abuseipdb;
+  delete payload.usom;
+
+  // Rebuild slots from cards only — do not merge leftover statuses from a previous render.
+  const peerSlots: Record<string, unknown> = {};
 
   for (const card of presentation.cards) {
     peerSlots[card.id] = {

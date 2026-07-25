@@ -20,10 +20,9 @@ export function syncThemeToggleLabels(): void {
     return;
   }
   const theme = getPopupTheme();
-  dom.btnThemeToggle.setAttribute(
-    'aria-label',
-    theme === 'light' ? t('themeSwitchToDark') : t('themeSwitchToLight'),
-  );
+  const label = theme === 'light' ? t('themeSwitchToDark') : t('themeSwitchToLight');
+  dom.btnThemeToggle.setAttribute('aria-label', label);
+  dom.btnThemeToggle.title = label;
 }
 
 // Açık/koyu temayı DOM'a uygular, ikonları ve storage'ı senkronize eder.
@@ -146,8 +145,8 @@ export async function runAutoConnectionTest(force = false): Promise<void> {
 
 // Süresi dolmuş API anahtarını temizler ve anahtar yok uyarısını gösterir.
 export async function checkKeyAndHint(): Promise<void> {
-  const { hasKey } = await loadVtApiKeyState();
-  applyNoKeyHint(hasKey);
+  const { hasKey, expired } = await loadVtApiKeyState();
+  applyNoKeyHint(hasKey, expired);
 }
 
 // Popup'taki tüm çeviri metinlerini ve erişilebilirlik etiketlerini yeniler.

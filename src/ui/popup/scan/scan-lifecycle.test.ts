@@ -28,6 +28,12 @@ describe('scan-lifecycle', () => {
       dom.batchWrap = document.createElement('div');
     }
     dom.batchWrap.hidden = false;
+    if (!dom.btnScan) {
+      dom.btnScan = document.createElement('button');
+    }
+    dom.btnScan.disabled = true;
+    dom.btnScan.classList.add('is-loading');
+    dom.btnScan.setAttribute('aria-busy', 'true');
   });
 
   afterEach(() => {
@@ -52,6 +58,9 @@ describe('scan-lifecycle', () => {
     expect(dom.btnBatchStop?.hidden).toBe(true);
     expect(dom.batchWrap?.hidden).toBe(true);
     expect(popupState.batchUserCancelled).toBe(false);
+    expect(dom.btnScan?.disabled).toBe(false);
+    expect(dom.btnScan?.classList.contains('is-loading')).toBe(false);
+    expect(dom.btnScan?.getAttribute('aria-busy')).toBe('false');
   });
 
   it('clearSingleScanTimer respects session scope', () => {

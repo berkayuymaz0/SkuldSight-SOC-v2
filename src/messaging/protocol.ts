@@ -9,8 +9,8 @@ import {
   contentSettingsSchema,
   getVtQuotasResponseSchema,
   newsFeedResponseSchema,
-  scanResultSchema,
 } from '@/core/schemas';
+import { scanPortResultBodySchema } from '@/core/schemas/scan-port-wire';
 import { INTEGRATION_IDS, VAULT_INTEGRATION_IDS } from '@/shared/integrations/catalog';
 
 export {
@@ -87,6 +87,7 @@ export const applyUiModePayloadSchema = z.object({
 });
 
 export const clearScanCachePayloadSchema = z.undefined().optional();
+export const openUiPayloadSchema = z.undefined().optional();
 
 // ── Response schemas ─────────────────────────────────────────────────────────
 
@@ -119,6 +120,7 @@ export const historyEntrySchema = z
     relationshipPreview: z.record(z.string(), z.unknown()).optional(),
     relationshipPreviewSecondary: z.record(z.string(), z.unknown()).optional(),
     mitreTechniques: z.record(z.string(), z.unknown()).optional(),
+    engineBreakdown: z.record(z.string(), z.unknown()).optional(),
     abuseipdb: z.record(z.string(), z.unknown()).optional(),
     usom: z.record(z.string(), z.unknown()).optional(),
     threatLevelVt: z.string().optional(),
@@ -134,10 +136,21 @@ export const historyEntrySchema = z
         ioc: z.string().optional(),
         iocKind: z.string().optional(),
         ok: z.boolean().optional(),
-        cards: z.array(z.record(z.string(), z.unknown())).optional(),
+        // Minimal known ScanPresentationCardView shape; passthrough tolerates signals/detail/etc.
+        cards: z
+          .array(
+            z
+              .object({
+                id: z.string().optional(),
+                status: z.string().optional(),
+              })
+              .passthrough(),
+          )
+          .optional(),
         aggregateThreat: z.string().optional(),
         error: z.string().optional(),
         errorKey: z.string().optional(),
+        errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
       })
       .passthrough()
       .optional(),
@@ -161,7 +174,8 @@ export const vtReanalyzeResponseSchema = z.object({
   vtObjectId: z.string().optional(),
   analysisId: z.string().optional(),
   poll: z.record(z.string(), z.unknown()).optional(),
-  scan: scanResultSchema.optional(),
+  /** Wire ScanRunResult (presentation-based; SW-internal scanResult stripped). */
+  scan: scanPortResultBodySchema.optional(),
   errorKey: z.string().optional(),
   errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   error: z.string().optional(),
@@ -177,6 +191,8 @@ export const testConnectionResponseSchema = z.object({
 export const hasApiKeyResponseSchema = z.object({
   ok: z.literal(true),
   hasKey: z.boolean(),
+  /** TTL wipe olduysa true (ADR: key wipe olduğunda UI "expired" gösterebilir). */
+  expired: z.boolean().optional(),
 });
 
 export const runIntegrationLookupResponseSchema = z.object({
@@ -193,6 +209,12 @@ export const runIntegrationLookupResponseSchema = z.object({
 export const applyUiModeResponseSchema = z.object({
   ok: z.literal(true),
   mode: z.enum(['popup', 'sidepanel']),
+});
+
+export const openUiResponseSchema = z.object({
+  ok: z.boolean(),
+  mode: z.enum(['popup', 'sidepanel']).optional(),
+  error: z.string().optional(),
 });
 
 export const unauthorizedResponseSchema = z.object({
@@ -231,6 +253,7 @@ export type TestConnectionResponse = z.infer<typeof testConnectionResponseSchema
 export type HasApiKeyResponse = z.infer<typeof hasApiKeyResponseSchema>;
 export type RunIntegrationLookupResponse = z.infer<typeof runIntegrationLookupResponseSchema>;
 export type ApplyUiModeResponse = z.infer<typeof applyUiModeResponseSchema>;
+export type OpenUiResponse = z.infer<typeof openUiResponseSchema>;
 export type UnauthorizedResponse = z.infer<typeof unauthorizedResponseSchema>;
 
 /** MESSAGE_CONTEXT_MATRIX ile korunan tüm background mesaj tipleri. */
@@ -256,6 +279,7 @@ export interface ProtocolMap {
   RUN_INTEGRATION_LOOKUP(data: RunIntegrationLookupPayload): RunIntegrationLookupResponse;
   APPLY_UI_MODE(data: ApplyUiModePayload): ApplyUiModeResponse;
   CLEAR_SCAN_CACHE(): OkResponse;
+  OPEN_UI(): OpenUiResponse;
 }
 
 export const { sendMessage, onMessage } = defineExtensionMessaging<ProtocolMap>();
@@ -279,6 +303,7 @@ export const payloadSchemas = {
   RUN_INTEGRATION_LOOKUP: runIntegrationLookupPayloadSchema,
   APPLY_UI_MODE: applyUiModePayloadSchema,
   CLEAR_SCAN_CACHE: clearScanCachePayloadSchema,
+  OPEN_UI: openUiPayloadSchema,
 } as const satisfies Record<BackgroundMessageType, z.ZodTypeAny>;
 
 /** Gelen mesaj verisini ilgili payload şemasıyla doğrular; uyuşmazlıkta hata fırlatır. */

@@ -8,7 +8,7 @@ import { createDownloadIcon, createFileUploadIcon } from '@/shared/ui-icons';
 
 import { dom, popupState } from '@/ui/popup/state';
 
-import { clearElement, hideError, showError } from '@/ui/popup/helpers';
+import { clearElement, hideError, showCopyToast, showError } from '@/ui/popup/helpers';
 
 import { downloadBatchCsv } from './batch-csv';
 
@@ -188,6 +188,7 @@ export function wireScanFileInput(): void {
       }
       setFileActionMode('load');
       hideError();
+      showCopyToast(t('fileImportLoaded', { n: lines.length }));
     };
     reader.onerror = () => {
       dom.fileIocList!.value = '';

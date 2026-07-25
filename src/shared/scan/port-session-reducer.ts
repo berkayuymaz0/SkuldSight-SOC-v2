@@ -1,6 +1,7 @@
 // Chrome-free tekil scan port mesaj reducer — popup + content ortak karar mantığı.
 
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 
 export type ScanPortWirePhase = 'partial' | 'sync' | 'final';
 
@@ -10,8 +11,11 @@ export interface ScanPortResultLike {
   ok?: boolean;
   pendingPeers?: string[];
   asyncPeersPending?: boolean;
+  asyncPeersFailed?: boolean;
   error?: string;
   errorKey?: string;
+  peerSlots?: Record<string, { status?: string } | undefined> | null;
+  presentation?: { cards?: Array<{ id: string; status?: string }> } | null;
   [key: string]: unknown;
 }
 
@@ -54,13 +58,7 @@ export function mergeScanResultPendingPeers<T extends ScanPortResultLike>(
 export function scanResultPeersPending(
   result: ScanPortResultLike | null | undefined,
 ): boolean {
-  if (!result) {
-    return false;
-  }
-  return (
-    result.asyncPeersPending === true ||
-    (Array.isArray(result.pendingPeers) && result.pendingPeers.length > 0)
-  );
+  return hasAnyPendingPeer(result);
 }
 
 export type SingleScanPortDecision =

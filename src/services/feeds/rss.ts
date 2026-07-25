@@ -1,10 +1,12 @@
 // RSS haber feed'lerini çeker, parse eder ve önbelleğe yazar.
 
+import { t } from '@/i18n';
 import { localStorage } from '@/services/storage';
 import type { FeedItem } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/core';
 import { APP_NAME, showNotification } from '@/services/notifications';
-import { isNotifyNewsEnabled } from '@/services/settings/uimode';
+import { isNotifyNewsEnabled, ensureUiLangHydrated } from '@/services/settings/uimode';
+import { logBackgroundError } from '@/shared/log-background-error';
 import {
   NEWS_SOURCE_CATALOG,
   feedSourceNameFromUrl,
@@ -299,15 +301,16 @@ export function notifyNewNewsItems(count: number, sourceNames: string[]): void {
   if (!count || count < 1 || !isNotifyNewsEnabled()) {
     return;
   }
-  let msg =
-    count === 1
-      ? '1 new news item is available.'
-      : `${String(count)} new news items are available.`;
-  const list = Array.isArray(sourceNames) ? sourceNames : [];
-  if (list.length > 0) {
-    const shown = list.slice(0, 3).join(', ');
-    const more = list.length > 3 ? ` +${String(list.length - 3)}` : '';
-    msg += ` Sources: ${shown}${more}.`;
-  }
-  showNotification('news', `${APP_NAME} — News`, msg);
+  void ensureUiLangHydrated()
+    .then(() => {
+      let msg = t(count === 1 ? 'notifyNewsCountOne' : 'notifyNewsCount', { count });
+      const list = Array.isArray(sourceNames) ? sourceNames : [];
+      if (list.length > 0) {
+        const shown = list.slice(0, 3).join(', ');
+        const more = list.length > 3 ? ` +${String(list.length - 3)}` : '';
+        msg += ` ${t('notifyNewsSourcesSuffix', { list: `${shown}${more}` })}`;
+      }
+      showNotification('news', `${APP_NAME} — ${t('tabNews')}`, msg);
+    })
+    .catch((err) => logBackgroundError('feeds:newsNotifyHydrate', err));
 }

@@ -6,15 +6,26 @@ import {
   MAX_HISTORY_REL_ITEMS,
   MAX_HISTORY_REL_STR,
   type AbuseHistorySummary,
+  type AnalysisFreshness,
+  type DetailRow,
+  type EngineBreakdown,
+  type HeroSummary,
+  type MitreTechniques,
   type RecentHistoryItem,
+  type RelPreview,
   type RelPreviewItem,
+  type SandboxVerdict,
   type ScanPayload,
+  type ThreatContext,
+  type ThreatSeverity,
   type UsomPayloadSummary,
 } from '@/shared/scan/legacy-payload';
 import type {
   ScanPresentationCardView,
   ScanPresentationView,
 } from '@/shared/scan/presentation';
+
+const MAX_HISTORY_IOC_CHARS = 2048;
 
 // Relationship preview öğelerini geçmiş limitlerine göre kısaltır.
 function trimRelPreviewItems(items: RelPreviewItem[]): RelPreviewItem[] {
@@ -31,56 +42,273 @@ function trimRelPreviewItems(items: RelPreviewItem[]): RelPreviewItem[] {
   });
 }
 
+function trimRelPreview(rel: RelPreview | null | undefined): RelPreview | undefined {
+  if (!rel || typeof rel !== 'object') {
+    return undefined;
+  }
+  return {
+    ...rel,
+    items: Array.isArray(rel.items) ? trimRelPreviewItems(rel.items) : [],
+  };
+}
+
+function trimThreatContext(tc: ThreatContext | null | undefined): ThreatContext | undefined {
+  if (!tc || typeof tc !== 'object') {
+    return undefined;
+  }
+  return {
+    summary: tc.summary || {
+      malicious: 0,
+      suspicious: 0,
+      totalEngines: 0,
+      vendorsFlagging: 0,
+    },
+    suggestedLabel: tc.suggestedLabel ? String(tc.suggestedLabel).slice(0, 500) : '',
+    popularNames: Array.isArray(tc.popularNames) ? tc.popularNames.slice(0, 8) : [],
+    popularCategories: Array.isArray(tc.popularCategories)
+      ? tc.popularCategories.slice(0, 8)
+      : [],
+    distinctLabels: Array.isArray(tc.distinctLabels)
+      ? tc.distinctLabels.slice(0, MAX_HISTORY_ENGINE_ROWS)
+      : [],
+  };
+}
+
+function trimHero(hero: HeroSummary | null | undefined): HeroSummary | undefined {
+  if (!hero || typeof hero !== 'object') {
+    return undefined;
+  }
+  return {
+    subtitle: hero.subtitle ? String(hero.subtitle).slice(0, 220) : '',
+    iocDisplay: hero.iocDisplay ? String(hero.iocDisplay).slice(0, MAX_HISTORY_IOC_CHARS) : '',
+    tagChips: Array.isArray(hero.tagChips) ? hero.tagChips.slice(0, 12) : [],
+    chips: Array.isArray(hero.chips) ? hero.chips.slice(0, 8) : [],
+  };
+}
+
+function trimMitre(mt: MitreTechniques | null | undefined): MitreTechniques | undefined {
+  if (!mt || typeof mt !== 'object') {
+    return undefined;
+  }
+  return {
+    ...mt,
+    ids: Array.isArray(mt.ids) ? mt.ids.slice(0, MAX_HISTORY_MITRE_IDS) : [],
+  };
+}
+
+function trimEngineBreakdown(eb: EngineBreakdown | null | undefined): EngineBreakdown | undefined {
+  if (!eb || typeof eb !== 'object') {
+    return undefined;
+  }
+  return {
+    summary: eb.summary || { totalEngines: 0, vendorsFlagging: 0 },
+    engines: Array.isArray(eb.engines) ? eb.engines.slice(0, MAX_HISTORY_ENGINE_ROWS) : [],
+  };
+}
+
+function trimSandboxVerdicts(rows: SandboxVerdict[] | null | undefined): SandboxVerdict[] | undefined {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return undefined;
+  }
+  return rows.slice(0, 12).map((row) => ({
+    name: row.name ? String(row.name).slice(0, 80) : '',
+    category: row.category ? String(row.category).slice(0, 40) : '',
+    confidence:
+      row.confidence != null && Number.isFinite(Number(row.confidence))
+        ? Number(row.confidence)
+        : null,
+    malwareNames: Array.isArray(row.malwareNames)
+      ? row.malwareNames.slice(0, 6).map((n) => String(n).slice(0, 80))
+      : [],
+  }));
+}
+
+function trimAnalysisFreshness(
+  af: AnalysisFreshness | null | undefined,
+): AnalysisFreshness | undefined {
+  if (!af || typeof af !== 'object') {
+    return undefined;
+  }
+  const days = Number(af.days);
+  return {
+    days: Number.isFinite(days) ? days : 0,
+    stale: af.stale === true,
+  };
+}
+
+function trimThreatSeverity(sev: ThreatSeverity | null | undefined): ThreatSeverity | undefined {
+  if (!sev || typeof sev !== 'object') {
+    return undefined;
+  }
+  return {
+    level: sev.level ? String(sev.level).slice(0, 40) : '',
+    description: sev.description ? String(sev.description).slice(0, 280) : '',
+    lastAnalysisDate:
+      sev.lastAnalysisDate != null && Number.isFinite(Number(sev.lastAnalysisDate))
+        ? Number(sev.lastAnalysisDate)
+        : null,
+  };
+}
+
+function trimDetails(details: DetailRow[] | null | undefined): DetailRow[] | undefined {
+  if (!Array.isArray(details) || details.length === 0) {
+    return undefined;
+  }
+  return details.slice(0, MAX_HISTORY_ENGINE_ROWS).map((row) => ({
+    id: String(row?.id || '').slice(0, 80),
+    value: String(row?.value ?? '').slice(0, 512),
+  }));
+}
+
+/**
+ * VT presentation card detail for history — lightweight stub only.
+ * Rich VT fields live on the flat RecentHistoryItem (quota: avoid flat+presentation double-write).
+ * Reopen dual-reads flat via resolveVtUiField / seedPayloadFromVtPresentation.
+ */
+function trimVtDetailForHistory(
+  detail: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null {
+  if (!detail) {
+    return null;
+  }
+  const slim: Record<string, unknown> = {};
+  if (detail.stats && typeof detail.stats === 'object') {
+    slim.stats = detail.stats;
+  }
+  if (detail.threatLevelVt) {
+    slim.threatLevelVt = detail.threatLevelVt;
+  }
+  if (detail.threatLevel) {
+    slim.threatLevel = detail.threatLevel;
+  }
+  if (detail.vtUnavailable === true) {
+    slim.vtUnavailable = true;
+  }
+  if (detail.permalink) {
+    slim.permalink = String(detail.permalink).slice(0, 512);
+  }
+  return Object.keys(slim).length ? slim : null;
+}
+
+/** When ADR-010 wire is sparse, copy VT presentation detail onto flat for list/reopen. */
+export function seedPayloadFromVtPresentation(
+  payload: ScanPayload,
+  presentation: ScanPresentationView | null | undefined,
+): ScanPayload {
+  const vtCard = presentation?.cards?.find((c) => c.id === 'vt');
+  const detail = asRecord(vtCard?.detail);
+  if (!detail) {
+    return payload;
+  }
+  const out: ScanPayload = { ...payload };
+  if (!out.stats && detail.stats && typeof detail.stats === 'object') {
+    out.stats = detail.stats as ScanPayload['stats'];
+  }
+  if (!out.permalink && detail.permalink) {
+    out.permalink = String(detail.permalink);
+  }
+  if ((out.reputation === undefined || out.reputation === null) && detail.reputation != null) {
+    out.reputation = detail.reputation as ScanPayload['reputation'];
+  }
+  if (!out.hero && detail.hero) {
+    out.hero = detail.hero as HeroSummary;
+  }
+  if ((!Array.isArray(out.details) || out.details.length === 0) && Array.isArray(detail.details)) {
+    out.details = detail.details as DetailRow[];
+  }
+  if (!out.threatContext && detail.threatContext) {
+    out.threatContext = detail.threatContext as ThreatContext;
+  }
+  if (!out.extendedThreatLabels && detail.extendedThreatLabels === true) {
+    out.extendedThreatLabels = true;
+  }
+  if (!out.engineBreakdown && detail.engineBreakdown) {
+    out.engineBreakdown = detail.engineBreakdown as EngineBreakdown;
+  }
+  if (!out.relationshipPreview && detail.relationshipPreview) {
+    out.relationshipPreview = detail.relationshipPreview as RelPreview;
+  }
+  if (!out.relationshipPreviewSecondary && detail.relationshipPreviewSecondary) {
+    out.relationshipPreviewSecondary = detail.relationshipPreviewSecondary as RelPreview;
+  }
+  if (!out.mitreTechniques && detail.mitreTechniques) {
+    out.mitreTechniques = detail.mitreTechniques as MitreTechniques;
+  }
+  if (
+    (!Array.isArray(out.sandboxVerdicts) || out.sandboxVerdicts.length === 0) &&
+    Array.isArray(detail.sandboxVerdicts)
+  ) {
+    out.sandboxVerdicts = detail.sandboxVerdicts as SandboxVerdict[];
+  }
+  if (!out.analysisFreshness && detail.analysisFreshness) {
+    out.analysisFreshness = detail.analysisFreshness as AnalysisFreshness;
+  }
+  if (!out.vtObjectId && detail.vtObjectId) {
+    out.vtObjectId = String(detail.vtObjectId);
+  }
+  if (!out.vtUnavailable && detail.vtUnavailable === true) {
+    out.vtUnavailable = true;
+  }
+  if (!out.threatLevelVt && detail.threatLevelVt) {
+    out.threatLevelVt = detail.threatLevelVt as ScanPayload['threatLevelVt'];
+  }
+  if (!out.threatSeverity && detail.threatSeverity) {
+    out.threatSeverity = detail.threatSeverity as ThreatSeverity;
+  }
+  return out;
+}
+
 // Başarılı tarama payload'unu geçmiş storage limitlerine uygun hale getirir.
 export function trimPayloadForHistory(payload: ScanPayload | null | undefined): ScanPayload | null | undefined {
   if (!payload || !payload.ok) {
     return payload;
   }
-  const out: ScanPayload = { ...payload };
-  if (out.relationshipPreview && Array.isArray(out.relationshipPreview.items)) {
-    out.relationshipPreview = {
-      ...out.relationshipPreview,
-      items: trimRelPreviewItems(out.relationshipPreview.items),
-    };
+  // ADR-010 sparse wire: seed flat from rich VT presentation BEFORE stubbing cards,
+  // so context sticky / reopen can dual-read hero/details/rel via flat.
+  const rawPresentation =
+    (payload as ScanPayload & { presentation?: ScanPresentationView }).presentation;
+  const seeded = seedPayloadFromVtPresentation(payload, rawPresentation);
+  const out: ScanPayload = { ...seeded };
+  const rel = trimRelPreview(out.relationshipPreview);
+  if (rel) {
+    out.relationshipPreview = rel;
   }
-  if (out.threatContext) {
-    const tc = out.threatContext;
-    out.threatContext = {
-      summary: tc.summary || {
-        malicious: 0,
-        suspicious: 0,
-        totalEngines: 0,
-        vendorsFlagging: 0,
-      },
-      suggestedLabel: tc.suggestedLabel ? String(tc.suggestedLabel).slice(0, 500) : '',
-      popularNames: Array.isArray(tc.popularNames) ? tc.popularNames.slice(0, 8) : [],
-      popularCategories: Array.isArray(tc.popularCategories)
-        ? tc.popularCategories.slice(0, 8)
-        : [],
-      distinctLabels: Array.isArray(tc.distinctLabels)
-        ? tc.distinctLabels.slice(0, MAX_HISTORY_ENGINE_ROWS)
-        : [],
-    };
+  const tc = trimThreatContext(out.threatContext);
+  if (tc) {
+    out.threatContext = tc;
   }
-  if (out.mitreTechniques?.ids) {
-    out.mitreTechniques = {
-      ...out.mitreTechniques,
-      ids: out.mitreTechniques.ids.slice(0, MAX_HISTORY_MITRE_IDS),
-    };
+  const mitre = trimMitre(out.mitreTechniques);
+  if (mitre) {
+    out.mitreTechniques = mitre;
   }
-  if (out.hero && typeof out.hero === 'object') {
-    out.hero = {
-      subtitle: out.hero.subtitle ? String(out.hero.subtitle).slice(0, 220) : '',
-      iocDisplay: out.hero.iocDisplay ? String(out.hero.iocDisplay).slice(0, 2048) : '',
-      tagChips: Array.isArray(out.hero.tagChips) ? out.hero.tagChips.slice(0, 12) : [],
-      chips: Array.isArray(out.hero.chips) ? out.hero.chips.slice(0, 8) : [],
-    };
+  const hero = trimHero(out.hero);
+  if (hero) {
+    out.hero = hero;
   }
-  if (out.relationshipPreviewSecondary?.items) {
-    out.relationshipPreviewSecondary = {
-      ...out.relationshipPreviewSecondary,
-      items: trimRelPreviewItems(out.relationshipPreviewSecondary.items),
-    };
+  const rel2 = trimRelPreview(out.relationshipPreviewSecondary);
+  if (rel2) {
+    out.relationshipPreviewSecondary = rel2;
+  }
+  const eb = trimEngineBreakdown(out.engineBreakdown);
+  if (eb) {
+    out.engineBreakdown = eb;
+  }
+  const details = trimDetails(out.details);
+  if (details) {
+    out.details = details;
+  }
+  const sev = trimThreatSeverity(out.threatSeverity);
+  if (sev) {
+    out.threatSeverity = sev;
+  }
+  // Context sticky + recent history share this path — stub heavy VT presentation detail.
+  if (out.presentation) {
+    const slim = trimPresentationForHistory(out.presentation);
+    if (slim) {
+      out.presentation = slim;
+    } else {
+      delete out.presentation;
+    }
   }
   return out;
 }
@@ -92,9 +320,12 @@ export function trimAbuseForHistory(abuse: unknown): AbuseHistorySummary | null 
   }
   const a = abuse as AbuseHistorySummary;
   if (a.ok !== true) {
+    const errorVars = trimErrorVars(a.errorVars);
     return {
       ok: false,
       error: a.error ? String(a.error).slice(0, 120) : 'failed',
+      ...(a.errorKey ? { errorKey: String(a.errorKey).slice(0, 80) } : {}),
+      ...(errorVars ? { errorVars } : {}),
     };
   }
   return {
@@ -125,11 +356,14 @@ export function trimUsomForHistory(usom: unknown): UsomPayloadSummary | null {
   }
   const u = usom as UsomPayloadSummary;
   if (u.ok !== true) {
+    const errorVars = trimErrorVars(u.errorVars);
     return {
       ok: false,
       applicable: u.applicable !== false,
       listed: false,
       error: u.error ? String(u.error).slice(0, 120) : 'failed',
+      ...(u.errorKey ? { errorKey: String(u.errorKey).slice(0, 80) } : {}),
+      ...(errorVars ? { errorVars } : {}),
     };
   }
   let match: unknown;
@@ -162,6 +396,32 @@ function asRecord(v: unknown): Record<string, unknown> | undefined {
   return undefined;
 }
 
+const MAX_HISTORY_ERROR_VARS = 8;
+const MAX_HISTORY_ERROR_VAR_STR = 200;
+const MAX_HISTORY_ERROR_VAR_KEY = 40;
+
+/** i18n error interpolation vars — cap key/value count and length for history storage. */
+export function trimErrorVars(
+  vars: Record<string, string | number> | null | undefined,
+): Record<string, string | number> | undefined {
+  if (!vars || typeof vars !== 'object') {
+    return undefined;
+  }
+  const entries = Object.entries(vars).slice(0, MAX_HISTORY_ERROR_VARS);
+  if (!entries.length) {
+    return undefined;
+  }
+  const out: Record<string, string | number> = {};
+  for (const [key, value] of entries) {
+    const k = String(key).slice(0, MAX_HISTORY_ERROR_VAR_KEY);
+    out[k] =
+      typeof value === 'number' && Number.isFinite(value)
+        ? value
+        : String(value).slice(0, MAX_HISTORY_ERROR_VAR_STR);
+  }
+  return out;
+}
+
 /** Slim presentation for recent history — drop legacy/byIntegration and heavy detail. */
 export function trimPresentationForHistory(
   presentation: ScanPresentationView | null | undefined,
@@ -184,6 +444,10 @@ export function trimPresentationForHistory(
     if (card.errorKey) {
       out.errorKey = String(card.errorKey).slice(0, 80);
     }
+    const cardErrorVars = trimErrorVars(card.errorVars);
+    if (cardErrorVars) {
+      out.errorVars = cardErrorVars;
+    }
 
     if (card.id === 'abuse') {
       const detail = asRecord(card.detail);
@@ -200,32 +464,13 @@ export function trimPresentationForHistory(
         out.detail = { usom: usomHist };
       }
     } else if (card.id === 'vt') {
-      const detail = asRecord(card.detail);
-      if (detail) {
-        const slim: Record<string, unknown> = {};
-        if (detail.stats && typeof detail.stats === 'object') {
-          slim.stats = detail.stats;
-        }
-        if (detail.threatLevelVt) {
-          slim.threatLevelVt = detail.threatLevelVt;
-        }
-        if (detail.threatLevel) {
-          slim.threatLevel = detail.threatLevel;
-        }
-        if (detail.vtUnavailable === true) {
-          slim.vtUnavailable = true;
-        }
-        if (detail.permalink) {
-          slim.permalink = String(detail.permalink).slice(0, 512);
-        }
-        out.detail = Object.keys(slim).length ? slim : null;
-      }
+      out.detail = trimVtDetailForHistory(asRecord(card.detail));
     }
     return out;
   });
 
   const view: ScanPresentationView = {
-    ioc: String(presentation.ioc || '').slice(0, 2048),
+    ioc: String(presentation.ioc || '').slice(0, MAX_HISTORY_IOC_CHARS),
     iocKind: String(presentation.iocKind || ''),
     ok: presentation.ok !== false,
     cards,
@@ -239,6 +484,10 @@ export function trimPresentationForHistory(
   if (presentation.errorKey) {
     view.errorKey = String(presentation.errorKey).slice(0, 80);
   }
+  const viewErrorVars = trimErrorVars(presentation.errorVars);
+  if (viewErrorVars) {
+    view.errorVars = viewErrorVars;
+  }
   return view;
 }
 
@@ -247,7 +496,10 @@ export function buildRecentHistoryItem(payload: ScanPayload | null | undefined):
   if (!payload || !payload.ok) {
     return null;
   }
-  const trimmed = trimPayloadForHistory(payload);
+  const rawPresentation =
+    (payload as ScanPayload & { presentation?: ScanPresentationView }).presentation;
+  const seeded = seedPayloadFromVtPresentation(payload, rawPresentation);
+  const trimmed = trimPayloadForHistory(seeded);
   if (!trimmed) {
     return null;
   }
@@ -281,6 +533,9 @@ export function buildRecentHistoryItem(payload: ScanPayload | null | undefined):
   if (trimmed.mitreTechniques) {
     item.mitreTechniques = trimmed.mitreTechniques;
   }
+  if (trimmed.engineBreakdown) {
+    item.engineBreakdown = trimmed.engineBreakdown;
+  }
   if (trimmed.iocKind === 'ip') {
     const abuseHist = trimAbuseForHistory(trimmed.abuseipdb);
     if (abuseHist) {
@@ -300,25 +555,13 @@ export function buildRecentHistoryItem(payload: ScanPayload | null | undefined):
   if (trimmed.threatLevelUsom) {
     item.threatLevelUsom = trimmed.threatLevelUsom;
   }
-  if (Array.isArray(trimmed.sandboxVerdicts) && trimmed.sandboxVerdicts.length > 0) {
-    item.sandboxVerdicts = trimmed.sandboxVerdicts.slice(0, 12).map((row) => ({
-      name: row.name ? String(row.name).slice(0, 80) : '',
-      category: row.category ? String(row.category).slice(0, 40) : '',
-      confidence:
-        row.confidence != null && Number.isFinite(Number(row.confidence))
-          ? Number(row.confidence)
-          : null,
-      malwareNames: Array.isArray(row.malwareNames)
-        ? row.malwareNames.slice(0, 6).map((n) => String(n).slice(0, 80))
-        : [],
-    }));
+  const sandbox = trimSandboxVerdicts(trimmed.sandboxVerdicts);
+  if (sandbox) {
+    item.sandboxVerdicts = sandbox;
   }
-  if (trimmed.analysisFreshness && typeof trimmed.analysisFreshness === 'object') {
-    const days = Number(trimmed.analysisFreshness.days);
-    item.analysisFreshness = {
-      days: Number.isFinite(days) ? days : 0,
-      stale: trimmed.analysisFreshness.stale === true,
-    };
+  const freshness = trimAnalysisFreshness(trimmed.analysisFreshness);
+  if (freshness) {
+    item.analysisFreshness = freshness;
   }
   if (trimmed.vtObjectId) {
     item.vtObjectId = String(trimmed.vtObjectId).slice(0, 128);
@@ -326,10 +569,7 @@ export function buildRecentHistoryItem(payload: ScanPayload | null | undefined):
   if (trimmed.vtUnavailable) {
     item.vtUnavailable = true;
   }
-  const presentation = trimPresentationForHistory(
-    (payload as ScanPayload & { presentation?: ScanPresentationView }).presentation ??
-      trimmed.presentation,
-  );
+  const presentation = trimPresentationForHistory(rawPresentation ?? trimmed.presentation);
   if (presentation) {
     item.presentation = presentation;
   }

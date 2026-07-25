@@ -41,7 +41,6 @@ export interface FanOutOptions {
   signal?: AbortSignal;
   skipExtras?: boolean;
   skipPolling?: boolean;
-  bypassCache?: boolean;
   /**
    * sync: sync|either (blocking scan)
    * async: yalnız async (Phase B slots)
@@ -209,7 +208,6 @@ export async function runPeerLookups(
   const ctx: LookupContext = {
     detected: resolved,
     signal: opts.signal,
-    bypassCache: opts.bypassCache,
     vt: {
       skipExtras: opts.skipExtras,
       skipPolling: opts.skipPolling,
@@ -322,7 +320,6 @@ export async function runPeerLookupsStreaming(
   const ctx: LookupContext = {
     detected: resolved,
     signal: opts.signal,
-    bypassCache: opts.bypassCache,
     vt: {
       skipExtras: opts.skipExtras,
       skipPolling: opts.skipPolling,

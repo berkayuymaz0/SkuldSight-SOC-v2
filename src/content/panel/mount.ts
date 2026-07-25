@@ -1,15 +1,43 @@
 // Sayfa içi IoC detay paneli — mount, konumlandırma ve önbellek.
 
+import { isRectInViewport } from '@/content/badge-visibility';
 import { shortenHash } from '@/content/content-utils';
 import {
   INLINE_SCAN_CACHE_MAX,
   cs,
   type ContentIocKind,
   type ContentScanResult,
+  type IocMark,
 } from '@/content/state';
 import { clearAllMarks, resetAllMarkStatesToPending } from '@/content/highlight/marks';
 import { disposeHighlights } from '@/content/highlight/registry';
 import { disposeHoverChip, hideHoverChip } from '@/content/highlight/hover-chip';
+
+import { computePanelPosition } from './position';
+
+/** Generation for which the user dismissed the panel — ignore late scan results. */
+let panelDismissedForGeneration = -1;
+
+/** Coalesce scroll-driven panel reposition into one layout pass per frame. */
+let panelRepositionRaf = 0;
+
+export function isPanelDismissedForCurrentScan(): boolean {
+  return panelDismissedForGeneration === cs.inlineScanGeneration;
+}
+
+/** Disconnects the live inline-scan port; safe if already gone. */
+export function disconnectInlineScanPort(): void {
+  if (!cs.inlineScanPort) {
+    return;
+  }
+  const port = cs.inlineScanPort;
+  cs.inlineScanPort = null;
+  try {
+    port.disconnect();
+  } catch {
+    // Port may already be gone.
+  }
+}
 
 /** Panel başlığında gösterilecek IoC etiketini kısaltır (hash ve uzun URL'ler için). */
 export function panelDisplayLabel(iocKind: ContentIocKind, value: string): string {
@@ -42,13 +70,23 @@ export function hideDomainPanel(): void {
   if (!cs.domainPanel) {
     return;
   }
+  // Dismiss BEFORE disconnect so onDisconnect cannot reopen via the error path.
+  panelDismissedForGeneration = cs.inlineScanGeneration;
+  disconnectInlineScanPort();
   cs.domainPanel.hidden = true;
   cs.domainPanel.replaceChildren();
   cs.panelLastScanResult = null;
+  cs.panelAnchorMark = null;
+  if (panelRepositionRaf !== 0) {
+    cancelAnimationFrame(panelRepositionRaf);
+    panelRepositionRaf = 0;
+  }
 }
 
 /** Sayfadaki tüm IoC highlight mark'larını, hover chip'i ve paneli kaldırır. */
 export function clearDomainDecorations(): void {
+  cs.inlineScanGeneration += 1;
+  disconnectInlineScanPort();
   clearAllMarks();
   disposeHoverChip();
   disposeHighlights();
@@ -60,29 +98,95 @@ export function clearDomainDecorations(): void {
   hideDomainPanel();
 }
 
-/** Detay panelini tıklanan öğenin yakınına konumlandırır; ekran kenarı taşmalarını düzeltir. */
-export function positionPanelNear(el: Element): void {
+function readMarkAnchorRect(mark: IocMark): DOMRect | null {
+  if (!mark.textNode.isConnected) {
+    return null;
+  }
+  try {
+    const rect = mark.range.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      return null;
+    }
+    return rect;
+  } catch {
+    return null;
+  }
+}
+
+const PANEL_FALLBACK_WIDTH_PX = 248;
+const PANEL_FALLBACK_HEIGHT_PX = 132;
+
+function applyPanelPositionFromRect(rect: DOMRect): void {
   const panel = ensureDomainPanel();
   panel.hidden = false;
-  const rect = el.getBoundingClientRect();
-  const pad = 8;
-  const width = 248;
-  let left = rect.left;
-  let top = rect.bottom + 6;
-  if (left + width > window.innerWidth - pad) {
-    left = window.innerWidth - width - pad;
+  const panelRect = panel.getBoundingClientRect();
+  const width = panelRect.width > 0 ? panelRect.width : PANEL_FALLBACK_WIDTH_PX;
+  const height = panelRect.height > 0 ? panelRect.height : PANEL_FALLBACK_HEIGHT_PX;
+  const { left, top } = computePanelPosition({
+    anchor: {
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+    },
+    panel: { width, height },
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+  });
+  const leftPx = left + 'px';
+  const topPx = top + 'px';
+  if (panel.style.left === leftPx && panel.style.top === topPx) {
+    return;
   }
-  if (left < pad) {
-    left = pad;
+  panel.style.left = leftPx;
+  panel.style.top = topPx;
+}
+
+/**
+ * Detay panelini IoC mark Range'ine göre konumlandırır; ekran kenarı taşmalarını düzeltir.
+ * Scroll reposition da aynı mark geometrisini kullanır (hover-chip gizlense bile).
+ */
+export function positionPanelNearMark(mark: IocMark): void {
+  cs.panelAnchorMark = mark;
+  const rect = readMarkAnchorRect(mark);
+  if (!rect) {
+    // Keep the open panel / in-flight scan: null rect is a transient geometry
+    // miss (detached node, 0×0 range). Scroll path still dismisses via
+    // repositionOpenPanelOnScroll when the anchor is truly gone / off-screen.
+    return;
   }
-  if (top + 132 > window.innerHeight - pad) {
-    top = rect.top - 138;
+  applyPanelPositionFromRect(rect);
+}
+
+/**
+ * Scroll sırasında açık paneli mark Range'ine göre yeniden konumlandırır.
+ * Mark DOM'dan düştüyse veya viewport dışındaysa paneli kapatır.
+ */
+function repositionOpenPanelOnScroll(): void {
+  if (!cs.domainPanel || cs.domainPanel.hidden) {
+    return;
   }
-  if (top < pad) {
-    top = pad;
+  const mark = cs.panelAnchorMark;
+  if (!mark) {
+    hideDomainPanel();
+    return;
   }
-  panel.style.left = left + 'px';
-  panel.style.top = top + 'px';
+  const rect = readMarkAnchorRect(mark);
+  if (!rect || !isRectInViewport(rect, 0)) {
+    hideDomainPanel();
+    return;
+  }
+  applyPanelPositionFromRect(rect);
+}
+
+/** Schedule at most one panel reposition per animation frame. */
+export function scheduleRepositionOpenPanelOnScroll(): void {
+  if (panelRepositionRaf !== 0) {
+    return;
+  }
+  panelRepositionRaf = requestAnimationFrame(() => {
+    panelRepositionRaf = 0;
+    repositionOpenPanelOnScroll();
+  });
 }
 
 /** Satır-içi tarama sonucunu LRU mantığıyla önbelleğe yazar; boyut limitini aşınca en eskiyi siler. */
@@ -107,6 +211,7 @@ export function inlineScanCacheSet(key: string, value: ContentScanResult): void 
 export function clearInlineScanCache(): void {
   cs.inlineScanCache.clear();
   cs.inlineScanGeneration += 1;
+  disconnectInlineScanPort();
   resetAllMarkStatesToPending();
   hideDomainPanel();
   hideHoverChip();

@@ -1,6 +1,9 @@
 // Özet kopyalama ve sonuç paneli yaşam döngüsü — kuyruk rozeti, kapatma ve bekleyen context taraması.
 
 import { t } from '@/i18n';
+import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
+import { PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
 import { storageRemove } from '@/shared/storage-gateway';
 import { renderCopySummary } from '@/shared/summary';
 import {
@@ -66,6 +69,7 @@ export function stopQueuePoll(): void {
 }
 /** Sonuç panelini kapatır; son payload ve VT yeniden analiz durumunu sıfırlar. */
 export function closeResult(): void {
+  clearContextPhaseBWatchdog();
   if (dom.resultWrap) {
     dom.resultWrap.hidden = true;
   }
@@ -79,9 +83,12 @@ export function closeResult(): void {
   syncVtReanalyzeButton(null);
   clearVtReanalyzeStatus();
   popupState.vtReanalyzeStatusIocKey = '';
+  // Keyboard users leave the dismiss button when the card hides — restore to scan input.
+  dom.input?.focus();
 }
 /** Sonuç görünümünü kapatır ve hata mesajını temizler. */
 export function dismissScanResultView(): void {
+  clearContextPhaseBWatchdog();
   closeResult();
   hideError();
 }
@@ -123,18 +130,60 @@ export function showPendingContextScan(row: { ioc?: string; payload?: ScanResult
     collapseScanInput();
   }
 }
+let contextPhaseBWatchdog: ReturnType<typeof setTimeout> | null = null;
+
+/** Clear the context-scan Phase B watchdog (new consume, unmount, or terminalize). */
+function clearContextPhaseBWatchdog(): void {
+  if (contextPhaseBWatchdog != null) {
+    clearTimeout(contextPhaseBWatchdog);
+    contextPhaseBWatchdog = null;
+  }
+}
+
+function armContextPhaseBWatchdog(
+  row: { payload?: ScanResultPayload; ts?: number },
+  remainingMs: number,
+): void {
+  clearContextPhaseBWatchdog();
+  contextPhaseBWatchdog = setTimeout(() => {
+    contextPhaseBWatchdog = null;
+    const current = row.payload;
+    if (!current || !hasAnyPendingPeer(current)) {
+      return;
+    }
+    const finalized = finalizePendingScanPayload(current) as ScanResultPayload;
+    row.payload = finalized;
+    showPendingContextScan(row);
+    void storageRemove(CONTEXT_SCAN_RESULT_KEY);
+  }, Math.max(0, remainingMs));
+}
+
 /** Bekleyen context taramasını UI'da gösterir; final ise storage kaydını tüketerek siler. */
-export function consumePendingContextScan(row: { payload?: ScanResultPayload }): void {
+export function consumePendingContextScan(row: {
+  payload?: ScanResultPayload;
+  ts?: number;
+}): void {
   if (!row?.payload) {
     return;
   }
-  showPendingContextScan(row);
-  const payload = row.payload;
-  const stillPending =
-    payload.asyncPeersPending === true ||
-    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.length > 0);
-  // Partial streaming güncellemelerinde kaydı tut — sonraki peer sonuçları gelsin
-  if (!stillPending) {
-    void storageRemove(CONTEXT_SCAN_RESULT_KEY);
+  clearContextPhaseBWatchdog();
+  let payload = row.payload;
+  const stillPending = hasAnyPendingPeer(payload);
+  // Live progressive bridge: keep storage while peers are still pending and the row is fresh
+  // so Phase B writes can stream in. Only terminalize stale/orphan pending rows.
+  const ts = typeof row.ts === 'number' ? row.ts : 0;
+  const ageMs = ts ? Date.now() - ts : PHASE_B_TIMEOUT_MS;
+  const isStale = !ts || ageMs > PHASE_B_TIMEOUT_MS;
+  if (stillPending && !isStale) {
+    showPendingContextScan(row);
+    // SW restart / Phase B never written: don't rely on reopen alone — arm remaining budget.
+    armContextPhaseBWatchdog(row, PHASE_B_TIMEOUT_MS - ageMs);
+    return;
   }
+  if (stillPending) {
+    payload = finalizePendingScanPayload(payload) as ScanResultPayload;
+    row.payload = payload;
+  }
+  showPendingContextScan(row);
+  void storageRemove(CONTEXT_SCAN_RESULT_KEY);
 }

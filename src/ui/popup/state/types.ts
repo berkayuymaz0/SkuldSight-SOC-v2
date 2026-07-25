@@ -79,6 +79,7 @@ export interface BatchHistoryEntry {
   topRiskItems?: Array<{ ioc?: string; threatLevel?: string }>;
   csv?: string;
   csvFileName?: string;
+  csvTruncated?: boolean;
 }
 
 export interface BatchLineEl extends HTMLLIElement {

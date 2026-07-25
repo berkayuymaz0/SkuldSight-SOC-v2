@@ -1,8 +1,43 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildRecentHistoryItem, trimPresentationForHistory, trimUsomForHistory } from './history-trim';
+import {
+  buildRecentHistoryItem,
+  seedPayloadFromVtPresentation,
+  trimErrorVars,
+  trimPayloadForHistory,
+  trimPresentationForHistory,
+  trimUsomForHistory,
+} from './history-trim';
 import type { ScanPayload } from './legacy-payload';
-import type { ScanPresentationView } from './presentation';
+import { applyPresentationToFlatPayload, type ScanPresentationView } from './presentation';
+import { resolveAbuseDetail, resolveVtUiField } from './peer-slot-read';
+
+describe('trimErrorVars', () => {
+  it('returns undefined for null/empty objects', () => {
+    expect(trimErrorVars(null)).toBeUndefined();
+    expect(trimErrorVars(undefined)).toBeUndefined();
+    expect(trimErrorVars({})).toBeUndefined();
+  });
+
+  it('keeps finite numbers and stringifies non-finite / non-number values', () => {
+    expect(trimErrorVars({ n: 42, nan: Number.NaN, inf: Number.POSITIVE_INFINITY })).toEqual({
+      n: 42,
+      nan: 'NaN',
+      inf: 'Infinity',
+    });
+  });
+
+  it('caps key and value length', () => {
+    const longKey = 'k'.repeat(80);
+    const longVal = 'v'.repeat(400);
+    const out = trimErrorVars({ [longKey]: longVal });
+    expect(out).toBeDefined();
+    const entry = Object.entries(out!)[0];
+    expect(entry).toBeDefined();
+    expect(entry![0].length).toBeLessThanOrEqual(40);
+    expect(String(entry![1]).length).toBeLessThanOrEqual(200);
+  });
+});
 
 describe('trimUsomForHistory', () => {
   it('keeps listed match summary', () => {
@@ -138,5 +173,236 @@ describe('trimPresentationForHistory', () => {
     expect(
       trimPresentationForHistory({ ioc: 'x', iocKind: 'ip', ok: true, cards: [] }),
     ).toBeNull();
+  });
+
+  it('preserves card and top-level errorVars within size limits', () => {
+    const bigVars: Record<string, string | number> = {};
+    for (let i = 0; i < 20; i++) {
+      bigVars[`key${i}`] = 'x'.repeat(400);
+    }
+    const trimmed = trimPresentationForHistory({
+      ioc: '1.2.3.4',
+      iocKind: 'ip',
+      ok: false,
+      errorKey: 'errorPeerTimeout',
+      errorVars: { seconds: 30, ...bigVars },
+      cards: [
+        {
+          id: 'abuse',
+          status: 'error',
+          detail: null,
+          errorKey: 'errorRateLimited',
+          errorVars: { retryAfter: 60, ...bigVars },
+        },
+      ],
+    });
+
+    expect(trimmed?.errorVars?.seconds).toBe(30);
+    expect(Object.keys(trimmed?.errorVars || {}).length).toBeLessThanOrEqual(8);
+
+    const card = trimmed?.cards?.[0];
+    expect(card?.errorVars?.retryAfter).toBe(60);
+    expect(Object.keys(card?.errorVars || {}).length).toBeLessThanOrEqual(8);
+    for (const value of Object.values(card?.errorVars || {})) {
+      if (typeof value === 'string') {
+        expect(value.length).toBeLessThanOrEqual(200);
+      }
+    }
+  });
+
+  it('stubs VT presentation detail to avoid flat+presentation quota double-write', () => {
+    const trimmed = trimPresentationForHistory({
+      ioc: '1.1.1.1',
+      iocKind: 'ip',
+      ok: true,
+      aggregateThreat: 'malicious',
+      cards: [
+        {
+          id: 'vt',
+          status: 'ok',
+          signals: { threatLevel: 'malicious' },
+          detail: {
+            stats: {
+              malicious: 5,
+              suspicious: 1,
+              undetected: 60,
+              harmless: 0,
+              timeout: 0,
+              failure: 0,
+              confirmedTimeout: 0,
+              typeUnsupported: 0,
+            },
+            threatLevel: 'malicious',
+            threatLevelVt: 'malicious',
+            permalink: 'https://www.virustotal.com/gui/ip-address/1.1.1.1',
+            reputation: -12,
+            hero: {
+              subtitle: 'Cloudflare',
+              iocDisplay: '1.1.1.1',
+              tagChips: [{ value: 'cdn', tone: 'neutral' }],
+              chips: [{ type: 'label', value: 'malware' }],
+            },
+            details: [{ id: 'detailCountry', value: 'AU' }],
+            engineBreakdown: {
+              summary: { totalEngines: 66, vendorsFlagging: 6 },
+              engines: Array.from({ length: 50 }, (_, i) => ({
+                engine: `e${i}`,
+                result: 'malicious',
+                category: 'malicious',
+              })),
+            },
+          },
+        },
+        {
+          id: 'abuse',
+          status: 'ok',
+          detail: { abuseipdb: { ok: true, score: 0, totalReports: 0 } },
+        },
+      ],
+    });
+
+    const vt = trimmed?.cards?.find((c) => c.id === 'vt');
+    const detail = vt?.detail as Record<string, unknown>;
+    expect(detail?.stats).toMatchObject({ malicious: 5 });
+    expect(detail?.threatLevel).toBe('malicious');
+    expect(detail?.permalink).toContain('virustotal');
+    expect(detail?.hero).toBeUndefined();
+    expect(detail?.details).toBeUndefined();
+    expect(detail?.engineBreakdown).toBeUndefined();
+    expect(detail?.reputation).toBeUndefined();
+
+    const abuse = trimmed?.cards?.find((c) => c.id === 'abuse');
+    expect(
+      (abuse?.detail as { abuseipdb?: { score?: number } })?.abuseipdb?.score,
+    ).toBe(0);
+  });
+});
+
+describe('ADR-010 sparse wire → Recent reopen', () => {
+  const richVtPresentation: ScanPresentationView = {
+    ioc: '8.8.8.8',
+    iocKind: 'ip',
+    ok: true,
+    aggregateThreat: 'clean',
+    cards: [
+      {
+        id: 'vt',
+        status: 'ok',
+        signals: { threatLevel: 'clean' },
+        detail: {
+          stats: {
+            malicious: 0,
+            suspicious: 0,
+            undetected: 70,
+            harmless: 2,
+            timeout: 0,
+            failure: 0,
+            confirmedTimeout: 0,
+            typeUnsupported: 0,
+          },
+          threatLevel: 'clean',
+          threatLevelVt: 'clean',
+          permalink: 'https://www.virustotal.com/gui/ip-address/8.8.8.8',
+          reputation: 0,
+          hero: {
+            subtitle: 'Google',
+            iocDisplay: '8.8.8.8',
+            tagChips: [],
+            chips: [{ type: 'asn', value: 'AS15169' }],
+          },
+          details: [{ id: 'detailAsn', value: 'AS15169' }],
+          engineBreakdown: {
+            summary: { totalEngines: 72, vendorsFlagging: 0 },
+            engines: [{ engine: 'A', result: 'clean', category: 'harmless' }],
+          },
+        },
+      },
+      {
+        id: 'abuse',
+        status: 'ok',
+        signals: { score: 0, threatLevel: 'clean' },
+        detail: { abuseipdb: { ok: true, score: 0, totalReports: 0 } },
+      },
+    ],
+  };
+
+  it('seeds flat list fields from VT presentation when wire is sparse', () => {
+    const sparse: ScanPayload = {
+      ok: true,
+      ioc: '8.8.8.8',
+      iocKind: 'ip',
+      threatLevel: 'clean',
+      presentation: richVtPresentation,
+    };
+    const seeded = seedPayloadFromVtPresentation(sparse, richVtPresentation);
+    expect(seeded.stats?.undetected).toBe(70);
+    expect(seeded.hero?.subtitle).toBe('Google');
+    expect(seeded.details?.[0]?.value).toBe('AS15169');
+    expect(seeded.engineBreakdown?.engines).toHaveLength(1);
+  });
+
+  it('trimPayloadForHistory seeds flat before stubbing presentation (context sticky)', () => {
+    const sparse: ScanPayload = {
+      ok: true,
+      ioc: '8.8.8.8',
+      iocKind: 'ip',
+      threatLevel: 'clean',
+      presentation: richVtPresentation,
+    };
+    const trimmed = trimPayloadForHistory(sparse);
+    expect(trimmed?.hero?.subtitle).toBe('Google');
+    expect(trimmed?.details?.[0]?.value).toBe('AS15169');
+    expect(trimmed?.engineBreakdown?.engines?.[0]?.engine).toBe('A');
+    expect(
+      (trimmed?.presentation?.cards?.find((c) => c.id === 'vt')?.detail as { hero?: unknown })
+        ?.hero,
+    ).toBeUndefined();
+    expect(
+      (trimmed?.presentation?.cards?.find((c) => c.id === 'vt')?.detail as { stats?: unknown })
+        ?.stats,
+    ).toBeTruthy();
+
+    const reopened: Record<string, unknown> = { ...trimmed };
+    applyPresentationToFlatPayload(reopened, trimmed!.presentation!);
+    expect(resolveVtUiField(reopened, 'hero')).toMatchObject({ subtitle: 'Google' });
+    expect(resolveVtUiField(reopened, 'engineBreakdown')).toMatchObject({
+      engines: [{ engine: 'A', result: 'clean', category: 'harmless' }],
+    });
+  });
+
+  it('round-trips history item so resolveVtUiField still sees hero/details', () => {
+    const sparse: ScanPayload = {
+      ok: true,
+      ioc: '8.8.8.8',
+      iocKind: 'ip',
+      threatLevel: 'clean',
+      presentation: richVtPresentation,
+    };
+    const item = buildRecentHistoryItem(sparse);
+    expect(item?.stats?.undetected).toBe(70);
+    expect(item?.hero?.subtitle).toBe('Google');
+    expect(item?.engineBreakdown?.engines?.[0]?.engine).toBe('A');
+    expect(item?.presentation?.cards?.find((c) => c.id === 'vt')?.detail).toBeTruthy();
+    expect(
+      (item?.presentation?.cards?.find((c) => c.id === 'vt')?.detail as { hero?: unknown })?.hero,
+    ).toBeUndefined();
+
+    const reopened: Record<string, unknown> = {
+      ok: true,
+      ioc: item?.ioc,
+      iocKind: item?.kind,
+      threatLevel: item?.threatLevel,
+      stats: item?.stats,
+      details: item?.details,
+      hero: item?.hero,
+      presentation: item?.presentation,
+    };
+    applyPresentationToFlatPayload(reopened, item!.presentation!);
+    expect(resolveVtUiField(reopened, 'hero')).toMatchObject({ subtitle: 'Google' });
+    expect(resolveVtUiField<Array<{ value: string }>>(reopened, 'details')?.[0]?.value).toBe(
+      'AS15169',
+    );
+    expect(resolveAbuseDetail(reopened)?.ok).toBe(true);
+    expect(resolveAbuseDetail(reopened)?.score).toBe(0);
   });
 });

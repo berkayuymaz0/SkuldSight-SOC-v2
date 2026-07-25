@@ -96,6 +96,8 @@ Defaults catalog `rateLimit.default`. Storage: `integrationRateLimits`. Options 
 
 USOM **address** lookup: `timing: async` — streaming yüzeylerde diğer peer'larla birlikte (`phase=all`). Batch `BatchFast` `skipAsyncPeers` ile USOM'u skip listesine alır. USOM **incident** indeksi News kataloğudur. Options → USOM rate-limit kartı (`integrationRateLimits.usom`).
 
+HTTP timeout: `httpTimeoutMs: 12_000` (catalog) — VT/Abuse'tan farklı olarak USOM için ayrıca tanımlıdır (resmi bir SLA olmadığından diğer peer'lardan bağımsız, daha kısa bir bulkhead).
+
 ## Heimdall
 
 Gizli stub — Options/popup UI yok; `scoreIoc` bağlanmadı. Compose `customVerdict` yazmaz.

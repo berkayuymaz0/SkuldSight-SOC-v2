@@ -31,6 +31,8 @@ export const usomLookupSchema = z
     totalCount: z.number().optional(),
     criticality: z.number().nullable().optional(),
     error: z.string().optional(),
+    errorKey: z.string().optional(),
+    errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   })
   .passthrough();
 

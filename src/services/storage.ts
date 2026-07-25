@@ -146,17 +146,24 @@ export interface StorageSchema {
 export const localStorage = defineExtensionStorage<StorageSchema>(chrome.storage.local);
 
 // Tek bir API anahtarını ve kayıt zamanını okuyup 14 günlük TTL süresi dolmuş mu kontrol eder.
-async function readStoredKey(keyName: string, savedAtName: string): Promise<ApiKeyState> {
+type StoredKeySnapshot = ApiKeyState & { savedAtMs: number };
+
+async function readStoredKey(keyName: string, savedAtName: string): Promise<StoredKeySnapshot> {
   const data = await storageGet([keyName, savedAtName]);
   const key = String(data[keyName] ?? '').trim();
-  const savedAt = Number(data[savedAtName]);
+  let savedAt = Number(data[savedAtName]);
+  if (key && (!Number.isFinite(savedAt) || savedAt <= 0)) {
+    // Legacy kayıt: savedAt hiç yazılmamış (savedAt<=0) — TTL takibini bugünden başlat (one-time migration).
+    savedAt = Date.now();
+    void storageSet({ [savedAtName]: savedAt });
+  }
+  // Empty key + past savedAt = durable expired marker after TTL wipe (HAS_API_KEY UX).
   const expired = !!(
-    key &&
     Number.isFinite(savedAt) &&
     savedAt > 0 &&
     isApiKeyExpired(savedAt)
   );
-  return { key, expired };
+  return { key, expired, savedAtMs: Number.isFinite(savedAt) ? savedAt : 0 };
 }
 
 /**
@@ -217,9 +224,11 @@ export async function saveStoredApiKey(
 }
 
 /** SW-only: presence check without returning material (HAS_API_KEY). */
-export async function hasStoredApiKey(integrationId: string): Promise<boolean> {
+export async function hasStoredApiKey(
+  integrationId: string,
+): Promise<{ hasKey: boolean; expired: boolean }> {
   const state = await getStoredApiKeyState(integrationId);
-  return !!state.key;
+  return { hasKey: !!state.key, expired: state.expired };
 }
 
 /** Single-integration key read (1× storageGet) — prefer over getApiKeys on hot paths. */
@@ -230,10 +239,24 @@ export async function getStoredApiKeyState(
   const { key, savedAt } = API_KEY_STORAGE[id];
   const state = await readStoredKey(key, savedAt);
   if (state.expired) {
-    await clearStoredKey(key, savedAt);
+    if (state.key) {
+      // Re-read before wipe so a concurrent SAVE_API_KEY is not deleted (TOCTOU).
+      const latest = await readStoredKey(key, savedAt);
+      if (!latest.expired || latest.savedAtMs !== state.savedAtMs) {
+        return latest.expired
+          ? { key: '', expired: true }
+          : { key: latest.key, expired: false };
+      }
+      // Wipe secrets but keep savedAt so parallel HAS_API_KEY callers still see expired.
+      const patch: Record<string, string> = { [key]: '' };
+      if (id === 'vt') {
+        patch[VT_USER_HANDLE] = '';
+      }
+      await storageSet(patch);
+    }
     return { key: '', expired: true };
   }
-  return state;
+  return { key: state.key, expired: state.expired };
 }
 
 // VT ve Abuse entegrasyonları için rate limit yapılandırmasını okur.
@@ -257,18 +280,8 @@ export async function getContentSettings(): Promise<ContentSettings> {
 // VT ve Abuse API anahtarlarını okur; süresi dolanları storage'dan temizleyip expired bayrağı döner.
 export async function getApiKeys(): Promise<ApiKeys> {
   const [vt, abuse] = await Promise.all([
-    readStoredKey(VT_API_KEY, VT_API_KEY_SAVED_AT),
-    readStoredKey(ABUSE_API_KEY, ABUSE_API_KEY_SAVED_AT),
+    getStoredApiKeyState('vt'),
+    getStoredApiKeyState('abuse'),
   ]);
-
-  if (vt.expired) {
-    await clearStoredKey(VT_API_KEY, VT_API_KEY_SAVED_AT);
-    vt.key = '';
-  }
-  if (abuse.expired) {
-    await clearStoredKey(ABUSE_API_KEY, ABUSE_API_KEY_SAVED_AT);
-    abuse.key = '';
-  }
-
   return { vt, abuse };
 }

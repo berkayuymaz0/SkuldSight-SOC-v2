@@ -175,7 +175,12 @@
       <section id="batch-wrap" class="batch-wrap" hidden>
         <div class="batch-head">
           <div class="batch-head-top">
-            <span id="batch-progress-label" class="batch-progress-label"></span>
+            <span
+              id="batch-progress-label"
+              class="batch-progress-label"
+              aria-live="polite"
+              aria-atomic="true"
+            ></span>
             <div class="batch-head-actions">
               <button
                 type="button"
@@ -197,7 +202,17 @@
               </button>
             </div>
           </div>
-          <div class="batch-bar" aria-hidden="true"><div id="batch-bar-fill" class="batch-bar-fill"></div></div>
+          <div
+            class="batch-bar"
+            id="batch-bar"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+            aria-labelledby="batch-progress-label"
+          >
+            <div id="batch-bar-fill" class="batch-bar-fill"></div>
+          </div>
         </div>
         <ul id="batch-lines" class="batch-lines scroll-area" role="list"></ul>
       </section>

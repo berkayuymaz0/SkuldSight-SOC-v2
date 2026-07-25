@@ -28,6 +28,9 @@ export function showConfirm(opts: ConfirmOptions): Promise<boolean> {
   const btnConfirm = dlg.querySelector('#options-confirm-ok') as HTMLButtonElement | null;
   const btnCancel = dlg.querySelector('#options-confirm-cancel') as HTMLButtonElement | null;
 
+  dlg.setAttribute('aria-labelledby', 'options-confirm-title');
+  dlg.setAttribute('aria-describedby', 'options-confirm-body');
+
   if (title) {
     title.textContent = opts.title;
   }
@@ -55,6 +58,9 @@ export function showConfirm(opts: ConfirmOptions): Promise<boolean> {
     } else {
       dlg.hidden = false;
     }
+    // Prefer Cancel for destructive confirms; otherwise Confirm.
+    const focusTarget = opts.danger ? btnCancel : btnConfirm;
+    focusTarget?.focus();
   });
 }
 

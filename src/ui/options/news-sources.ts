@@ -12,7 +12,7 @@ import {
 } from '@/shared/news-sources';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 
-import { resetFormDirtyState } from './form-dirty';
+import { notifyFormSaveFailed, resetFormDirtyState } from './form-dirty';
 import { dom } from './state';
 import { setButtonBusy, showToast, t } from './settings';
 
@@ -194,6 +194,8 @@ export async function saveNewsSourcePrefsFromForm(): Promise<void> {
       // background refresh is best-effort after save
     });
   } catch (err) {
+    console.error('[SkuldSight:options:newsSourcesSave]', err);
+    notifyFormSaveFailed('news-sources-form');
     showToast(err instanceof Error ? err.message : t('optNewsSourcesSaveError'));
   } finally {
     setButtonBusy(submitBtn, false);

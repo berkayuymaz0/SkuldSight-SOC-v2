@@ -2,12 +2,13 @@
 
 import { lang, setLang, t } from '@/i18n';
 import { STORAGE_KEYS } from '@/shared/core';
-import { storageGet, storageSet } from '@/shared/storage-gateway';
+import { storageGet } from '@/shared/storage-gateway';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 import {
   loadNews,
   loadNewsSourceFilterPrefs,
   pruneNewsReadMap,
+  enqueueNewsReadMapPersist,
   renderNews,
   setActiveTab,
   normalizePopupActiveTab,
@@ -90,7 +91,7 @@ async function initLangAndUi(): Promise<void> {
     CONTEXT_SCAN_RESULT_KEY,
     COPY_SUMMARY_CONFIG_KEY,
     COPY_SUMMARY_FIELDS_KEY,
-    'vtBatchUseAbuse',
+    STORAGE_KEYS.batchUseAbuse,
   ]);
 
   const v = data.vtUiLang === 'tr' ? 'tr' : 'en';
@@ -110,12 +111,14 @@ async function initLangAndUi(): Promise<void> {
   Object.assign(popupState.newsReadMap, loadedReadMap);
   const rawReadMap = data[NEWS_READ_MAP_KEY] as Record<string, boolean> | undefined;
   if (rawReadMap && Object.keys(rawReadMap).length > Object.keys(loadedReadMap).length) {
-    void storageSet({ [NEWS_READ_MAP_KEY]: loadedReadMap });
+    enqueueNewsReadMapPersist();
   }
   const savedTab = normalizePopupActiveTab(data[POPUP_ACTIVE_TAB_KEY]);
-  const pendingRow = data[CONTEXT_SCAN_RESULT_KEY] as { payload?: ScanResultPayload } | undefined;
+  const pendingRow = data[CONTEXT_SCAN_RESULT_KEY] as
+    | { payload?: ScanResultPayload; ts?: number }
+    | undefined;
   popupState.copySummaryConfig = resolveCopySummaryConfigFromStorage(data as Record<string, unknown>);
-  popupState.batchUseAbuse = data.vtBatchUseAbuse !== false;
+  popupState.batchUseAbuse = data[STORAGE_KEYS.batchUseAbuse] !== false;
   setPopupTheme(data.vtPopupTheme === 'light' ? 'light' : 'dark', false);
   resetScanPanelOnOpen();
   setFileActionMode('load');
@@ -155,6 +158,16 @@ function wireEventListeners(): void {
   dom.btnOptions?.addEventListener('click', () => openOptions());
   dom.btnOptionsInline?.addEventListener('click', () => openOptions());
   dom.btnResultClose?.addEventListener('click', closeResult);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) {
+      return;
+    }
+    if (!dom.resultWrap || dom.resultWrap.hidden) {
+      return;
+    }
+    e.preventDefault();
+    expandScanInput();
+  });
   dom.btnLangToggle?.addEventListener('click', () => void setUiLang(lang() === 'tr' ? 'en' : 'tr', true));
   // Peer shell her render'da yeniden kurulur — reanalyze için delegation.
   dom.resultPeerSlots?.addEventListener('click', (e) => {
@@ -178,12 +191,18 @@ function wireEventListeners(): void {
           profile === 'report' ? t('optCopyProfileReport') : t('optCopyProfileTriage');
         showCopyToast(t('copySummaryDoneProfile', { profile: profileLabel }));
       })
-      .catch(() => showCopyToast(t('copySummaryFailed')));
+      .catch((err) => {
+        console.error('[SkuldSight:popup:copySummary]', err);
+        showCopyToast(t('copySummaryFailed'));
+      });
   });
   dom.btnClearRecent?.addEventListener('click', () => {
     void sendToBackground('CLEAR_HISTORY_SECTION', { section: popupState.activeRecentTab })
       .then(() => (popupState.activeRecentTab === 'batch' ? loadBatchHistoryList() : loadRecentList()))
-      .catch(() => undefined);
+      .catch((err) => {
+        console.error('[SkuldSight:popup:clearHistory]', err);
+        showCopyToast(t('toastErrHistoryClear'));
+      });
   });
   dom.btnBatchDownload?.addEventListener('click', downloadBatchCsv);
   dom.btnThemeToggle?.addEventListener('click', () => {
@@ -262,8 +281,9 @@ function wireEventListeners(): void {
         applyScanPreset(nextPreset, false);
       }
     }
-    if (area === 'local' && changes.vtBatchUseAbuse) {
-      popupState.batchUseAbuse = changes.vtBatchUseAbuse.newValue !== false;
+    const batchUseAbuseChange = changes[STORAGE_KEYS.batchUseAbuse];
+    if (area === 'local' && batchUseAbuseChange) {
+      popupState.batchUseAbuse = batchUseAbuseChange.newValue !== false;
     }
     if (area === 'local' && changes[STORAGE_KEYS.newsSourcePrefs]) {
       const newsSourcePrefsChange = changes[STORAGE_KEYS.newsSourcePrefs];
@@ -276,7 +296,9 @@ function wireEventListeners(): void {
       }
     }
     if (area === 'local' && changes[CONTEXT_SCAN_RESULT_KEY]) {
-      const row = changes[CONTEXT_SCAN_RESULT_KEY].newValue as { payload?: ScanResultPayload } | undefined;
+      const row = changes[CONTEXT_SCAN_RESULT_KEY].newValue as
+        | { payload?: ScanResultPayload; ts?: number }
+        | undefined;
       if (row?.payload) {
         setActiveTab('scan', false);
         consumePendingContextScan(row);

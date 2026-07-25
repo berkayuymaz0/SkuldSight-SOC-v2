@@ -2,7 +2,11 @@
 
 import { dom } from './state';
 import { showConfirm } from './confirm-dialog';
-import { t } from './settings';
+import { setButtonBusy, showToast, t } from './settings';
+import { chromeErrorMessage } from './settings/shared';
+
+const DIRTY_SAVE_WAIT_MS = 15_000;
+const DIRTY_SAVE_POLL_MS = 40;
 
 const TRACKED_FORM_IDS = [
   'key-form',
@@ -87,14 +91,16 @@ function serializeForm(form: HTMLFormElement): string {
   return entries.sort().join('|');
 }
 
-function activeDirtyForm(): HTMLFormElement | null {
+/** Şu an dirty olan tüm formları döndürür (birden fazla sekme aynı anda dirty olabilir). */
+function dirtyFormElements(): HTMLFormElement[] {
+  const out: HTMLFormElement[] = [];
   for (const id of dirtyForms) {
     const form = document.getElementById(id) as HTMLFormElement | null;
     if (form) {
-      return form;
+      out.push(form);
     }
   }
-  return null;
+  return out;
 }
 
 function updateStickyBar(): void {
@@ -159,14 +165,98 @@ export function initFormDirtyTracking(): void {
   });
 }
 
+let unsavedSaveInFlight = false;
+
+/** Forms that finished submit with failure — sticky save should unlock immediately. */
+const failedSaveForms = new Set<string>();
+
 /** Form başarıyla kaydedildikten sonra dirty bayrağını temizler. */
 export function resetFormDirtyState(formId: string): void {
+  failedSaveForms.delete(formId);
   clearDirty(formId);
 }
 
-export function hasUnsavedChanges(): boolean {
-  return dirtyForms.size > 0;
+/** Form kaydı başarısız olduğunda sticky Save poll'unu hemen serbest bırakır. */
+export function notifyFormSaveFailed(formId: string): void {
+  if (!formId) {
+    return;
+  }
+  failedSaveForms.add(formId);
 }
+
+/** Busy + dirty reset + fail toast — options form submit/reset ortak gövdesi. */
+export function withFormSubmit(
+  formId: string,
+  btn: HTMLButtonElement | null | undefined,
+  work: () => Promise<void>,
+  opts: { errToastKey: string; logTag: string; successToastKey?: string },
+): void {
+  setButtonBusy(btn ?? null, true);
+  void work()
+    .then(() => {
+      if (opts.successToastKey) {
+        showToast(t(opts.successToastKey));
+      }
+      resetFormDirtyState(formId);
+    })
+    .catch((err) => {
+      console.error(`[SkuldSight:options:${opts.logTag}]`, err);
+      notifyFormSaveFailed(formId);
+      showToast(chromeErrorMessage(t(opts.errToastKey)));
+    })
+    .finally(() => setButtonBusy(btn ?? null, false));
+}
+
+/** Sticky kaydet çubuğu dinleyicilerini kaydeder. */
+export function bindUnsavedBar(): void {
+  dom.unsavedSave?.addEventListener('click', () => {
+    if (unsavedSaveInFlight) {
+      return;
+    }
+    // Serialize dirty-form submits so shared INTEGRATION_* storage writes cannot race.
+    unsavedSaveInFlight = true;
+    const saveBtn = dom.unsavedSave;
+    setButtonBusy(saveBtn, true);
+    void (async () => {
+      try {
+        const forms = dirtyFormElements();
+        for (const form of forms) {
+          const id = form.id;
+          failedSaveForms.delete(id);
+          form.requestSubmit();
+          const deadline = Date.now() + DIRTY_SAVE_WAIT_MS;
+          while (
+            dirtyForms.has(id) &&
+            !failedSaveForms.has(id) &&
+            Date.now() < deadline
+          ) {
+            await new Promise((r) => setTimeout(r, DIRTY_SAVE_POLL_MS));
+          }
+          if (failedSaveForms.has(id)) {
+            failedSaveForms.delete(id);
+            console.warn('[SkuldSight:options:unsavedSave]', 'save failed for', id);
+            showToast(t('optUnsavedSaveFailed'), 'error');
+            break;
+          }
+          if (dirtyForms.has(id)) {
+            console.warn('[SkuldSight:options:unsavedSave]', 'timeout waiting for', id);
+            showToast(t('optUnsavedSaveTimeout'), 'error');
+            break;
+          }
+        }
+      } catch (err) {
+        console.error('[SkuldSight:options:unsavedSave]', err);
+      } finally {
+        unsavedSaveInFlight = false;
+        setButtonBusy(saveBtn, false);
+      }
+    })();
+  });
+  dom.unsavedRevert?.addEventListener('click', () => {
+    dirtyFormElements().forEach((form) => restoreFormFromSnapshot(form));
+  });
+}
+
 
 /** Sekme değişiminden önce kaydedilmemiş değişiklikleri sorar. */
 export async function confirmDiscardUnsavedChanges(): Promise<boolean> {
@@ -260,18 +350,4 @@ function restoreFormFromSnapshot(form: HTMLFormElement): void {
     form.dispatchEvent(new Event('copy-summary-revert', { bubbles: true }));
   }
   clearDirty(id);
-}
-
-/** Sticky kaydet çubuğu dinleyicilerini kaydeder. */
-export function bindUnsavedBar(): void {
-  dom.unsavedSave?.addEventListener('click', () => {
-    const form = activeDirtyForm();
-    form?.requestSubmit();
-  });
-  dom.unsavedRevert?.addEventListener('click', () => {
-    const form = activeDirtyForm();
-    if (form) {
-      restoreFormFromSnapshot(form);
-    }
-  });
 }

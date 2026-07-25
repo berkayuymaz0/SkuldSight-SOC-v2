@@ -62,7 +62,49 @@ describe('storage (fake-browser)', () => {
 
     const stored = await fakeBrowser.storage.local.get([ABUSE_API_KEY, ABUSE_API_KEY_SAVED_AT]);
     expect(stored[ABUSE_API_KEY]).toBe('');
-    expect(stored[ABUSE_API_KEY_SAVED_AT]).toBe(0);
+    // savedAt kept as durable expired marker for HAS_API_KEY UX
+    expect(stored[ABUSE_API_KEY_SAVED_AT]).toBe(now - API_KEY_TTL_MS - 1);
+  });
+
+  it('keeps expired=true on repeated HAS_API_KEY-style reads after wipe', async () => {
+    const now = Date.now();
+    await storageSet({
+      [VT_API_KEY]: 'vt-expired',
+      [VT_API_KEY_SAVED_AT]: now - API_KEY_TTL_MS - 1,
+    });
+
+    const first = await getApiKeys();
+    expect(first.vt).toEqual({ key: '', expired: true });
+
+    const second = await getApiKeys();
+    expect(second.vt).toEqual({ key: '', expired: true });
+  });
+
+  it('does not wipe a freshly saved key when TTL wipe races SAVE_API_KEY', async () => {
+    const { getStoredApiKeyState, saveStoredApiKey } = await import('@/services/storage');
+    const expiredAt = Date.now() - API_KEY_TTL_MS - 1;
+    await storageSet({
+      [VT_API_KEY]: 'vt-expired',
+      [VT_API_KEY_SAVED_AT]: expiredAt,
+    });
+
+    // Simulate concurrent save between expired read and wipe by writing mid-flight.
+    const originalGet = fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local);
+    let reads = 0;
+    fakeBrowser.storage.local.get = (async (keys: string | string[]) => {
+      reads += 1;
+      const data = await originalGet(keys);
+      if (reads === 1) {
+        await saveStoredApiKey('vt', 'vt-fresh');
+      }
+      return data;
+    }) as typeof fakeBrowser.storage.local.get;
+
+    const state = await getStoredApiKeyState('vt');
+    expect(state).toEqual({ key: 'vt-fresh', expired: false });
+    const stored = await fakeBrowser.storage.local.get([VT_API_KEY, VT_API_KEY_SAVED_AT]);
+    expect(stored[VT_API_KEY]).toBe('vt-fresh');
+    expect(Number(stored[VT_API_KEY_SAVED_AT])).toBeGreaterThan(expiredAt);
   });
 
   it('clears expired VT key and user handle via getApiKeys', async () => {
@@ -82,7 +124,7 @@ describe('storage (fake-browser)', () => {
       'vtUserHandle',
     ]);
     expect(stored[VT_API_KEY]).toBe('');
-    expect(stored[VT_API_KEY_SAVED_AT]).toBe(0);
+    expect(stored[VT_API_KEY_SAVED_AT]).toBe(now - API_KEY_TTL_MS - 1);
     expect(stored.vtUserHandle).toBe('');
   });
 

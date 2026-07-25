@@ -2,7 +2,7 @@
 
 import { buildRecentHistoryItem } from '@/shared/scan/history-trim';
 import type { ScanPayload } from '@/shared/scan/legacy-payload';
-import { resolveAbuseDetail, resolveVtStats } from '@/shared/scan/peer-slot-read';
+import { resolveAbuseDetail } from '@/shared/scan/peer-slot-read';
 import {
   BATCH_HISTORY_KEY,
   localStorage,
@@ -26,6 +26,8 @@ import {
 
 export const MAX_RECENT_ENTRIES = 50;
 export const MAX_BATCH_HISTORY_ENTRIES = 5;
+/** Batch history CSV body cap (chars) — keeps vtBatchHistory under storage.local quota. */
+const MAX_BATCH_HISTORY_CSV_CHARS = 100_000;
 
 export const ANALYTICS_KEY = STORAGE_KEYS.analytics;
 export const ANALYTICS_DAYS_KEEP = DEFAULT_ANALYTICS_DAYS_KEEP;
@@ -68,6 +70,7 @@ export interface BatchSummary {
   byKind: BatchSummaryByKind;
   topRiskItems: BatchTopRiskItem[];
   csv: string;
+  csvTruncated?: boolean;
   csvFileName: string;
 }
 
@@ -142,7 +145,13 @@ export function normalizeBatchSummary(raw: unknown): BatchSummary {
           })
           .filter((x): x is BatchTopRiskItem => x !== null)
       : [],
-    csv: src.csv ? String(src.csv).slice(0, 800_000) : '',
+    csv: (() => {
+      const rawCsv = src.csv ? String(src.csv) : '';
+      return rawCsv.slice(0, MAX_BATCH_HISTORY_CSV_CHARS);
+    })(),
+    csvTruncated:
+      src.csvTruncated === true ||
+      (typeof src.csv === 'string' && String(src.csv).length > MAX_BATCH_HISTORY_CSV_CHARS),
     csvFileName: src.csvFileName ? String(src.csvFileName).slice(0, 240) : '',
   };
 }

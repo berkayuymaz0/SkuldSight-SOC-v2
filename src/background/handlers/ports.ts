@@ -22,8 +22,9 @@ import {
   policyToOptions,
   resolveLiveScanPolicy,
   scanErrorResult,
-  type ScanRunResult,
+  toWireScanPayload,
   type ScanSource,
+  type WireScanRunResult,
 } from '@/services/scan';
 import { normalizeIocInput } from '@/shared/core';
 import { logBackgroundError } from '@/shared/log-background-error';
@@ -140,7 +141,7 @@ export function registerPortHandlers(): void {
               port.postMessage({
                 type: 'SCAN_RESULT',
                 result: {
-                  ...result,
+                  ...toWireScanPayload(result),
                   pendingPeers: pending,
                   asyncPeersPending: pending.length > 0,
                 },
@@ -209,7 +210,7 @@ export function registerPortHandlers(): void {
 
         void (async () => {
           const analyticsEntries: ReturnType<typeof analyticsEntryFromPayload>[] = [];
-          const batchResultByLine = new Map<string, ScanRunResult>();
+          const batchResultByLine = new Map<string, WireScanRunResult>();
           for (let i = 0; i < lines.length; i++) {
             if (disconnected || runSignal.aborted) {
               break;
@@ -266,9 +267,10 @@ export function registerPortHandlers(): void {
               if (disconnected || runSignal.aborted) {
                 break;
               }
-              batchResultByLine.set(prepared, result);
-              if (result.ok) {
-                analyticsEntries.push(analyticsEntryFromPayload(result));
+              const wireResult = toWireScanPayload(result);
+              batchResultByLine.set(prepared, wireResult);
+              if (wireResult.ok) {
+                analyticsEntries.push(analyticsEntryFromPayload(wireResult));
               }
               try {
                 port.postMessage({
@@ -276,7 +278,7 @@ export function registerPortHandlers(): void {
                   index: i,
                   total,
                   line: prepared,
-                  ...result,
+                  ...wireResult,
                 });
               } catch {
                 // Receiver disconnected.

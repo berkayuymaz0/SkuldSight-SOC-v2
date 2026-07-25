@@ -1,7 +1,7 @@
 // Presentation-first peer field reads — slot/card prefer, flat fallback (strangler dual-read).
 
 import type { PeerSignals } from '@/core/integrations/peer-data';
-import { peerSlotStatus } from '@/shared/scan/peer-status';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 
 export type PeerSlotLike = {
   status?: string;
@@ -15,6 +15,8 @@ export type PeerSlotLike = {
 /** Loose payload shape compatible with ScanResultPayload dual-read. */
 export type PeerReadPayload = {
   peerSlots?: Record<string, PeerSlotLike | undefined> | null;
+  pendingPeers?: string[];
+  asyncPeersPending?: boolean;
   presentation?: {
     cards?: Array<{
       id: string;
@@ -117,31 +119,51 @@ function unwrapNamedDetail(
   return undefined;
 }
 
+function mergeSlotErrorFields(
+  fromDetail: Record<string, unknown>,
+  slot: PeerSlotLike | undefined,
+): Record<string, unknown> {
+  return {
+    ...fromDetail,
+    ...(fromDetail.errorKey || !slot?.errorKey ? {} : { errorKey: slot.errorKey }),
+    ...(fromDetail.errorVars || !slot?.errorVars ? {} : { errorVars: slot.errorVars }),
+    ...(fromDetail.error || !slot?.error ? {} : { error: slot.error }),
+  };
+}
+
 /**
  * Abuse enrichment — peerSlots/presentation detail|signals first, flat abuseipdb fallback.
+ * Pending peers must not fall back to a stale flat bag (e.g. prior timeout) — return undefined
+ * so UI shows the checking state until the live slot resolves.
  */
 export function resolveAbuseDetail(
   payload: PeerReadPayload,
 ): Record<string, unknown> | undefined {
+  if (isPeerPending(payload, 'abuse')) {
+    return undefined;
+  }
   const slot = getPeerSlot(payload, 'abuse');
+  const status = slot?.status ?? peerSlotStatus(payload, 'abuse');
   const fromDetail = unwrapNamedDetail(asRecord(slot?.detail), 'abuseipdb');
   if (fromDetail) {
-    return fromDetail;
+    return mergeSlotErrorFields(fromDetail, slot);
   }
   const signals = peerSignals(payload, 'abuse');
   if (signals && typeof signals.score === 'number') {
     return {
-      ok: (slot?.status ?? peerSlotStatus(payload, 'abuse')) !== 'error',
+      ok: status !== 'error',
       score: signals.score,
       ...(slot?.error ? { error: slot.error } : {}),
       ...(slot?.errorKey ? { errorKey: slot.errorKey } : {}),
+      ...(slot?.errorVars ? { errorVars: slot.errorVars } : {}),
     };
   }
-  if (slot && (slot.status === 'error' || slot.error || slot.errorKey)) {
+  if (slot && (status === 'error' || slot.error || slot.errorKey)) {
     return {
       ok: false,
       error: slot.error || 'failed',
       ...(slot.errorKey ? { errorKey: slot.errorKey } : {}),
+      ...(slot.errorVars ? { errorVars: slot.errorVars } : {}),
     };
   }
   return asRecord(payload?.abuseipdb);
@@ -149,30 +171,37 @@ export function resolveAbuseDetail(
 
 /**
  * USOM lookup — peerSlots/presentation detail|signals first, flat usom fallback.
+ * Pending peers must not fall back to a stale flat bag (e.g. prior errorPeerTimeout).
  */
 export function resolveUsomDetail(
   payload: PeerReadPayload,
 ): Record<string, unknown> | undefined {
+  if (isPeerPending(payload, 'usom')) {
+    return undefined;
+  }
   const slot = getPeerSlot(payload, 'usom');
+  const status = slot?.status ?? peerSlotStatus(payload, 'usom');
   const fromDetail = unwrapNamedDetail(asRecord(slot?.detail), 'usom');
   if (fromDetail) {
-    return fromDetail;
+    return mergeSlotErrorFields(fromDetail, slot);
   }
   const signals = peerSignals(payload, 'usom');
   if (signals && typeof signals.listed === 'boolean') {
     return {
-      ok: (slot?.status ?? peerSlotStatus(payload, 'usom')) !== 'error',
+      ok: status !== 'error',
       listed: signals.listed,
       ...(slot?.error ? { error: slot.error } : {}),
       ...(slot?.errorKey ? { errorKey: slot.errorKey } : {}),
+      ...(slot?.errorVars ? { errorVars: slot.errorVars } : {}),
     };
   }
-  if (slot && (slot.status === 'error' || slot.error || slot.errorKey)) {
+  if (slot && (status === 'error' || slot.error || slot.errorKey)) {
     return {
       ok: false,
       listed: false,
       error: slot.error || 'failed',
       ...(slot.errorKey ? { errorKey: slot.errorKey } : {}),
+      ...(slot.errorVars ? { errorVars: slot.errorVars } : {}),
     };
   }
   return asRecord(payload?.usom);

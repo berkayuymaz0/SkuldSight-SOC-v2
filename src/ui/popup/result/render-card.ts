@@ -284,7 +284,10 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
       if (rp2.error) {
         const secondary = rp2.errorKey
           ? t(rp2.errorKey, rp2.errorVars)
-          : String(rp2.error).slice(0, 400);
+          : t('relationshipPreviewError', {
+              rel: rp2.relationship || '',
+              msg: String(rp2.error).slice(0, 400),
+            });
         if (dom.resultRelError.textContent) {
           dom.resultRelError.hidden = false;
           dom.resultRelError.textContent = `${dom.resultRelError.textContent} · ${secondary}`;
@@ -415,7 +418,7 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
   const syncDeepOpen = (
     details: HTMLDetailsElement | null | undefined,
     blockHidden: boolean,
-    opts?: { defaultOpen?: boolean },
+    openOpts?: { defaultOpen?: boolean },
   ): void => {
     if (!details) {
       return;
@@ -425,7 +428,7 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
     details.hidden = blockHidden;
     if (blockHidden) {
       details.open = false;
-    } else if (wasHidden && opts?.defaultOpen) {
+    } else if (wasHidden && openOpts?.defaultOpen) {
       details.open = true;
     } else {
       details.open = wasOpen;

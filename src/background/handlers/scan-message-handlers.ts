@@ -9,7 +9,7 @@ import { detectIoc } from '@/core/ioc/detect';
 import { fetchVtQuotas } from '@/services/integrations/vt';
 import { readEnabledMap, requestVtReanalysis, clearScanCache, type VtReanalyzeMessage } from '@/services/scan';
 import { broadcastScanCacheCleared } from '@/messaging/broadcast';
-import { applyUiMode } from '@/services/settings/uimode';
+import { applyUiMode, openSkuldSightUi } from '@/services/settings/uimode';
 import { hasStoredApiKey, saveStoredApiKey } from '@/services/storage';
 import { toLookupError } from '@/core/integrations/provider-error';
 
@@ -71,8 +71,8 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
   });
 
   register('HAS_API_KEY', async (data) => {
-    const hasKey = await hasStoredApiKey(String(data.integrationId));
-    return { ok: true as const, hasKey };
+    const { hasKey, expired } = await hasStoredApiKey(String(data.integrationId));
+    return { ok: true as const, hasKey, expired };
   });
 
   register('RUN_INTEGRATION_LOOKUP', async (data) => {
@@ -169,5 +169,9 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     clearScanCache();
     broadcastScanCacheCleared();
     return { ok: true as const };
+  });
+
+  register('OPEN_UI', async (_data, sender) => {
+    return openSkuldSightUi(sender);
   });
 }

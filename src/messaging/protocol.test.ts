@@ -6,12 +6,19 @@ import { MESSAGE_CONTEXT_MATRIX } from '@/messaging/sender-guards';
 import {
   applyUiModePayloadSchema,
   getContentSettingsResponseSchema,
+  hasApiKeyResponseSchema,
+  historyResponseSchema,
   parseMessagePayload,
   payloadSchemas,
   vtReanalyzePayloadSchema,
 } from '@/messaging/protocol';
 
 describe('messaging protocol', () => {
+  it('parses HAS_API_KEY response including expired', () => {
+    expect(
+      hasApiKeyResponseSchema.parse({ ok: true, hasKey: true, expired: true }),
+    ).toEqual({ ok: true, hasKey: true, expired: true });
+  });
   it('keeps payloadSchemas aligned with MESSAGE_CONTEXT_MATRIX', () => {
     const schemaKeys = Object.keys(payloadSchemas).sort();
     const matrixKeys = Object.keys(MESSAGE_CONTEXT_MATRIX).sort();
@@ -21,6 +28,11 @@ describe('messaging protocol', () => {
     expect(schemaKeys).toContain('APPLY_UI_MODE');
     expect(schemaKeys).toContain('TEST_INTEGRATION_CONNECTION');
     expect(schemaKeys).toContain('RUN_INTEGRATION_LOOKUP');
+    expect(schemaKeys).toContain('OPEN_UI');
+  });
+
+  it('parses OPEN_UI empty payload', () => {
+    expect(parseMessagePayload('OPEN_UI', undefined)).toBeUndefined();
   });
 
   it('parses VT_REANALYZE payloads via parseMessagePayload', () => {
@@ -67,5 +79,36 @@ describe('messaging protocol', () => {
 
     expect(parsed.ok).toBe(true);
     expect(parsed.settings.vtUiLang).toBe('en');
+  });
+
+  it('validates historyResponseSchema shape used by GET_RECENT_HISTORY / GET_BATCH_HISTORY', () => {
+    // Response shape is `{ entries }`, not the legacy `{ items }` — see MESAJLASMA.md.
+    const parsed = historyResponseSchema.parse({
+      entries: [
+        {
+          ts: 1700000000000,
+          ioc: '8.8.8.8',
+          kind: 'ip',
+          presentation: {
+            ioc: '8.8.8.8',
+            iocKind: 'ip',
+            ok: true,
+            cards: [{ id: 'vt', status: 'ok', extra: 'passthrough-ok' }],
+          },
+        },
+      ],
+    });
+
+    expect(parsed.entries).toHaveLength(1);
+    expect(parsed.entries[0]?.presentation?.cards?.[0]?.id).toBe('vt');
+  });
+
+  it('rejects historyResponseSchema payloads missing entries', () => {
+    expect(historyResponseSchema.safeParse({ items: [] }).success).toBe(false);
+    expect(historyResponseSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('allows historyResponseSchema entries with only the required ts field', () => {
+    expect(historyResponseSchema.safeParse({ entries: [{ ts: 0 }] }).success).toBe(true);
   });
 });

@@ -44,6 +44,18 @@ describe('collectIocRanges', () => {
     ]);
   });
 
+  it.each([
+    ['connect to 192.168.1.1 now'],
+    ['loopback at 127.0.0.1 today'],
+    ['private net 10.0.0.1 gateway'],
+    ['link-local 169.254.1.1 seen'],
+    // Version-like IPv4 shape (e.g. app version string) — still a private/reserved octet,
+    // so it must not be surfaced as a scannable IP badge.
+    ['upgraded to v10.0.0.1 release'],
+  ] as const)('golden: filters private/reserved IPv4 %s', (input) => {
+    expect(rangesOfKind(collectIocRanges(input), 'ip')).toEqual([]);
+  });
+
   it('extracts file hashes', () => {
     const md5 = 'd41d8cd98f00b204e9800998ecf8427e';
     expect(rangesOfKind(collectIocRanges(`hash ${md5} found`), 'file')).toEqual([md5]);

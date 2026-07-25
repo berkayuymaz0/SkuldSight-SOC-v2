@@ -120,7 +120,7 @@ export function extractEngineBreakdown(
       category: cat,
     });
   }
-  engines.sort((a, b) => {
+  engines.sort((eng1, eng2) => {
     const rank = (c: string) => {
       if (c === 'malicious') {
         return 0;
@@ -130,11 +130,11 @@ export function extractEngineBreakdown(
       }
       return 2;
     };
-    const d = rank(a.category) - rank(b.category);
+    const d = rank(eng1.category) - rank(eng2.category);
     if (d !== 0) {
       return d;
     }
-    return a.engine.localeCompare(b.engine);
+    return eng1.engine.localeCompare(eng2.engine);
   });
   return {
     summary: { totalEngines: keys.length, vendorsFlagging: flagging },
@@ -253,7 +253,7 @@ export function extractThreatContext(
     out.summary.vendorsFlagging = mal + susp;
     out.distinctLabels = Object.keys(byNorm)
       .map((k) => byNorm[k]!)
-      .sort((a, b) => b.count - a.count)
+      .sort((lbl1, lbl2) => lbl2.count - lbl1.count)
       .slice(0, maxDistinct);
   }
   return out;

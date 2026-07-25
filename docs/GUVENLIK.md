@@ -88,7 +88,7 @@ Detay: [MESAJLASMA.md](./MESAJLASMA.md)
 | Kural | Uygulama |
 |-------|----------|
 | Loglama | API key'ler loglanmaz |
-| TTL | 14 gün (`API_KEY_TTL_MS`); süresi dolunca `services/storage` (`getApiKeys` / `clearStoredKey`) temizler — UI wipe yok |
+| TTL | 14 gün (`API_KEY_TTL_MS`); TTL’de `getStoredApiKeyState` secret wipe + `savedAt` marker; UI `HAS_API_KEY.expired` / popup–Options expired hint; explicit clear → `clearStoredKey` (`savedAt=0`) — UI wipe yok |
 | Persist / form | SW-only vault (`SAVE_API_KEY` / `CLEAR_API_KEY`); UI presence DTO (`HAS_API_KEY`) |
 | HTTP header | Yalnızca SW (`integrationRequest` authHeader) |
 | Content erişimi | API key content script'e **gönderilmez** |
@@ -148,6 +148,7 @@ Release öncesi veya güvenlik değişikliği sonrası:
 
 - [ ] VT API key kaydetme ve `TEST_INTEGRATION_CONNECTION` (`integrationId: vt`)
 - [ ] Abuse API key kaydetme ve `TEST_INTEGRATION_CONNECTION` (`integrationId: abuse`)
+- [ ] USOM (keyless, `#integrations/usom`): enable/disable ve rate-limit kaydı; sonuç kartında zenginleştirme görünüyor
 - [ ] On-page IOC: kinds / density / chip / list mode kaydı (`#page-badges`)
 - [ ] Master toggle kapalıyken appearance/lists disabled
 - [ ] Whitelist + boş liste kaydı engelleniyor

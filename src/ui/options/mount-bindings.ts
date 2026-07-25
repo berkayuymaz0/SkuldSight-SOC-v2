@@ -25,7 +25,7 @@ import { STORAGE_KEYS } from '@/shared/core';
 
 import { refreshAnalytics, renderAnalytics } from './analytics';
 import { showConfirm } from './confirm-dialog';
-import { resetFormDirtyState } from './form-dirty';
+import { notifyFormSaveFailed, resetFormDirtyState, withFormSubmit } from './form-dirty';
 import {
   refreshAbuseIntegrationStatus,
   refreshVtIntegrationStatus,
@@ -310,7 +310,8 @@ function bindForms(): void {
         scheduleAnalyticsRefresh(true);
         showToast(t('toastSaved'));
       })
-      .catch(() => {
+      .catch((err) => {
+        console.error('[SkuldSight:options:languageSave]', err);
         showToast(chromeErrorMessage(t('toastErrLanguageSave')));
       });
   });
@@ -335,7 +336,11 @@ function bindForms(): void {
         notifySetupChecklistRefresh();
         return loadStoredApiKeys();
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrApiKeySave'))))
+      .catch((err) => {
+        console.error('[SkuldSight:options:apiKeySave]', err);
+        notifyFormSaveFailed('key-form');
+        showToast(chromeErrorMessage(t('toastErrApiKeySave')));
+      })
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -359,7 +364,11 @@ function bindForms(): void {
         notifySetupChecklistRefresh();
         return loadStoredApiKeys();
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave'))))
+      .catch((err) => {
+        console.error('[SkuldSight:options:abuseApiKeySave]', err);
+        notifyFormSaveFailed('abuse-key-form');
+        showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave')));
+      })
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -384,7 +393,10 @@ function bindForms(): void {
         notifySetupChecklistRefresh();
         return loadStoredApiKeys();
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrApiKeySave'))))
+      .catch((err) => {
+        console.error('[SkuldSight:options:apiKeyClear]', err);
+        showToast(chromeErrorMessage(t('toastErrApiKeySave')));
+      })
       .finally(() => setButtonBusy(dom.btnClearVtKey, false));
   });
 
@@ -401,7 +413,10 @@ function bindForms(): void {
         notifySetupChecklistRefresh();
         return loadStoredApiKeys();
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave'))))
+      .catch((err) => {
+        console.error('[SkuldSight:options:abuseApiKeyClear]', err);
+        showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave')));
+      })
       .finally(() => setButtonBusy(dom.btnClearAbuseKey, false));
   });
 
@@ -430,7 +445,11 @@ function bindForms(): void {
         showToast(t('toastVtSettingsSaved'));
         resetFormDirtyState('vt-integration-form');
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrBehaviorSave'))))
+      .catch((err) => {
+        console.error('[SkuldSight:options:vtIntegrationSave]', err);
+        notifyFormSaveFailed('vt-integration-form');
+        showToast(chromeErrorMessage(t('toastErrBehaviorSave')));
+      })
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -459,7 +478,11 @@ function bindForms(): void {
         showToast(t('toastAbuseSettingsSaved'));
         resetFormDirtyState('abuse-integration-form');
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrBehaviorSave'))))
+      .catch((err) => {
+        console.error('[SkuldSight:options:abuseIntegrationSave]', err);
+        notifyFormSaveFailed('abuse-integration-form');
+        showToast(chromeErrorMessage(t('toastErrBehaviorSave')));
+      })
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -489,7 +512,11 @@ function bindForms(): void {
         showToast(t('toastUsomSettingsSaved'));
         resetFormDirtyState('usom-integration-form');
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrBehaviorSave'))))
+      .catch((err) => {
+        console.error('[SkuldSight:options:usomIntegrationSave]', err);
+        notifyFormSaveFailed('usom-integration-form');
+        showToast(chromeErrorMessage(t('toastErrBehaviorSave')));
+      })
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -506,7 +533,11 @@ function bindForms(): void {
         showToast(t('toastBehaviorSaved'));
         resetFormDirtyState('general-form');
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrBehaviorSave'))))
+      .catch((err) => {
+        console.error('[SkuldSight:options:generalFormSave]', err);
+        notifyFormSaveFailed('general-form');
+        showToast(chromeErrorMessage(t('toastErrBehaviorSave')));
+      })
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -535,7 +566,11 @@ function bindForms(): void {
         showToast(t('toastPageBadgesSaved'));
         resetFormDirtyState('page-badges-form');
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrPageBadgesSave')), 'error'))
+      .catch((err) => {
+        console.error('[SkuldSight:options:pageBadgesSave]', err);
+        notifyFormSaveFailed('page-badges-form');
+        showToast(chromeErrorMessage(t('toastErrPageBadgesSave')), 'error');
+      })
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -556,7 +591,11 @@ function bindForms(): void {
         showToast(t('toastSaved'));
         resetFormDirtyState('copy-summary-form');
       })
-      .catch(() => showToast(chromeErrorMessage(t('toastErrCopySummarySave'))))
+      .catch((err) => {
+        console.error('[SkuldSight:options:copySummarySave]', err);
+        notifyFormSaveFailed('copy-summary-form');
+        showToast(chromeErrorMessage(t('toastErrCopySummarySave')));
+      })
       .finally(() => setButtonBusy(submitBtn, false));
   });
 
@@ -582,14 +621,13 @@ function bindForms(): void {
       e.preventDefault();
       const map = normalizeScanPresetsMap(readPresetInputs());
       const submitBtn = form.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-      setButtonBusy(submitBtn, true);
-      void storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) })
-        .then(() => {
-          showToast(t(toastKey));
-          resetFormDirtyState(form?.id ?? '');
-        })
-        .catch(() => showToast(chromeErrorMessage(t('toastErrPresetSave'))))
-        .finally(() => setButtonBusy(submitBtn, false));
+      withFormSubmit(form.id, submitBtn, async () => {
+        await storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) });
+      }, {
+        successToastKey: toastKey,
+        errToastKey: 'toastErrPresetSave',
+        logTag: 'presetSave',
+      });
     });
   };
 

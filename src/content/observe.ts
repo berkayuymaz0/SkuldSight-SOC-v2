@@ -2,8 +2,8 @@
 
 import {
   DOMAIN_SCAN_DEBOUNCE_MS,
-  HOVER_CHIP_ATTR,
   MAX_MUTATION_ROOTS_PER_FLUSH,
+  MAX_PENDING_MUTATION_ROOTS,
   MAX_TEXT_NODES_PER_FLUSH,
   SCROLL_SCAN_DEBOUNCE_MS,
   cs,
@@ -12,7 +12,11 @@ import { isTextNodeInViewport, estimateVisibleCharWindow, isDomRangeInViewport }
 import { textMayContainIoc } from '@/shared/page-ioc';
 import { inlineCacheKey, shouldBlockOnPageIoc } from '@/content/page-ioc';
 import { isContentIocKindEnabled } from '@/shared/page-ioc/prefs';
-import { clearDomainDecorations, hideDomainPanel } from '@/content/panel/index';
+import {
+  clearDomainDecorations,
+  hideDomainPanel,
+  scheduleRepositionOpenPanelOnScroll,
+} from '@/content/panel/index';
 import { collectIocRanges, shouldSkipTextNode } from '@/content/content-scan';
 import { isInsideOwnVtDecoration } from '@/content/own-ui';
 import {
@@ -25,6 +29,7 @@ import {
   canAcceptMoreMarksNow,
   clearAllMarks,
   ensureHighlights,
+  hasAnyMarkForTextNode,
   hasMarkForRange,
   pruneDetachedMarks,
   registerHoverChipListeners,
@@ -56,10 +61,6 @@ function resolveMarkState(
     return 'pending';
   }
   return payloadToBadgeRisk(cached);
-}
-
-function rangeOverlapsWindow(r: IocRange, lo: number, hi: number): boolean {
-  return r.end > lo && r.start < hi;
 }
 
 /** True when this IoC range currently intersects the viewport. */
@@ -165,13 +166,25 @@ function recordIocsForTextNode(textNode: Text): boolean {
   if (!canAcceptMoreMarksNow()) {
     return false;
   }
-  const ranges = collectIocRanges(snapshot);
-  if (!ranges.length) {
+
+  // Giant single text nodes (raw CSV / pre): extract only within the viewport's line
+  // window instead of scanning the full snapshot (line-bounded, so no mid-token cuts).
+  // For smaller nodes, still use the line window when available so IoC-dense <pre>
+  // blocks avoid per-range getClientRects layout cost.
+  const GIANT_TEXT_NODE_CHARS = 8_192;
+  const isGiant = snapshot.length > GIANT_TEXT_NODE_CHARS;
+  const visibleWindow = estimateVisibleCharWindow(textNode, snapshot);
+  const scanText =
+    isGiant && visibleWindow ? snapshot.slice(visibleWindow.lo, visibleWindow.hi) : snapshot;
+  const offset = isGiant && visibleWindow ? visibleWindow.lo : 0;
+  const rawRanges = collectIocRanges(scanText);
+  if (!rawRanges.length) {
     return false;
   }
+  const ranges = offset > 0
+    ? rawRanges.map((r) => ({ ...r, start: r.start + offset, end: r.end + offset }))
+    : rawRanges;
 
-  // Giant single text nodes (raw CSV / pre): only consider viewport char window.
-  const visibleWindow = estimateVisibleCharWindow(textNode, snapshot);
   let created = false;
   for (let i = 0; i < ranges.length; i++) {
     if (!canAcceptMoreMarksNow()) {
@@ -181,15 +194,15 @@ function recordIocsForTextNode(textNode: Text): boolean {
     if (!isContentIocKindEnabled(cs.contentIocKinds, r.kind)) {
       continue;
     }
-    if (visibleWindow && !rangeOverlapsWindow(r, visibleWindow.lo, visibleWindow.hi)) {
-      continue;
-    }
     if (hasMarkForRange(textNode, r.start, r.end, snapshot)) {
       continue;
     }
-    // When line→rect mapping failed, fall back to per-range viewport check so
-    // we still prefer on-screen IoCs instead of only the first MAX_MARKS.
-    if (!visibleWindow && !isIocRangeInViewport(textNode, r)) {
+    // Cheap overlap when line→rect window mapped; otherwise per-range viewport check.
+    if (visibleWindow) {
+      if (r.end <= visibleWindow.lo || r.start >= visibleWindow.hi) {
+        continue;
+      }
+    } else if (!isIocRangeInViewport(textNode, r)) {
       continue;
     }
     const mark = addMark({
@@ -454,7 +467,14 @@ function queueMutationRoot(el: Element): void {
   if (isInsideOwnVtDecoration(el)) {
     return;
   }
-  cs.pendingMutationRoots.add(el);
+  if (cs.pendingMutationRoots.size >= MAX_PENDING_MUTATION_ROOTS) {
+    // Backlog too large to track per-element (e.g. page dumps many nodes at once):
+    // drop the granular set and fall back to a single full-viewport pass on next flush.
+    cs.pendingMutationRoots.clear();
+    pendingViewportPass = true;
+  } else {
+    cs.pendingMutationRoots.add(el);
+  }
   if (el.shadowRoot) {
     observeShadowRoot(el.shadowRoot);
   }
@@ -471,7 +491,7 @@ function onMutationForDomains(mutations: MutationRecord[]): void {
     if (m.type === 'characterData') {
       if (m.target instanceof Text) {
         const textNode = m.target;
-        const hadMarks = cs.iocMarks.some((mark) => mark.textNode === textNode);
+        const hadMarks = hasAnyMarkForTextNode(textNode);
         if (hadMarks) {
           removeMarksForTextNode(textNode);
         }
@@ -624,21 +644,36 @@ export function registerContentUiListeners(): void {
   patchHistoryNavigationHooks();
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      hideDomainPanel();
-      hideHoverChip();
+    if (e.key !== 'Escape') {
+      return;
     }
+    const panelOpen = Boolean(cs.domainPanel && !cs.domainPanel.hidden);
+    const chipOpen = Boolean(cs.hoverChip && !cs.hoverChip.hidden);
+    if (!panelOpen && !chipOpen) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    hideDomainPanel();
+    hideHoverChip();
   });
 
-  // Single capture-phase scroll handler (chip hide + panel hide + rescan).
+  window.addEventListener('resize', scheduleRepositionOpenPanelOnScroll);
+  const vv = window.visualViewport;
+  if (vv) {
+    vv.addEventListener('resize', scheduleRepositionOpenPanelOnScroll);
+    vv.addEventListener('scroll', scheduleRepositionOpenPanelOnScroll);
+  }
+
+  // Single capture-phase scroll handler (chip hide + panel reposition + rescan).
   document.addEventListener(
     'scroll',
     () => {
-      hideDomainPanel();
+      scheduleRepositionOpenPanelOnScroll();
       hideHoverChip();
       scheduleScrollDomainScan();
     },
-    true,
+    { capture: true, passive: true },
   );
 
   document.addEventListener(

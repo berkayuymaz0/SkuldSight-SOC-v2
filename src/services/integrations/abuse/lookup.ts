@@ -54,9 +54,8 @@ export async function lookupAbuse(ctx: LookupContext): Promise<IntegrationLookup
       integrationId: 'abuse',
       status: 'error',
       error: result.error ? String(result.error) : 'Abuse lookup failed',
-      ...('errorKey' in result && result.errorKey
-        ? { errorKey: String(result.errorKey) }
-        : {}),
+      ...(result.errorKey ? { errorKey: String(result.errorKey) } : {}),
+      ...(result.errorVars ? { errorVars: result.errorVars } : {}),
       data: peerData({ abuseipdb: result }),
     };
   } catch (e) {

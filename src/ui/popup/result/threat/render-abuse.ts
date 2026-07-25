@@ -46,16 +46,23 @@ export function shouldShowAbuseCard(payload: ScanResultPayload | null): boolean 
 }
 
 export function abuseErrorMessage(abuse: Record<string, unknown> | undefined): string {
-  if (!abuse || !abuse.error) {
+  if (!abuse) {
     return '';
   }
   if (abuse.error === 'not_configured') {
     return t('abuseNotConfigured');
   }
   if (abuse.errorKey && typeof abuse.errorKey === 'string' && t(abuse.errorKey) !== abuse.errorKey) {
-    return t(abuse.errorKey);
+    const vars =
+      abuse.errorVars && typeof abuse.errorVars === 'object'
+        ? (abuse.errorVars as Record<string, string | number>)
+        : undefined;
+    return t(abuse.errorKey, vars);
   }
-  return String(abuse.error);
+  if (abuse.error) {
+    return String(abuse.error);
+  }
+  return '';
 }
 
 export function syncAbuseCardVisibility(payload: ScanResultPayload | null): void {
@@ -91,6 +98,11 @@ export function updateAbuseInlineSummary(payload: ScanResultPayload): void {
     dom.resultAbuseInlineSummary.textContent = '';
     return;
   }
+  // Prefer checking UI while peer is pending — never treat missing detail as perpetual loading.
+  if (isPeerPending(payload, 'abuse')) {
+    dom.resultAbuseInlineSummary.textContent = t('abuseChecking');
+    return;
+  }
   const abuse = resolveAbuseDetail(payload);
   if (!abuse) {
     dom.resultAbuseInlineSummary.textContent = '';
@@ -104,8 +116,9 @@ export function updateAbuseInlineSummary(payload: ScanResultPayload): void {
     dom.resultAbuseInlineSummary.textContent = t('abuseNotConfiguredShort');
     return;
   }
-  if (abuse.error) {
-    dom.resultAbuseInlineSummary.textContent = abuseErrorMessage(abuse);
+  const errMsg = abuseErrorMessage(abuse) || (abuse.ok !== true ? t('abuseLookupFailed') : '');
+  if (errMsg) {
+    dom.resultAbuseInlineSummary.textContent = errMsg;
     return;
   }
   dom.resultAbuseInlineSummary.textContent = '';
@@ -215,17 +228,36 @@ export function renderAbuseBlock(payload: ScanResultPayload): void {
     syncAbuseCardVisibility(payload);
     return;
   }
+  if (isPeerPending(payload, 'abuse')) {
+    const loading = document.createElement('div');
+    loading.className = 'result-abuse-loading';
+    const spinner = document.createElement('span');
+    spinner.className = 'result-abuse-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
+    label.className = 'result-abuse-loading-label';
+    label.textContent = t('abuseChecking');
+    loading.appendChild(spinner);
+    loading.appendChild(label);
+    dom.resultAbuseBlock.appendChild(loading);
+    return;
+  }
+
   const abuse = resolveAbuseDetail(payload);
-  if (!abuse || abuse.ok !== true) {
-    if (abuse && abuse.error === 'not_configured') {
+  if (!abuse) {
+    return;
+  }
+  if (abuse.ok !== true) {
+    if (abuse.error === 'not_configured') {
       const note = document.createElement('p');
       note.className = 'result-abuse-note';
       note.textContent = t('abuseNotConfigured');
       dom.resultAbuseBlock.appendChild(note);
-    } else if (abuse && abuse.error) {
+    } else {
+      const msg = abuseErrorMessage(abuse) || t('abuseLookupFailed');
       const err = document.createElement('p');
       err.className = 'result-abuse-note is-error';
-      err.textContent = abuseErrorMessage(abuse);
+      err.textContent = msg;
       dom.resultAbuseBlock.appendChild(err);
     }
     return;

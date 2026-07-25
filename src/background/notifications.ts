@@ -1,7 +1,9 @@
 // Rate limiter ve entegrasyon kuyruklarından gelen bildirimleri kullanıcıya ileten köprü modülü.
 
-import { isNotifyQueuedEnabled } from '@/services/settings/uimode';
+import { t } from '@/i18n';
+import { ensureUiLangHydrated, isNotifyQueuedEnabled } from '@/services/settings/uimode';
 import { APP_NAME, showNotification } from '@/services/notifications';
+import { logBackgroundError } from '@/shared/log-background-error';
 import type { IntegrationId } from '@/services/rate-limiter';
 
 export { APP_NAME, showNotification } from '@/services/notifications';
@@ -11,7 +13,11 @@ export function notifyQueued(): void {
   if (!isNotifyQueuedEnabled()) {
     return;
   }
-  showNotification('queue', APP_NAME, 'Request queued. Waiting for VT rate limit...');
+  void ensureUiLangHydrated()
+    .then(() => {
+      showNotification('queue', APP_NAME, t('notifyQueuedMessage'));
+    })
+    .catch((err) => logBackgroundError('notifications:queueHydrate', err));
 }
 
 // Yalnızca VT kuyruğunda bekleyen iş varsa kuyruk toast'ını tetikler.

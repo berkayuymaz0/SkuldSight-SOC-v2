@@ -11,7 +11,6 @@ export interface VtLookupExtras {
 export interface LookupContext {
   detected: DetectedIoc;
   signal?: AbortSignal;
-  bypassCache?: boolean;
   /** VT-özel bayraklar (diğer entegrasyonlar kullanmaz). */
   vt?: VtLookupExtras;
   /** Plugin-özel / preset runtime ayarları */

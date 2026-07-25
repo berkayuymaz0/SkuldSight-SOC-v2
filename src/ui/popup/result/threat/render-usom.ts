@@ -41,6 +41,26 @@ function setUsomInlineSummaryLevel(el: HTMLElement, level: 'malicious' | 'clean'
   }
 }
 
+export function usomErrorMessage(usom: Record<string, unknown> | undefined): string {
+  if (!usom) {
+    return '';
+  }
+  if (usom.errorKey && typeof usom.errorKey === 'string') {
+    const vars =
+      usom.errorVars && typeof usom.errorVars === 'object'
+        ? (usom.errorVars as Record<string, string | number>)
+        : undefined;
+    const msg = t(usom.errorKey, vars);
+    if (msg !== usom.errorKey) {
+      return msg;
+    }
+  }
+  if (usom.error) {
+    return String(usom.error);
+  }
+  return t('usomLookupFailed');
+}
+
 export function syncUsomCardVisibility(payload: ScanResultPayload | null): void {
   const show = shouldShowUsomCard(payload);
   if (dom.resultUsomCard) {
@@ -70,16 +90,20 @@ export function updateUsomInlineSummary(payload: ScanResultPayload): void {
     setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, '');
     return;
   }
-  const usom = resolveUsomDetail(payload);
-  if (!usom) {
+  // Prefer checking UI while peer is pending — never surface a stale timeout/error mid-stream.
+  if (isPeerPending(payload, 'usom')) {
     dom.resultUsomInlineSummary.textContent = t('usomChecking');
     setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, '');
     return;
   }
+  const usom = resolveUsomDetail(payload);
+  if (!usom) {
+    dom.resultUsomInlineSummary.textContent = '';
+    setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, '');
+    return;
+  }
   if (usom.ok !== true) {
-    dom.resultUsomInlineSummary.textContent = usom.errorKey
-      ? t(String(usom.errorKey))
-      : t('usomLookupFailed');
+    dom.resultUsomInlineSummary.textContent = usomErrorMessage(usom as Record<string, unknown>);
     setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, '');
     return;
   }
@@ -119,11 +143,10 @@ export function renderUsomBlock(payload: ScanResultPayload): void {
     return;
   }
 
-  const usom = resolveUsomDetail(payload);
   // Kapalı özet inline’da; pill tekrarı yok.
   setProviderPill(dom.resultUsomPill, '', '');
 
-  if (!usom) {
+  if (isPeerPending(payload, 'usom')) {
     const loading = document.createElement('div');
     loading.className = 'result-usom-loading';
     const spinner = document.createElement('span');
@@ -138,10 +161,16 @@ export function renderUsomBlock(payload: ScanResultPayload): void {
     return;
   }
 
+  const usom = resolveUsomDetail(payload);
+
+  if (!usom) {
+    return;
+  }
+
   if (usom.ok !== true) {
     const err = document.createElement('p');
     err.className = 'result-usom-note is-error';
-    err.textContent = usom.errorKey ? t(String(usom.errorKey)) : t('usomLookupFailed');
+    err.textContent = usomErrorMessage(usom as Record<string, unknown>);
     dom.resultUsomBlock.appendChild(err);
     return;
   }

@@ -50,6 +50,7 @@ export function createBatchScanPortSession(
     if (!parsed.success) {
       console.error('[SkuldSight:ports:vt-batch:wire]', 'invalid_batch_message');
       opts.onInvalidMessage?.(raw);
+      finish();
       return;
     }
     opts.onMessage(parsed.data);
@@ -58,7 +59,7 @@ export function createBatchScanPortSession(
   port.onDisconnect.addListener(() => {
     const detail = chrome.runtime.lastError?.message;
     if (detail) {
-      console.error('[SkuldSight:batch-port:disconnect]', detail);
+      console.error('[SkuldSight:ports:vt-batch:disconnect]', detail);
     }
     if (finished || opts.isStale?.()) {
       return;

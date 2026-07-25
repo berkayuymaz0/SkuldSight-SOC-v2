@@ -58,7 +58,7 @@ export async function loadInitialSettings(): Promise<void> {
     INTEGRATION_ENABLED_KEY,
     INTEGRATION_ENABLED_KEY_LEGACY,
     STORAGE_KEYS.uiMode,
-    'vtBatchUseAbuse',
+    STORAGE_KEYS.batchUseAbuse,
     NOTIFY_QUEUED_KEY,
     NOTIFY_NEWS_KEY,
     NOTIFY_CONTEXT_KEY,
@@ -102,7 +102,7 @@ export async function loadInitialSettings(): Promise<void> {
 
   syncUiModeInputs(data[STORAGE_KEYS.uiMode] === 'sidepanel' ? 'sidepanel' : 'popup');
   if (dom.batchUseAbuse) {
-    dom.batchUseAbuse.checked = data.vtBatchUseAbuse !== false;
+    dom.batchUseAbuse.checked = data[STORAGE_KEYS.batchUseAbuse] !== false;
   }
   if (dom.notifyQueued) {
     dom.notifyQueued.checked = data[NOTIFY_QUEUED_KEY] !== false;

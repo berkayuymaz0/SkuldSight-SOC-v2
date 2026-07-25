@@ -61,7 +61,8 @@ export function ensureHoverChip(): HTMLButtonElement {
       if (!mark) {
         return;
       }
-      showCachedOrScanPanel(mark.kind, mark.value, btn);
+      hideHoverChip();
+      showCachedOrScanPanel(mark);
     },
     true,
   );
@@ -120,6 +121,10 @@ export function isPointerOverChipAffordance(x: number, y: number): boolean {
 }
 
 function paintChip(mark: IocMark, pointer?: { x: number; y: number }): void {
+  // Keep the chip suppressed while the detail panel is open.
+  if (cs.domainPanel && !cs.domainPanel.hidden) {
+    return;
+  }
   const chip = ensureHoverChip();
   const title = chipTitle(mark);
   chip.setAttribute('data-vt-kind', mark.kind);

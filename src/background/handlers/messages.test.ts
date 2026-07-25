@@ -52,6 +52,10 @@ vi.mock('./message-handler-registry', () => ({
   registerMessageHandler: vi.fn(),
 }));
 
+vi.mock('@/shared/log-background-error', () => ({
+  logBackgroundError: vi.fn(),
+}));
+
 import { runScanWithSideEffects, scanErrorResult } from '@/services/scan';
 
 describe('messages side effects', () => {
@@ -79,6 +83,10 @@ describe('messages side effects', () => {
     });
   });
 
+  it('scanErrorResult defaults errorKey to errorScanFailed', () => {
+    expect(scanErrorResult(new Error('nope')).errorKey).toBe('errorScanFailed');
+  });
+
   it('skips history when signal is already aborted', async () => {
     const controller = new AbortController();
     controller.abort();
@@ -90,5 +98,13 @@ describe('messages side effects', () => {
   it('persists successful popup scans when not aborted', async () => {
     await runScanWithSideEffects('example.com', 'popup', {});
     expect(persistSingleScanSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns ok scan result even when persist throws', async () => {
+    persistSingleScanSuccess.mockRejectedValueOnce(new Error('quota'));
+    const result = await runScanWithSideEffects('example.com', 'popup', {});
+    expect(result.ok).toBe(true);
+    expect(result.ioc).toBe('example.com');
+    expect(result.persistError).toBe(true);
   });
 });

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import type { PendingFinalizablePayload } from '@/shared/scan/finalize-pending-payload';
 
 describe('finalizePendingScanPayload', () => {
   it('clears pending flags and demotes pending slots/cards', () => {
@@ -32,5 +33,96 @@ describe('finalizePendingScanPayload', () => {
     );
     expect(out.presentation?.cards.find((c) => c.id === 'usom')?.status).toBe('error');
     expect(out.peerSlots?.vt?.status).toBe('ok');
+  });
+
+  it('is a no-op passthrough when there is nothing pending', () => {
+    const payload: PendingFinalizablePayload = {
+      pendingPeers: [],
+      asyncPeersPending: false,
+      peerSlots: { vt: { status: 'ok' } },
+    };
+    const out = finalizePendingScanPayload(payload);
+    expect(out.pendingPeers).toEqual([]);
+    expect(out.asyncPeersPending).toBe(false);
+    expect(out.peerSlots?.vt?.status).toBe('ok');
+  });
+
+  it('handles a payload with no pendingPeers, peerSlots, or presentation', () => {
+    const payload: PendingFinalizablePayload = {};
+    const out = finalizePendingScanPayload(payload);
+    expect(out.pendingPeers).toEqual([]);
+    expect(out.asyncPeersPending).toBe(false);
+    expect(out.peerSlots).toBeUndefined();
+    expect(out.presentation).toBeUndefined();
+  });
+
+  it('synthesizes an error slot for a pendingPeers id missing from peerSlots', () => {
+    const payload: PendingFinalizablePayload = {
+      pendingPeers: ['abuse'],
+      peerSlots: { vt: { status: 'ok' } },
+    };
+    const out = finalizePendingScanPayload(payload);
+    expect(out.peerSlots?.abuse).toMatchObject({
+      status: 'error',
+      errorKey: 'errorPeerTimeout',
+    });
+    expect(out.peerSlots?.vt?.status).toBe('ok');
+  });
+
+  it('leaves non-pending slots and cards untouched even when peerSlots exist', () => {
+    const out = finalizePendingScanPayload({
+      pendingPeers: [],
+      peerSlots: {
+        vt: { status: 'error', error: 'boom', errorKey: 'errorVtUnauthorized' },
+      },
+      presentation: {
+        ioc: '1.2.3.4',
+        iocKind: 'ip',
+        ok: true,
+        cards: [{ id: 'vt', status: 'error', error: 'boom', errorKey: 'errorVtUnauthorized', detail: null }],
+      },
+    });
+    expect(out.peerSlots?.vt).toMatchObject({ status: 'error', errorKey: 'errorVtUnauthorized' });
+    expect(out.presentation?.cards[0]).toMatchObject({
+      status: 'error',
+      errorKey: 'errorVtUnauthorized',
+    });
+  });
+
+  it('uses a custom errorKey when provided', () => {
+    const out = finalizePendingScanPayload(
+      {
+        pendingPeers: ['usom'],
+        peerSlots: { usom: { status: 'pending' } },
+      },
+      { errorKey: 'errorPortDisconnected' },
+    );
+    expect((out.peerSlots?.usom as { errorKey?: string } | undefined)?.errorKey).toBe(
+      'errorPortDisconnected',
+    );
+  });
+
+  it('preserves an existing error/message on a pending slot instead of overwriting it', () => {
+    const out = finalizePendingScanPayload({
+      pendingPeers: ['usom'],
+      peerSlots: {
+        usom: { status: 'pending', error: 'already failing', errorKey: 'errorUsomRateLimit' },
+      },
+    });
+    expect(out.peerSlots?.usom).toMatchObject({
+      status: 'error',
+      error: 'already failing',
+      errorKey: 'errorUsomRateLimit',
+    });
+  });
+
+  it('ignores empty-string ids in pendingPeers', () => {
+    const payload: PendingFinalizablePayload = {
+      pendingPeers: ['', 'usom'],
+      peerSlots: { usom: { status: 'pending' } },
+    };
+    const out = finalizePendingScanPayload(payload);
+    expect(out.peerSlots?.['']).toBeUndefined();
+    expect(out.peerSlots?.usom?.status).toBe('error');
   });
 });

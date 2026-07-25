@@ -1,28 +1,28 @@
 // Terminalize stuck pending peer state after Phase B timeout / unexpected disconnect.
 
-import type { ScanPresentationCardView, ScanPresentationView } from '@/shared/scan/presentation';
+import type { PeerSlotLike } from '@/shared/scan/peer-slot-read';
 
 const DEFAULT_TIMEOUT_ERROR_KEY = 'errorPeerTimeout';
 
-type PeerSlotLike = {
+export type PendingFinalizableCard = {
+  id: string;
   status?: string;
-  signals?: unknown;
-  detail?: unknown;
   error?: string;
   errorKey?: string;
+  [key: string]: unknown;
 };
 
 export type PendingFinalizablePayload = {
   pendingPeers?: string[];
   asyncPeersPending?: boolean;
-  peerSlots?: Record<string, PeerSlotLike | undefined>;
-  presentation?: ScanPresentationView | null;
+  peerSlots?: Record<string, PeerSlotLike | undefined> | null;
+  presentation?: { cards?: PendingFinalizableCard[] } | null;
 };
 
 function demotePendingCard(
-  card: ScanPresentationCardView,
+  card: PendingFinalizableCard,
   errorKey: string,
-): ScanPresentationCardView {
+): PendingFinalizableCard {
   if (card.status !== 'pending') {
     return card;
   }

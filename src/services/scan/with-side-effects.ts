@@ -2,6 +2,7 @@
 // Phase B (async peers) orchestrator sahipliğindedir; bu modül yalnız persist.
 
 import { detectIoc } from '@/core/ioc/detect';
+import { toLookupError } from '@/core/integrations/provider-error';
 import {
   analyticsEntryFromPayload,
   persistSingleScanSuccess,
@@ -131,11 +132,15 @@ export async function runScanWithSideEffects(
       errorKey: 'errorEmptyIoc',
       error: 'Could not classify IoC. Enter a valid IP, domain, URL, or file hash.',
     };
-    if (isExternalScanPersistSource(source)) {
-      await persistContextScanResult(errPayload, prepared);
-    }
-    if (isContextMenuScanSource(source)) {
-      await notifyContextMenuScanOutcome(errPayload);
+    try {
+      if (isExternalScanPersistSource(source)) {
+        await persistContextScanResult(errPayload, prepared);
+      }
+      if (isContextMenuScanSource(source)) {
+        await notifyContextMenuScanOutcome(errPayload);
+      }
+    } catch (err) {
+      logBackgroundError('scan:persistOutcome', err);
     }
     return errPayload;
   }
@@ -150,7 +155,14 @@ export async function runScanWithSideEffects(
     return result;
   }
 
-  await persistScanOutcome(result, source, detected.value, scanOpts);
+  try {
+    await persistScanOutcome(result, source, detected.value, scanOpts);
+  } catch (err) {
+    logBackgroundError('scan:persistOutcome', err);
+    if (result.ok) {
+      return { ...result, persistError: true };
+    }
+  }
   return result;
 }
 
@@ -188,6 +200,7 @@ export async function handleScanInputStreaming(
 
   let sawFinalProgress = false;
   let partialPersistChain: Promise<void> = Promise.resolve();
+  let persistFailed = false;
   void writeScanSessionIntent({
     ioc: prepared,
     source,
@@ -195,6 +208,25 @@ export async function handleScanInputStreaming(
   }).catch((err) => {
     logBackgroundError('scan:sessionIntent', err);
   });
+
+  async function persistFinalBeforeEmit(result: ScanRunResult): Promise<ScanRunResult> {
+    if (opts.skipPersist || opts.signal?.aborted) {
+      return result;
+    }
+    await partialPersistChain;
+    try {
+      await persistFinalScanResult(result, source, opts);
+      return result;
+    } catch (err) {
+      logBackgroundError('scan:persistFinal', err);
+      if (result.ok) {
+        persistFailed = true;
+        return { ...result, persistError: true };
+      }
+      return result;
+    }
+  }
+
   const result = await runScanPreparedStreaming(
     prepared,
     {
@@ -208,7 +240,17 @@ export async function handleScanInputStreaming(
       }
       if (progress.phase === 'final') {
         sawFinalProgress = true;
-      } else if (!opts.skipPersist) {
+        const emitted = await persistFinalBeforeEmit(progress.result);
+        if (onProgress) {
+          await onProgress({
+            ...progress,
+            result: emitted,
+            pendingPeers: [],
+          });
+        }
+        return;
+      }
+      if (!opts.skipPersist) {
         // Serialize partial writes so a late partial cannot overwrite final
         partialPersistChain = partialPersistChain
           .then(() => persistPartialScanResult(progress.result, source, opts))
@@ -229,36 +271,34 @@ export async function handleScanInputStreaming(
     return result;
   }
 
-  // Drain partial writes before final persist
-  await partialPersistChain;
-
   // Cache hit / sıfır peer: onProgress final kaçırılmış olabilir
-  if (!sawFinalProgress && onProgress) {
-    await onProgress({
-      result: { ...result, pendingPeers: [], asyncPeersPending: false },
-      phase: 'final',
+  if (!sawFinalProgress) {
+    const emitted = await persistFinalBeforeEmit({
+      ...result,
       pendingPeers: [],
+      asyncPeersPending: false,
     });
-  }
-
-  if (!opts.skipPersist) {
-    try {
-      await persistFinalScanResult(result, source, opts);
-    } catch (err) {
-      logBackgroundError('scan:persistFinal', err);
+    if (onProgress) {
+      await onProgress({
+        result: emitted,
+        phase: 'final',
+        pendingPeers: [],
+      });
     }
+    void clearScanSessionIntent();
+    return persistFailed || emitted.persistError ? { ...emitted, persistError: true } : emitted;
   }
 
   void clearScanSessionIntent();
-  return result;
+  return persistFailed ? { ...result, persistError: true } : result;
 }
 
 export function scanErrorResult(err: unknown): ScanRunResult {
-  const e = err as { message?: string; errorKey?: string; errorVars?: Record<string, string> };
+  const mapped = toLookupError(err, 'Scan failed');
   return {
     ok: false,
-    error: e?.message ? String(e.message) : 'Scan failed',
-    errorKey: e?.errorKey ? String(e.errorKey) : '',
-    errorVars: e?.errorVars ?? {},
+    error: mapped.error,
+    errorKey: mapped.errorKey || 'errorScanFailed',
+    errorVars: mapped.errorVars ?? {},
   };
 }

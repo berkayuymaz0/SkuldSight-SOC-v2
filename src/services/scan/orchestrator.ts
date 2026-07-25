@@ -10,6 +10,7 @@ import { presetToRuntimeFlags, type RuntimeFlags, type ScanPresetKind } from '@/
 import { getPlugins } from '@/services/integrations/registry';
 
 import { isLegacyFlatBridgeEnabled } from '@/shared/scan/legacy-flat-bridge';
+import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
 
 import { composePresentation, type ScanPresentation } from './compose';
 import type { ScanPresentationView } from '@/shared/scan/presentation';
@@ -54,7 +55,7 @@ export interface ScanOptions {
 export interface ScanRunResult extends ScanPayload {
   queued?: boolean;
   queueAhead?: number;
-  /** Canonical peer sonuçları. */
+  /** Canonical peer sonuçları — SW-internal (Phase B / cache). Wire'a gönderilmez (ADR-010). */
   scanResult?: ScanResult;
   /** Wire presentation view (no legacy/byIntegration). */
   presentation?: ScanPresentationView;
@@ -62,6 +63,19 @@ export interface ScanRunResult extends ScanPayload {
   pendingPeers?: string[];
   /** Geriye uyumluluk: pendingPeers.length > 0. */
   asyncPeersPending?: boolean;
+  /** Non-streaming path: Phase B (async peer) denemesi hata fırlattı — peer sonucu eksik kalmış olabilir. */
+  asyncPeersFailed?: boolean;
+  /** History/analytics/context persist failed after an otherwise ok scan. */
+  persistError?: boolean;
+}
+
+/** ScanRunResult minus SW-internal `scanResult` — safe to postMessage/sendMessage (ADR-010). */
+export type WireScanRunResult = Omit<ScanRunResult, 'scanResult'>;
+
+/** Strip SW-internal `scanResult` (byIntegration) before putting a ScanRunResult on the wire. */
+export function toWireScanPayload(result: ScanRunResult): WireScanRunResult {
+  const { scanResult: _scanResult, ...wire } = result;
+  return wire;
 }
 
 export type ScanStreamProgress = {
@@ -184,7 +198,8 @@ export async function prepareScanContext(
     scanFlags,
   };
 
-  const enabledMap = await readEnabledMap();
+  // Orchestrator (runScanPrepared) may have already read this for Phase A+B reuse.
+  const enabledMap = opts.enabledMap ?? (await readEnabledMap());
   throwIfScanAborted(signal);
 
   const cacheKey = buildScanCacheKey(detected, presetProfile, opts, enabledMap);
@@ -209,7 +224,6 @@ export async function scanIocResult(
     signal,
     skipExtras: !!opts.skipExtras,
     skipPolling: opts.skipPolling,
-    bypassCache: opts.bypassCache,
     phase: 'sync',
     skipIntegrationIds: opts.skipIntegrationIds,
     settings,
@@ -257,18 +271,22 @@ export async function runScanPrepared(
   }
 
   throwIfScanAborted(scanOpts.signal);
-  const lane = scanOpts.scanQueueLane === 'content' ? 'content' : 'ui';
-  const enqueue = scanOpts.useBatchQueue
+  // Read once and thread through both phases — Phase B reuses it instead of a second storageGet.
+  const enabledMap = scanOpts.enabledMap ?? (await readEnabledMap());
+  const effectiveOpts: ScanOptions = { ...scanOpts, enabledMap };
+  throwIfScanAborted(effectiveOpts.signal);
+  const lane = effectiveOpts.scanQueueLane === 'content' ? 'content' : 'ui';
+  const enqueue = effectiveOpts.useBatchQueue
     ? enqueueBatchScan
     : <T>(fn: () => Promise<T>, opts?: { signal?: AbortSignal }) =>
         enqueueScan(fn, { ...opts, lane });
-  const queueAhead = scanOpts.useBatchQueue ? 0 : queueDepth(lane);
+  const queueAhead = effectiveOpts.useBatchQueue ? 0 : queueDepth(lane);
   let payload = await enqueue(
     () => {
-      throwIfScanAborted(scanOpts.signal);
-      return scanIoc(detected, scanOpts);
+      throwIfScanAborted(effectiveOpts.signal);
+      return scanIoc(detected, effectiveOpts);
     },
-    { signal: scanOpts.signal },
+    { signal: effectiveOpts.signal },
   );
   payload = {
     ...payload,
@@ -277,15 +295,21 @@ export async function runScanPrepared(
   };
 
   // Phase B ownership: sync path; sync-only / skipAsyncPeers atlar.
-  if (!scanOpts.skipAsyncPeers && payload.scanResult) {
+  if (!effectiveOpts.skipAsyncPeers && payload.scanResult) {
     try {
-      throwIfScanAborted(scanOpts.signal);
-      payload = await completeAsyncScanPeers(payload, scanOpts);
+      throwIfScanAborted(effectiveOpts.signal);
+      payload = await completeAsyncScanPeers(payload, effectiveOpts);
     } catch (err) {
-      if (scanOpts.signal?.aborted) {
+      if (effectiveOpts.signal?.aborted) {
         throw err;
       }
       logBackgroundError('scan:completeAsyncPeers', err);
+      // Phase B başarısız oldu — bu non-streaming path'in tek denemesi (retry yok); pending
+      // durumunu terminalize et (stuck spinner önle) ve çağırana Phase B'nin atlandığını bildir.
+      payload = {
+        ...finalizePendingScanPayload(payload),
+        asyncPeersFailed: true,
+      };
     }
   }
 
@@ -351,7 +375,6 @@ export async function completeAsyncScanPeers(
     signal: opts.signal,
     skipExtras: opts.skipExtras,
     skipPolling: opts.skipPolling,
-    bypassCache: opts.bypassCache,
     skipIntegrationIds: opts.skipIntegrationIds,
     enabledMap,
   });
@@ -406,7 +429,6 @@ export async function scanIocStreaming(
       signal,
       skipExtras: !!opts.skipExtras,
       skipPolling: opts.skipPolling,
-      bypassCache: opts.bypassCache,
       skipIntegrationIds,
       settings: ctx.lookupSettings,
       enabledMap: ctx.enabledMap,

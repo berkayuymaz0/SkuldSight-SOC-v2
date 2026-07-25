@@ -83,6 +83,10 @@ export interface ScanResultPayload {
   pendingPeers?: string[];
   /** Phase B / streaming — async veya pending peer kartları loading gösterebilir. */
   asyncPeersPending?: boolean;
+  /** Non-streaming Phase B failed after terminalize — peers may be incomplete. */
+  asyncPeersFailed?: boolean;
+  /** History/analytics/context persist failed after an otherwise ok scan. */
+  persistError?: boolean;
   /** SW compose çıktısı — birincil peer sunum kaynağı. */
   presentation?: import('@/shared/scan/presentation').ScanPresentationView;
   /** presentation.cards → slot durumları (disabled/skipped/ok). */

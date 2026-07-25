@@ -150,6 +150,11 @@ export function defaultIntegrationEnabledMap(): Record<string, boolean> {
 
 export function normalizeIntegrationEnabledMap(raw: unknown): Record<string, boolean> {
   const defaults = defaultIntegrationEnabledMap();
+  // Legacy `vtIntegrationEnabled` storage anahtarı boolean idi (yalnızca VT vardı).
+  // Migrasyon: bu değeri sadece `vt` için uygula, diğer peer'lar varsayılanda kalsın.
+  if (typeof raw === 'boolean') {
+    return { ...defaults, vt: raw };
+  }
   if (!raw || typeof raw !== 'object') {
     return defaults;
   }

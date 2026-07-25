@@ -48,6 +48,7 @@ export const MESSAGE_CONTEXT_MATRIX: Record<string, SenderContext[]> = {
   RUN_INTEGRATION_LOOKUP: ['popup', 'options'],
   APPLY_UI_MODE: ['popup', 'options'],
   CLEAR_SCAN_CACHE: ['options'],
+  OPEN_UI: ['content'],
 };
 
 /** Gönderen URL'sinin kendi eklenti origin'i + beklenen pathname ile eşleşmesini doğrular. */

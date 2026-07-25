@@ -8,16 +8,19 @@ import {
 } from '@/content/page-ioc';
 import {
   attachPanelHandlers,
+  disconnectInlineScanPort,
   ensureDomainPanel,
   inlineScanCacheSet,
+  isPanelDismissedForCurrentScan,
   panelDisplayLabel,
-  positionPanelNear,
+  positionPanelNearMark,
   renderPanelError,
   renderPanelLoading,
   renderPanelResult,
 } from '@/content/panel/index';
-import { cs, type ContentIocKind, type ContentScanResult } from '@/content/state';
+import { cs, type ContentScanResult, type IocMark } from '@/content/state';
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 import { createSingleScanPortSession } from '@/shared/scan/port-session';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
 import { INLINE_SCAN_TIMEOUT_MS, PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
@@ -28,32 +31,17 @@ function wakeServiceWorkerThen(callback: () => void): void {
   });
 }
 
-function refreshChipAfterVerdict(kind: ContentIocKind, value: string): void {
+function refreshChipAfterVerdict(kind: IocMark['kind'], value: string): void {
   // Lazy import avoids a cycle with hover-chip (chip -> scan -> chip refresh).
   void import('@/content/highlight/hover-chip').then((mod) => {
     mod.refreshHoverChipIfShowing(kind, value);
   });
 }
 
-function disconnectInlineScanPort(): void {
-  if (!cs.inlineScanPort) {
-    return;
-  }
-  const port = cs.inlineScanPort;
-  cs.inlineScanPort = null;
-  try {
-    port.disconnect();
-  } catch {
-    // Port may already be gone.
-  }
-}
-
 /** Use cached result when available, otherwise trigger background scan. */
-export function showCachedOrScanPanel(
-  iocKind: ContentIocKind,
-  value: string,
-  anchorEl: HTMLElement,
-): void {
+export function showCachedOrScanPanel(mark: IocMark): void {
+  const iocKind = mark.kind;
+  const value = mark.value;
   const cacheKey = inlineCacheKey(iocKind, value);
   const cached = cs.inlineScanCache.get(cacheKey);
   if (cached?.ok) {
@@ -62,19 +50,17 @@ export function showCachedOrScanPanel(
     const label = panelDisplayLabel(iocKind, value);
     renderPanelResult(panel, label, cached, iocKind);
     attachPanelHandlers(value);
-    positionPanelNear(anchorEl);
+    positionPanelNearMark(mark);
     applyMarkRiskStateForAll(iocKind, value, cached);
     refreshChipAfterVerdict(iocKind, value);
     return;
   }
-  runInlineScan(iocKind, value, anchorEl);
+  runInlineScan(mark);
 }
 
-function runInlineScan(
-  iocKind: ContentIocKind,
-  value: string,
-  anchorEl: HTMLElement,
-): void {
+function runInlineScan(mark: IocMark): void {
+  const iocKind = mark.kind;
+  const value = mark.value;
   disconnectInlineScanPort();
   cs.inlineScanGeneration += 1;
   const generation = cs.inlineScanGeneration;
@@ -84,9 +70,10 @@ function runInlineScan(
   cs.panelLastScanResult = null;
   renderPanelLoading(panel, label);
   attachPanelHandlers(value);
-  positionPanelNear(anchorEl);
+  positionPanelNearMark(mark);
   wakeServiceWorkerThen(() => {
-    if (generation !== cs.inlineScanGeneration) {
+    // Dismiss during SW wake must not connect — otherwise port/SW orphan until timeout.
+    if (generation !== cs.inlineScanGeneration || isPanelDismissedForCurrentScan()) {
       return;
     }
 
@@ -96,7 +83,7 @@ function runInlineScan(
     let sessionHandle: ReturnType<typeof createSingleScanPortSession> | null = null;
 
     function isStale(): boolean {
-      return generation !== cs.inlineScanGeneration;
+      return generation !== cs.inlineScanGeneration || isPanelDismissedForCurrentScan();
     }
 
     function clearTimeoutTimer(): void {
@@ -118,6 +105,10 @@ function runInlineScan(
 
     function finishWithError(message: string): void {
       if (handled || isStale()) {
+        // Still abort SW work if dismiss raced after connect.
+        if (!handled && isPanelDismissedForCurrentScan()) {
+          finishPort();
+        }
         return;
       }
       handled = true;
@@ -129,7 +120,7 @@ function runInlineScan(
       cs.panelLastScanResult = null;
       renderPanelError(panel, label, message || ct('domainBadgeScanFailed'));
       attachPanelHandlers(value);
-      positionPanelNear(anchorEl);
+      positionPanelNearMark(mark);
       sessionHandle?.finish();
     }
 
@@ -138,6 +129,9 @@ function runInlineScan(
       phase: 'partial' | 'final',
       opts?: { cache?: boolean },
     ): void {
+      if (isStale()) {
+        return;
+      }
       const normalized = { ...res } as ContentScanResult & Record<string, unknown>;
       if (res.presentation) {
         applyPresentationToFlatPayload(normalized, res.presentation);
@@ -152,10 +146,16 @@ function runInlineScan(
       refreshChipAfterVerdict(iocKind, value);
       renderPanelResult(panel, label, finalRes, iocKind);
       attachPanelHandlers(value);
-      positionPanelNear(anchorEl);
+      positionPanelNearMark(mark);
     }
 
     function finalizePartialAsTerminal(): void {
+      if (handled || isStale()) {
+        if (!handled && isPanelDismissedForCurrentScan()) {
+          finishPort();
+        }
+        return;
+      }
       awaitingFinal = false;
       handled = true;
       clearTimeoutTimer();
@@ -163,11 +163,13 @@ function runInlineScan(
         cs.inlineScanPort = null;
       }
       const last = cs.panelLastScanResult;
-      if (last && (last.asyncPeersPending || (last.pendingPeers?.length ?? 0) > 0)) {
+      if (last && hasAnyPendingPeer(last)) {
         applyPanelResult(finalizePendingScanPayload(last) as ContentScanResult, 'final', {
           cache: false,
         });
       }
+      // Mirror popup soft-timeout: abort SW so Phase B does not keep running.
+      sessionHandle?.finish();
     }
 
     sessionHandle = createSingleScanPortSession({
@@ -177,21 +179,45 @@ function runInlineScan(
         // Final gelmezse partial'ı terminalize et — stuck pending önle
         finalizePartialAsTerminal();
       },
+      onInvalidMessage: () => {
+        if (handled || isStale()) {
+          if (!handled && isPanelDismissedForCurrentScan()) {
+            finishPort();
+          }
+          return;
+        }
+        if (cs.inlineScanPort === sessionHandle?.port) {
+          cs.inlineScanPort = null;
+        }
+        // Zod parse fail — treat like an interrupted stream so panel does not stick loading.
+        if (awaitingFinal && cs.panelLastScanResult) {
+          finalizePartialAsTerminal();
+          return;
+        }
+        finishWithError(ct('errorNoResponse'));
+      },
       onDisconnect: () => {
         if (cs.inlineScanPort === sessionHandle?.port) {
           cs.inlineScanPort = null;
         }
+        // Always clear the overall timer — dismiss sets isStale before disconnect,
+        // and skipping finishPort would retain closures until INLINE_SCAN_TIMEOUT_MS.
         if (handled || isStale()) {
+          finishPort();
           return;
         }
         if (awaitingFinal && cs.panelLastScanResult) {
           finalizePartialAsTerminal();
           return;
         }
-        finishWithError(ct('errorScanTimeout'));
+        // Align with popup: unexpected disconnect is extension/port failure, not scan timeout.
+        finishWithError(ct('errorExtension'));
       },
       onDecision: (decision) => {
-        if (isStale()) {
+        if (handled || isStale()) {
+          if (!handled && isPanelDismissedForCurrentScan()) {
+            finishPort();
+          }
           return;
         }
 
@@ -201,9 +227,6 @@ function runInlineScan(
         }
 
         if (decision.kind === 'error_finish') {
-          if (handled && !awaitingFinal) {
-            return;
-          }
           handled = true;
           awaitingFinal = false;
           clearTimeoutTimer();
@@ -217,7 +240,7 @@ function runInlineScan(
             (decision.result as ContentScanResult) || { errorKey: 'errorScanFailed' },
           );
           attachPanelHandlers(value);
-          positionPanelNear(anchorEl);
+          positionPanelNearMark(mark);
           sessionHandle?.finish();
           return;
         }
@@ -241,7 +264,11 @@ function runInlineScan(
     cs.inlineScanPort = sessionHandle.port;
 
     timeoutTimer = window.setTimeout(() => {
-      if (handled || isStale()) {
+      if (handled) {
+        return;
+      }
+      if (isStale()) {
+        finishPort();
         return;
       }
       // Phase B beklenirken partial varsa demote et — stuck pending önle

@@ -98,21 +98,48 @@ function buildQuotaSnapshot(res: {
 }
 
 /** Presence DTO only — never returns raw key material. */
-export async function loadVtApiKeyState(): Promise<{ hasKey: boolean }> {
+export async function loadVtApiKeyState(): Promise<{ hasKey: boolean; expired: boolean }> {
   try {
-    const res = await sendToBackground<{ ok?: boolean; hasKey?: boolean }>('HAS_API_KEY', {
-      integrationId: 'vt',
-    });
-    return { hasKey: !!res?.hasKey };
-  } catch {
-    return { hasKey: false };
+    const res = await sendToBackground<{ ok?: boolean; hasKey?: boolean; expired?: boolean }>(
+      'HAS_API_KEY',
+      {
+        integrationId: 'vt',
+      },
+    );
+    return { hasKey: !!res?.hasKey, expired: !!res?.expired };
+  } catch (err) {
+    console.error('[SkuldSight:popup:hasApiKey]', err);
+    // Unknown — do not pretend "no key" (applyNoKeyHint would show a false config error).
+    return { hasKey: true, expired: false };
   }
 }
 
-/** Anahtar yok uyarısını günceller. */
-export function applyNoKeyHint(hasKey: boolean): void {
-  if (dom.noKeyHint) {
-    dom.noKeyHint.hidden = hasKey;
+/** Anahtar yok / süresi dolmuş uyarısını günceller. */
+export function applyNoKeyHint(hasKey: boolean, expired = false): void {
+  if (!dom.noKeyHint) {
+    return;
+  }
+  const label = dom.noKeyHint.querySelector('[data-i18n]') as HTMLElement | null;
+  if (expired) {
+    dom.noKeyHint.hidden = false;
+    if (label) {
+      label.setAttribute('data-i18n', 'errorVtKeyExpired');
+      label.textContent = t('errorVtKeyExpired');
+    } else {
+      dom.noKeyHint.textContent = t('errorVtKeyExpired');
+    }
+    return;
+  }
+  if (hasKey) {
+    dom.noKeyHint.hidden = true;
+    return;
+  }
+  dom.noKeyHint.hidden = false;
+  if (label) {
+    label.setAttribute('data-i18n', 'noApiKey');
+    label.textContent = t('noApiKey');
+  } else {
+    dom.noKeyHint.textContent = t('noApiKey');
   }
 }
 
@@ -181,7 +208,8 @@ export async function refreshVtQuotaHint(force = false): Promise<void> {
     } else if (vtStatusCache?.hasKey) {
       vtStatusCache = { ...vtStatusCache, quota, fetchedAt: Date.now() };
     }
-  } catch {
+  } catch (err) {
+    console.error('[SkuldSight:popup:vtQuota]', err);
     dom.vtQuotaHint.hidden = true;
     dom.vtQuotaHint.textContent = '';
   }
@@ -189,12 +217,12 @@ export async function refreshVtQuotaHint(force = false): Promise<void> {
 
 /** API anahtarı varsa bağlantı durumunu ve kotayı tek akışta günceller. */
 export async function refreshVtConnectionUi(force = false): Promise<void> {
-  const { hasKey } = await loadVtApiKeyState();
-  applyNoKeyHint(hasKey);
+  const { hasKey, expired } = await loadVtApiKeyState();
+  applyNoKeyHint(hasKey, expired);
   if (!dom.connStatus) {
     return;
   }
-  if (!hasKey) {
+  if (!hasKey || expired) {
     dom.connStatus.hidden = true;
     dom.connStatus.textContent = '';
     dom.connStatus.className = 'conn-status';
@@ -237,7 +265,8 @@ export async function refreshVtConnectionUi(force = false): Promise<void> {
       quota,
     };
     applyCachedVtStatus(vtStatusCache);
-  } catch {
+  } catch (err) {
+    console.error('[SkuldSight:popup:vtConn]', err);
     applyConnStatusToDom(false);
     if (dom.vtQuotaHint) {
       dom.vtQuotaHint.hidden = true;

@@ -264,7 +264,7 @@ Tüm kullanıcıya görünen string'ler `src/i18n/messages/en.ts` ve `src/i18n/m
 - `core/scoring/engine.ts` — Heimdall motoru
 - `core/schemas/scan-result.ts` — Zod scan result şeması
 
-`npm test` — birim testler; `npm run test:coverage` — `core/` + `services/` için %40 eşik.
+`npm test` — birim testler; `npm run test:coverage` — eşikler tümü kapsamaz, dosya/dizin bazlı ve değişkendir (bkz. `vitest.config.ts` → `coverage.thresholds`): `src/core/**` %40, `src/services/rate-limiter/**` %70, seçili scan/VT-parse dosyaları %50–95. `services/`'in geri kalanı için blanket bir eşik yoktur.
 
 ## İlgili dokümanlar
 

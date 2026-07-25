@@ -27,6 +27,8 @@ export type CreateSingleScanPortSessionOptions = {
   onPhaseBTimeout?: () => void;
   /** Port beklenmedik kopunca (karar dışı). */
   onDisconnect?: () => void;
+  /** Invalid wire payload (Zod fail) — treat like interrupt so UI does not stick loading. */
+  onInvalidMessage?: (raw: unknown) => void;
 };
 
 export type SingleScanPortSession = {
@@ -91,6 +93,10 @@ export function createSingleScanPortSession(
     }
     const parsed = safeParseScanResultMessage(raw);
     if (!parsed.success) {
+      console.error('[SkuldSight:ports:vt-single:wire]', 'invalid_scan_result_message');
+      clearPhaseBWatchdog();
+      opts.onInvalidMessage?.(raw);
+      finish();
       return;
     }
     const msg = parsed.data as SingleScanPortIncoming;
@@ -112,7 +118,7 @@ export function createSingleScanPortSession(
   port.onDisconnect.addListener(() => {
     const detail = chrome.runtime.lastError?.message;
     if (detail) {
-      console.error('[SkuldSight:port:disconnect]', detail);
+      console.error('[SkuldSight:ports:vt-single:disconnect]', detail);
     }
     const wasPhaseB = phaseBArmed;
     clearPhaseBWatchdog();

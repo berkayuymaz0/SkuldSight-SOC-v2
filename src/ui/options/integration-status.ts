@@ -93,8 +93,13 @@ export async function refreshVtIntegrationStatus(apiKeyOverride?: string): Promi
   if (!override) {
     const presence = await sendMessage('HAS_API_KEY', { integrationId: 'vt' });
     if (!presence?.hasKey) {
-      vtSnapshot = { health: 'not_configured' };
-      applyStatusEl(dom.vtIntegrationStatus, 'not_configured', t('optStatusNotConfigured'));
+      if (presence?.expired) {
+        vtSnapshot = { health: 'expired' };
+        applyStatusEl(dom.vtIntegrationStatus, 'expired', t('optStatusKeyExpired'));
+      } else {
+        vtSnapshot = { health: 'not_configured' };
+        applyStatusEl(dom.vtIntegrationStatus, 'not_configured', t('optStatusNotConfigured'));
+      }
       applyQuotaHint('');
       updateIntegrationTabBadge();
       return;
@@ -164,8 +169,13 @@ export async function refreshAbuseIntegrationStatus(apiKeyOverride?: string): Pr
   if (!override) {
     const presence = await sendMessage('HAS_API_KEY', { integrationId: 'abuse' });
     if (!presence?.hasKey) {
-      abuseSnapshot = { health: 'not_configured' };
-      applyStatusEl(dom.abuseIntegrationStatus, 'not_configured', t('optStatusAbuseOptional'));
+      if (presence?.expired) {
+        abuseSnapshot = { health: 'expired' };
+        applyStatusEl(dom.abuseIntegrationStatus, 'expired', t('optStatusKeyExpired'));
+      } else {
+        abuseSnapshot = { health: 'not_configured' };
+        applyStatusEl(dom.abuseIntegrationStatus, 'not_configured', t('optStatusAbuseOptional'));
+      }
       updateIntegrationTabBadge();
       return;
     }

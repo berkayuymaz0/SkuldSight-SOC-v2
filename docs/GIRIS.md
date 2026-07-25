@@ -17,13 +17,13 @@ Sunucu tarafı yoktur; tüm iş mantığı tarayıcı içinde çalışır. Kayna
 | AbuseIPDB | IP zenginleştirme (isteğe bağlı, API key gerekir) |
 | Haber feed'leri | Cyberscoop, BleepingComputer, The Hacker News, vb. |
 | USOM | `siberguvenlik.gov.tr` — News kaynağı + tarama zenginleştirmesi |
-| Heimdall scoring | Birleşik verdict katmanı (`customVerdict`; genişletilebilir) |
+| Heimdall scoring | Birleşik verdict katmanı (`customVerdict`; genişletilebilir) — **stub**: `isHeimdallEnabled()` şu an her zaman `false` döner, `backfillCustomVerdictOnPayload()` no-op ([`src/shared/heimdall/index.ts`](../src/shared/heimdall/index.ts)); motor henüz devreye alınmadı |
 
 ## Teknoloji yığını
 
 | Katman | Teknoloji |
 |--------|-----------|
-| Dil | TypeScript 5.7 (strict, `noUncheckedIndexedAccess`) |
+| Dil | TypeScript 6.0 (strict, `noUncheckedIndexedAccess`) |
 | Build | WXT 0.20 (Vite tabanlı extension bundler) |
 | Runtime | Chrome MV3 (service worker, content scripts) |
 | UI | Vanilla HTML/CSS/TypeScript (framework yok) |
@@ -31,7 +31,7 @@ Sunucu tarafı yoktur; tüm iş mantığı tarayıcı içinde çalışır. Kayna
 | Depolama | `@webext-core/storage` → `chrome.storage.local` |
 | HTTP | `ky` (özel retry mantığı) |
 | Kuyruk | `p-queue` (scan ve rate limit) |
-| Test | Vitest 3 (Node ortamı) |
+| Test | Vitest 4 (Node ortamı; DOM gereken testler `@vitest-environment happy-dom` ile override eder) |
 
 Bağımlılıklar: [`package.json`](../package.json)
 

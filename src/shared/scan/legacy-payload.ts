@@ -117,6 +117,8 @@ export interface MitreTechniques {
 export interface AbuseHistorySummary {
   ok: boolean;
   error?: string;
+  errorKey?: string;
+  errorVars?: Record<string, string | number>;
   score?: unknown;
   totalReports?: unknown;
   windowDays?: unknown;
@@ -142,6 +144,8 @@ export interface UsomPayloadSummary {
   totalCount?: number;
   criticality?: number | null;
   error?: string;
+  errorKey?: string;
+  errorVars?: Record<string, string | number>;
 }
 
 /**
@@ -215,6 +219,7 @@ export interface RecentHistoryItem {
   analysisFreshness?: AnalysisFreshness | null;
   vtObjectId?: string;
   vtUnavailable?: boolean;
+  engineBreakdown?: EngineBreakdown;
   /** Slim presentation for rehydrate (prefer over inventing peerSlots from flat). */
   presentation?: import('@/shared/scan/presentation').ScanPresentationView;
 }

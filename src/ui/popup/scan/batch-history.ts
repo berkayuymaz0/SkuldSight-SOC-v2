@@ -22,7 +22,6 @@ import {
   clearElement,
   hideError,
   sendToBackground,
-  setLoading,
   showCopyToast,
 } from '@/ui/popup/helpers';
 
@@ -32,6 +31,7 @@ import { cancelInFlightScans } from './scan-lifecycle';
 
 import { applyPeerLookupResponse } from '@/ui/popup/helpers/peer-lookup';
 import type { RunIntegrationLookupResponse } from '@/messaging/protocol';
+import { resolveAbuseDetail } from '@/shared/scan/peer-slot-read';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
 import type { ScanPresentationView } from '@/shared/scan/presentation';
 
@@ -116,17 +116,27 @@ export function payloadFromRecentEntry(e: Record<string, unknown>): ScanResultPa
   // Legacy recent entries without presentation — invent peerSlots from flat (compat).
   const peerSlots: NonNullable<ScanResultPayload['peerSlots']> = {};
   if (payload.abuseipdb) {
-    const abuseOk = (payload.abuseipdb as { ok?: boolean }).ok === true;
-    peerSlots.abuse = { status: abuseOk ? 'ok' : 'error' };
+    peerSlots.abuse = slotFromFlatPeer(payload.abuseipdb as Record<string, unknown>);
   }
   if (payload.usom) {
-    const usomOk = payload.usom.ok === true;
-    peerSlots.usom = { status: usomOk ? 'ok' : 'error' };
+    peerSlots.usom = slotFromFlatPeer(payload.usom as Record<string, unknown>);
   }
   if (Object.keys(peerSlots).length > 0) {
     payload.peerSlots = peerSlots;
   }
   return payload;
+}
+
+function slotFromFlatPeer(bag: Record<string, unknown>): NonNullable<ScanResultPayload['peerSlots']>[string] {
+  const ok = bag.ok === true;
+  return {
+    status: ok ? 'ok' : 'error',
+    ...(!ok && typeof bag.error === 'string' ? { error: bag.error } : {}),
+    ...(!ok && typeof bag.errorKey === 'string' ? { errorKey: bag.errorKey } : {}),
+    ...(!ok && bag.errorVars && typeof bag.errorVars === 'object'
+      ? { errorVars: bag.errorVars as Record<string, string | number> }
+      : {}),
+  };
 }
 // Son tek IoC taramalarını background'dan alıp geçmiş listesinde tıklanabilir öğeler olarak çizer.
 
@@ -212,7 +222,6 @@ export async function loadRecentList(): Promise<void> {
 
 export async function openRecentEntry(e: Record<string, unknown>): Promise<void> {
   cancelInFlightScans();
-  setLoading(false);
   stopQueuePoll();
   popupState.recentOpenRequestId += 1;
   const requestId = popupState.recentOpenRequestId;
@@ -238,7 +247,8 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
     renderResult(payload);
   };
 
-  if (payload.iocKind === 'ip' && !payload.abuseipdb) {
+  // Prefer presentation/peerSlots (ADR-010) — flat abuseipdb is deleted by applyPresentation.
+  if (payload.iocKind === 'ip' && !resolveAbuseDetail(payload)) {
     try {
       const vtLevel =
         payload.threatLevelVt ||
@@ -347,6 +357,9 @@ export function downloadBatchHistoryCsv(entry: BatchHistoryEntry): void {
   if (!csv) {
     showCopyToast(t('batchActionNoTable'));
     return;
+  }
+  if (entry.csvTruncated) {
+    showCopyToast(t('batchCsvTruncated'));
   }
   const filename =
     (entry.csvFileName ? String(entry.csvFileName) : '') ||

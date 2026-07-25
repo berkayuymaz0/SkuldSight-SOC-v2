@@ -42,6 +42,27 @@ describe('port-session-reducer', () => {
     expect(scanResultPeersPending({ ok: true, pendingPeers: [] })).toBe(false);
   });
 
+  it('detects flag-less peerSlots/presentation pending status', () => {
+    expect(
+      scanResultPeersPending({
+        ok: true,
+        peerSlots: { usom: { status: 'pending' } },
+      }),
+    ).toBe(true);
+    expect(
+      scanResultPeersPending({
+        ok: true,
+        presentation: { cards: [{ id: 'vt', status: 'pending' }] },
+      }),
+    ).toBe(true);
+    expect(
+      scanResultPeersPending({
+        ok: true,
+        peerSlots: { usom: { status: 'ok' } },
+      }),
+    ).toBe(false);
+  });
+
   it('decides apply_wait when peers pending on partial', () => {
     const d = decideSingleScanPortMessage({
       type: 'SCAN_RESULT',

@@ -15,6 +15,8 @@ export const scanPortResultBodySchema = z
     ok: z.boolean().optional(),
     pendingPeers: z.array(z.string()).optional(),
     asyncPeersPending: z.boolean().optional(),
+    asyncPeersFailed: z.boolean().optional(),
+    persistError: z.boolean().optional(),
     error: z.string().optional(),
     errorKey: z.string().optional(),
   })

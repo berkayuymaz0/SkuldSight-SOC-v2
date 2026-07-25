@@ -6,10 +6,14 @@ import {
   CONTENT_SCAN_RATE_LIMIT,
   CONTENT_SCAN_WINDOW_MS,
   MESSAGE_CONTEXT_MATRIX,
+  canConnectPort,
   checkContentScanRateLimit,
   getSenderContext,
   isMessageAllowedForSender,
+  isTrustedContentSender,
   isTrustedRuntimeSender,
+  parseBatchScanMessage,
+  parseSingleScanMessage,
 } from '@/messaging/sender-guards';
 import type { Runtime } from 'webextension-polyfill';
 
@@ -90,10 +94,11 @@ describe('sender-guards', () => {
       expect(isMessageAllowedForSender('GET_CONTENT_SETTINGS', options)).toBe(true);
     });
 
-    it('allows content script for settings and queue only', () => {
+    it('allows content script for settings, queue, and OPEN_UI', () => {
       const content = sender({ tab: { url: 'https://example.com/' } });
       expect(isMessageAllowedForSender('GET_CONTENT_SETTINGS', content)).toBe(true);
       expect(isMessageAllowedForSender('GET_QUEUE', content)).toBe(true);
+      expect(isMessageAllowedForSender('OPEN_UI', content)).toBe(true);
       expect(isMessageAllowedForSender('GET_NEWS', content)).toBe(false);
     });
 
@@ -101,6 +106,67 @@ describe('sender-guards', () => {
       for (const type of Object.keys(MESSAGE_CONTEXT_MATRIX)) {
         expect(MESSAGE_CONTEXT_MATRIX[type]?.length).toBeGreaterThan(0);
       }
+    });
+  });
+
+  describe('canConnectPort', () => {
+    it('allows vt-batch only from popup and options pages', () => {
+      const popup = sender({ url: `chrome-extension://${EXT_ID}/popup.html` });
+      const options = sender({ url: `chrome-extension://${EXT_ID}/options.html` });
+      const content = sender({ tab: { url: 'https://example.com/' } });
+
+      expect(canConnectPort('vt-batch', popup)).toBe(true);
+      expect(canConnectPort('vt-batch', options)).toBe(true);
+      expect(canConnectPort('vt-batch', content)).toBe(false);
+      expect(canConnectPort('vt-batch', sender({ id: 'other-extension' }))).toBe(false);
+    });
+
+    it('allows vt-single from popup, options, and trusted HTTPS content', () => {
+      const popup = sender({ url: `chrome-extension://${EXT_ID}/popup.html` });
+      const options = sender({ url: `chrome-extension://${EXT_ID}/options.html` });
+      const content = sender({ tab: { id: 7, url: 'https://example.com/' } });
+
+      expect(canConnectPort('vt-single', popup)).toBe(true);
+      expect(canConnectPort('vt-single', options)).toBe(true);
+      expect(canConnectPort('vt-single', content)).toBe(true);
+      expect(canConnectPort('vt-single', sender({ id: 'other-extension' }))).toBe(false);
+      expect(
+        canConnectPort('vt-single', sender({ tab: { url: 'http://example.com/' } })),
+      ).toBe(false);
+    });
+  });
+
+  describe('parseSingleScanMessage / parseBatchScanMessage', () => {
+    it('returns null for invalid wire messages', () => {
+      expect(parseSingleScanMessage(null)).toBeNull();
+      expect(parseSingleScanMessage({ type: 'NOPE' })).toBeNull();
+      expect(parseSingleScanMessage({ type: 'SCAN_SINGLE', payload: 'x'.repeat(5000) })).toBeNull();
+
+      expect(parseBatchScanMessage(undefined)).toBeNull();
+      expect(parseBatchScanMessage({ type: 'SCAN_BATCH' })).toBeNull();
+      expect(parseBatchScanMessage({ type: 'SCAN_BATCH', lines: ['ok', 'x'.repeat(5000)] })).toBeNull();
+    });
+
+    it('parses valid scan port requests', () => {
+      expect(parseSingleScanMessage({ type: 'SCAN_SINGLE', payload: '1.1.1.1' })).toEqual({
+        type: 'SCAN_SINGLE',
+        payload: '1.1.1.1',
+      });
+      expect(parseBatchScanMessage({ type: 'SCAN_BATCH', lines: ['1.1.1.1', 'example.com'] })).toEqual({
+        type: 'SCAN_BATCH',
+        lines: ['1.1.1.1', 'example.com'],
+      });
+    });
+  });
+
+  describe('isTrustedContentSender', () => {
+    it('accepts HTTPS tab senders and rejects HTTP tabs', () => {
+      expect(isTrustedContentSender(sender({ tab: { url: 'https://example.com/' } }))).toBe(true);
+      expect(isTrustedContentSender(sender({ tab: { url: 'http://example.com/' } }))).toBe(false);
+      expect(isTrustedContentSender(sender({ url: `chrome-extension://${EXT_ID}/popup.html` }))).toBe(
+        false,
+      );
+      expect(isTrustedContentSender(undefined)).toBe(false);
     });
   });
 

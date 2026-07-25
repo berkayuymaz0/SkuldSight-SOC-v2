@@ -3,6 +3,7 @@
 import { resolveErrorMessage } from '@/i18n';
 
 import { renderCopySummary } from '@/shared/summary';
+import { payloadToBadgeRisk, type BadgeRisk } from '@/shared/ioc';
 import {
   resolveAbuseDetail,
   resolveUsomDetail,
@@ -10,7 +11,7 @@ import {
   resolveVtStats,
   resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
-import { peerSlotStatus } from '@/shared/scan/peer-status';
+import { hasAnyPendingPeer, isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { ct } from '@/content/page-ioc';
 import { cs, type ContentIocKind, type ContentScanResult } from '@/content/state';
 
@@ -76,15 +77,104 @@ export function clearPanel(panel: HTMLElement): void {
   panel.replaceChildren();
 }
 
-function appendPanelHead(panel: HTMLElement, domain: string): void {
-  const head = el('div', 'vt-domain-panel-head');
-  head.appendChild(el('strong', 'vt-domain-panel-domain', domain));
+function createCloseButton(): HTMLButtonElement {
   const closeBtn = el('button', 'vt-domain-panel-close', '✕');
   closeBtn.type = 'button';
   closeBtn.setAttribute('data-vt-close', '1');
   closeBtn.setAttribute('aria-label', ct('panelClose'));
-  head.appendChild(closeBtn);
-  panel.appendChild(head);
+  return closeBtn;
+}
+
+/** Loading / error: compact IoC title + close inside the shared hero chrome. */
+function appendPanelHead(panel: HTMLElement, domain: string): void {
+  const hero = el('div', 'vt-panel-hero is-neutral');
+  const main = el('div', 'vt-panel-hero-main');
+  main.appendChild(el('strong', 'vt-domain-panel-domain', domain));
+  hero.appendChild(main);
+  const trail = el('div', 'vt-panel-hero-trail');
+  trail.appendChild(createCloseButton());
+  hero.appendChild(trail);
+  panel.appendChild(hero);
+}
+
+function verdictLabelForRisk(risk: BadgeRisk): string {
+  if (risk === 'malicious') {
+    return ct('panelVerdictMalicious');
+  }
+  if (risk === 'suspicious') {
+    return ct('panelVerdictSuspicious');
+  }
+  if (risk === 'clean') {
+    return ct('panelVerdictClean');
+  }
+  return ct('panelVerdictUnknown');
+}
+
+/** Meaningful VT severity only — hide NONE/UNKNOWN so they don't contradict the verdict. */
+function resolveSeverityChip(res: ContentScanResult): string {
+  const threatSeverity = resolveVtUiField<{ level?: string }>(res, 'threatSeverity');
+  if (!threatSeverity?.level) {
+    return '';
+  }
+  const short = String(threatSeverity.level).replace(/^SEVERITY_/i, '').toUpperCase();
+  if (!short || short === 'NONE' || short === 'UNKNOWN') {
+    return '';
+  }
+  const compactKey = `panelSeverity_${short}`;
+  const compact = ct(compactKey);
+  if (compact !== compactKey) {
+    return compact;
+  }
+  const fullKey = `vtSeverity_${short}`;
+  const full = ct(fullKey);
+  return full !== fullKey ? full : short;
+}
+
+const PANEL_THREAT_LABEL_MAX = 28;
+
+/** Unified IoC title + verdict block (single compact row). */
+function appendResultHero(
+  panel: HTMLElement,
+  label: string,
+  res: ContentScanResult,
+  detectionRatio: string,
+  isPartial: boolean,
+): void {
+  const risk = payloadToBadgeRisk(res);
+  const hero = el(
+    'div',
+    `vt-panel-hero vt-panel-verdict is-${risk}${isPartial ? ' is-partial' : ''}`,
+  );
+
+  const main = el('div', 'vt-panel-hero-main');
+  main.appendChild(el('strong', 'vt-domain-panel-domain', label));
+  main.appendChild(el('span', 'vt-panel-verdict-label', verdictLabelForRisk(risk)));
+
+  const threatContext = resolveVtUiField<{ suggestedLabel?: string }>(res, 'threatContext');
+  const threatLabel = threatContext?.suggestedLabel
+    ? String(threatContext.suggestedLabel).slice(0, PANEL_THREAT_LABEL_MAX)
+    : '';
+  if (threatLabel) {
+    main.appendChild(el('span', 'vt-panel-verdict-tag', threatLabel));
+  }
+  const severityChip = resolveSeverityChip(res);
+  if (severityChip) {
+    main.appendChild(el('span', 'vt-panel-verdict-sev', severityChip));
+  }
+  if (isPartial) {
+    main.appendChild(el('span', 'vt-panel-verdict-updating', ct('panelVerdictUpdating')));
+  }
+  hero.appendChild(main);
+
+  const trail = el('div', 'vt-panel-hero-trail');
+  if (detectionRatio !== '—') {
+    const ratio = el('span', 'vt-panel-verdict-ratio', detectionRatio);
+    ratio.title = ct('domainBadgeDetectionRatio');
+    trail.appendChild(ratio);
+  }
+  trail.appendChild(createCloseButton());
+  hero.appendChild(trail);
+  panel.appendChild(hero);
 }
 
 /** Tarama devam ederken panelde yükleme durumu gösterir. */
@@ -92,6 +182,16 @@ export function renderPanelLoading(panel: HTMLElement, domain: string): void {
   clearPanel(panel);
   appendPanelHead(panel, domain);
   panel.appendChild(el('div', 'vt-domain-panel-status', ct('domainBadgeScanning')));
+  const progress = el('div', 'vt-panel-progress');
+  progress.setAttribute('aria-hidden', 'true');
+  progress.appendChild(el('div', 'vt-panel-progress-bar'));
+  panel.appendChild(progress);
+  const skel = el('div', 'vt-panel-skeleton');
+  skel.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 3; i++) {
+    skel.appendChild(el('div', 'vt-panel-skeleton-line'));
+  }
+  panel.appendChild(skel);
 }
 
 /** Tarama başarısız olduğunda panelde hata mesajı gösterir. */
@@ -122,11 +222,12 @@ function formatPanelDateShort(value: unknown): string {
 }
 
 function appendFact(host: HTMLElement, label: string, value: unknown): void {
-  if (panelMetaValueEmpty(value)) {
+  const key = String(label ?? '').trim();
+  if (!key || panelMetaValueEmpty(value)) {
     return;
   }
   const fact = el('div', 'vt-panel-fact');
-  fact.appendChild(el('span', 'vt-panel-fact-k', label));
+  fact.appendChild(el('span', 'vt-panel-fact-k', key));
   fact.appendChild(el('span', 'vt-panel-fact-v', String(value)));
   host.appendChild(fact);
 }
@@ -148,11 +249,15 @@ function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
     | undefined;
   if (!abuse || abuse.ok !== true) {
     if (abuse && abuse.error === 'not_configured') {
-      host.appendChild(el('div', 'vt-panel-abuse-compact is-note', ct('abuseNotConfigured')));
+      host.appendChild(
+        el('div', 'vt-panel-peer vt-panel-abuse-compact is-note', ct('abuseNotConfigured')),
+      );
       return;
     }
-    if (res.asyncPeersPending === true || slotStatus === 'pending') {
-      host.appendChild(el('div', 'vt-panel-abuse-compact is-note', ct('abuseChecking')));
+    if (isPeerPending(res, 'abuse')) {
+      host.appendChild(
+        el('div', 'vt-panel-peer vt-panel-abuse-compact is-note', ct('abuseChecking')),
+      );
       return;
     }
     if (slotStatus === 'error' || (abuse && abuse.ok === false)) {
@@ -160,9 +265,16 @@ function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
       const msg = resolveErrorMessage({
         errorKey: (abuse as { errorKey?: string } | undefined)?.errorKey || abuseSlot?.errorKey,
         error: abuse?.error || abuseSlot?.error,
+        errorVars:
+          (abuse as { errorVars?: Record<string, string | number> } | undefined)?.errorVars ||
+          abuseSlot?.errorVars,
       });
       host.appendChild(
-        el('div', 'vt-panel-abuse-compact is-note', msg || ct('abuseLookupFailed')),
+        el(
+          'div',
+          'vt-panel-peer vt-panel-abuse-compact is-note',
+          msg || ct('abuseLookupFailed'),
+        ),
       );
     }
     return;
@@ -176,9 +288,7 @@ function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
   }
   let summary = '';
   if (parts.length === 2) {
-    summary = ct('panelAbuseCompact')
-      .replace('{score}', parts[0]!)
-      .replace('{reports}', parts[1]!);
+    summary = ct('panelAbuseCompact', { score: parts[0]!, reports: parts[1]! });
   } else if (parts.length === 1 && abuse.score != null) {
     summary = parts[0]! + '/100';
   }
@@ -201,7 +311,7 @@ function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
       })
       .join(' · ');
   }
-  const block = el('div', 'vt-panel-abuse-compact');
+  const block = el('div', 'vt-panel-peer vt-panel-abuse-compact');
   block.appendChild(el('span', 'vt-panel-abuse-tag', 'ABU'));
   if (summary) {
     block.appendChild(el('span', 'vt-panel-abuse-sum', summary));
@@ -217,22 +327,30 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
   if (slotStatus === 'disabled' || slotStatus === 'skipped') {
     return;
   }
+  // Pending wins over any stale flat/error detail so timeout text cannot flash mid-stream.
+  if (isPeerPending(res, 'usom')) {
+    host.appendChild(
+      el('div', 'vt-panel-peer vt-panel-abuse-compact is-note', ct('usomChecking')),
+    );
+    return;
+  }
   const usom = resolveUsomDetail(res) as
     | { ok?: boolean; listed?: boolean; error?: string; errorKey?: string }
     | undefined;
   const usomSlot = res.peerSlots?.usom;
   if (!usom) {
-    if (res.asyncPeersPending === true || slotStatus === 'pending') {
-      host.appendChild(el('div', 'vt-panel-abuse-compact is-note', ct('usomChecking')));
-      return;
-    }
     if (slotStatus === 'error') {
       const msg = resolveErrorMessage({
         errorKey: usomSlot?.errorKey,
         error: usomSlot?.error,
+        errorVars: usomSlot?.errorVars,
       });
       host.appendChild(
-        el('div', 'vt-panel-abuse-compact is-note', msg || ct('usomLookupFailed')),
+        el(
+          'div',
+          'vt-panel-peer vt-panel-abuse-compact is-note',
+          msg || ct('usomLookupFailed'),
+        ),
       );
     }
     return;
@@ -241,9 +359,14 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
     const msg = resolveErrorMessage({
       errorKey: usom.errorKey || usomSlot?.errorKey,
       error: usom.error,
+      errorVars: usomSlot?.errorVars,
     });
     host.appendChild(
-      el('div', 'vt-panel-abuse-compact is-note', msg || ct('usomLookupFailed')),
+      el(
+        'div',
+        'vt-panel-peer vt-panel-abuse-compact is-note',
+        msg || ct('usomLookupFailed'),
+      ),
     );
     return;
   }
@@ -253,11 +376,11 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
       : usom.listed === false
         ? ct('usomNotListedShort')
         : ct('usomLookupPending');
-  const block = el(
-    'div',
-    `vt-panel-abuse-compact${usom.listed === true ? ' is-mal' : usom.listed === false ? ' is-clean' : ''}`,
-    `USOM · ${line}`,
-  );
+  const tone =
+    usom.listed === true ? ' is-mal' : usom.listed === false ? ' is-clean' : '';
+  const block = el('div', `vt-panel-peer vt-panel-abuse-compact${tone}`);
+  block.appendChild(el('span', 'vt-panel-usom-tag', 'USOM'));
+  block.appendChild(el('span', 'vt-panel-abuse-sum', line));
   host.appendChild(block);
 }
 
@@ -282,8 +405,6 @@ export function renderPanelResult(
   iocKind: ContentIocKind,
 ): void {
   clearPanel(panel);
-  appendPanelHead(panel, label);
-
   const s = resolveVtStats(res) ?? {};
   const permalink = sanitizePermalink(
     resolveVtUiField<string>(res, 'permalink') ?? res.permalink ?? '',
@@ -297,6 +418,9 @@ export function renderPanelResult(
     (Number(s.failure) || 0);
   const detected = (Number(s.malicious) || 0) + (Number(s.suspicious) || 0);
   const detectionRatio = totalEngines > 0 ? detected + ' / ' + totalEngines : '—';
+  const isPartial = hasAnyPendingPeer(res);
+
+  appendResultHero(panel, label, res, detectionRatio, isPartial);
 
   const metrics = el('div', 'vt-domain-panel-metrics');
   const mal = el('span', 'vt-domain-panel-chip is-mal', ct('domainBadgeMalShort') + ' ');
@@ -308,12 +432,6 @@ export function renderPanelResult(
   metrics.appendChild(mal);
   metrics.appendChild(susp);
   metrics.appendChild(und);
-  if (detectionRatio !== '—') {
-    const ratio = el('span', 'vt-domain-panel-chip is-ratio');
-    ratio.title = ct('domainBadgeDetectionRatio');
-    ratio.appendChild(el('strong', undefined, detectionRatio));
-    metrics.appendChild(ratio);
-  }
   panel.appendChild(metrics);
 
   const details = resolveVtDetails(res) || [];
@@ -331,18 +449,6 @@ export function renderPanelResult(
       lastAnalysis = String(row.value);
     }
   }
-  const threatContext = resolveVtUiField<{ suggestedLabel?: string }>(res, 'threatContext');
-  const threatLabel = threatContext?.suggestedLabel
-    ? String(threatContext.suggestedLabel).slice(0, 48)
-    : '';
-  let severityLine = '';
-  const threatSeverity = resolveVtUiField<{ level?: string }>(res, 'threatSeverity');
-  if (threatSeverity?.level) {
-    const short = String(threatSeverity.level).replace(/^SEVERITY_/, '');
-    const skey = 'vtSeverity_' + short;
-    const sl = ct(skey);
-    severityLine = sl !== skey ? sl : short;
-  }
   let freshnessLine = '';
   const analysisFreshness = resolveVtUiField<{ days?: number | null }>(res, 'analysisFreshness');
   if (analysisFreshness?.days != null) {
@@ -359,12 +465,10 @@ export function renderPanelResult(
   const rep = repRaw && repRaw !== '0' && repRaw !== '—' ? repRaw : '';
 
   const facts = el('div', 'vt-panel-facts');
-  appendFact(facts, ct('domainBadgeThreatLabel'), threatLabel);
-  appendFact(facts, ct('domainBadgeCreationDate'), creationDate);
-  appendFact(facts, ct('domainBadgeReputation'), rep);
-  appendFact(facts, '', severityLine);
-  appendFact(facts, '', freshnessLine);
+  appendFact(facts, ct('panelMetaCreated'), formatPanelDateShort(creationDate));
   appendFact(facts, ct('panelMetaLast'), formatPanelDateShort(lastAnalysis));
+  appendFact(facts, ct('panelMetaFresh'), freshnessLine);
+  appendFact(facts, ct('domainBadgeReputation'), rep);
   if (facts.childElementCount > 0) {
     panel.appendChild(facts);
   }
@@ -377,24 +481,44 @@ export function renderPanelResult(
   }
 
   const foot = el('div', 'vt-domain-panel-foot');
+  const actions = el('div', 'vt-domain-panel-actions');
   const copyBtn = el('button', 'vt-domain-panel-copy', ct('copySummary'));
   copyBtn.type = 'button';
   copyBtn.setAttribute('data-vt-copy-summary', '1');
-  foot.appendChild(copyBtn);
+  actions.appendChild(copyBtn);
 
+  const openUiBtn = el(
+    'button',
+    'vt-domain-panel-copy vt-domain-panel-open-ui',
+    ct('panelOpenInSkuldSight'),
+  );
+  openUiBtn.type = 'button';
+  openUiBtn.setAttribute('data-vt-open-ui', '1');
+  actions.appendChild(openUiBtn);
+  foot.appendChild(actions);
+
+  const links = el('div', 'vt-domain-panel-links');
   if (iocKind === 'ip') {
     const abuse = resolveAbuseDetail(res) as { ok?: boolean; abuseLink?: string } | undefined;
     if (abuse && abuse.ok === true && abuse.abuseLink) {
       const href = sanitizeAbuseReportUrl(abuse.abuseLink);
       if (href) {
-        appendExternalLink(foot, 'vt-domain-panel-link vt-panel-abuse-link', href, ct('panelAbuseOpenShort'));
+        appendExternalLink(
+          links,
+          'vt-domain-panel-link vt-panel-abuse-link',
+          href,
+          ct('panelAbuseOpenShort'),
+        );
       }
     }
   }
 
   if (permalink) {
     const vtLinkLabel = iocKind === 'ip' ? ct('openReportShort') : ct('domainBadgeOpenVtReport');
-    appendExternalLink(foot, 'vt-domain-panel-link', permalink, vtLinkLabel);
+    appendExternalLink(links, 'vt-domain-panel-link', permalink, vtLinkLabel);
+  }
+  if (links.childElementCount > 0) {
+    foot.appendChild(links);
   }
   panel.appendChild(foot);
 }

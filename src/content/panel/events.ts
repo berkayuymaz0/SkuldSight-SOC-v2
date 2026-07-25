@@ -1,5 +1,6 @@
 // Sayfa içi IoC detay paneli — panoya kopyalama ve düğme olayları.
 
+import { sendToBackground } from '@/content/send-to-background';
 import { ct } from '@/content/page-ioc';
 import { cs } from '@/content/state';
 
@@ -33,13 +34,23 @@ export function copyTextToClipboard(text: string): Promise<void> {
   });
 }
 
-/** Paneldeki kapat ve özet kopyala düğmelerine tıklama olaylarını bağlar. */
+const BUTTON_FLASH_MS = 1400;
+
+function flashButtonLabel(btn: Element, label: string | null, flash: string): void {
+  btn.textContent = flash;
+  window.setTimeout(() => {
+    btn.textContent = label;
+  }, BUTTON_FLASH_MS);
+}
+
+/** Paneldeki kapat, özet kopyala ve SkuldSight'ta aç düğmelerine tıklama olaylarını bağlar (idempotent). */
 export function attachPanelHandlers(domain: string): void {
   if (!cs.domainPanel) {
     return;
   }
   const closeBtn = cs.domainPanel.querySelector('[data-vt-close="1"]');
-  if (closeBtn) {
+  if (closeBtn && !closeBtn.hasAttribute('data-vt-bound')) {
+    closeBtn.setAttribute('data-vt-bound', '1');
     closeBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -47,7 +58,8 @@ export function attachPanelHandlers(domain: string): void {
     });
   }
   const copyBtn = cs.domainPanel.querySelector('[data-vt-copy-summary="1"]');
-  if (copyBtn) {
+  if (copyBtn && !copyBtn.hasAttribute('data-vt-bound')) {
+    copyBtn.setAttribute('data-vt-bound', '1');
     copyBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -57,17 +69,32 @@ export function attachPanelHandlers(domain: string): void {
       const label = copyBtn.textContent;
       copyTextToClipboard(buildPanelSummaryLine(cs.panelLastScanResult, domain))
         .then(() => {
-          copyBtn.textContent = ct('copySummaryDone');
-          window.setTimeout(() => {
-            copyBtn.textContent = label;
-          }, 1400);
+          flashButtonLabel(copyBtn, label, ct('copySummaryDone'));
         })
         .catch((err) => {
           console.error('[SkuldSight:content:clipboard]', err);
-          copyBtn.textContent = ct('copySummaryFailed');
-          window.setTimeout(() => {
-            copyBtn.textContent = label;
-          }, 1400);
+          flashButtonLabel(copyBtn, label, ct('copySummaryFailed'));
+        });
+    });
+  }
+  const openUiBtn = cs.domainPanel.querySelector('[data-vt-open-ui="1"]');
+  if (openUiBtn && !openUiBtn.hasAttribute('data-vt-bound')) {
+    openUiBtn.setAttribute('data-vt-bound', '1');
+    openUiBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const label = openUiBtn.textContent;
+      void sendToBackground<{ ok?: boolean }>('OPEN_UI')
+        .then((res) => {
+          if (res?.ok) {
+            return;
+          }
+          console.error('[SkuldSight:content:open-ui]', (res as { error?: string } | undefined)?.error ?? res);
+          flashButtonLabel(openUiBtn, label, ct('panelOpenInSkuldSightFailed'));
+        })
+        .catch((err) => {
+          console.error('[SkuldSight:content:open-ui]', err);
+          flashButtonLabel(openUiBtn, label, ct('panelOpenInSkuldSightFailed'));
         });
     });
   }

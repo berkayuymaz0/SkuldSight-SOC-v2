@@ -9,7 +9,7 @@ import {
 
 import { integrationRequest } from '@/services/http-client';
 import { getCatalogEntry } from '@/shared/integrations/catalog';
-import { isLookupTimeoutError } from '@/core/integrations/provider-error';
+import { toLookupError } from '@/core/integrations/provider-error';
 import { PEER_LOOKUP_TIMEOUT_MS } from '@/shared/scan/timeouts';
 
 export { USOM_ADDRESS_INDEX_URL, USOM_ADDRESS_PORTAL_URL, usomThreatFromCriticality };
@@ -54,6 +54,7 @@ export interface UsomAddressSearchResult {
   pageCount: number;
   error?: string;
   errorKey?: string;
+  errorVars?: Record<string, string | number>;
 }
 
 export interface UsomLookupResult {
@@ -65,6 +66,7 @@ export interface UsomLookupResult {
   criticality?: number | null;
   error?: string;
   errorKey?: string;
+  errorVars?: Record<string, string | number>;
 }
 
 // API satırını güvenli sınırlarla UsomAddress struct'ına dönüştürür.
@@ -221,7 +223,8 @@ export async function searchUsomAddresses(
         totalCount: 0,
         page: 0,
         pageCount: 0,
-        error: `HTTP error`,
+        error: 'HTTP error',
+        errorKey: 'errorUsomGeneric',
       };
     }
     let json: {
@@ -238,7 +241,7 @@ export async function searchUsomAddresses(
         pageCount?: number;
       };
     } catch {
-      return { ok: false, models: [], totalCount: 0, page: 0, pageCount: 0, error: 'Invalid JSON' };
+      return { ok: false, models: [], totalCount: 0, page: 0, pageCount: 0, error: 'Invalid JSON', errorKey: 'errorUsomGeneric' };
     }
     const list = Array.isArray(json?.models) ? json.models : [];
     const models = list
@@ -256,19 +259,16 @@ export async function searchUsomAddresses(
     if (opts.signal?.aborted) {
       throw err;
     }
-    const timedOut = isLookupTimeoutError(err);
+    const mapped = toLookupError(err, 'USOM address search failed');
     return {
       ok: false,
       models: [],
       totalCount: 0,
       page: 0,
       pageCount: 0,
-      error: timedOut
-        ? 'Peer lookup timed out'
-        : err instanceof Error
-          ? err.message
-          : 'USOM address search failed',
-      ...(timedOut ? { errorKey: 'errorPeerTimeout' as const } : {}),
+      error: mapped.error,
+      ...(mapped.errorKey ? { errorKey: mapped.errorKey } : {}),
+      ...(mapped.errorVars ? { errorVars: mapped.errorVars } : {}),
     };
   }
 }
@@ -298,6 +298,7 @@ export async function lookupUsomForIoc(
         listed: false,
         error: result.error || 'search_failed',
         ...(result.errorKey ? { errorKey: result.errorKey } : {}),
+        ...(result.errorVars ? { errorVars: result.errorVars } : {}),
       };
     }
 
@@ -314,17 +315,14 @@ export async function lookupUsomForIoc(
     if (opts.signal?.aborted) {
       throw err;
     }
-    const timedOut = isLookupTimeoutError(err);
+    const mapped = toLookupError(err, 'lookup_failed');
     return {
       ok: false,
       applicable: true,
       listed: false,
-      error: timedOut
-        ? 'Peer lookup timed out'
-        : err instanceof Error
-          ? err.message
-          : 'lookup_failed',
-      ...(timedOut ? { errorKey: 'errorPeerTimeout' } : {}),
+      error: mapped.error,
+      ...(mapped.errorKey ? { errorKey: mapped.errorKey } : {}),
+      ...(mapped.errorVars ? { errorVars: mapped.errorVars } : {}),
     };
   }
 }

@@ -16,6 +16,31 @@ export type { IocMarkState };
 /** Margin so near-edge marks are not thrashed during scroll reclaim. */
 const OFFSCREEN_RECLAIM_MARGIN_PX = 100;
 
+/**
+ * Per-text-node index of marks by `start:end`, so hasMarkForRange avoids an
+ * O(iocMarks.length) scan on every candidate range (hot path during mutation/scroll flushes).
+ * Rebuilt (reassigned) on clearAllMarks; kept in sync by add/removeMark.
+ */
+let marksIndex = new WeakMap<Text, Map<string, IocMark>>();
+
+function rangeKey(start: number, end: number): string {
+  return `${start}:${end}`;
+}
+
+function indexAddMark(mark: IocMark): void {
+  let byRange = marksIndex.get(mark.textNode);
+  if (!byRange) {
+    byRange = new Map();
+    marksIndex.set(mark.textNode, byRange);
+  }
+  byRange.set(rangeKey(mark.start, mark.end), mark);
+}
+
+function indexRemoveMark(mark: IocMark): void {
+  const byRange = marksIndex.get(mark.textNode);
+  byRange?.delete(rangeKey(mark.start, mark.end));
+}
+
 function createRangeForOffsets(textNode: Text, start: number, end: number): Range | null {
   const text = String(textNode.nodeValue || '');
   if (start < 0 || end > text.length || start >= end) {
@@ -44,6 +69,7 @@ export function removeMark(mark: IocMark): void {
   if (idx >= 0) {
     cs.iocMarks.splice(idx, 1);
   }
+  indexRemoveMark(mark);
 }
 
 /** Move a mark between highlight state buckets (pending -> verdict). */
@@ -136,6 +162,12 @@ export function removeStaleMarksForTextNode(textNode: Text, snapshot: string): v
   }
 }
 
+/** True when any mark is indexed for this text node (O(1) via marksIndex). */
+export function hasAnyMarkForTextNode(textNode: Text): boolean {
+  const byRange = marksIndex.get(textNode);
+  return !!byRange && byRange.size > 0;
+}
+
 /** True when a mark already covers this exact range+snapshot. */
 export function hasMarkForRange(
   textNode: Text,
@@ -143,18 +175,9 @@ export function hasMarkForRange(
   end: number,
   snapshot: string,
 ): boolean {
-  for (let i = 0; i < cs.iocMarks.length; i++) {
-    const mark = cs.iocMarks[i]!;
-    if (
-      mark.textNode === textNode &&
-      mark.start === start &&
-      mark.end === end &&
-      mark.snapshot === snapshot
-    ) {
-      return true;
-    }
-  }
-  return false;
+  const byRange = marksIndex.get(textNode);
+  const mark = byRange?.get(rangeKey(start, end));
+  return !!mark && mark.snapshot === snapshot;
 }
 
 /** Free slots by pruning detached marks, and offscreen ones when at capacity. */
@@ -213,6 +236,7 @@ export function addMark(opts: {
     state,
   };
   cs.iocMarks.push(mark);
+  indexAddMark(mark);
   return mark;
 }
 
@@ -222,6 +246,7 @@ export function clearAllMarks(): void {
     hideHoverChipIfMark(cs.hoverChipMark);
   }
   cs.iocMarks.length = 0;
+  marksIndex = new WeakMap();
   clearAllHighlights();
 }
 

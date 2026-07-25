@@ -6,15 +6,26 @@ import { dismissScanResultView, stopQueuePoll } from '@/ui/popup/result';
 
 import { dom, popupState } from '@/ui/popup/state';
 
-import { setLoading, setScanInputExpanded, showError } from '@/ui/popup/helpers';
+import { setScanInputExpanded, showError } from '@/ui/popup/helpers';
 
 import { setFileActionMode, validateBatchLines } from './file-input';
 
-import { runBatchScan, runSingleScan } from './port-client';
+import { runBatchScan, runSingleScan, stopBatchScan } from './port-client';
 
 import { cancelInFlightScans } from './scan-lifecycle';
 
+function isBatchScanStopVisible(): boolean {
+  return Boolean(dom.btnBatchStop && !dom.btnBatchStop.hidden);
+}
+
 export function expandScanInput(): void {
+  // Escape / collapse must cancel in-flight work — hiding UI alone leaves the
+  // port alive so a late partial/final can reopen pending result chrome.
+  if (isBatchScanStopVisible()) {
+    stopBatchScan();
+  } else {
+    cancelInFlightScans();
+  }
   dismissScanResultView();
   if (dom.batchWrap) {
     dom.batchWrap.hidden = true;
@@ -46,7 +57,6 @@ export function runScan(): void {
 
   if (lines.length === 0) {
     cancelInFlightScans();
-    setLoading(false);
     stopQueuePoll();
     showError(t('errorEmptyIoc'));
     return;
@@ -54,7 +64,6 @@ export function runScan(): void {
   const limitCheck = validateBatchLines(lines);
   if (!limitCheck.ok) {
     cancelInFlightScans();
-    setLoading(false);
     stopQueuePoll();
     showError(t(limitCheck.errorKey, limitCheck.errorVars));
     return;
