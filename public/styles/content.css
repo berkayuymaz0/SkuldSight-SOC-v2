@@ -301,21 +301,21 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
 }
 
 .vt-panel-verdict.is-malicious {
-  border-left-color: var(--vt-chip-mal);
   background: rgba(239, 68, 68, 0.14);
   border-color: rgba(248, 113, 113, 0.22);
+  border-left-color: var(--vt-chip-mal);
 }
 
 .vt-panel-verdict.is-suspicious {
-  border-left-color: var(--vt-chip-susp);
   background: rgba(234, 179, 8, 0.14);
   border-color: rgba(251, 191, 36, 0.22);
+  border-left-color: var(--vt-chip-susp);
 }
 
 .vt-panel-verdict.is-clean {
-  border-left-color: #4ade80;
   background: rgba(34, 197, 94, 0.12);
   border-color: rgba(74, 222, 128, 0.2);
+  border-left-color: #4ade80;
 }
 
 .vt-panel-verdict.is-unknown {
