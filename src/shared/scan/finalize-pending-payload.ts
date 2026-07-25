@@ -9,7 +9,6 @@ export type PendingFinalizableCard = {
   status?: string;
   error?: string;
   errorKey?: string;
-  [key: string]: unknown;
 };
 
 export type PendingFinalizablePayload = {

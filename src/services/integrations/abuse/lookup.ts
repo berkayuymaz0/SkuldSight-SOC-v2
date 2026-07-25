@@ -3,6 +3,7 @@
 import type { LookupContext } from '@/services/integrations/types';
 import type { IntegrationLookupResult } from '@/core/integrations';
 import { peerData } from '@/core/integrations';
+import type { AbuseLookupFailure } from '@/services/integrations/abuse/abuse-parse';
 import { abuseThreatFromScore } from '@/services/integrations/abuse/abuse-parse';
 import { enrichAbuseForIp, hasAbuseApiKey } from '@/services/integrations/abuse';
 import { toLookupError } from '@/core/integrations/provider-error';
@@ -50,13 +51,14 @@ export async function lookupAbuse(ctx: LookupContext): Promise<IntegrationLookup
     if (result.error === 'not_configured') {
       return { integrationId: 'abuse', status: 'disabled' };
     }
+    const failure = result as AbuseLookupFailure;
     return {
       integrationId: 'abuse',
       status: 'error',
-      error: result.error ? String(result.error) : 'Abuse lookup failed',
-      ...(result.errorKey ? { errorKey: String(result.errorKey) } : {}),
-      ...(result.errorVars ? { errorVars: result.errorVars } : {}),
-      data: peerData({ abuseipdb: result }),
+      error: failure.error ? String(failure.error) : 'Abuse lookup failed',
+      ...(failure.errorKey ? { errorKey: String(failure.errorKey) } : {}),
+      ...(failure.errorVars ? { errorVars: failure.errorVars } : {}),
+      data: peerData({ abuseipdb: failure }),
     };
   } catch (e) {
     if (ctx.signal?.aborted) {
