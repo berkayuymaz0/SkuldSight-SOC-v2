@@ -9,6 +9,7 @@ export type PendingFinalizableCard = {
   status?: string;
   error?: string;
   errorKey?: string;
+  errorVars?: Record<string, string | number>;
 };
 
 export type PendingFinalizablePayload = {
@@ -45,6 +46,32 @@ function demotePendingSlot(
     status: 'error',
     error: slot.error || 'Peer lookup timed out',
     errorKey: slot.errorKey || errorKey,
+  };
+}
+
+function skipPendingCard(card: PendingFinalizableCard): PendingFinalizableCard {
+  if (card.status !== 'pending') {
+    return card;
+  }
+  return {
+    ...card,
+    status: 'skipped',
+    error: undefined,
+    errorKey: undefined,
+    errorVars: undefined,
+  };
+}
+
+function skipPendingSlot(slot: PeerSlotLike | undefined): PeerSlotLike {
+  if (!slot || slot.status !== 'pending') {
+    return slot ?? { status: 'skipped' };
+  }
+  return {
+    ...slot,
+    status: 'skipped',
+    error: undefined,
+    errorKey: undefined,
+    errorVars: undefined,
   };
 }
 
@@ -89,6 +116,52 @@ export function finalizePendingScanPayload<T extends PendingFinalizablePayload>(
               c.status === 'pending' ? c : { ...c, status: 'pending' },
               errorKey,
             )
+          : c,
+      ),
+    };
+  }
+
+  return {
+    ...payload,
+    pendingPeers: [],
+    asyncPeersPending: false,
+    ...(peerSlots ? { peerSlots } : {}),
+    ...(presentation ? { presentation } : {}),
+  };
+}
+
+/**
+ * User cancel: clear pending flags and demote pending peers to skipped (not error).
+ */
+export function finalizePendingOnUserCancel<T extends PendingFinalizablePayload>(payload: T): T {
+  const pendingIds = new Set(
+    Array.isArray(payload.pendingPeers) ? payload.pendingPeers.filter(Boolean) : [],
+  );
+
+  const peerSlots = payload.peerSlots ? { ...payload.peerSlots } : undefined;
+  if (peerSlots) {
+    for (const id of Object.keys(peerSlots)) {
+      const slot = peerSlots[id];
+      if (slot?.status === 'pending' || pendingIds.has(id)) {
+        peerSlots[id] = skipPendingSlot(
+          slot?.status === 'pending' ? slot : { ...slot, status: 'pending' },
+        );
+      }
+    }
+    for (const id of pendingIds) {
+      if (!peerSlots[id]) {
+        peerSlots[id] = { status: 'skipped' };
+      }
+    }
+  }
+
+  let presentation = payload.presentation;
+  if (presentation?.cards?.length) {
+    presentation = {
+      ...presentation,
+      cards: presentation.cards.map((c) =>
+        pendingIds.has(c.id) || c.status === 'pending'
+          ? skipPendingCard(c.status === 'pending' ? c : { ...c, status: 'pending' })
           : c,
       ),
     };

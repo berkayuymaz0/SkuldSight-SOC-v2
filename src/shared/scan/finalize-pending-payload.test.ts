@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import { finalizePendingOnUserCancel, finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
 import type { PendingFinalizablePayload } from '@/shared/scan/finalize-pending-payload';
 
 describe('finalizePendingScanPayload', () => {
@@ -124,5 +124,60 @@ describe('finalizePendingScanPayload', () => {
     const out = finalizePendingScanPayload(payload);
     expect(out.peerSlots?.['']).toBeUndefined();
     expect(out.peerSlots?.usom?.status).toBe('error');
+  });
+});
+
+describe('finalizePendingOnUserCancel', () => {
+  it('demotes pending peers to skipped without error keys', () => {
+    const out = finalizePendingOnUserCancel({
+      ok: true,
+      pendingPeers: ['usom'],
+      asyncPeersPending: true,
+      peerSlots: {
+        vt: { status: 'ok' },
+        usom: {
+          status: 'pending',
+          errorKey: 'errorPeerTimeout',
+          errorVars: { peer: 'usom' },
+        },
+      },
+      presentation: {
+        cards: [
+          { id: 'vt', status: 'ok' },
+          {
+            id: 'usom',
+            status: 'pending',
+            errorKey: 'errorPeerTimeout',
+            errorVars: { peer: 'usom' },
+          },
+        ],
+      },
+    });
+    expect(out.pendingPeers).toEqual([]);
+    expect(out.asyncPeersPending).toBe(false);
+    expect(out.peerSlots?.usom?.status).toBe('skipped');
+    expect((out.peerSlots?.usom as { errorKey?: string } | undefined)?.errorKey).toBeUndefined();
+    expect((out.peerSlots?.usom as { errorVars?: unknown } | undefined)?.errorVars).toBeUndefined();
+    const usomCard = out.presentation?.cards.find((c) => c.id === 'usom');
+    expect(usomCard?.status).toBe('skipped');
+    expect(usomCard?.errorVars).toBeUndefined();
+    expect(out.peerSlots?.vt?.status).toBe('ok');
+  });
+
+  it('leaves non-pending slots untouched and handles empty payload', () => {
+    expect(finalizePendingOnUserCancel({} as PendingFinalizablePayload).pendingPeers).toEqual([]);
+    const out = finalizePendingOnUserCancel({
+      pendingPeers: [''],
+      peerSlots: { vt: { status: 'ok', errorKey: 'keep' } },
+    });
+    expect(out.peerSlots?.vt).toEqual({ status: 'ok', errorKey: 'keep' });
+  });
+
+  it('synthesizes a skipped slot for pendingPeers id missing from peerSlots', () => {
+    const out = finalizePendingOnUserCancel({
+      pendingPeers: ['abuse'],
+      peerSlots: { vt: { status: 'ok' } } as Record<string, { status: string }>,
+    });
+    expect(out.peerSlots?.abuse).toEqual({ status: 'skipped' });
   });
 });

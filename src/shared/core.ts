@@ -5,18 +5,47 @@ import { applyPasteDefang } from '@/core/ioc/normalize';
 export const DEFAULT_RATE_INTERVAL_SEC = 16;
 export const MIN_RATE_INTERVAL_SEC = 15;
 export const MAX_RATE_INTERVAL_SEC = 20;
-export const API_KEY_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Allowed API-key retention periods (days) selectable in Options → General. */
+export const API_KEY_TTL_DAY_CHOICES = [7, 14, 30, 60, 90] as const;
+export type ApiKeyTtlDays = (typeof API_KEY_TTL_DAY_CHOICES)[number];
+export const DEFAULT_API_KEY_TTL_DAYS: ApiKeyTtlDays = 14;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+export function apiKeyTtlMs(days: number): number {
+  return days * MS_PER_DAY;
+}
+
+/** Default TTL ms (14 days) — prefer `apiKeyTtlMs(normalizeApiKeyTtlDays(...))` when user preference is available. */
+export const API_KEY_TTL_MS = apiKeyTtlMs(DEFAULT_API_KEY_TTL_DAYS);
+
+/** Clamp raw storage / form values to an allowed day choice; invalid → 14. */
+export function normalizeApiKeyTtlDays(raw: unknown): ApiKeyTtlDays {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) {
+    return DEFAULT_API_KEY_TTL_DAYS;
+  }
+  const rounded = Math.round(n);
+  return (API_KEY_TTL_DAY_CHOICES as readonly number[]).includes(rounded)
+    ? (rounded as ApiKeyTtlDays)
+    : DEFAULT_API_KEY_TTL_DAYS;
+}
 
 /** @deprecated Import from `@/shared/storage-keys` — re-export for compat. */
 export { STORAGE_KEYS, type StorageKey } from '@/shared/storage-keys';
 
-// Kayıtlı VirusTotal API anahtarının 14 günlük yenileme uyarısı için süresi dolmuş mu kontrol eder.
-export function isApiKeyExpired(savedAt: unknown): boolean {
+// Kayıtlı API anahtarının TTL süresi dolmuş mu kontrol eder (`ttlMs` yoksa varsayılan 14 gün).
+export function isApiKeyExpired(
+  savedAt: unknown,
+  ttlMs: number = API_KEY_TTL_MS,
+): boolean {
   const ts = Number(savedAt);
   if (!isFinite(ts) || ts <= 0) {
     return false;
   }
-  return Date.now() - ts > API_KEY_TTL_MS;
+  const ttl = Number(ttlMs);
+  const effectiveTtl = Number.isFinite(ttl) && ttl > 0 ? ttl : API_KEY_TTL_MS;
+  return Date.now() - ts > effectiveTtl;
 }
 
 // Kullanıcı tanımlı istek aralığını VT kota kurallarına uygun 15–20 sn aralığına sıkıştırır.

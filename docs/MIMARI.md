@@ -115,16 +115,16 @@ src/entrypoints/sidepanel.html
 ```
 src/entrypoints/options/index.html + main.ts
   └─ ui/options/mount.ts (+ mount-bindings.ts, mount-load-settings.ts)
-       ├─ ui/options/tabs.ts              (Analytics / Integrations / General / On-page IOC / News / Data; VT/Abuse/USOM alt sekmeleri; hash deep link)
+       ├─ ui/options/tabs.ts              (Dashboard / Integrations / General / On-page IOC / News / Data; VT/Abuse/USOM alt sekmeleri; hash deep link)
+       ├─ ui/options/dashboard/           (React island: KPI, ECharts, event log, entegrasyon sağlığı)
        ├─ ui/options/integration-status.ts (VT/Abuse bağlantı şeridi, kota, sekme uyarı rozeti)
        ├─ ui/options/onboarding.ts        (kurulum checklist; vtOptionsSetupDismissed)
        ├─ ui/options/form-dirty.ts        (kaydedilmemiş değişiklik takibi, sticky bar)
        ├─ ui/options/confirm-dialog.ts    (geçmiş temizleme onayı)
-       ├─ ui/options/settings/            (API key, preset, rate limit, UI modu, page-ioc-appearance, page-ioc-lists)
-       └─ ui/options/analytics/           (KPI + grafik render)
+       └─ ui/options/settings/            (API key, preset, rate limit, UI modu, page-ioc-appearance, page-ioc-lists)
 ```
 
-Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; URL hash (`#integrations/vt`, `#copy-summary`, `#page-badges`, `#general`, …) paylaşılabilir derin bağlantı sağlar. Popup'tan `openOptions(hash?)` ile açılır.
+Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; URL hash (`#analytics` = dashboard, `#integrations/vt`, `#copy-summary`, `#page-badges`, `#general`, …) paylaşılabilir derin bağlantı sağlar. Popup'tan `openOptions(hash?)` ile açılır.
 
 ## Modül sorumlulukları
 
@@ -181,7 +181,7 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
    - `composePresentation` (+ `pendingPeers` için status=`pending` kartlar)
    - Port: `SCAN_RESULT` `phase: 'partial'` + `pendingPeers` / `asyncPeersPending`
    - Storage: `persistContextScanResult` (content/popup → açık side panel senkronu; history yok; fire-and-forget)
-9. Son peer (veya cache hit): `phase: 'final'`, cache yazılır, history/analytics `persistFinalScanResult`.
+9. Son peer (veya cache hit): `phase: 'final'`, cache yazılır, history/analytics + `vtScanEvents` `persistFinalScanResult` (batch: ports `appendScanEvents`).
 10. Side panel / popup: ilk `partial`/`final` → `renderResult()` (kart görünür); sonraki partial'lar kartı yerinde günceller.
 11. Content highlight: aynı port sözleşmesi → inline panel; partial'lar `CONTEXT_SCAN_RESULT_KEY` ile side panel'e yansır.
 

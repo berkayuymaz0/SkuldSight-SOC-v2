@@ -108,6 +108,7 @@ export interface ScanUiState {
   batchPort: chrome.runtime.Port | null;
   singleScanPort: chrome.runtime.Port | null;
   batchUserCancelled: boolean;
+  singleUserCancelled: boolean;
   vtReanalyzeStatusIocKey: string;
   scanPresets: import('@/shared').ScanPresetsMap;
 }
@@ -158,6 +159,7 @@ export interface PopupDom {
   presetDetailed: HTMLButtonElement | null;
   presetAnalyst: HTMLButtonElement | null;
   btnScan: HTMLButtonElement | null;
+  btnSingleStop: HTMLButtonElement | null;
   btnFileAction: HTMLButtonElement | null;
   btnOptions: HTMLButtonElement | null;
   btnOptionsInline: HTMLButtonElement | null;

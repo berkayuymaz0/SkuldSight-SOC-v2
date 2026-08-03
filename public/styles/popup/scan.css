@@ -287,7 +287,8 @@
 }
 
 .batch-stop-btn,
-.batch-download-btn {
+.batch-download-btn,
+.single-stop-btn {
   flex: 0 0 auto;
   padding: 0.28rem 0.58rem;
   font-size: 0.68rem;

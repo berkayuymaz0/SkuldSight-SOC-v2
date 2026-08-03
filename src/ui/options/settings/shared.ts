@@ -57,43 +57,6 @@ export function showToast(
     },
   });
 }
-/** Analitik imza karşılaştırması için güvenli JSON serileştirme. */
-export function serialize(value: unknown): string {
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
-}
-/** Batch geçmiş kaydından özet sayaçlarını ve dosya adını çıkarır. */
-export function summarizeBatch(batch: unknown): {
-  ts: number;
-  total: number;
-  fileName: string;
-  counts: Record<string, number>;
-} | null {
-  const b = batch as {
-    counts?: Record<string, number>;
-    ts?: number;
-    total?: number;
-    fileName?: string;
-  } | null;
-  if (!b?.counts) {
-    return null;
-  }
-  return {
-    ts: Number(b.ts) || 0,
-    total: Number(b.total) || 0,
-    fileName: String(b.fileName || ''),
-    counts: {
-      malicious: Number(b.counts.malicious) || 0,
-      suspicious: Number(b.counts.suspicious) || 0,
-      clean: Number(b.counts.clean) || 0,
-      error: Number(b.counts.error) || 0,
-      empty: Number(b.counts.empty) || 0,
-    },
-  };
-}
 /** Form gönderim sırasında düğmeyi yükleme durumuna alır veya serbest bırakır. */
 export function setButtonBusy(button: HTMLButtonElement | null, busy: boolean): void {
   if (!button) {
@@ -102,14 +65,6 @@ export function setButtonBusy(button: HTMLButtonElement | null, busy: boolean): 
   button.disabled = !!busy;
   button.classList.toggle('is-loading', !!busy);
   button.setAttribute('aria-busy', busy ? 'true' : 'false');
-}
-/** Grafik alanlarına erişilebilirlik yükleme bayrağı ekler veya kaldırır. */
-export function setAnalyticsBusy(busy: boolean): void {
-  const val = busy ? 'true' : 'false';
-  dom.chartDonut?.setAttribute('aria-busy', val);
-  dom.chartBars?.setAttribute('aria-busy', val);
-  dom.chartTimeline?.setAttribute('aria-busy', val);
-  dom.chartBatch?.setAttribute('aria-busy', val);
 }
 /** chrome.runtime.lastError mesajını önek ile birleştirir. */
 export function chromeErrorMessage(prefix: string): string {

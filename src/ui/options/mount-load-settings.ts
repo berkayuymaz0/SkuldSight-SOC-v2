@@ -8,27 +8,24 @@ import {
 } from '@/shared/integrations/catalog';
 import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import {
+  API_KEY_TTL_DAYS_KEY,
   NOTIFY_CONTEXT_KEY,
   NOTIFY_NEWS_KEY,
   NOTIFY_QUEUED_KEY,
 } from '@/shared/storage-keys';
-import { STORAGE_KEYS } from '@/shared/core';
+import { STORAGE_KEYS, normalizeApiKeyTtlDays } from '@/shared/core';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 
 import { hydrateNewsSourcePrefs } from './news-sources';
-import { renderAnalytics } from './analytics';
 import { resetFormDirtyState } from './form-dirty';
 import { refreshAllIntegrationStatuses } from './integration-status';
 import { setIntegrationEnabledToForm } from './integrations';
 import { notifySetupChecklistRefresh } from './onboarding';
 import {
-  ANALYTICS_KEY,
   COPY_SUMMARY_CONFIG_KEY,
   COPY_SUMMARY_FIELDS_KEY,
-  OPTIONS_DASHBOARD_KEYS,
   SCAN_PRESETS_KEY,
   dom,
-  state,
 } from './state';
 import {
   applyOptionsLang,
@@ -62,6 +59,7 @@ export async function loadInitialSettings(): Promise<void> {
     NOTIFY_QUEUED_KEY,
     NOTIFY_NEWS_KEY,
     NOTIFY_CONTEXT_KEY,
+    API_KEY_TTL_DAYS_KEY,
     'vtContentIocBadges',
     STORAGE_KEYS.scanFullUrls,
     'vtDomainBadgeBlacklist',
@@ -75,7 +73,6 @@ export async function loadInitialSettings(): Promise<void> {
     COPY_SUMMARY_CONFIG_KEY,
     COPY_SUMMARY_FIELDS_KEY,
     STORAGE_KEYS.newsSourcePrefs,
-    ...OPTIONS_DASHBOARD_KEYS,
   ];
 
   const data = await storageGet(keys);
@@ -113,6 +110,10 @@ export async function loadInitialSettings(): Promise<void> {
   if (dom.notifyContext) {
     dom.notifyContext.checked = data[NOTIFY_CONTEXT_KEY] !== false;
   }
+  if (dom.apiKeyTtlDays) {
+    dom.apiKeyTtlDays.value = String(normalizeApiKeyTtlDays(data[API_KEY_TTL_DAYS_KEY]));
+  }
+  resetFormDirtyState('general-form');
   if (dom.contentIocBadges) {
     dom.contentIocBadges.checked = data.vtContentIocBadges !== false;
   }
@@ -146,10 +147,4 @@ export async function loadInitialSettings(): Promise<void> {
 
   await refreshAllIntegrationStatuses();
   notifySetupChecklistRefresh();
-
-  state.lastAnalyticsSnapshot = {
-    analytics: data[ANALYTICS_KEY],
-    batches: data.vtBatchHistory,
-  };
-  renderAnalytics(data[ANALYTICS_KEY], data.vtBatchHistory, true);
 }

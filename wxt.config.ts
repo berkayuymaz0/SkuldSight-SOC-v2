@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'wxt';
 
 import {
@@ -23,6 +24,10 @@ export default defineConfig({
   srcDir: 'src',
   outDir: '.output',
   publicDir: 'public',
+  modules: ['@wxt-dev/module-react'],
+  vite: () => ({
+    plugins: [tailwindcss()],
+  }),
   alias: {
     '@': './src',
   },
@@ -43,10 +48,13 @@ export default defineConfig({
         const wsOrigin = httpOrigin.replace(/^http(s?):/, 'ws$1:');
         const csp = manifest.content_security_policy;
         if (csp && typeof csp === 'object' && csp.extension_pages) {
-          csp.extension_pages = csp.extension_pages.replace(
-            /connect-src ([^;]+)/,
-            `connect-src $1 ${wsOrigin} ${httpOrigin}`,
-          );
+          // Dev: Vite HMR needs connect-src + style-src 'unsafe-inline' for CSS injection.
+          csp.extension_pages = csp.extension_pages
+            .replace(
+              /connect-src ([^;]+)/,
+              `connect-src $1 ${wsOrigin} ${httpOrigin}`,
+            )
+            .replace(/style-src 'self'/, "style-src 'self' 'unsafe-inline'");
         }
       }
     },
@@ -71,7 +79,7 @@ export default defineConfig({
   },
   manifest: {
     name: 'SkuldSight SOC',
-    version: '2.1.2',
+    version: '2.2.0',
     minimum_chrome_version: '105',
     description:
       'SOC analysts: scan IPs, domains, URLs & hashes via VirusTotal, with AbuseIPDB, batch scans & on-page IOC highlights.',

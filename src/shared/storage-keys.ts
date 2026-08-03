@@ -12,6 +12,8 @@ export const BATCH_HISTORY_KEY = 'vtBatchHistory';
 export const NOTIFY_QUEUED_KEY = 'vtNotifyQueued';
 export const NOTIFY_NEWS_KEY = 'vtNotifyNews';
 export const NOTIFY_CONTEXT_KEY = 'vtNotifyContext';
+/** API key retention period in days (7|14|30|60|90); default 14. */
+export const API_KEY_TTL_DAYS_KEY = 'vtApiKeyTtlDays';
 
 /** GET_CONTENT_SETTINGS ve content broadcast ile paylaşılan storage anahtarları. */
 export const CONTENT_SETTINGS_KEYS = [
@@ -43,7 +45,9 @@ export const STORAGE_KEYS = {
   newsSourcePrefs: 'vtNewsSourcePrefs',
   popupActiveTab: 'vtPopupActiveTab',
   analytics: 'vtAnalytics',
+  scanEvents: 'vtScanEvents',
   uiMode: 'vtUiMode',
+  apiKeyTtlDays: API_KEY_TTL_DAYS_KEY,
   scanFullUrls: 'vtScanFullUrls',
   heimdallEnabled: 'vtHeimdallEnabled',
   batchUseAbuse: 'vtBatchUseAbuse',

@@ -138,7 +138,7 @@ Open **Settings** and add your API keys:
 | AbuseIPDB API | No | IP enrichment only |
 
 > [!IMPORTANT]
-> API keys live in a **service-worker-only vault** (ADR-012): Options shows presence only; content scripts never see secrets. Keys stay in `chrome.storage.local` (14-day TTL) and are sent only to the matching provider. Private/reserved IPs are blocked before any outbound request. Rotate keys periodically — expired keys are cleared automatically.
+> API keys live in a **service-worker-only vault** (ADR-012): Options shows presence only; content scripts never see secrets. Keys stay in `chrome.storage.local` (configurable TTL in Options → General; default 14 days, choices 7/14/30/60/90) and are sent only to the matching provider. Private/reserved IPs are blocked before any outbound request. Rotate keys periodically — expired keys are cleared automatically.
 
 Per-integration rate limits are under each Options integration tab (catalog defaults). Global scan queue settings live under Behavior.
 

@@ -5,10 +5,11 @@ import { fakeBrowser } from 'wxt/testing';
 
 import { getApiKeys, getContentSettings, localStorage, storageSet } from '@/services/storage';
 import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
-import { API_KEY_TTL_MS } from '@/shared/core';
+import { API_KEY_TTL_MS, apiKeyTtlMs } from '@/shared/core';
 import {
   ABUSE_API_KEY,
   ABUSE_API_KEY_SAVED_AT,
+  API_KEY_TTL_DAYS_KEY,
   VT_API_KEY,
   VT_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
@@ -126,6 +127,44 @@ describe('storage (fake-browser)', () => {
     expect(stored[VT_API_KEY]).toBe('');
     expect(stored[VT_API_KEY_SAVED_AT]).toBe(now - API_KEY_TTL_MS - 1);
     expect(stored.vtUserHandle).toBe('');
+  });
+
+  it('honors user vtApiKeyTtlDays when deciding expiry', async () => {
+    const now = Date.now();
+    const ageMs = apiKeyTtlMs(7) + 1;
+    await storageSet({
+      [API_KEY_TTL_DAYS_KEY]: 7,
+      [VT_API_KEY]: 'vt-old',
+      [VT_API_KEY_SAVED_AT]: now - ageMs,
+    });
+
+    const keys = await getApiKeys();
+    expect(keys.vt).toEqual({ key: '', expired: true });
+  });
+
+  it('keeps key alive when user TTL is longer than age', async () => {
+    const now = Date.now();
+    // Older than default 14d but within user-selected 30d.
+    await storageSet({
+      [API_KEY_TTL_DAYS_KEY]: 30,
+      [VT_API_KEY]: 'vt-kept',
+      [VT_API_KEY_SAVED_AT]: now - apiKeyTtlMs(20),
+    });
+
+    const keys = await getApiKeys();
+    expect(keys.vt).toEqual({ key: 'vt-kept', expired: false });
+  });
+
+  it('falls back to 14-day TTL when vtApiKeyTtlDays is invalid', async () => {
+    const now = Date.now();
+    await storageSet({
+      [API_KEY_TTL_DAYS_KEY]: 15,
+      [VT_API_KEY]: 'vt-default-ttl',
+      [VT_API_KEY_SAVED_AT]: now - API_KEY_TTL_MS - 1,
+    });
+
+    const keys = await getApiKeys();
+    expect(keys.vt).toEqual({ key: '', expired: true });
   });
 
   it('persists integration rate limits via defineExtensionStorage', async () => {

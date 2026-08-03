@@ -67,7 +67,7 @@ Architectural fences run in CI via `npm run fitness`:
 | Background | `src/background/` | SW wiring, handlers, notifications |
 | Content script | `src/content/` | Highlight, hover chip, panel, sayfa IoC; BG iletişimi `send-to-background.ts` proxy üzerinden |
 | Popup / side panel | `src/ui/popup/` | Toolbar UI, scan, result (`scan/`, `state/`, `result/threat/`, …) |
-| Options | `src/ui/options/` | Sekmeli ayarlar, entegrasyon durumu, analytics (`settings/`, `analytics/`, `tabs.ts`, …) |
+| Options | `src/ui/options/` | Sekmeli ayarlar, entegrasyon durumu, dashboard React island (`settings/`, `dashboard/`, `tabs.ts`, …); `services/scan-events` chronolojik event log |
 | i18n | `src/i18n/` | EN + TR string tabloları (`messages/en.ts`, `messages/tr.ts`) |
 | Shared utils | `src/shared/` | Presets, `summary/`, `heimdall/`, `storage-gateway`, `ui-icons.ts`, `ui-toast.ts`, `rate-limits.ts`, core constants |
 | Settings (SW) | `src/services/settings/` | UI mode, bildirim tercihler, Heimdall flag re-export |

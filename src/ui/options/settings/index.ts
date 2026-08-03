@@ -40,12 +40,9 @@ export {
   applyOptionsLang,
   applyOptionsTheme,
   chromeErrorMessage,
-  serialize,
-  setAnalyticsBusy,
   setButtonBusy,
   setLang,
   showToast,
-  summarizeBatch,
   t,
 } from './shared';
 export { bindUiModePicker, syncUiModeInputs } from './ui-mode';

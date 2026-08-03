@@ -26,7 +26,7 @@ Sunucu tarafı yoktur; tüm iş mantığı tarayıcı içinde çalışır. Kayna
 | Dil | TypeScript 6.0 (strict, `noUncheckedIndexedAccess`) |
 | Build | WXT 0.20 (Vite tabanlı extension bundler) |
 | Runtime | Chrome MV3 (service worker, content scripts) |
-| UI | Vanilla HTML/CSS/TypeScript (framework yok) |
+| UI | Popup/sidepanel: vanilla TS; Options Dashboard: React island (ECharts/Tailwind v4) |
 | Mesajlaşma | `@webext-core/messaging` + Zod |
 | Depolama | `@webext-core/storage` → `chrome.storage.local` |
 | HTTP | `ky` (özel retry mantığı) |
@@ -42,7 +42,7 @@ Bağımlılıklar: [`package.json`](../package.json)
 | Background (service worker) | `src/entrypoints/background.ts` | Mesaj hub, tarama, feed, bildirim |
 | Popup | `src/entrypoints/popup/` | Ana analist arayüzü |
 | Side panel | `src/entrypoints/sidepanel.html` | Popup ile aynı UI (`popup/main.ts`) |
-| Options | `src/entrypoints/options/` | Sekmeli ayarlar: Analytics, Integrations (VT/Abuse), General, Data |
+| Options | `src/entrypoints/options/` | Sekmeli ayarlar: Dashboard, Integrations (VT/Abuse), General, Data |
 | Content script | `src/entrypoints/content.ts` | HTTPS sayfalarda IoC highlight + hover chip |
 
 Minimum Chrome sürümü: **105** (`wxt.config.ts`).
@@ -61,7 +61,7 @@ Tüm uzak uç noktalar **HTTPS** olmalıdır; izin verilen host'lar `wxt.config.
 ## Yapılandırma modeli
 
 - **`.env` dosyası yok** — build-time secret kullanılmaz.
-- API key'ler kullanıcı tarafından Options sayfasından girilir ve `chrome.storage.local`'da saklanır (14 gün TTL).
+- API key'ler kullanıcı tarafından Options sayfasından girilir ve `chrome.storage.local`'da saklanır (TTL: Options → General, varsayılan 14 gün; 7/14/30/60/90).
 - Rate limit, UI tercihleri, geçmiş ve cache verileri aynı depolama katmanında tutulur.
 - Manifest, CSP ve Chrome izinleri [`wxt.config.ts`](../wxt.config.ts) üzerinden üretilir.
 
@@ -109,7 +109,7 @@ src/
 │   └── messages/         # en.ts, tr.ts
 ├── ui/
 │   ├── popup/            # scan/, state/, feeds/, result/threat/, helpers/
-│   └── options/          # tabs, settings/, analytics/, integration-status, onboarding, form-dirty
+│   └── options/          # tabs, settings/, dashboard/, integration-status, onboarding, form-dirty
 └── content/
     ├── bootstrap.ts          # Dynamic import giriş noktası
     ├── index.ts              # Kurulum orchestrator

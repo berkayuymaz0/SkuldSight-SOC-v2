@@ -12,6 +12,7 @@ import { bindUnsavedBar, initFormDirtyTracking } from './form-dirty';
 import { bindSetupChecklist } from './onboarding';
 import { bindOptionsThemeToggle } from './theme-toggle';
 import { bindApiKeyVisibilityToggles } from './key-visibility';
+import { mountDashboard } from './dashboard';
 
 function bindGeneralAnchorNav(): void {
   document.querySelectorAll<HTMLAnchorElement>('.general-anchor-link').forEach((link) => {
@@ -52,4 +53,6 @@ export async function mountOptions(): Promise<void> {
   } catch {
     // storage unavailable
   }
+
+  mountDashboard(document.getElementById('dashboard-root'));
 }

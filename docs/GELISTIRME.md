@@ -23,7 +23,7 @@ npm ci
 | `npm run dev` | WXT dev server + HMR → `.output/chrome-mv3-dev/` |
 | `npm run build` | Production build → `.output/chrome-mv3/` |
 | `npm run zip` | Chrome Web Store için `.zip` paketi |
-| `npm test` | Vitest unit testleri (`src/**/*.test.ts`) |
+| `npm test` | Vitest unit testleri (`src/**/*.test.ts(x)`) |
 | `npm run test:coverage` | Coverage raporu (`core/` + seçili `services/` modülleri) |
 | `npm run test:watch` | Vitest watch modu |
 | `npm run typecheck` | `tsc --noEmit` |
@@ -89,9 +89,11 @@ chromiumProfile: resolve('.wxt/chrome-profile'),
 - Dev Chrome, günlük kullandığınız Chrome profilinden **ayrı** bir penceredir.
 - Profili sıfırlamak için `.wxt/chrome-profile/` klasörünü silin.
 
-### `wxt.config.ts` — dev-only hook'lar
+#### Dev CSP (HMR + Vite CSS)
 
-#### Content script CSS (sayfa IoC highlight)
+`build:manifestGenerated` hook'u `command === 'serve'` iken:
+- `connect-src`'a WXT HMR websocket/origin ekler
+- `style-src`'a `'unsafe-inline'` ekler (Vite CSS injection; production CSP değişmez)
 
 Production build'de content script CSS manifest `content_scripts` üzerinden yüklenir:
 
@@ -202,8 +204,10 @@ Stiller `public/styles/` altında katmanlıdır. Her extension sayfası CSS'i `<
 
 1. `tokens.css` → `base.css`
 2. Aynı `shared/` dosyaları (popup ile aynı sıra) + `shared/status-badges.css`
-3. `options/` — `base`, `analytics`, `settings`, `tabs`, `modals`
+3. `options/` — `base`, `settings`, `tabs`, `modals`, `copy-summary`
 4. `options/theme-overrides.css` (son)
+
+Dashboard (React island) stilleri Vite ile bundle edilir: `src/ui/options/dashboard/dashboard.css` (Tailwind v4, `tw:` prefix, preflight kapalı). Dev CSP’ye `style-src 'unsafe-inline'` yalnızca `wxt serve` sırasında eklenir.
 
 **Content script** (`tokens.css` + `content.css`; dev/prod yükleme yolu: [Dev yapılandırması](#dev-yapılandırması)). Tema attribute'u: `data-vt-theme` (extension sayfalarında `data-theme`).
 

@@ -1,7 +1,10 @@
 // Tekil/batch tarama port ve timer yaşam döngüsü yardımcıları.
 
+import { finalizePendingOnUserCancel } from '@/shared/scan/finalize-pending-payload';
+import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 import { setLoading } from '@/ui/popup/helpers';
-import { dom, popupState } from '@/ui/popup/state';
+import { renderResult } from '@/ui/popup/result';
+import { dom, popupState, type ScanResultPayload } from '@/ui/popup/state';
 
 export function clearSingleScanTimer(forSession?: number): void {
   if (popupState.singleScanTimer === null) {
@@ -57,20 +60,41 @@ function syncBatchStopButtonHidden(): void {
   dom.btnBatchStop.disabled = true;
 }
 
+function syncSingleStopButtonHidden(): void {
+  if (!dom.btnSingleStop) {
+    return;
+  }
+  dom.btnSingleStop.hidden = true;
+  dom.btnSingleStop.disabled = true;
+}
+
 /** Açık tekil/batch taramalarını iptal eder; recent açma / boş Search gibi dış akışlar için. */
 export function cancelInFlightScans(): void {
+  const last = popupState.lastResultPayload;
+  const needsSoftFinalize = !!(last && hasAnyPendingPeer(last));
+
   popupState.scanSessionId += 1;
+  popupState.singleUserCancelled = true;
   disconnectActiveSingleScanPort();
   disconnectActiveBatchPort(() => {
     syncBatchStopButtonHidden();
   });
   // Batch port yoksa bile Stop UI'sini kapat (önceki cancel yarışı).
   syncBatchStopButtonHidden();
+  syncSingleStopButtonHidden();
   if (dom.batchWrap) {
     dom.batchWrap.hidden = true;
   }
   popupState.batchUserCancelled = false;
   clearSingleScanTimer();
+
+  if (needsSoftFinalize && last) {
+    const finalized = finalizePendingOnUserCancel(last) as ScanResultPayload;
+    popupState.lastResultPayload = finalized;
+    renderResult(finalized);
+  }
+
+  popupState.singleUserCancelled = false;
   // Callers previously had to remember this separately — bake it in so scan button
   // never stays stuck disabled/aria-busy after a cancel path.
   setLoading(false);

@@ -107,6 +107,10 @@ export function resetScanPanelOnOpen(): void {
     dom.btnBatchStop.hidden = true;
     dom.btnBatchStop.disabled = true;
   }
+  if (dom.btnSingleStop) {
+    dom.btnSingleStop.hidden = true;
+    dom.btnSingleStop.disabled = true;
+  }
 }
 /** Sayfa-içi taramadan gelen bekleyen sonucu gösterir veya hatayı yansıtır. */
 export function showPendingContextScan(row: { ioc?: string; payload?: ScanResultPayload }): void {
@@ -126,7 +130,7 @@ export function showPendingContextScan(row: { ioc?: string; payload?: ScanResult
     return;
   }
   if (isNoMatchScanFailure(payload)) {
-    renderResult(promoteNoMatchScanResult(payload));
+    renderResult(promoteNoMatchScanResult(payload) as ScanResultPayload);
     return;
   }
   dismissScanResultView();

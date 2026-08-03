@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: wxtPlugins,
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     coverage: {
       provider: 'v8',
       include: [
@@ -30,10 +30,14 @@ export default defineConfig({
         'src/shared/scan/port-session.ts',
         'src/background/handlers/ports.ts',
         'src/services/scan/with-side-effects.ts',
+        'src/shared/scan-events.ts',
+        'src/services/scan-events.ts',
+        'src/ui/options/dashboard/data/selectors.ts',
+        'src/ui/options/dashboard/data/time-range.ts',
         'src/messaging/port-protocol.ts',
         'src/shared/integrations/catalog.ts',
       ],
-      exclude: ['**/*.test.ts', '**/index.ts', '**/types.ts'],
+      exclude: ['**/*.test.ts', '**/*.test.tsx', '**/index.ts', '**/types.ts'],
       thresholds: {
         'src/core/**': { lines: 40, functions: 40, statements: 40, branches: 35 },
         'src/services/rate-limiter/**': { lines: 70, functions: 65, statements: 70, branches: 60 },

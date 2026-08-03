@@ -1,0 +1,165 @@
+import type { ReactElement } from 'react';
+import { RefreshCw } from 'lucide-react';
+
+import { ActivityHeatmap } from './charts/ActivityHeatmap';
+import { KindDonut } from './charts/KindDonut';
+import { ThreatTrend } from './charts/ThreatTrend';
+import { Button } from './components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card';
+import { useDashboardData } from './data/use-dashboard-data';
+import type { TimeRangeId } from './data/time-range';
+import { useT } from './lib/i18n';
+import { cn } from './lib/utils';
+import { BatchPanel } from './widgets/BatchPanel';
+import { ExportMenu } from './widgets/ExportMenu';
+import { IntegrationHealth } from './widgets/IntegrationHealth';
+import { KpiRow } from './widgets/KpiRow';
+import { NewsDigest } from './widgets/NewsDigest';
+import { RecentScansTable } from './widgets/RecentScansTable';
+import { TopLists } from './widgets/TopLists';
+
+const RANGES: TimeRangeId[] = ['24h', '7d', '30d', 'all'];
+
+const RANGE_KEYS = {
+  '24h': 'optDashRange24h',
+  '7d': 'optDashRange7d',
+  '30d': 'optDashRange30d',
+  all: 'optDashRangeAll',
+} as const;
+
+export function App(): ReactElement {
+  const t = useT();
+  const { loading, selectors, news, refresh, rangeId, setRangeId } = useDashboardData();
+
+  const kindLabels = {
+    ip: t('optDashKindIp'),
+    domain: t('optDashKindDomain'),
+    url: t('optDashKindUrl'),
+    file: t('optDashKindFile'),
+  };
+
+  const verdictLabels = {
+    malicious: t('optDashVerdictMalicious'),
+    suspicious: t('optDashVerdictSuspicious'),
+    clean: t('optDashVerdictClean'),
+    unknown: t('optDashVerdictUnknown'),
+    error: t('optDashVerdictError'),
+  };
+
+  return (
+    <section
+      className="tw:flex tw:flex-col tw:gap-4 tw:pb-8"
+      aria-labelledby="dash-title"
+      aria-busy={loading}
+    >
+      <header className="dash-head tw:flex tw:flex-wrap tw:items-end tw:justify-between tw:gap-3">
+        <div className="tw:min-w-0">
+          <h1 id="dash-title" className="dash-title">
+            {t('optDashTitle')}
+          </h1>
+          <p className="dash-sub">{t('optDashSub')}</p>
+        </div>
+        <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+          <div className="dash-range" role="group" aria-label={t('optDashTimeRange')}>
+            {RANGES.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="dash-range-btn dash-focusable"
+                aria-pressed={rangeId === id}
+                onClick={() => setRangeId(id)}
+              >
+                {t(RANGE_KEYS[id])}
+              </button>
+            ))}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={refresh}
+            aria-label={t('optDashRefresh')}
+            title={t('optDashRefresh')}
+          >
+            <RefreshCw className={cn('tw:h-4 tw:w-4', loading && 'tw:animate-spin')} />
+          </Button>
+          <ExportMenu selectors={selectors} t={t} />
+        </div>
+      </header>
+
+      <KpiRow kpi={selectors.kpi} t={t} />
+
+      <div className="tw:grid tw:gap-3 tw:lg:grid-cols-3">
+        <Card className="tw:lg:col-span-2">
+          <CardHeader>
+            <CardTitle>{t('optDashThreatTrend')}</CardTitle>
+            <CardDescription>{t('optDashThreatTrendSub')}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ThreatTrend
+              points={selectors.threatTrend}
+              emptyLabel={t('optDashNoData')}
+              labels={verdictLabels}
+            />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('optDashKindDonut')}</CardTitle>
+            <CardDescription>{t('optDashKindDonutSub')}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <KindDonut
+              slices={selectors.kindDonut}
+              emptyLabel={t('optDashNoData')}
+              labels={kindLabels}
+            />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* One two-column region rather than two grid rows: the narrow cards are
+          shorter than the wide ones, and separate rows leave a dead gap
+          between them. Each column's trailing card absorbs the slack instead. */}
+      <div className="tw:grid tw:gap-3 tw:lg:grid-cols-3">
+        <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-3 tw:lg:col-span-2">
+          <RecentScansTable
+            events={selectors.filtered}
+            hasEvents={selectors.hasEvents}
+            t={t}
+          />
+          <TopLists
+            topDomains={selectors.topDomains}
+            topRiskyIps={selectors.topRiskyIps}
+            topRepeats={selectors.topRepeats}
+            hasEvents={selectors.hasEvents}
+            t={t}
+          />
+        </div>
+        <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-3">
+          <IntegrationHealth peerStats={selectors.peerStats} t={t} />
+          {/* The calendar only spans ~10 week columns, so it stays in the
+              narrow column to keep its cells square instead of stretching flat. */}
+          <Card className="tw:flex tw:flex-1 tw:flex-col">
+            <CardHeader>
+              <CardTitle>{t('optDashHeatmap')}</CardTitle>
+              <CardDescription>{t('optDashHeatmapSub')}</CardDescription>
+            </CardHeader>
+            <CardContent className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col">
+              <ActivityHeatmap cells={selectors.heatmap} emptyLabel={t('optDashNoData')} />
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <div className="tw:grid tw:gap-3 tw:lg:grid-cols-3">
+        <div className="tw:min-w-0 tw:lg:col-span-2">
+          <BatchPanel batches={selectors.batches} labels={verdictLabels} t={t} />
+        </div>
+        <div className="tw:min-w-0">
+          <NewsDigest items={news} t={t} />
+        </div>
+      </div>
+    </section>
+  );
+}

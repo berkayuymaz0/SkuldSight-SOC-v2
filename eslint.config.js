@@ -1,8 +1,18 @@
+import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
     ignores: ['.output/**', 'node_modules/**', 'coverage/**', '.wxt/**'],
+  },
+  {
+    files: ['src/ui/options/dashboard/**/*.{ts,tsx}'],
+    plugins: {
+      'react-hooks': reactHooks,
+    },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+    },
   },
   {
     files: ['src/ui/**/*.{ts,tsx}'],

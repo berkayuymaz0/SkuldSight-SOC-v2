@@ -17,6 +17,10 @@ import {
   recordScanStatsMany,
 } from '@/services/analytics';
 import {
+  appendScanEvents,
+  buildScanEventFromPayload,
+} from '@/services/scan-events';
+import {
   BatchFast,
   handleScanInputStreaming,
   policyToOptions,
@@ -27,7 +31,9 @@ import {
   type WireScanRunResult,
 } from '@/services/scan';
 import { normalizeIocInput } from '@/shared/core';
+import { detectIoc } from '@/core/ioc/detect';
 import { logBackgroundError } from '@/shared/log-background-error';
+import type { ScanEvent } from '@/shared/scan-events';
 
 // Port bağlantılarını doğrular; tekli ve toplu scan akışlarını yönetir.
 export function registerPortHandlers(): void {
@@ -210,6 +216,7 @@ export function registerPortHandlers(): void {
 
         void (async () => {
           const analyticsEntries: ReturnType<typeof analyticsEntryFromPayload>[] = [];
+          const scanEvents: ScanEvent[] = [];
           const batchResultByLine = new Map<string, WireScanRunResult>();
           for (let i = 0; i < lines.length; i++) {
             if (disconnected || runSignal.aborted) {
@@ -253,6 +260,7 @@ export function registerPortHandlers(): void {
                 }
                 continue;
               }
+              const lineStartedAt = Date.now();
               const result = await handleScanInputStreaming(
                 prepared,
                 'batch',
@@ -272,6 +280,11 @@ export function registerPortHandlers(): void {
               if (wireResult.ok) {
                 analyticsEntries.push(analyticsEntryFromPayload(wireResult));
               }
+              const evt = buildScanEventFromPayload(wireResult, {
+                source: 'batch',
+                startedAt: lineStartedAt,
+              });
+              if (evt) scanEvents.push(evt);
               try {
                 port.postMessage({
                   type: 'BATCH_LINE',
@@ -289,6 +302,15 @@ export function registerPortHandlers(): void {
               }
               logBackgroundError('ports:vt-batch:line', err);
               const mapped = scanErrorResult(err);
+              const detected = detectIoc(prepared);
+              const lineEvt =
+                detected.kind !== 'unknown'
+                  ? buildScanEventFromPayload(
+                      { ...mapped, ioc: prepared, iocKind: detected.kind },
+                      { source: 'batch', startedAt: Date.now() },
+                    )
+                  : null;
+              if (lineEvt) scanEvents.push(lineEvt);
               try {
                 port.postMessage({
                   type: 'BATCH_LINE',
@@ -302,10 +324,26 @@ export function registerPortHandlers(): void {
               }
             }
           }
+
+          async function flushBatchSideEffects(): Promise<void> {
+            try {
+              await recordScanStatsMany(analyticsEntries);
+            } catch (err) {
+              logBackgroundError('ports:vt-batch:persist', err);
+            }
+            try {
+              await appendScanEvents(scanEvents);
+            } catch (err) {
+              logBackgroundError('ports:vt-batch:appendEvents', err);
+            }
+          }
+
           if (disconnected || runSignal.aborted) {
+            // Flush completed lines so dashboard/analytics keep partial batch progress.
+            await flushBatchSideEffects();
             return;
           }
-          await recordScanStatsMany(analyticsEntries);
+          await flushBatchSideEffects();
           try {
             port.postMessage({ type: 'BATCH_DONE' });
           } catch {

@@ -10,6 +10,7 @@ import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-
 import {
   ABUSE_API_KEY,
   ABUSE_API_KEY_SAVED_AT,
+  API_KEY_TTL_DAYS_KEY,
   NOTIFY_CONTEXT_KEY,
   NOTIFY_NEWS_KEY,
   NOTIFY_QUEUED_KEY,
@@ -21,9 +22,8 @@ import {
   storagePayloadFromPresets,
 } from '@/shared/presets';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
-import { STORAGE_KEYS } from '@/shared/core';
+import { STORAGE_KEYS, normalizeApiKeyTtlDays } from '@/shared/core';
 
-import { refreshAnalytics, renderAnalytics } from './analytics';
 import { showConfirm } from './confirm-dialog';
 import { notifyFormSaveFailed, resetFormDirtyState, withFormSubmit } from './form-dirty';
 import {
@@ -38,13 +38,11 @@ import {
 import { notifySetupChecklistRefresh } from './onboarding';
 import { applyNewsSourcePrefsFromStorage } from './news-sources';
 import {
-  ANALYTICS_KEY,
   COPY_SUMMARY_CONFIG_KEY,
   COPY_SUMMARY_FIELDS_KEY,
   SCAN_PRESETS_KEY,
   dom,
   presetInputs,
-  state,
   type PresetName,
 } from './state';
 import {
@@ -87,22 +85,6 @@ import {
   syncPageIocControlsEnabled,
   syncPageIocRequirementCallout,
 } from './settings';
-
-function scheduleAnalyticsRefresh(force?: boolean): void {
-  if (state.analyticsQueued && force !== true) {
-    return;
-  }
-  state.analyticsQueued = true;
-  if (state.analyticsRafId) {
-    window.cancelAnimationFrame(state.analyticsRafId);
-    state.analyticsRafId = 0;
-  }
-  state.analyticsRafId = window.requestAnimationFrame(() => {
-    state.analyticsRafId = 0;
-    state.analyticsQueued = false;
-    refreshAnalytics(force === true);
-  });
-}
 
 function refreshPresetMatrixFromForm(name: PresetName): void {
   const map = normalizeScanPresetsMap(readPresetInputs());
@@ -177,7 +159,6 @@ function bindStorageListener(): void {
       }
       applyOptionsLang();
       refreshPageIocListsI18n();
-      scheduleAnalyticsRefresh(true);
     }
     if (
       changes[VT_API_KEY] ||
@@ -192,15 +173,6 @@ function bindStorageListener(): void {
     }
     if (changes.vtPopupTheme) {
       applyOptionsTheme(changes.vtPopupTheme.newValue === 'light' ? 'light' : 'dark');
-      if (state.lastAnalyticsSnapshot) {
-        renderAnalytics(
-          state.lastAnalyticsSnapshot.analytics,
-          state.lastAnalyticsSnapshot.batches,
-          true,
-        );
-      } else {
-        scheduleAnalyticsRefresh(true);
-      }
     }
     if (changes[STORAGE_KEYS.uiMode]) {
       syncUiModeInputs(changes[STORAGE_KEYS.uiMode]?.newValue === 'sidepanel' ? 'sidepanel' : 'popup');
@@ -232,6 +204,11 @@ function bindStorageListener(): void {
     }
     if (changes[NOTIFY_CONTEXT_KEY] && dom.notifyContext) {
       dom.notifyContext.checked = changes[NOTIFY_CONTEXT_KEY].newValue !== false;
+    }
+    if (changes[API_KEY_TTL_DAYS_KEY] && dom.apiKeyTtlDays) {
+      dom.apiKeyTtlDays.value = String(
+        normalizeApiKeyTtlDays(changes[API_KEY_TTL_DAYS_KEY].newValue),
+      );
     }
     if (changes.vtContentIocBadges && dom.contentIocBadges) {
       dom.contentIocBadges.checked = changes.vtContentIocBadges.newValue !== false;
@@ -293,9 +270,6 @@ function bindStorageListener(): void {
     if (newsSourcePrefsChange) {
       applyNewsSourcePrefsFromStorage(newsSourcePrefsChange.newValue);
     }
-    if (changes[ANALYTICS_KEY] || changes.vtBatchHistory) {
-      scheduleAnalyticsRefresh(false);
-    }
   });
 }
 
@@ -307,7 +281,6 @@ function bindForms(): void {
         setLang(nextLang);
         applyOptionsLang();
         refreshPageIocListsI18n();
-        scheduleAnalyticsRefresh(true);
         showToast(t('toastSaved'));
       })
       .catch((err) => {
@@ -528,6 +501,7 @@ function bindForms(): void {
       [NOTIFY_QUEUED_KEY]: !!dom.notifyQueued?.checked,
       [NOTIFY_NEWS_KEY]: !!dom.notifyNews?.checked,
       [NOTIFY_CONTEXT_KEY]: !!dom.notifyContext?.checked,
+      [API_KEY_TTL_DAYS_KEY]: normalizeApiKeyTtlDays(dom.apiKeyTtlDays?.value),
     })
       .then(() => {
         showToast(t('toastBehaviorSaved'));

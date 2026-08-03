@@ -22,7 +22,7 @@ ADR-004 dual path bakım maliyeti; failure domain ikiye ayrık.
 - Positive: Tek progressive model canlı yüzeylerde.
 - Negative: Sync path hâlâ bakıma açık (reanalyze).
 - Rollback: N/A for flag; streaming clients stay.
-- B5: `chrome.storage.session` scan intent (`skuldsightScanIntent`) scan start'ta yazılır, final/abort'ta temizlenir — product cancel UI için hazır; UI henüz gated.
+- B5: `chrome.storage.session` scan intent (`skuldsightScanIntent`) scan start'ta yazılır, final/abort'ta temizlenir. Popup/sidepanel tekil Stop UI shipped (`#btn-single-stop` → port disconnect); session-intent BG bookkeeping olarak kalır.
 
 ## Fitness / verification
 

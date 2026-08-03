@@ -3,7 +3,7 @@
 import { t } from '@/i18n';
 import { createBatchScanPortSession } from '@/shared/scan/batch-port-session';
 import { createSingleScanPortSession } from '@/shared/scan/port-session';
-import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import { finalizePendingOnUserCancel, finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 
 import {
@@ -14,7 +14,7 @@ import {
   updateQueueBadge,
 } from '@/ui/popup/result';
 
-import { dom, popupState, type BatchLineEl, type ScanResultPayload, SINGLE_SCAN_TIMEOUT_MS } from '@/ui/popup/state';
+import { dom, popupState, type BatchLineEl, type ScanResultPayload, SINGLE_SCAN_TIMEOUT_MS, CONTEXT_SCAN_RESULT_KEY } from '@/ui/popup/state';
 
 import {
   appendFragment,
@@ -28,6 +28,7 @@ import {
   showError,
   wakeServiceWorkerThen,
 } from '@/ui/popup/helpers';
+import { storageSet } from '@/shared/storage-gateway';
 
 import {
   appendBatchExportRow,
@@ -61,6 +62,14 @@ function syncBatchStopButton(running: boolean): void {
   }
   dom.btnBatchStop.hidden = !running;
   dom.btnBatchStop.disabled = !running;
+}
+
+function syncSingleStopButton(running: boolean): void {
+  if (!dom.btnSingleStop) {
+    return;
+  }
+  dom.btnSingleStop.hidden = !running;
+  dom.btnSingleStop.disabled = !running;
 }
 
 function disconnectActiveBatchPort(): void {
@@ -140,6 +149,38 @@ function isBatchScanUiActive(): boolean {
   return !!(dom.btnBatchStop && !dom.btnBatchStop.hidden);
 }
 
+function isSingleScanStopVisible(): boolean {
+  return !!(dom.btnSingleStop && !dom.btnSingleStop.hidden);
+}
+
+function finishSingleScanCancelled(): void {
+  setLoading(false);
+  stopQueuePoll();
+  syncSingleStopButton(false);
+  clearSingleScanTimer();
+  void updateQueueBadge();
+
+  const last = popupState.lastResultPayload;
+  if (last && hasAnyPendingPeer(last)) {
+    const finalized = finalizePendingOnUserCancel(last) as ScanResultPayload;
+    popupState.lastResultPayload = finalized;
+    renderResult(finalized);
+    const ioc = String(finalized.ioc ?? '').trim();
+    void storageSet({
+      [CONTEXT_SCAN_RESULT_KEY]: {
+        ioc,
+        ts: Date.now(),
+        payload: finalized,
+      },
+    }).catch(() => {
+      /* best-effort context sync */
+    });
+  }
+
+  showCopyToast(t('scanStopped'));
+  popupState.singleUserCancelled = false;
+}
+
 function finishBatchScanCancelled(): void {
   setLoading(false);
   stopQueuePoll();
@@ -199,13 +240,35 @@ export function stopBatchScan(): void {
   finishBatchScanCancelled();
 }
 
+export function stopSingleScan(): void {
+  if (!isSingleScanStopVisible()) {
+    return;
+  }
+  popupState.singleUserCancelled = true;
+  popupState.scanSessionId += 1;
+
+  const port = popupState.singleScanPort;
+  clearSingleScanPort();
+  if (port) {
+    try {
+      port.disconnect();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  finishSingleScanCancelled();
+}
+
 export function runBatchScan(lines: string[], session: number): void {
   if (!dom.resultWrap || !dom.batchWrap || !dom.batchLinesEl || !dom.batchBarFill || !dom.batchProgressLabel) {
     return;
   }
   disconnectActiveSingleScanPort();
+  syncSingleStopButton(false);
   disconnectActiveBatchPort();
   clearSingleScanTimer();
+  popupState.singleUserCancelled = false;
   const total = lines.length;
   initBatchExport(lines);
   hideError();
@@ -398,6 +461,7 @@ export function runSingleScan(line: string, session: number): void {
   disconnectActiveSingleScanPort();
   resetBatchExport();
   hideError();
+  popupState.singleUserCancelled = false;
   if (dom.resultWrap) {
     dom.resultWrap.hidden = true;
   }
@@ -408,6 +472,7 @@ export function runSingleScan(line: string, session: number): void {
     dom.batchWrap.hidden = true;
   }
   setLoading(true);
+  syncSingleStopButton(true);
   startQueuePoll();
   // Önceki session timer'ını da temizle (session-scoped clear yeni id ile eşleşmez).
   clearSingleScanTimer();
@@ -424,6 +489,7 @@ export function runSingleScan(line: string, session: number): void {
     didTimeout = true;
     clearSingleScanPort();
     setLoading(false);
+    syncSingleStopButton(false);
     stopQueuePoll();
     void updateQueueBadge();
     showError(t('errorScanTimeout'));
@@ -443,6 +509,7 @@ export function runSingleScan(line: string, session: number): void {
     if (wakeErr) {
       clearSingleScanTimer(session);
       setLoading(false);
+      syncSingleStopButton(false);
       stopQueuePoll();
       showError(wakeErr.message || t('errorExtension'));
       return;
@@ -465,6 +532,7 @@ export function runSingleScan(line: string, session: number): void {
         clearSingleScanPort();
       }
       setLoading(false);
+      syncSingleStopButton(false);
       stopQueuePoll();
       void updateQueueBadge();
       const last = popupState.lastResultPayload;
@@ -498,6 +566,7 @@ export function runSingleScan(line: string, session: number): void {
         }
         clearSingleScanTimer(session);
         setLoading(false);
+        syncSingleStopButton(false);
         stopQueuePoll();
         void updateQueueBadge();
         showError(t('errorNoResponse'));
@@ -509,6 +578,10 @@ export function runSingleScan(line: string, session: number): void {
         if (didTimeout || session !== popupState.scanSessionId || sessionHandle?.isFinished()) {
           return;
         }
+        // User Stop already soft-finalized; ignore residual disconnect as cancel.
+        if (popupState.singleUserCancelled) {
+          return;
+        }
         // Phase B disconnect → onPhaseBTimeout path; burada yalnız pre-partial kopuş
         if (awaitingFinal || sawOkResult) {
           finalizePartialAsTerminal('errorPortDisconnected');
@@ -516,6 +589,7 @@ export function runSingleScan(line: string, session: number): void {
         }
         clearSingleScanTimer(session);
         setLoading(false);
+        syncSingleStopButton(false);
         stopQueuePoll();
         void updateQueueBadge();
         showError(t('errorExtension'));
@@ -529,6 +603,7 @@ export function runSingleScan(line: string, session: number): void {
           finishPort();
           clearSingleScanTimer(session);
           setLoading(false);
+          syncSingleStopButton(false);
           stopQueuePoll();
           void updateQueueBadge();
           showError(t('errorNoResponse'));
@@ -539,6 +614,7 @@ export function runSingleScan(line: string, session: number): void {
           finishPort();
           clearSingleScanTimer(session);
           setLoading(false);
+          syncSingleStopButton(false);
           stopQueuePoll();
           void updateQueueBadge();
           void loadRecentList();
@@ -553,12 +629,17 @@ export function runSingleScan(line: string, session: number): void {
             sawOkResult = true;
             clearSingleScanTimer(session);
             setLoading(false);
+            // Phase B: Stop still visible — keep Scan disabled until apply_finish.
+            if (decision.kind === 'apply_wait' && dom.btnScan) {
+              dom.btnScan.disabled = true;
+            }
             stopQueuePoll();
             void updateQueueBadge();
             void loadRecentList();
           }
           renderResult(res);
           if (decision.kind === 'apply_finish') {
+            syncSingleStopButton(false);
             if (res.persistError) {
               showCopyToast(t('toastScanPersistFailed'));
             } else if (res.asyncPeersFailed) {
@@ -568,6 +649,9 @@ export function runSingleScan(line: string, session: number): void {
             return;
           }
           awaitingFinal = true;
+          if (dom.btnScan) {
+            dom.btnScan.disabled = true;
+          }
         }
       },
     });

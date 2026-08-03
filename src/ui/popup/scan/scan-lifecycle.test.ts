@@ -19,11 +19,17 @@ describe('scan-lifecycle', () => {
     popupState.batchPort = null;
     popupState.singleScanTimer = null;
     popupState.batchUserCancelled = true;
+    popupState.singleUserCancelled = true;
     if (!dom.btnBatchStop) {
       dom.btnBatchStop = document.createElement('button');
     }
     dom.btnBatchStop.hidden = false;
     dom.btnBatchStop.disabled = false;
+    if (!dom.btnSingleStop) {
+      dom.btnSingleStop = document.createElement('button');
+    }
+    dom.btnSingleStop.hidden = false;
+    dom.btnSingleStop.disabled = false;
     if (!dom.batchWrap) {
       dom.batchWrap = document.createElement('div');
     }
@@ -56,11 +62,35 @@ describe('scan-lifecycle', () => {
     expect(singleDisconnect).toHaveBeenCalledTimes(1);
     expect(batchDisconnect).toHaveBeenCalledTimes(1);
     expect(dom.btnBatchStop?.hidden).toBe(true);
+    expect(dom.btnSingleStop?.hidden).toBe(true);
     expect(dom.batchWrap?.hidden).toBe(true);
     expect(popupState.batchUserCancelled).toBe(false);
+    expect(popupState.singleUserCancelled).toBe(false);
     expect(dom.btnScan?.disabled).toBe(false);
     expect(dom.btnScan?.classList.contains('is-loading')).toBe(false);
     expect(dom.btnScan?.getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('cancelInFlightScans soft-finalizes pending peers', () => {
+    popupState.lastResultPayload = {
+      ok: true,
+      ioc: '1.2.3.4',
+      pendingPeers: ['usom'],
+      asyncPeersPending: true,
+      peerSlots: { usom: { status: 'pending' } },
+      presentation: {
+        ioc: '1.2.3.4',
+        iocKind: 'ip',
+        ok: true,
+        cards: [{ id: 'usom', status: 'pending', detail: null }],
+      },
+    } as unknown as typeof popupState.lastResultPayload;
+
+    cancelInFlightScans();
+
+    expect(popupState.lastResultPayload?.asyncPeersPending).toBe(false);
+    expect(popupState.lastResultPayload?.pendingPeers).toEqual([]);
+    expect(popupState.lastResultPayload?.peerSlots?.usom?.status).toBe('skipped');
   });
 
   it('clearSingleScanTimer respects session scope', () => {

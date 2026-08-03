@@ -19,6 +19,7 @@ const scan: ScanUiState = {
   batchPort: null,
   singleScanPort: null,
   batchUserCancelled: false,
+  singleUserCancelled: false,
   vtReanalyzeStatusIocKey: '',
   scanPresets: getDefaultScanPresetsMap(),
 };

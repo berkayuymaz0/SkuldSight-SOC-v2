@@ -236,6 +236,26 @@
   gap: 0.62rem;
 }
 
+.general-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.api-key-ttl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 16rem;
+}
+
+.api-key-ttl-field .field-label {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 650;
+  color: var(--text);
+}
+
 .ui-mode-block {
   display: flex;
   flex-direction: column;
@@ -1232,40 +1252,8 @@ textarea.blacklist-input:focus {
   gap: 0.55rem;
 }
 
-.chart-fade {
-  animation: chart-fade 0.28s ease both;
-}
-
-@keyframes chart-fade {
-  from { opacity: 0; transform: translateY(2px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-@media (max-width: 1240px) {
-  .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
-  .charts-grid {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-areas:
-      "timeline timeline timeline timeline timeline timeline timeline timeline timeline timeline timeline timeline"
-      "donut donut donut donut donut donut bars bars bars bars bars bars"
-      "batch batch batch batch batch batch batch batch batch batch batch batch";
-  }
-}
-
 @media (max-width: 1080px) {
   .wrap { width: 100%; }
-
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
-  .charts-grid {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "timeline"
-      "donut"
-      "bars"
-      "batch";
-  }
 
   .settings-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .card.card-presets   { grid-column: span 6; }
@@ -1278,15 +1266,6 @@ textarea.blacklist-input:focus {
   .topbar-inner { padding: 0.56rem 0.8rem; }
 
   .wrap { padding: 0.78rem 0.8rem 0; }
-
-  .kpi-grid { grid-template-columns: 1fr; }
-
-  .section-analytics {
-    padding: 0.75rem;
-  }
-
-  .chart-body-donut { flex-direction: column; align-items: stretch; }
-  .chart-body-donut .chart-svg { width: 100%; max-width: 220px; margin: 0 auto; }
 
   .actions,
   .actions-split,
@@ -1315,21 +1294,14 @@ textarea.blacklist-input:focus {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kpi-card,
-  .chart-card,
   .glass,
   .btn,
   .toast,
-  .bar-fill,
-  .timeline-bar,
-  .copy-matrix-toggle,
-  .chart-fade {
+  .copy-matrix-toggle {
     animation: none !important;
     transition: none !important;
   }
 
-  .kpi-card:hover,
-  .chart-card:hover,
   .btn-primary:hover,
   .copy-matrix-toggle:active {
     transform: none !important;

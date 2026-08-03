@@ -9,6 +9,10 @@ import {
   recordScanStat,
 } from '@/services/analytics';
 import {
+  appendScanEvent,
+  buildScanEventFromPayload,
+} from '@/services/scan-events';
+import {
   runScanPrepared,
   runScanPreparedStreaming,
   type ScanOptions,
@@ -23,6 +27,8 @@ import {
 } from '@/services/settings/uimode';
 import { normalizeIocInput } from '@/shared/core';
 import { logBackgroundError } from '@/shared/log-background-error';
+import { finalizePendingOnUserCancel } from '@/shared/scan/finalize-pending-payload';
+import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 import {
   clearScanSessionIntent,
   writeScanSessionIntent,
@@ -37,11 +43,27 @@ export interface ScanSideEffectOptions extends ScanOptions {
   skipPersist?: boolean;
 }
 
+async function recordScanEventSafe(
+  result: ScanRunResult,
+  source: ScanSource,
+  startedAt?: number,
+): Promise<void> {
+  try {
+    const event = buildScanEventFromPayload(result, { source, startedAt });
+    if (event) {
+      await appendScanEvent(event);
+    }
+  } catch (err) {
+    logBackgroundError('scan:appendEvent', err);
+  }
+}
+
 async function persistScanOutcome(
   result: ScanRunResult,
   source: ScanSource,
   detectedValue: string,
   scanOpts: ScanSideEffectOptions,
+  startedAt?: number,
 ): Promise<void> {
   if (scanOpts.skipPersist || scanOpts.signal?.aborted) {
     return;
@@ -64,6 +86,11 @@ async function persistScanOutcome(
     await recordScanStat(analyticsEntryFromPayload(result));
   }
 
+  // Event log: başarılı + hatalı (batch hariç — ports toplu yazar)
+  if (source !== 'batch' && scanOpts.skipAnalytics !== true) {
+    await recordScanEventSafe(result, source, startedAt);
+  }
+
   if (scanOpts.signal?.aborted) {
     return;
   }
@@ -79,18 +106,37 @@ async function persistScanOutcome(
 /**
  * Streaming final sonrası history/context güncellemesi.
  * Analytics sayaçlarını tekrar artırmaz — yalnız recent/context yazar.
+ * Event log burada yazılır (batch hariç).
  */
 export async function persistFinalScanResult(
   result: ScanRunResult,
   source: ScanSource,
-  opts: Pick<ScanSideEffectOptions, 'signal' | 'skipRecent'> = {},
+  opts: Pick<ScanSideEffectOptions, 'signal' | 'skipRecent' | 'skipAnalytics'> & {
+    startedAt?: number;
+  } = {},
 ): Promise<void> {
-  if (!result.ok || opts.signal?.aborted) {
+  if (opts.signal?.aborted) {
     return;
   }
+
+  // Event log fire-and-forget so final UI emit is not blocked on storage RMW.
+  const shouldRecordEvent =
+    source !== 'batch' && opts.skipAnalytics !== true;
+
+  // Hatalı taramalar da event log'a girer (batch ports tarafında toplanır).
+  if (!result.ok) {
+    if (shouldRecordEvent) {
+      void recordScanEventSafe(result, source, opts.startedAt);
+    }
+    return;
+  }
+
   const ioc = String(result.ioc ?? '').trim();
   if (source !== 'batch' && opts.skipRecent !== true) {
     await persistSingleScanSuccess(result);
+  }
+  if (shouldRecordEvent) {
+    void recordScanEventSafe(result, source, opts.startedAt);
   }
   // Side panel senkronu: content + popup (açık panel / son hydrate)
   if ((isExternalScanPersistSource(source) || source === 'popup') && ioc) {
@@ -125,6 +171,7 @@ export async function runScanWithSideEffects(
   source: ScanSource,
   scanOpts: ScanSideEffectOptions = {},
 ): Promise<ScanRunResult> {
+  const startedAt = Date.now();
   const detected = detectIoc(prepared);
   if (detected.kind === 'unknown') {
     const errPayload: ScanRunResult = {
@@ -156,7 +203,7 @@ export async function runScanWithSideEffects(
   }
 
   try {
-    await persistScanOutcome(result, source, detected.value, scanOpts);
+    await persistScanOutcome(result, source, detected.value, scanOpts, startedAt);
   } catch (err) {
     logBackgroundError('scan:persistOutcome', err);
     if (result.ok) {
@@ -201,10 +248,11 @@ export async function handleScanInputStreaming(
   let sawFinalProgress = false;
   let partialPersistChain: Promise<void> = Promise.resolve();
   let persistFailed = false;
+  const startedAt = Date.now();
   void writeScanSessionIntent({
     ioc: prepared,
     source,
-    startedAt: Date.now(),
+    startedAt,
   }).catch((err) => {
     logBackgroundError('scan:sessionIntent', err);
   });
@@ -215,7 +263,7 @@ export async function handleScanInputStreaming(
     }
     await partialPersistChain;
     try {
-      await persistFinalScanResult(result, source, opts);
+      await persistFinalScanResult(result, source, { ...opts, startedAt });
       return result;
     } catch (err) {
       logBackgroundError('scan:persistFinal', err);
@@ -267,6 +315,23 @@ export async function handleScanInputStreaming(
   if (opts.signal?.aborted) {
     // Drain in-flight partial persists so a late write cannot clobber a newer scan.
     await partialPersistChain;
+    // User cancel / disconnect: terminalize pending peers in context so UI cannot resurrect spinners.
+    if (
+      !opts.skipPersist &&
+      (source === 'popup' || source === 'content') &&
+      result &&
+      hasAnyPendingPeer(result)
+    ) {
+      try {
+        const terminal = finalizePendingOnUserCancel(result);
+        const ioc = String(terminal.ioc ?? prepared).trim();
+        if (ioc) {
+          await persistContextScanResult(terminal, ioc);
+        }
+      } catch (err) {
+        logBackgroundError('scan:abortFinalize', err);
+      }
+    }
     void clearScanSessionIntent();
     return result;
   }

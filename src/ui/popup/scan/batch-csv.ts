@@ -75,20 +75,9 @@ export function initBatchExport(lines: string[]): void {
   syncFileActionButtonLabel();
   syncBatchDownloadButton();
 }
-// CSV hücresinde özel karakter varsa değeri tırnak içine alarak güvenli metin üretir.
-// Formula injection guard: leading whitespace/NBSP/LF then =, +, -, @ — Excel/Sheets formül
-// olarak yorumlanabilir; başına tek tırnak (') koyarak metin olarak zorlarız (OWASP CSV Injection).
+import { escapeCsvField } from '@/shared/csv-escape';
 
-const CSV_FORMULA_PREFIX_RE = /^[\t\r\n \u00a0]*[=+\-@]/;
-
-export function escapeCsvField(val: unknown): string {
-  const s = val == null ? '' : String(val);
-  const guarded = CSV_FORMULA_PREFIX_RE.test(s) ? `'${s}` : s;
-  if (/[",\n\r]/.test(guarded)) {
-    return `"${guarded.replace(/"/g, '""')}"`;
-  }
-  return guarded;
-}
+export { escapeCsvField };
 // Tarama sonucundan AbuseIPDB ve VT tehdit alanlarını CSV satırı için hazırlar.
 
 export function abuseCsvFields(msg: ScanResultPayload) {

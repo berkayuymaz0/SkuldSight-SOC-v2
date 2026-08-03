@@ -10,7 +10,7 @@ import { setScanInputExpanded, showError } from '@/ui/popup/helpers';
 
 import { setFileActionMode, validateBatchLines } from './file-input';
 
-import { runBatchScan, runSingleScan, stopBatchScan } from './port-client';
+import { runBatchScan, runSingleScan, stopBatchScan, stopSingleScan } from './port-client';
 
 import { cancelInFlightScans } from './scan-lifecycle';
 
@@ -18,11 +18,17 @@ function isBatchScanStopVisible(): boolean {
   return Boolean(dom.btnBatchStop && !dom.btnBatchStop.hidden);
 }
 
+function isSingleScanStopVisible(): boolean {
+  return Boolean(dom.btnSingleStop && !dom.btnSingleStop.hidden);
+}
+
 export function expandScanInput(): void {
   // Escape / collapse must cancel in-flight work — hiding UI alone leaves the
   // port alive so a late partial/final can reopen pending result chrome.
   if (isBatchScanStopVisible()) {
     stopBatchScan();
+  } else if (isSingleScanStopVisible()) {
+    stopSingleScan();
   } else {
     cancelInFlightScans();
   }
@@ -36,6 +42,10 @@ export function expandScanInput(): void {
   if (dom.btnBatchStop) {
     dom.btnBatchStop.hidden = true;
     dom.btnBatchStop.disabled = true;
+  }
+  if (dom.btnSingleStop) {
+    dom.btnSingleStop.hidden = true;
+    dom.btnSingleStop.disabled = true;
   }
   setFileActionMode('load');
   setScanInputExpanded(true);

@@ -46,7 +46,7 @@ Yeni HTTP endpoint eklerken **hem CSP hem host_permissions** güncellenmelidir.
 
 ### Dev modu (`npm run dev`)
 
-WXT HMR, extension sayfalarında `ws://localhost:<port>` WebSocket bağlantısı açar. Bu yalnızca dev build'de geçerlidir: `build:manifestGenerated` hook'u `connect-src`'e dev sunucusunun `ws://` ve `http://` origin'lerini ekler. Production build (`npm run build`) CSP'si değişmez.
+YWXT HMR, extension sayfalarında `ws://localhost:<port>` WebSocket bağlantısı açar. Bu yalnızca dev build'de geçerlidir: `build:manifestGenerated` hook'u `connect-src`'e dev sunucusunun `ws://` ve `http://` origin'lerini ekler; aynı hook `command === 'serve'` iken Vite CSS injection için `style-src 'self' 'unsafe-inline'` uygular. Production build (`npm run build`) CSP'si değişmez (`style-src 'self'`).
 
 Dev modda content script'ler `chrome.scripting` API ile kaydedilir; sayfa IoC highlight CSS'i (`tokens.css`, `content.css`) `server:started` hook ile bu kayda eklenir. Kalıcı dev Chrome profili [`web-ext.config.ts`](../web-ext.config.ts) üzerinden yapılandırılır. Detay: [GELISTIRME.md](./GELISTIRME.md#dev-yapılandırması).
 
@@ -88,7 +88,7 @@ Detay: [MESAJLASMA.md](./MESAJLASMA.md)
 | Kural | Uygulama |
 |-------|----------|
 | Loglama | API key'ler loglanmaz |
-| TTL | 14 gün (`API_KEY_TTL_MS`); TTL’de `getStoredApiKeyState` secret wipe + `savedAt` marker; UI `HAS_API_KEY.expired` / popup–Options expired hint; explicit clear → `clearStoredKey` (`savedAt=0`) — UI wipe yok |
+| TTL | Kullanıcı `vtApiKeyTtlDays` (7/14/30/60/90; varsayılan 14, `API_KEY_TTL_MS`); TTL’de `getStoredApiKeyState` secret wipe + `savedAt` marker; UI `HAS_API_KEY.expired` / popup–Options expired hint; explicit clear → `clearStoredKey` (`savedAt=0`) — UI wipe yok |
 | Persist / form | SW-only vault (`SAVE_API_KEY` / `CLEAR_API_KEY`); UI presence DTO (`HAS_API_KEY`) |
 | HTTP header | Yalnızca SW (`integrationRequest` authHeader) |
 | Content erişimi | API key content script'e **gönderilmez** |

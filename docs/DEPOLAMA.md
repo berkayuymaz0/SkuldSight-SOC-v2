@@ -38,9 +38,10 @@ UI katmanı `@/services/storage` import etmemelidir ([MODUL_SINIRLARI.md](./MODU
 
 ### TTL (Time To Live)
 
-- Sabit: `API_KEY_TTL_MS` = **14 gün** (`src/shared/core.ts`)
+- Kullanıcı tercihi: `vtApiKeyTtlDays` — Options → General (`7 | 14 | 30 | 60 | 90`); varsayılan **14** (`DEFAULT_API_KEY_TTL_DAYS` / `normalizeApiKeyTtlDays`)
+- Varsayılan ms sabiti: `API_KEY_TTL_MS` = 14 gün (`src/shared/core.ts`); runtime `apiKeyTtlMs(normalizeApiKeyTtlDays(...))`
 - **Tek secret wipe sahibi:** `src/services/storage.ts` — `getStoredApiKeyState()` / `getApiKeys()`
-- `isApiKeyExpired(savedAt)` ile kontrol edilir
+- `isApiKeyExpired(savedAt, ttlMs)` ile kontrol edilir
 - **TTL:** key (+ VT handle) silinir; **`savedAt` korunur** → boş key + geçmiş `savedAt` = durable `expired` marker (`HAS_API_KEY.expired`)
 - **`clearStoredKey`:** yalnızca `CLEAR_API_KEY` / boş `SAVE_API_KEY` (explicit clear → `savedAt = 0`)
 - **Legacy:** key var, `savedAt` yok/≤0 → one-time `savedAt = Date.now()`
@@ -61,13 +62,15 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `copySummaryConfig` | `vtCopySummaryConfig` | Özet kopyalama profili (triage/report + section flags, v2) |
 | `copySummaryFields` | `vtCopySummaryFields` | (legacy) v1 alan matrisi — yoksa config buradan migrate edilir |
 | `newsReadMap` | `vtNewsReadMap` | Okunmuş haber işaretleri |
-| `skuldsightScanIntent` | (session) | Scan session intent — BG yazar; product cancel UI henüz gated ([ADR-011](./adr/011-single-streaming-pipeline.md) B5) |
+| `skuldsightScanIntent` | (session) | Scan session intent — BG yazar; popup/sidepanel Stop UI port disconnect ile iptal eder ([ADR-011](./adr/011-single-streaming-pipeline.md) B5) |
 | `newsCache` | `vtNewsCache` | RSS cache |
 | `newsFetchedAt` | `vtNewsFetchedAt` | RSS son fetch zamanı |
 | `newsSourcePrefs` | `vtNewsSourcePrefs` | Aktif/sıralı haber kaynak tercihleri |
 | `popupActiveTab` | `vtPopupActiveTab` | Popup aktif sekme |
 | `analytics` | `vtAnalytics` | Kullanım istatistikleri |
+| `scanEvents` | `vtScanEvents` | Per-scan event log (Options dashboard) |
 | `uiMode` | `vtUiMode` | `popup` veya `sidepanel` |
+| `apiKeyTtlDays` | `vtApiKeyTtlDays` | API key saklama süresi (gün: 7/14/30/60/90; varsayılan 14) |
 | `scanFullUrls` | `vtScanFullUrls` | Tam URL tarama tercihi |
 
 ## Ek storage anahtarları
@@ -134,10 +137,11 @@ Kullanıcı aralığı clamp: `clampIntervalMs()` → **1–60 saniye** (peer ba
 
 | Anahtar | İçerik | Prune limiti |
 |---------|--------|--------------|
-| `vtRecentHistory` | Tekil tarama kayıtları (IoC, timestamp, payload özeti) | **max 50** (`MAX_RECENT_ENTRIES`, `services/analytics.ts`) — insertion order, en yeni önce |
-| `vtBatchHistory` | Batch özet kayıtları (`batchSummarySchema`) | **max 5** (`MAX_BATCH_HISTORY_ENTRIES`, `services/analytics.ts`); batch `csv` max **100_000** karakter, `csvFileName` max **240** (`MAX_BATCH_HISTORY_CSV_CHARS` / `normalizeBatchSummary`) |
+| `vtRecentHistory` | Tekil tarama kayıtları (IoC, timestamp, payload özeti) | **max 100** (`MAX_RECENT_ENTRIES`, `services/analytics.ts`) — insertion order, en yeni önce |
+| `vtBatchHistory` | Batch özet kayıtları (`batchSummarySchema`) | **max 10** (`MAX_BATCH_HISTORY_ENTRIES`, `services/analytics.ts`); batch `csv` max **100_000** karakter, `csvFileName` max **240** (`MAX_BATCH_HISTORY_CSV_CHARS` / `normalizeBatchSummary`) |
+| `vtScanEvents` | Per-scan event log (IoC, verdict, kaynak, süre, peer özeti; başarılı + hatalı) | **max 1000** (`MAX_SCAN_EVENTS`) + **60 gün** yaş budaması (`SCAN_EVENTS_DAYS_KEEP`, `shared/scan-events.ts`) — chronolojik, IoC dedupe yok |
 
-Her yazımda liste `slice(0, MAX_*)` ile kırpılır; aynı `id`/`ioc` varsa önce dedupe edilir (bkz. `appendBatchHistoryAndRecent`, `persistSingleScanSuccess`).
+Her yazımda liste `slice(0, MAX_*)` ile kırpılır. Recent/batch: aynı `id`/`ioc` varsa önce dedupe edilir (bkz. `appendBatchHistoryAndRecent`, `persistSingleScanSuccess`). Scan events: aynı `id` overwrite (IoC dedupe yok); newest-first + age/cap.
 
 **Recent History v2 (ADR-010):** Kayıt hem flat liste alanlarını hem `presentation.cards` tutar. Zengin VT alanları (hero/details/engineBreakdown/ilişki vb.) **yalnız flat**'te saklanır; presentation VT `detail` hafif stub (stats / threatLevel / permalink) — `chrome.storage.local` kota için çift yazım yok. Wire sparse ise flat, **ham** VT presentation detail'den seed edilir (`seedPayloadFromVtPresentation`); saklanan presentation VT detail sonra stub'lanır. Abuse/USOM detail özet + hata `errorKey`/`errorVars`. Eski stub kayıtlar Recent'ten açılınca eksik kalır — IoC'yi yeniden tara.
 
@@ -157,13 +161,14 @@ Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden yönetilir
 
 | Veri | Anahtar / konum | TTL / limit | Temizleyen |
 |------|-----------------|-------------|------------|
-| VT / Abuse API key | `vtApiKey` + `*SavedAt`, `abuseipdbApiKey` + `*SavedAt` | **14 gün** (`API_KEY_TTL_MS`); TTL wipe secret’ı siler, `savedAt` marker bırakır | `getStoredApiKeyState` / `getApiKeys` (TTL); `clearStoredKey` (explicit clear) |
+| VT / Abuse API key | `vtApiKey` + `*SavedAt`, `abuseipdbApiKey` + `*SavedAt` | Kullanıcı `vtApiKeyTtlDays` (7–90; varsayılan **14**); TTL wipe secret’ı siler, `savedAt` marker bırakır | `getStoredApiKeyState` / `getApiKeys` (TTL); `clearStoredKey` (explicit clear) |
 | News RSS+USOM cache | `vtNewsCache` / `vtNewsFetchedAt` | **10 dk** (`NEWS_CACHE_TTL_MS`) | `services/feeds/rss` (stale → refetch) |
 | News okundu map | `vtNewsReadMap` | TTL yok; **max 500** (insertion order) | Popup `pruneNewsReadMap` (load + save) |
 | Scan sonucu cache | in-memory `scan-cache` | **5 dk** (`SCAN_CACHE_TTL_MS`) | `services/scan/scan-cache` |
 | Popup VT status cache | in-memory `vt-status-cache` | **5 dk** (`VT_STATUS_CACHE_TTL_MS`) | Popup invalidate / TTL |
 | Context scan sonucu | `vtContextScanResult` | tek seferlik consume | Popup mount / clear |
-| History | `vtRecentHistory` / `vtBatchHistory` | max **50** / max **5** (+ CSV **100_000**); ayrıca kullanıcı silme | analytics slice + `CLEAR_HISTORY_SECTION` |
+| History | `vtRecentHistory` / `vtBatchHistory` | max **100** / max **10** (+ CSV **100_000**); ayrıca kullanıcı silme | analytics slice + `CLEAR_HISTORY_SECTION` |
+| Scan events | `vtScanEvents` | max **1000** + **60 gün**; `CLEAR_HISTORY_SECTION` (`general` tümü; `batch` yalnız `source:'batch'`) | `services/scan-events` + history clear |
 
 ## Storage access level
 

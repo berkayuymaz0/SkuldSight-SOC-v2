@@ -2,17 +2,21 @@
 // Yeni kod doğrudan alt modül import etmelidir: `@/shared/presets`, `@/shared/core` (bkz. docs/MODUL_SINIRLARI.md).
 
 export {
+  API_KEY_TTL_DAY_CHOICES,
   API_KEY_TTL_MS,
+  DEFAULT_API_KEY_TTL_DAYS,
   DEFAULT_RATE_INTERVAL_SEC,
   MAX_RATE_INTERVAL_SEC,
   MIN_RATE_INTERVAL_SEC,
   STORAGE_KEYS,
+  apiKeyTtlMs,
   clampRateSec,
   dayKeyFromTs,
   isApiKeyExpired,
+  normalizeApiKeyTtlDays,
   normalizeIocInput,
 } from './core';
-export type { StorageKey } from './core';
+export type { ApiKeyTtlDays, StorageKey } from './core';
 
 export {
   clampIntervalMs,

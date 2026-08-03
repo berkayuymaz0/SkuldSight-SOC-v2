@@ -42,7 +42,9 @@ describe('no-match scan failure', () => {
       errorKey: 'errorVtNotFound',
       errorVars: { kind: 'file' },
       error: 'Not found',
-    });
+    }) as ReturnType<typeof promoteNoMatchScanResult> & {
+      peerSlots?: Record<string, { status?: string; detail?: unknown }>;
+    };
     expect(out.ok).toBe(true);
     expect(out.errorKey).toBeUndefined();
     expect(out.peerSlots?.vt).toMatchObject({

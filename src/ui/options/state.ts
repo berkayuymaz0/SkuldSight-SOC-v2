@@ -1,19 +1,11 @@
 // Options sayfası DOM referansları, storage sabitleri ve çalışma zamanı state'i.
 
 import { STORAGE_KEYS } from '@/shared/core';
-import { normalizeAnalytics } from '@/shared/analytics';
 
-export const SVG_NS = 'http://www.w3.org/2000/svg';
 export const SCAN_PRESETS_KEY = STORAGE_KEYS.scanPresets;
 export const COPY_SUMMARY_FIELDS_KEY = STORAGE_KEYS.copySummaryFields;
 export const COPY_SUMMARY_CONFIG_KEY = STORAGE_KEYS.copySummaryConfig;
-export const ANALYTICS_KEY = STORAGE_KEYS.analytics;
-/** Analitik paneli için birlikte okunan storage anahtarları. */
-export const OPTIONS_DASHBOARD_KEYS = [ANALYTICS_KEY, 'vtBatchHistory'] as const;
 export const KIND_ORDER = ['ip', 'domain', 'url', 'file'] as const;
-export const TIMELINE_DAYS = 14;
-
-export { normalizeAnalytics };
 
 export interface PresetRowInputs {
   rel: HTMLInputElement | null;
@@ -58,6 +50,7 @@ export interface OptionsDom {
   notifyQueued: HTMLInputElement | null;
   notifyNews: HTMLInputElement | null;
   notifyContext: HTMLInputElement | null;
+  apiKeyTtlDays: HTMLSelectElement | null;
   contentIocBadges: HTMLInputElement | null;
   scanFullUrls: HTMLInputElement | null;
   btnClearHistory: HTMLButtonElement | null;
@@ -70,24 +63,6 @@ export interface OptionsDom {
   btnClearAbuseKey: HTMLButtonElement | null;
   toast: HTMLElement | null;
   toastText: HTMLElement | null;
-  kpiTotal: HTMLElement | null;
-  kpiMal: HTMLElement | null;
-  kpiSusp: HTMLElement | null;
-  kpiKind: HTMLElement | null;
-  kpiKindSub: HTMLElement | null;
-  kpiAbuseLookups: HTMLElement | null;
-  kpiAbuseSub: HTMLElement | null;
-  chartDonut: SVGSVGElement | null;
-  chartDonutLegend: HTMLUListElement | null;
-  chartDonutMeta: HTMLElement | null;
-  chartBars: HTMLElement | null;
-  chartBarsMeta: HTMLElement | null;
-  chartTimeline: HTMLElement | null;
-  chartTimelineMeta: HTMLElement | null;
-  chartBatch: SVGSVGElement | null;
-  chartBatchMeta: HTMLElement | null;
-  chartBatchStat: HTMLElement | null;
-  chartBatchLegend: HTMLUListElement | null;
   tabIntegrations: HTMLButtonElement | null;
   vtIntegrationStatus: HTMLElement | null;
   abuseIntegrationStatus: HTMLElement | null;
@@ -111,17 +86,6 @@ export interface OptionsDom {
 }
 
 export interface OptionsState {
-  analyticsRafId: number;
-  analyticsQueued: boolean;
-  lastAnalyticsSnapshot: {
-    analytics: unknown;
-    batches: unknown;
-  } | null;
-  lastKpiSig: string;
-  lastDonutSig: string;
-  lastBarsSig: string;
-  lastTimelineSig: string;
-  lastBatchSig: string;
   toastTimerId: number;
   toastHideTimerId: number;
 }
@@ -159,6 +123,7 @@ export const dom: OptionsDom = {
   notifyQueued: document.getElementById('notify-queued') as HTMLInputElement | null,
   notifyNews: document.getElementById('notify-news') as HTMLInputElement | null,
   notifyContext: document.getElementById('notify-context') as HTMLInputElement | null,
+  apiKeyTtlDays: document.getElementById('api-key-ttl-days') as HTMLSelectElement | null,
   contentIocBadges: document.getElementById('content-ioc-badges') as HTMLInputElement | null,
   scanFullUrls: document.getElementById('scan-full-urls') as HTMLInputElement | null,
   btnClearHistory: document.getElementById('btn-clear-history') as HTMLButtonElement | null,
@@ -171,24 +136,6 @@ export const dom: OptionsDom = {
   btnClearAbuseKey: document.getElementById('btn-clear-abuse-key') as HTMLButtonElement | null,
   toast: document.getElementById('toast'),
   toastText: document.getElementById('toast-text'),
-  kpiTotal: document.getElementById('kpi-total'),
-  kpiMal: document.getElementById('kpi-mal'),
-  kpiSusp: document.getElementById('kpi-susp'),
-  kpiKind: document.getElementById('kpi-kind'),
-  kpiKindSub: document.getElementById('kpi-kind-sub'),
-  kpiAbuseLookups: document.getElementById('kpi-abuse-lookups'),
-  kpiAbuseSub: document.getElementById('kpi-abuse-sub'),
-  chartDonut: document.getElementById('chart-donut') as SVGSVGElement | null,
-  chartDonutLegend: document.getElementById('chart-donut-legend') as HTMLUListElement | null,
-  chartDonutMeta: document.getElementById('chart-donut-meta'),
-  chartBars: document.getElementById('chart-bars'),
-  chartBarsMeta: document.getElementById('chart-bars-meta'),
-  chartTimeline: document.getElementById('chart-timeline'),
-  chartTimelineMeta: document.getElementById('chart-timeline-meta'),
-  chartBatch: document.getElementById('chart-batch') as SVGSVGElement | null,
-  chartBatchMeta: document.getElementById('chart-batch-meta'),
-  chartBatchStat: document.getElementById('chart-batch-stat'),
-  chartBatchLegend: document.getElementById('chart-batch-legend') as HTMLUListElement | null,
   tabIntegrations: document.getElementById('tab-integrations') as HTMLButtonElement | null,
   vtIntegrationStatus: document.getElementById('vt-integration-status'),
   abuseIntegrationStatus: document.getElementById('abuse-integration-status'),
@@ -212,14 +159,6 @@ export const dom: OptionsDom = {
 };
 
 export const state: OptionsState = {
-  analyticsRafId: 0,
-  analyticsQueued: false,
-  lastAnalyticsSnapshot: null,
-  lastKpiSig: '',
-  lastDonutSig: '',
-  lastBarsSig: '',
-  lastTimelineSig: '',
-  lastBatchSig: '',
   toastTimerId: 0,
   toastHideTimerId: 0,
 };

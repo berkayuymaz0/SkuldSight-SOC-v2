@@ -45,7 +45,7 @@ const CHECKS = [
     name: 'ui ↛ direct history storageSet',
     args: [
       '-n',
-      String.raw`storageSet\([^)]*(vtRecentHistory|vtBatchHistory|RECENT_HISTORY_KEY|BATCH_HISTORY_KEY)`,
+      String.raw`storageSet\([^)]*(vtRecentHistory|vtBatchHistory|vtScanEvents|RECENT_HISTORY_KEY|BATCH_HISTORY_KEY|SCAN_EVENTS_KEY)`,
       'src/ui',
     ],
   },

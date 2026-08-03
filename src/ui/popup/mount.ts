@@ -35,6 +35,7 @@ import {
   setActiveRecentTab,
   setFileActionMode,
   stopBatchScan,
+  stopSingleScan,
   syncFileActionButtonLabel,
   wireScanFileInput,
 } from '@/ui/popup/scan';
@@ -149,6 +150,7 @@ function wireEventListeners(): void {
   dom.btnScanInputExpand?.addEventListener('click', expandScanInput);
   dom.btnScan?.addEventListener('click', runScan);
   dom.btnBatchStop?.addEventListener('click', stopBatchScan);
+  dom.btnSingleStop?.addEventListener('click', stopSingleScan);
   dom.input?.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();

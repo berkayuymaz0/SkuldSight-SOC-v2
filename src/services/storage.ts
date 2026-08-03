@@ -4,10 +4,10 @@ import { defineExtensionStorage } from '@webext-core/storage';
 
 import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import type { IntegrationRateLimits } from '@/shared/rate-limits';
-import { STORAGE_KEYS } from '@/shared/core';
+import { STORAGE_KEYS, apiKeyTtlMs, isApiKeyExpired, normalizeApiKeyTtlDays } from '@/shared/core';
 import type { Analytics } from '@/shared/analytics';
+import type { ScanEvent } from '@/shared/scan-events';
 import { CONTENT_SETTINGS_KEYS, type ContentSettingsKey } from '@/shared/storage-keys';
-import { isApiKeyExpired } from '@/shared/core';
 import {
   isVaultIntegrationId,
   type VaultIntegrationId,
@@ -16,6 +16,7 @@ import { storageGet, storageSet } from '@/shared/storage-gateway';
 import {
   ABUSE_API_KEY,
   ABUSE_API_KEY_SAVED_AT,
+  API_KEY_TTL_DAYS_KEY,
   BATCH_HISTORY_KEY,
   NOTIFY_CONTEXT_KEY,
   NOTIFY_NEWS_KEY,
@@ -114,7 +115,9 @@ export interface StorageSchema {
   [STORAGE_KEYS.newsSourcePrefs]: { order: string[]; disabled: string[] };
   [STORAGE_KEYS.popupActiveTab]: string;
   [STORAGE_KEYS.analytics]: Analytics;
+  [STORAGE_KEYS.scanEvents]: ScanEvent[];
   [STORAGE_KEYS.uiMode]: 'popup' | 'sidepanel';
+  [STORAGE_KEYS.apiKeyTtlDays]: number;
   [STORAGE_KEYS.scanFullUrls]: boolean;
   [INTEGRATION_RATE_LIMITS_KEY]: IntegrationRateLimits;
   [VT_API_KEY]: string;
@@ -145,11 +148,20 @@ export interface StorageSchema {
 
 export const localStorage = defineExtensionStorage<StorageSchema>(chrome.storage.local);
 
-// Tek bir API anahtarını ve kayıt zamanını okuyup 14 günlük TTL süresi dolmuş mu kontrol eder.
-type StoredKeySnapshot = ApiKeyState & { savedAtMs: number };
+// Tek bir API anahtarını ve kayıt zamanını okuyup yapılandırılabilir TTL süresi dolmuş mu kontrol eder.
+type StoredKeySnapshot = ApiKeyState & { savedAtMs: number; ttlMs: number };
 
-async function readStoredKey(keyName: string, savedAtName: string): Promise<StoredKeySnapshot> {
-  const data = await storageGet([keyName, savedAtName]);
+async function readStoredKey(
+  keyName: string,
+  savedAtName: string,
+  ttlMs?: number,
+): Promise<StoredKeySnapshot> {
+  const needTtl = ttlMs === undefined;
+  const data = await storageGet(
+    needTtl ? [keyName, savedAtName, API_KEY_TTL_DAYS_KEY] : [keyName, savedAtName],
+  );
+  const resolvedTtl =
+    ttlMs ?? apiKeyTtlMs(normalizeApiKeyTtlDays(data[API_KEY_TTL_DAYS_KEY]));
   const key = String(data[keyName] ?? '').trim();
   let savedAt = Number(data[savedAtName]);
   if (key && (!Number.isFinite(savedAt) || savedAt <= 0)) {
@@ -161,9 +173,14 @@ async function readStoredKey(keyName: string, savedAtName: string): Promise<Stor
   const expired = !!(
     Number.isFinite(savedAt) &&
     savedAt > 0 &&
-    isApiKeyExpired(savedAt)
+    isApiKeyExpired(savedAt, resolvedTtl)
   );
-  return { key, expired, savedAtMs: Number.isFinite(savedAt) ? savedAt : 0 };
+  return {
+    key,
+    expired,
+    savedAtMs: Number.isFinite(savedAt) ? savedAt : 0,
+    ttlMs: resolvedTtl,
+  };
 }
 
 /**
@@ -241,7 +258,7 @@ export async function getStoredApiKeyState(
   if (state.expired) {
     if (state.key) {
       // Re-read before wipe so a concurrent SAVE_API_KEY is not deleted (TOCTOU).
-      const latest = await readStoredKey(key, savedAt);
+      const latest = await readStoredKey(key, savedAt, state.ttlMs);
       if (!latest.expired || latest.savedAtMs !== state.savedAtMs) {
         return latest.expired
           ? { key: '', expired: true }

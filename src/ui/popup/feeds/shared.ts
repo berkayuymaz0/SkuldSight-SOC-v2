@@ -64,19 +64,4 @@ export function setStatusMessage(node: HTMLElement | null, message: string, isEr
 export function setNewsStatus(message: string, isError: boolean): void {
   setStatusMessage(dom.newsStatus, message, isError);
 }
-/** Haber linkini yalnızca http(s) protokolüne izin vererek normalize eder. */
-export function normalizeExternalHttpUrl(rawUrl: string): string {
-  const href = String(rawUrl || '').trim();
-  if (!href) {
-    return '#';
-  }
-  try {
-    const parsed = new URL(href);
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.href;
-    }
-  } catch {
-    /* ignore */
-  }
-  return '#';
-}
+export { normalizeExternalHttpUrl } from '@/shared/safe-external-url';

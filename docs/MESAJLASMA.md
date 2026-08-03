@@ -171,9 +171,11 @@ Doğrulama: Zod SoT `src/core/schemas/scan-port-wire.ts` → messaging re-export
 
 Port `disconnect` olduğunda background `AbortController.abort()` çağırır ve `signal` tarama kuyruğu / VT / Abuse HTTP'ye iletilir:
 
-- Aborted tekil tarama `SCAN_RESULT` göndermez; recent history / analytics yazılmaz
-- Aborted batch erken çıkar; `BATCH_DONE` gönderilmez
-- Popup UI `scanSessionId` + [`scan-lifecycle.ts`](../src/ui/popup/scan/scan-lifecycle.ts) `cancelInFlightScans()` ile stale sonuçları yok sayar
+- Aborted tekil tarama `SCAN_RESULT` göndermez; recent history / analytics / scan events (`vtScanEvents`) yazılmaz
+- Aborted batch erken çıkar; tamamlanan satırların event/analytics flush'ı yapılır, `BATCH_DONE` gönderilmez
+- Popup UI `scanSessionId` + [`scan-lifecycle.ts`](../src/ui/popup/scan/scan-lifecycle.ts) `cancelInFlightScans()` / `stopSingleScan()` / `stopBatchScan()` ile stale sonuçları yok sayar; tekil Stop `#btn-single-stop` port disconnect ile iptal eder
+- **User cancel** (`stopSingleScan` / `cancelInFlightScans`): `finalizePendingOnUserCancel` → pending peer'ler `skipped` (error değil)
+- Soft-timeout / unexpected disconnect: `finalizePendingScanPayload` → pending peer'ler `error` + `errorPeerTimeout` / `errorPortDisconnected`
 - Popup `vt-single` / `vt-batch` taramaları `bypassCache: true` ile in-memory scan cache'i atlar; content inline cache ayrıdır
 
 ### Content scan rate limit

@@ -1,0 +1,160 @@
+// Dashboard storage okuma + chrome.storage.onChanged aboneliği.
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+
+import { BATCH_HISTORY_KEY } from '@/shared/storage-keys';
+import { storageGet } from '@/shared/storage-gateway';
+import { normalizeExternalHttpUrl } from '@/shared/safe-external-url';
+import { SCAN_EVENTS_KEY } from '@/shared/scan-events';
+import { STORAGE_KEYS } from '@/shared/core';
+import { buildDashboardSelectors, type DashboardSelectors } from './selectors';
+import { resolveTimeRange, type TimeRangeId } from './time-range';
+
+const DASHBOARD_KEYS = [
+  SCAN_EVENTS_KEY,
+  STORAGE_KEYS.analytics,
+  BATCH_HISTORY_KEY,
+  STORAGE_KEYS.newsCache,
+] as const;
+
+const STORAGE_REFRESH_DEBOUNCE_MS = 200;
+
+export interface DashboardDataState {
+  loading: boolean;
+  selectors: DashboardSelectors;
+  news: Array<{ title: string; link: string; pubDate: string; source: string }>;
+  refresh: () => void;
+  rangeId: TimeRangeId;
+  setRangeId: (id: TimeRangeId) => void;
+}
+
+interface RawSnapshot {
+  eventsRaw: unknown;
+  analyticsRaw: unknown;
+  batchesRaw: unknown;
+  newsRaw: unknown;
+}
+
+const EMPTY_SNAPSHOT: RawSnapshot = {
+  eventsRaw: [],
+  analyticsRaw: null,
+  batchesRaw: [],
+  newsRaw: [],
+};
+
+function parseNews(raw: unknown): Array<{ title: string; link: string; pubDate: string; source: string }> {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+    .map((item) => ({
+      title: String(item.title ?? ''),
+      link: normalizeExternalHttpUrl(String(item.link ?? '')),
+      pubDate: String(item.pubDate ?? ''),
+      source: String(item.source ?? ''),
+    }))
+    .filter((item) => item.title && item.link && item.link !== '#')
+    .slice(0, 5);
+}
+
+async function fetchDashboardSnapshot(): Promise<RawSnapshot> {
+  const data = await storageGet([...DASHBOARD_KEYS]);
+  return {
+    eventsRaw: data[SCAN_EVENTS_KEY],
+    analyticsRaw: data[STORAGE_KEYS.analytics],
+    batchesRaw: data[BATCH_HISTORY_KEY],
+    newsRaw: data[STORAGE_KEYS.newsCache],
+  };
+}
+
+export function useDashboardData(): DashboardDataState {
+  const [loading, setLoading] = useState(true);
+  const [rangeId, setRangeId] = useState<TimeRangeId>('7d');
+  const [snapshot, setSnapshot] = useState<RawSnapshot>(EMPTY_SNAPSHOT);
+
+  const refresh = useCallback(() => {
+    setLoading(true);
+    void fetchDashboardSnapshot()
+      .then((next) => {
+        setSnapshot(next);
+      })
+      .catch((err) => {
+        console.error('[SkuldSight:dashboard:load]', err);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    let requestId = 0;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const applySnapshot = (next: RawSnapshot, id: number) => {
+      if (!cancelled && id === requestId) setSnapshot(next);
+    };
+
+    const load = (opts?: { showLoading?: boolean }) => {
+      const id = ++requestId;
+      if (opts?.showLoading) setLoading(true);
+      void fetchDashboardSnapshot()
+        .then((next) => applySnapshot(next, id))
+        .catch((err) => {
+          console.error('[SkuldSight:dashboard:load]', err);
+        })
+        .finally(() => {
+          if (!cancelled && id === requestId && opts?.showLoading) setLoading(false);
+        });
+    };
+
+    load({ showLoading: true });
+
+    const onChanged = (
+      changes: { [key: string]: chrome.storage.StorageChange },
+      area: string,
+    ) => {
+      if (area !== 'local') return;
+      if (
+        changes[SCAN_EVENTS_KEY] ||
+        changes[STORAGE_KEYS.analytics] ||
+        changes[BATCH_HISTORY_KEY] ||
+        changes[STORAGE_KEYS.newsCache]
+      ) {
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+          load();
+        }, STORAGE_REFRESH_DEBOUNCE_MS);
+      }
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => {
+      cancelled = true;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      chrome.storage.onChanged.removeListener(onChanged);
+    };
+  }, []);
+
+  const range = useMemo(() => resolveTimeRange(rangeId), [rangeId]);
+
+  const selectors = useMemo(
+    () =>
+      buildDashboardSelectors({
+        eventsRaw: snapshot.eventsRaw,
+        analyticsRaw: snapshot.analyticsRaw,
+        batchesRaw: snapshot.batchesRaw,
+        range,
+      }),
+    [snapshot, range],
+  );
+
+  const news = useMemo(() => parseNews(snapshot.newsRaw), [snapshot.newsRaw]);
+
+  return {
+    loading,
+    selectors,
+    news,
+    refresh,
+    rangeId,
+    setRangeId,
+  };
+}

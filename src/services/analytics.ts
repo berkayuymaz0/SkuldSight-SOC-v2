@@ -24,8 +24,8 @@ import {
   type Analytics,
 } from '@/shared/analytics';
 
-export const MAX_RECENT_ENTRIES = 50;
-export const MAX_BATCH_HISTORY_ENTRIES = 5;
+export const MAX_RECENT_ENTRIES = 100;
+export const MAX_BATCH_HISTORY_ENTRIES = 10;
 /** Batch history CSV body cap (chars) — keeps vtBatchHistory under storage.local quota. */
 const MAX_BATCH_HISTORY_CSV_CHARS = 100_000;
 

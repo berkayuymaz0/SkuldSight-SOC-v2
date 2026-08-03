@@ -9,6 +9,7 @@ export const dom: PopupDom = {
   presetDetailed: null,
   presetAnalyst: null,
   btnScan: null,
+  btnSingleStop: null,
   btnFileAction: null,
   btnOptions: null,
   btnOptionsInline: null,
@@ -140,6 +141,7 @@ export function bindDomRefs(): void {
   dom.presetDetailed = document.getElementById('preset-detailed') as HTMLButtonElement | null;
   dom.presetAnalyst = document.getElementById('preset-analyst') as HTMLButtonElement | null;
   dom.btnScan = document.getElementById('btn-scan') as HTMLButtonElement | null;
+  dom.btnSingleStop = document.getElementById('btn-single-stop') as HTMLButtonElement | null;
   dom.btnFileAction = document.getElementById('btn-file-action') as HTMLButtonElement | null;
   dom.btnOptions = document.getElementById('btn-options') as HTMLButtonElement | null;
   dom.btnOptionsInline = document.getElementById('btn-options-inline') as HTMLButtonElement | null;

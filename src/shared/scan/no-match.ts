@@ -28,7 +28,6 @@ export type NoMatchScanLike = {
       errorVars?: Record<string, string | number>;
     }>;
   } | null;
-  [key: string]: unknown;
 };
 
 function textLooksLikeNotFound(raw: unknown): boolean {
