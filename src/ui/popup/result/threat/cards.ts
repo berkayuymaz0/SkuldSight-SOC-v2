@@ -6,6 +6,7 @@ import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import {
   peerHasRenderableData,
   peerSignals,
+  getPeerSlot,
   resolveAbuseDetail,
   resolveUsomDetail,
   resolveVtStats,
@@ -86,11 +87,12 @@ function buildVtBody(body: HTMLElement): void {
   chart.appendChild(bar);
   chart.appendChild(legend);
 
-  const empty = el(
-    'p',
-    { id: 'result-vt-empty', class: 'result-threat-empty', hidden: 'true' },
-    t('resultVtNoStats'),
-  );
+  const empty = el('div', {
+    id: 'result-vt-empty',
+    class: 'result-threat-empty',
+    hidden: 'true',
+  });
+  empty.textContent = t('resultVtNoStats');
 
   body.replaceChildren(head, reanalyze, freshness, chart, empty);
 }
@@ -119,12 +121,22 @@ function vtChipSummary(payload: ScanResultPayload): string {
   if (pending) {
     return '…';
   }
-  if (status === 'error' || status === 'disabled') {
-    return '—';
+  if (status === 'disabled') {
+    return t('vtNotConfiguredShort');
+  }
+  if (status === 'error') {
+    const slot = getPeerSlot(payload, 'vt');
+    if (slot?.errorKey && t(slot.errorKey) !== slot.errorKey) {
+      return t(slot.errorKey, slot.errorVars);
+    }
+    return t('resultProvStatusError');
+  }
+  if (resolveVtUiField(payload, 'vtNotFound') === true) {
+    return t('resultVtNotFoundShort');
   }
   const totals = engineTotals(resolveVtStats(payload));
   if (totals.sum <= 0) {
-    return '—';
+    return t('resultVtNotFoundShort');
   }
   return `${totals.detected}/${totals.sum}`;
 }
@@ -153,7 +165,18 @@ function abuseChipSummary(payload: ScanResultPayload): string {
   if (pending) {
     return '…';
   }
-  return abuse ? '!' : '—';
+  if (abuse) {
+    const slot = getPeerSlot(payload, 'abuse');
+    const errorKey =
+      (typeof (abuse as { errorKey?: string }).errorKey === 'string'
+        ? (abuse as { errorKey?: string }).errorKey
+        : undefined) || slot?.errorKey;
+    if (errorKey && t(errorKey) !== errorKey) {
+      return t(errorKey, slot?.errorVars || (abuse as { errorVars?: Record<string, string | number> }).errorVars);
+    }
+    return t('resultProvStatusError');
+  }
+  return '—';
 }
 
 function usomChipSummary(payload: ScanResultPayload): string {
@@ -162,7 +185,9 @@ function usomChipSummary(payload: ScanResultPayload): string {
   if (typeof signals?.listed === 'boolean' && status !== 'error') {
     return signals.listed === true ? t('usomListedShort') : t('usomNotListedShort');
   }
-  const usom = resolveUsomDetail(payload) as { ok?: boolean; listed?: boolean } | undefined;
+  const usom = resolveUsomDetail(payload) as
+    | { ok?: boolean; listed?: boolean; errorKey?: string; errorVars?: Record<string, string | number> }
+    | undefined;
   if (!usom) {
     const pending =
       status === 'pending' ||
@@ -171,7 +196,12 @@ function usomChipSummary(payload: ScanResultPayload): string {
     return pending ? '…' : '—';
   }
   if (usom.ok !== true) {
-    return '!';
+    const slot = getPeerSlot(payload, 'usom');
+    const errorKey = usom.errorKey || slot?.errorKey;
+    if (errorKey && t(errorKey) !== errorKey) {
+      return t(errorKey, usom.errorVars || slot?.errorVars);
+    }
+    return t('resultProvStatusError');
   }
   return usom.listed === true ? t('usomListedShort') : t('usomNotListedShort');
 }
@@ -240,7 +270,12 @@ export function ensurePeerCardRenderersRegistered(): void {
       buildBody: buildVtBody,
       displayTitle: () => t('resultVtProvider'),
       dominanceScore: (p) => {
-        if (resolveVtStats(p) || p.vtUnavailable || peerSlotStatus(p, 'vt') === 'error') {
+        if (
+          resolveVtStats(p) ||
+          resolveVtUiField(p, 'vtNotFound') === true ||
+          p.vtUnavailable ||
+          peerSlotStatus(p, 'vt') === 'error'
+        ) {
           return DOMINANCE_VT;
         }
         return null;

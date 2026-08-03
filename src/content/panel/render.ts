@@ -409,6 +409,7 @@ export function renderPanelResult(
   const permalink = sanitizePermalink(
     resolveVtUiField<string>(res, 'permalink') ?? res.permalink ?? '',
   );
+  const vtNotFound = resolveVtUiField(res, 'vtNotFound') === true;
   const totalEngines =
     (Number(s.malicious) || 0) +
     (Number(s.suspicious) || 0) +
@@ -417,22 +418,38 @@ export function renderPanelResult(
     (Number(s.timeout) || 0) +
     (Number(s.failure) || 0);
   const detected = (Number(s.malicious) || 0) + (Number(s.suspicious) || 0);
-  const detectionRatio = totalEngines > 0 ? detected + ' / ' + totalEngines : '—';
+  const detectionRatio = vtNotFound
+    ? ct('resultVtNotFoundShort')
+    : totalEngines > 0
+      ? detected + ' / ' + totalEngines
+      : '—';
   const isPartial = hasAnyPendingPeer(res);
 
   appendResultHero(panel, label, res, detectionRatio, isPartial);
 
-  const metrics = el('div', 'vt-domain-panel-metrics');
-  const mal = el('span', 'vt-domain-panel-chip is-mal', ct('domainBadgeMalShort') + ' ');
-  mal.appendChild(el('strong', undefined, String(s.malicious || 0)));
-  const susp = el('span', 'vt-domain-panel-chip is-susp', ct('domainBadgeSuspShort') + ' ');
-  susp.appendChild(el('strong', undefined, String(s.suspicious || 0)));
-  const und = el('span', 'vt-domain-panel-chip is-und', ct('domainBadgeUndShort') + ' ');
-  und.appendChild(el('strong', undefined, String(s.undetected || 0)));
-  metrics.appendChild(mal);
-  metrics.appendChild(susp);
-  metrics.appendChild(und);
-  panel.appendChild(metrics);
+  if (vtNotFound) {
+    panel.appendChild(
+      el(
+        'div',
+        'vt-domain-panel-status is-note',
+        ct('resultVtNotFound', {
+          kind: String(resolveVtUiField(res, 'vtNotFoundKind') || iocKind || ''),
+        }),
+      ),
+    );
+  } else {
+    const metrics = el('div', 'vt-domain-panel-metrics');
+    const mal = el('span', 'vt-domain-panel-chip is-mal', ct('domainBadgeMalShort') + ' ');
+    mal.appendChild(el('strong', undefined, String(s.malicious || 0)));
+    const susp = el('span', 'vt-domain-panel-chip is-susp', ct('domainBadgeSuspShort') + ' ');
+    susp.appendChild(el('strong', undefined, String(s.suspicious || 0)));
+    const und = el('span', 'vt-domain-panel-chip is-und', ct('domainBadgeUndShort') + ' ');
+    und.appendChild(el('strong', undefined, String(s.undetected || 0)));
+    metrics.appendChild(mal);
+    metrics.appendChild(susp);
+    metrics.appendChild(und);
+    panel.appendChild(metrics);
+  }
 
   const details = resolveVtDetails(res) || [];
   let creationDate = '—';

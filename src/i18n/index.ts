@@ -3,6 +3,11 @@
 import { messages, type LangCode, type MessageKey } from './messages';
 
 export { messages, type LangCode, type MessageKey, type MessageTable } from './messages';
+export {
+  ERROR_MESSAGE_KEYS,
+  isErrorMessageKey,
+  type ErrorMessageKey,
+} from './error-keys';
 
 export type I18nVars = Record<string, string | number>;
 
@@ -55,8 +60,20 @@ export function resolveErrorMessage(
 ): string {
   if (source && typeof source === 'object') {
     if (source.errorKey) {
-      const msg = t(source.errorKey, source.errorVars);
+      const msg = t(source.errorKey, source.errorVars ?? {});
       if (msg && msg !== source.errorKey) {
+        // errorVars eksikse {status}/{detail} sızmasın — ham error veya temiz metin
+        if (/\{[a-zA-Z_]+\}/.test(msg)) {
+          if (source.error && String(source.error).trim()) {
+            return String(source.error);
+          }
+          return msg
+            .replace(/\{[a-zA-Z_]+\}/g, '')
+            .replace(/\(\s*\)/g, '')
+            .replace(/\s{2,}/g, ' ')
+            .replace(/\s+:/g, ':')
+            .trim() || t('errorScanFailed');
+        }
         return msg;
       }
     }

@@ -3,7 +3,7 @@
 import { t } from '@/i18n';
 import { catalogEntriesForResultCards } from '@/shared/integrations/catalog';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
-import { resolveVtUiField } from '@/shared/scan/peer-slot-read';
+import { resolveUsomDetail, resolveVtUiField } from '@/shared/scan/peer-slot-read';
 import { clearElement } from '@/ui/popup/helpers';
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
@@ -14,15 +14,32 @@ import { normalizeUiThreatLevel, threatLabelFromLevel } from './render-context-s
 
 let lastRailSignature = '';
 
-function statusTone(status: string | undefined, pending: boolean): 'ok' | 'error' | 'pending' {
+function peerHasNoMatch(payload: ScanResultPayload, id: string): boolean {
+  if (id === 'vt') {
+    return resolveVtUiField(payload, 'vtNotFound') === true;
+  }
+  if (id === 'usom') {
+    const usom = resolveUsomDetail(payload) as { ok?: boolean; listed?: boolean } | undefined;
+    return usom?.ok === true && usom.listed !== true;
+  }
+  return false;
+}
+
+function statusTone(
+  status: string | undefined,
+  pending: boolean,
+  noMatch: boolean,
+): 'ok' | 'error' | 'pending' | 'empty' {
   if (status === 'error') return 'error';
   if (status === 'pending' || pending) return 'pending';
+  if (noMatch) return 'empty';
   return 'ok';
 }
 
-function statusLabel(tone: 'ok' | 'error' | 'pending'): string {
+function statusLabel(tone: 'ok' | 'error' | 'pending' | 'empty'): string {
   if (tone === 'error') return t('resultProvStatusError');
   if (tone === 'pending') return t('resultProvStatusPending');
+  if (tone === 'empty') return t('resultProvStatusEmpty');
   return t('resultProvStatusOk');
 }
 
@@ -44,7 +61,7 @@ function railChipSignature(
     }
     const status = peerSlotStatus(payload, r.id);
     const pending = isPeerPending(payload, r.id) && status !== 'disabled';
-    const tone = statusTone(status, pending);
+    const tone = statusTone(status, pending, peerHasNoMatch(payload, r.id));
     const level = normalizeUiThreatLevel(r.chipLevel?.(payload));
     const summary = r.chipSummary(payload);
     parts.push(`${r.id}:${tone}:${level}:${summary}`);
@@ -87,7 +104,7 @@ export function renderProvenanceRail(payload: ScanResultPayload): void {
   for (const r of renderers) {
     const status = peerSlotStatus(payload, r.id);
     const pending = isPeerPending(payload, r.id) && status !== 'disabled';
-    const tone = statusTone(status, pending);
+    const tone = statusTone(status, pending, peerHasNoMatch(payload, r.id));
     const level = normalizeUiThreatLevel(r.chipLevel?.(payload));
     const summary = r.chipSummary(payload);
 

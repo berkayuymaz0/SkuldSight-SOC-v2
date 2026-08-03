@@ -107,6 +107,15 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
   if (status === 'error') {
     return { status: 'error', error: 'vt_error' };
   }
+  if (resolveVtUiField(payload, 'vtNotFound') === true) {
+    return {
+      status: 'ok',
+      data: {
+        notFound: true,
+        kind: String(resolveVtUiField(payload, 'vtNotFoundKind') || payload.iocKind || ''),
+      },
+    };
+  }
   const s = resolveVtStats(payload) || payload.stats || {};
   const mal = Number(s.malicious) || 0;
   const susp = Number(s.suspicious) || 0;
@@ -241,6 +250,10 @@ function renderSection(
   const kind = String(payload.iocKind || '');
 
   if (sectionId === 'vt.detections') {
+    if (d.notFound) {
+      lines.push(t('resultVtNotFound', { kind: String(d.kind || payload.iocKind || '') }));
+      return lines;
+    }
     if (Number(d.sum) > 0 || Number(d.mal) > 0 || Number(d.susp) > 0) {
       lines.push(
         t('summaryVtDetections', {

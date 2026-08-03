@@ -7,6 +7,7 @@ export {
   searchUsomAddresses,
   lookupUsomForIoc,
   usomThreatFromCriticality,
+  classifyUsomHttpError,
 } from './lookup';
 export type {
   UsomAddress,

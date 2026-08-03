@@ -1,6 +1,7 @@
 // Entegrasyon-nötr tarama sonucu ve peer lookup çıktıları.
 
 import type { IntegrationLookupResult } from '@/core/integrations';
+import { peerData } from '@/core/integrations';
 
 export type { IntegrationLookupResult, IntegrationLookupStatus } from '@/core/integrations';
 export type { PeerLookupData, PeerSignals } from '@/core/integrations';
@@ -21,32 +22,74 @@ export interface ScanResult {
   errorVars?: Record<string, string | number>;
 }
 
+/** VT corpus miss (404 / errorVtNotFound) → ok boş sonuç; merge savunması. */
+function coerceNotFoundLookup(row: IntegrationLookupResult): IntegrationLookupResult {
+  if (row.status !== 'error' || row.integrationId !== 'vt') {
+    return row;
+  }
+  const kind = String(row.errorVars?.kind || '').trim();
+  const msg = String(row.error || '').toLowerCase();
+  const isNotFound =
+    row.errorKey === 'errorVtNotFound' ||
+    msg.includes('not found') ||
+    msg.includes('notfounderror') ||
+    /status code 404\b/.test(msg) ||
+    /\b404\b/.test(msg);
+  if (!isNotFound) {
+    return row;
+  }
+  return {
+    integrationId: 'vt',
+    status: 'ok',
+    data: peerData({
+      vtNotFound: true,
+      ...(kind ? { vtNotFoundKind: kind } : {}),
+    }),
+  };
+}
+
 /** Partial success: herhangi bir peer status===ok ise tarama başarılı sayılır. */
 export function mergeIntegrationLookups(
   ioc: string,
   iocKind: string,
   lookups: IntegrationLookupResult[],
 ): ScanResult {
+  const normalized = lookups.map(coerceNotFoundLookup);
   const byIntegration: Record<string, IntegrationLookupResult> = {};
-  for (const row of lookups) {
+  for (const row of normalized) {
     byIntegration[row.integrationId] = row;
   }
-  const anyOk = lookups.some((r) => r.status === 'ok');
+  const anyOk = normalized.some((r) => r.status === 'ok');
   const allDisabledOrSkipped =
-    lookups.length > 0 &&
-    lookups.every((r) => r.status === 'disabled' || r.status === 'skipped');
-  return {
+    normalized.length > 0 &&
+    normalized.every((r) => r.status === 'disabled' || r.status === 'skipped');
+  const base = {
     ok: anyOk,
     ioc,
     iocKind,
     ts: Date.now(),
     byIntegration,
-    ...(anyOk || allDisabledOrSkipped
-      ? {}
-      : {
-          errorKey: 'errorNoProvider',
-          error: 'No integration returned a result.',
-        }),
+  };
+  if (anyOk) {
+    return base;
+  }
+  // Anahtar yok / peer kapalı → errorNoProvider (API hatası değil).
+  if (allDisabledOrSkipped || normalized.length === 0) {
+    return {
+      ...base,
+      errorKey: 'errorNoProvider',
+      error: 'No integration returned a result.',
+    };
+  }
+  // En az bir peer gerçekten hata verdi → o hatayı yüzeyle (timeout/401/429 vs.).
+  const primary =
+    normalized.find((r) => r.status === 'error' && r.errorKey) ||
+    normalized.find((r) => r.status === 'error');
+  return {
+    ...base,
+    errorKey: primary?.errorKey ?? 'errorScanFailed',
+    error: primary?.error ?? 'No integration returned a result.',
+    ...(primary?.errorVars ? { errorVars: primary.errorVars } : {}),
   };
 }
 

@@ -149,7 +149,7 @@ function runInlineScan(mark: IocMark): void {
       positionPanelNearMark(mark);
     }
 
-    function finalizePartialAsTerminal(): void {
+    function finalizePartialAsTerminal(errorKey?: string): void {
       if (handled || isStale()) {
         if (!handled && isPanelDismissedForCurrentScan()) {
           finishPort();
@@ -164,9 +164,16 @@ function runInlineScan(mark: IocMark): void {
       }
       const last = cs.panelLastScanResult;
       if (last && hasAnyPendingPeer(last)) {
-        applyPanelResult(finalizePendingScanPayload(last) as ContentScanResult, 'final', {
-          cache: false,
-        });
+        applyPanelResult(
+          finalizePendingScanPayload(
+            last,
+            errorKey ? { errorKey } : undefined,
+          ) as ContentScanResult,
+          'final',
+          {
+            cache: false,
+          },
+        );
       }
       // Mirror popup soft-timeout: abort SW so Phase B does not keep running.
       sessionHandle?.finish();
@@ -177,7 +184,7 @@ function runInlineScan(mark: IocMark): void {
       phaseBTimeoutMs: PHASE_B_TIMEOUT_MS,
       onPhaseBTimeout: () => {
         // Final gelmezse partial'ı terminalize et — stuck pending önle
-        finalizePartialAsTerminal();
+        finalizePartialAsTerminal('errorPeerTimeout');
       },
       onInvalidMessage: () => {
         if (handled || isStale()) {
@@ -191,7 +198,7 @@ function runInlineScan(mark: IocMark): void {
         }
         // Zod parse fail — treat like an interrupted stream so panel does not stick loading.
         if (awaitingFinal && cs.panelLastScanResult) {
-          finalizePartialAsTerminal();
+          finalizePartialAsTerminal('errorNoResponse');
           return;
         }
         finishWithError(ct('errorNoResponse'));
@@ -207,7 +214,7 @@ function runInlineScan(mark: IocMark): void {
           return;
         }
         if (awaitingFinal && cs.panelLastScanResult) {
-          finalizePartialAsTerminal();
+          finalizePartialAsTerminal('errorPortDisconnected');
           return;
         }
         // Align with popup: unexpected disconnect is extension/port failure, not scan timeout.

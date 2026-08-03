@@ -6,6 +6,7 @@ import {
   lookupUsomForIoc,
   normalizeUsomAddress,
   usomAddressMatchesIoc,
+  classifyUsomHttpError,
 } from './lookup';
 import { integrationRequest } from '@/services/http-client';
 
@@ -16,6 +17,15 @@ vi.mock('@/shared/scan/timeouts', () => ({
 vi.mock('@/services/http-client', () => ({
   integrationRequest: vi.fn(),
 }));
+
+describe('classifyUsomHttpError', () => {
+  it('maps auth and rate-limit statuses', () => {
+    expect(classifyUsomHttpError(401)).toBe('errorUsomUnauthorized');
+    expect(classifyUsomHttpError(403)).toBe('errorUsomUnauthorized');
+    expect(classifyUsomHttpError(429)).toBe('errorUsomRateLimit');
+    expect(classifyUsomHttpError(500)).toBe('errorUsomGeneric');
+  });
+});
 
 describe('normalizeUsomAddress', () => {
   it('returns null when url is missing', () => {

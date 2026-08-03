@@ -19,6 +19,7 @@ export const scanPortResultBodySchema = z
     persistError: z.boolean().optional(),
     error: z.string().optional(),
     errorKey: z.string().optional(),
+    errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   })
   .passthrough();
 
@@ -46,6 +47,7 @@ export const batchLineMessageSchema = z
     ok: z.boolean().optional(),
     error: z.string().optional(),
     errorKey: z.string().optional(),
+    errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
   })
   .passthrough();
 
@@ -57,6 +59,7 @@ export const batchErrorMessageSchema = z.object({
   type: z.literal('BATCH_ERROR'),
   error: z.string().optional(),
   errorKey: z.string().optional(),
+  errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
 });
 
 export type BatchLineMessage = z.infer<typeof batchLineMessageSchema>;

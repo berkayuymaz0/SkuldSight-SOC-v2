@@ -268,15 +268,64 @@ export function toVtPeerResult(
   };
 }
 
-function toVtErrorResult(e: unknown): IntegrationLookupResult {
-  const err = e as Error & { errorKey?: string; errorVars?: Record<string, string> };
+/** VT HTTP 404 / NotFoundError = corpus'ta yok — başarılı boş sonuç (USOM listed:false ile aynı semantik). */
+function toVtNotFoundResult(
+  e: {
+    iocKind?: string;
+    errorVars?: Record<string, string | number>;
+  },
+  fallbackKind = '',
+): IntegrationLookupResult {
+  const kind = String(e.iocKind || e.errorVars?.kind || fallbackKind || '').trim();
+  return {
+    integrationId: 'vt',
+    status: 'ok',
+    data: peerData({
+      vtNotFound: true,
+      ...(kind ? { vtNotFoundKind: kind } : {}),
+    }),
+  };
+}
+
+function isVtNotFoundError(e: unknown): e is VtApiError {
+  if (!e || typeof e !== 'object') {
+    return false;
+  }
+  const err = e as VtApiError & { vtCode?: string; response?: { status?: number } };
+  const status = Number(err.vtStatus ?? err.response?.status) || 0;
+  if (status === 404) {
+    return true;
+  }
+  if (err.errorKey === 'errorVtNotFound') {
+    return true;
+  }
+  const code = String(err.vtCode || '').toLowerCase();
+  if (code === 'notfounderror' || code === 'not_found') {
+    return true;
+  }
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    msg.includes('not found') ||
+    msg.includes('notfounderror') ||
+    /status code 404\b/.test(msg) ||
+    /\b404\b/.test(msg)
+  );
+}
+
+function toVtErrorResult(e: unknown, fallbackKind = ''): IntegrationLookupResult {
+  if (isVtNotFoundError(e)) {
+    return toVtNotFoundResult(e, fallbackKind);
+  }
+  const err = e as VtApiError;
   const mapped = toLookupError(e, 'VT lookup failed');
+  const status = err.vtStatus != null && Number.isFinite(Number(err.vtStatus)) ? String(err.vtStatus) : '';
+  const detail = mapped.error.slice(0, 200);
   return {
     integrationId: 'vt',
     status: 'error',
     error: mapped.error,
-    errorKey: mapped.errorKey ?? err.errorKey,
-    errorVars: mapped.errorVars ?? err.errorVars,
+    errorKey: mapped.errorKey ?? err.errorKey ?? 'errorVtGeneric',
+    errorVars: mapped.errorVars ?? err.errorVars ?? { status: status || '?', detail },
   };
 }
 
@@ -311,6 +360,6 @@ export async function lookupVt(ctx: LookupContext): Promise<IntegrationLookupRes
     if (ctx.signal?.aborted) {
       throw e;
     }
-    return toVtErrorResult(e);
+    return toVtErrorResult(e, ctx.detected.kind);
   }
 }

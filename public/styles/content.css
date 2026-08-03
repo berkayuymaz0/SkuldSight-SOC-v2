@@ -236,6 +236,10 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   color: var(--vt-panel-error);
 }
 
+.vt-domain-panel-status.is-note {
+  color: var(--vt-muted);
+}
+
 .vt-panel-progress {
   margin-top: 6px;
   height: 3px;

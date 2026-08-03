@@ -69,4 +69,52 @@ describe('lookupVt private IP guard', () => {
     expect(vtFetch).toHaveBeenCalledTimes(1);
     expect(vi.mocked(vtFetch).mock.calls[0]?.[0]).toContain('8.8.8.8');
   });
+
+  it('treats VT HTTP 404 as ok empty (not API error)', async () => {
+    const err = Object.assign(new Error('NotFoundError'), {
+      vtStatus: 404,
+      errorKey: 'errorVtNotFound',
+      errorVars: { kind: 'file' },
+      iocKind: 'file',
+    });
+    vi.mocked(vtFetch).mockRejectedValue(err);
+
+    const ctx: LookupContext = {
+      detected: {
+        kind: 'file',
+        value: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      },
+    };
+
+    const result = await lookupVt(ctx);
+
+    expect(result).toMatchObject({
+      integrationId: 'vt',
+      status: 'ok',
+    });
+    expect(result.errorKey).toBeUndefined();
+    expect(result.data).toMatchObject({
+      detail: { vtNotFound: true, vtNotFoundKind: 'file' },
+    });
+  });
+
+  it('treats ky HTTPError-style 404 message as ok empty', async () => {
+    const err = Object.assign(new Error('Request failed with status code 404: GET https://www.virustotal.com/api/v3/files/abc'), {
+      name: 'HTTPError',
+    });
+    vi.mocked(vtFetch).mockRejectedValue(err);
+
+    const result = await lookupVt({
+      detected: {
+        kind: 'file',
+        value: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      },
+    });
+
+    expect(result.status).toBe('ok');
+    expect(result.errorKey).toBeUndefined();
+    expect(result.data).toMatchObject({
+      detail: { vtNotFound: true, vtNotFoundKind: 'file' },
+    });
+  });
 });

@@ -26,6 +26,18 @@ function usomHttpTimeoutMs(): number {
   return Math.min(12_000, PEER_LOOKUP_TIMEOUT_MS);
 }
 
+/** USOM HTTP durum → i18n errorKey. */
+export function classifyUsomHttpError(status: unknown): string {
+  const st = Number(status) || 0;
+  if (st === 401 || st === 403) {
+    return 'errorUsomUnauthorized';
+  }
+  if (st === 429) {
+    return 'errorUsomRateLimit';
+  }
+  return 'errorUsomGeneric';
+}
+
 export type UsomAddressType = 'domain' | 'url' | 'ip' | 'ip6' | 'ip6net';
 
 export interface UsomAddress {
@@ -208,7 +220,7 @@ export async function searchUsomAddresses(
   url.searchParams.set('per-page', String(USOM_ADDRESS_MAX_RESULTS));
 
   try {
-    const { ok, text } = await integrationRequest({
+    const { ok, status, text } = await integrationRequest({
       id: 'usom',
       url: url.toString(),
       method: 'GET',
@@ -223,8 +235,8 @@ export async function searchUsomAddresses(
         totalCount: 0,
         page: 0,
         pageCount: 0,
-        error: 'HTTP error',
-        errorKey: 'errorUsomGeneric',
+        error: `HTTP ${status}`,
+        errorKey: classifyUsomHttpError(status),
       };
     }
     let json: {

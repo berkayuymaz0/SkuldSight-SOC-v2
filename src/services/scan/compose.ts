@@ -182,5 +182,6 @@ export function composePresentation(
     byIntegration: result.byIntegration,
     error: result.error,
     errorKey: result.errorKey,
+    ...(result.errorVars ? { errorVars: result.errorVars } : {}),
   };
 }

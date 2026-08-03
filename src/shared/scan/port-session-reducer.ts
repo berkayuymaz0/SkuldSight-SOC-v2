@@ -2,6 +2,7 @@
 
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
+import { isNoMatchScanFailure, promoteNoMatchScanResult } from '@/shared/scan/no-match';
 
 export type ScanPortWirePhase = 'partial' | 'sync' | 'final';
 
@@ -116,6 +117,14 @@ export function decideSingleScanPortMessage(
         phase: 'partial',
         armPhaseB: true,
         clearOverallTimeout: true,
+      };
+    }
+    // VT corpus miss vb. — "Scan failed" yerine sonuç paneli (eşleşme yok).
+    if (isNoMatchScanFailure(result)) {
+      return {
+        kind: 'apply_finish',
+        result: promoteNoMatchScanResult(result),
+        phase: phase === 'final' ? 'final' : 'partial',
       };
     }
     return { kind: 'error_finish', result };

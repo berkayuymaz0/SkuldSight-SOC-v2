@@ -84,6 +84,11 @@
   background: var(--prov-error);
 }
 
+.result-prov-chip.is-empty .result-prov-dot {
+  background: var(--muted);
+  opacity: 0.75;
+}
+
 .result-prov-chip.is-pending .result-prov-dot {
   background: var(--prov-pending);
   animation: prov-pulse 1.1s ease-in-out infinite;
@@ -609,9 +614,21 @@
 
 .result-threat-empty {
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
   font-size: 0.7rem;
   color: var(--muted);
   line-height: 1.4;
+}
+
+.result-threat-empty-title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.result-threat-empty-hint {
+  color: var(--muted);
 }
 
 .result-abuse-inner {

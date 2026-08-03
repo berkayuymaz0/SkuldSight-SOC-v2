@@ -306,14 +306,22 @@ export async function runPeerLookupsStreaming(
     }
   }
 
-  let accumulated = mergeIntegrationLookups(
-    resolved.value,
-    resolved.kind,
-    initialLookups,
-  );
+  // Pending peer'lar bitmeden errorNoProvider basma — yalnız disabled damgalarıyla nötr kabuk.
+  const initialById: Record<string, IntegrationLookupResult> = {};
+  for (const row of initialLookups) {
+    initialById[row.integrationId] = row;
+  }
+  let accumulated: ScanResult = {
+    ok: true,
+    ioc: resolved.value,
+    iocKind: resolved.kind,
+    ts: Date.now(),
+    byIntegration: initialById,
+  };
 
   if (plugins.length === 0) {
-    return accumulated;
+    // Hiç çalışacak peer yok → terminal provider hatası
+    return mergeIntegrationLookups(resolved.value, resolved.kind, initialLookups);
   }
 
   const pending = new Set(plugins.map((p) => p.id));

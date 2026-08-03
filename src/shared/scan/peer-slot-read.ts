@@ -262,7 +262,9 @@ export function peerHasRenderableData(payload: PeerReadPayload, id: string): boo
     const status = peerSlotStatus(payload, 'vt');
     return !!(
       resolveVtStats(payload) ||
+      resolveVtUiField(payload, 'vtNotFound') === true ||
       payload?.vtUnavailable ||
+      status === 'ok' ||
       status === 'error' ||
       status === 'pending'
     );

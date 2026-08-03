@@ -124,6 +124,12 @@ export interface KyFetchRetryResult {
   text: string;
 }
 
+/** Shared ky instance without built-in retry (handled explicitly in kyFetchWithRetry). */
+export const httpClient = ky.create({
+  retry: 0,
+  throwHttpErrors: false,
+});
+
 // ky ile HTTP isteği atar; geçici hatalarda yapılandırılmış retry politikası uygular.
 export async function kyFetchWithRetry(
   url: string | URL,
@@ -140,7 +146,8 @@ export async function kyFetchWithRetry(
       err.name = 'AbortError';
       throw err;
     }
-    const response = await ky(url, options);
+    // httpClient: throwHttpErrors=false — 404/4xx response olarak döner (VT not-found vb.).
+    const response = await httpClient(url, options);
     const text = await response.text();
     last = { response, text };
 
@@ -162,12 +169,6 @@ export async function kyFetchWithRetry(
 
   return last!;
 }
-
-/** Shared ky instance without built-in retry (handled explicitly above). */
-export const httpClient = ky.create({
-  retry: 0,
-  throwHttpErrors: false,
-});
 
 // Belirtilen entegrasyon için retry yapılandırmasını döndürür.
 export function getRetryConfigForIntegration(id: IntegrationId): RetryConfig {

@@ -133,13 +133,14 @@ function toRunResult(
   const suppressNoProvider =
     pendingPeers.length > 0 && scanResult.errorKey === 'errorNoProvider';
   const presentationSource = suppressNoProvider
-    ? { ...scanResult, ok: true, error: undefined, errorKey: undefined }
+    ? { ...scanResult, ok: true, error: undefined, errorKey: undefined, errorVars: undefined }
     : scanResult;
   const presentation = composePresentation(presentationSource, {
     pendingPeerIds: pendingPeers,
   });
   const wireError = suppressNoProvider ? undefined : scanResult.error;
   const wireErrorKey = suppressNoProvider ? undefined : scanResult.errorKey;
+  const wireErrorVars = suppressNoProvider ? undefined : scanResult.errorVars;
   const wireOk = suppressNoProvider ? true : scanResult.ok;
   const wireBase: ScanPayload = isLegacyFlatBridgeEnabled()
     ? { ...presentation.legacy }
@@ -152,6 +153,7 @@ function toRunResult(
           : {}),
         ...(wireError ? { error: wireError } : {}),
         ...(wireErrorKey ? { errorKey: wireErrorKey } : {}),
+        ...(wireErrorVars ? { errorVars: wireErrorVars } : {}),
       };
   return {
     ...wireBase,

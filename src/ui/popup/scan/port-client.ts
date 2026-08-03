@@ -459,7 +459,7 @@ export function runSingleScan(line: string, session: number): void {
       sessionHandle?.finish();
     }
 
-    function finalizePartialAsTerminal(): void {
+    function finalizePartialAsTerminal(errorKey?: string): void {
       awaitingFinal = false;
       if (popupState.singleScanPort === sessionHandle?.port) {
         clearSingleScanPort();
@@ -469,7 +469,12 @@ export function runSingleScan(line: string, session: number): void {
       void updateQueueBadge();
       const last = popupState.lastResultPayload;
       if (last && hasAnyPendingPeer(last)) {
-        renderResult(finalizePendingScanPayload(last) as ScanResultPayload);
+        renderResult(
+          finalizePendingScanPayload(
+            last,
+            errorKey ? { errorKey } : undefined,
+          ) as ScanResultPayload,
+        );
       }
     }
 
@@ -477,7 +482,7 @@ export function runSingleScan(line: string, session: number): void {
       isStale: () => session !== popupState.scanSessionId || didTimeout,
       onPhaseBTimeout: () => {
         // Final gelmezse partial'ı terminalize et — stuck pending spinner önle
-        finalizePartialAsTerminal();
+        finalizePartialAsTerminal('errorPeerTimeout');
       },
       onInvalidMessage: () => {
         if (didTimeout || session !== popupState.scanSessionId) {
@@ -488,7 +493,7 @@ export function runSingleScan(line: string, session: number): void {
         }
         // Zod parse fail — treat like an interrupted stream so UI does not stick loading.
         if (awaitingFinal || sawOkResult) {
-          finalizePartialAsTerminal();
+          finalizePartialAsTerminal('errorNoResponse');
           return;
         }
         clearSingleScanTimer(session);
@@ -506,7 +511,7 @@ export function runSingleScan(line: string, session: number): void {
         }
         // Phase B disconnect → onPhaseBTimeout path; burada yalnız pre-partial kopuş
         if (awaitingFinal || sawOkResult) {
-          finalizePartialAsTerminal();
+          finalizePartialAsTerminal('errorPortDisconnected');
           return;
         }
         clearSingleScanTimer(session);

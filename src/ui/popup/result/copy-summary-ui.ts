@@ -2,6 +2,7 @@
 
 import { t } from '@/i18n';
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import { isNoMatchScanFailure, promoteNoMatchScanResult } from '@/shared/scan/no-match';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 import { PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
 import { storageRemove } from '@/shared/storage-gateway';
@@ -122,6 +123,10 @@ export function showPendingContextScan(row: { ioc?: string; payload?: ScanResult
   const payload = row.payload;
   if (payload.ok) {
     renderResult(payload);
+    return;
+  }
+  if (isNoMatchScanFailure(payload)) {
+    renderResult(promoteNoMatchScanResult(payload));
     return;
   }
   dismissScanResultView();

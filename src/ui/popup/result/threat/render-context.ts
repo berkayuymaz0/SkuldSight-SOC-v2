@@ -72,6 +72,8 @@ function updateHybridVerdict(payload: ScanResultPayload): void {
       );
     } else if (vtPending) {
       setProviderPill(dom.resultVtPill, '…', 'neutral');
+    } else if (resolveVtUiField(payload, 'vtNotFound') === true) {
+      setProviderPill(dom.resultVtPill, t('resultVtNotFoundShort'), 'neutral');
     } else {
       const vtLevel = normalizeUiThreatLevel(
         resolveVtUiField<string>(payload, 'threatLevelVt') ||
@@ -119,8 +121,14 @@ function renderAnalysisFreshness(payload: ScanResultPayload): void {
   dom.resultVtFreshness.title = t('analysisFreshnessStale');
 }
 
-/** VT hata metnini errorKey ile çözer; yoksa jenerik "stats yok" metnine düşer. */
-function vtErrorMessage(payload: ScanResultPayload): string {
+/** VT boş/hata özeti — not-found bilgi, errorKey, yoksa jenerik stats yok. */
+function vtEmptyOrErrorMessage(payload: ScanResultPayload): string {
+  if (resolveVtUiField(payload, 'vtNotFound') === true) {
+    const kind =
+      resolveVtUiField<string>(payload, 'vtNotFoundKind') ||
+      String(payload.iocKind || '').trim();
+    return t('resultVtNotFound', { kind });
+  }
   const slot = getPeerSlot(payload, 'vt');
   const errorKey = slot?.errorKey;
   if (errorKey && t(errorKey) !== errorKey) {
@@ -156,7 +164,7 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   }
   const vtStatus = peerSlotStatus(payload, 'vt');
   if (vtStatus === 'error' || vtStatus === 'disabled') {
-    dom.resultVtInlineSummary.textContent = vtErrorMessage(payload);
+    dom.resultVtInlineSummary.textContent = vtEmptyOrErrorMessage(payload);
     return;
   }
   const pending =
@@ -169,7 +177,11 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   }
   const totals = engineTotals(resolveVtStats(payload));
   if (totals.sum <= 0) {
-    dom.resultVtInlineSummary.textContent = vtErrorMessage(payload);
+    if (resolveVtUiField(payload, 'vtNotFound') === true) {
+      dom.resultVtInlineSummary.textContent = t('resultVtNotFoundShort');
+    } else {
+      dom.resultVtInlineSummary.textContent = vtEmptyOrErrorMessage(payload);
+    }
     return;
   }
   const vtLevel =
@@ -196,6 +208,17 @@ function renderResultChart(
     clearElement(dom.resultChartRatio);
     if (dom.resultVtEmpty) {
       dom.resultVtEmpty.hidden = false;
+      clearElement(dom.resultVtEmpty);
+      const title = document.createElement('span');
+      title.className = 'result-threat-empty-title';
+      title.textContent = vtEmptyOrErrorMessage(payload);
+      dom.resultVtEmpty.appendChild(title);
+      if (resolveVtUiField(payload, 'vtNotFound') === true) {
+        const hint = document.createElement('span');
+        hint.className = 'result-threat-empty-hint';
+        hint.textContent = t('resultVtNotFoundHint');
+        dom.resultVtEmpty.appendChild(hint);
+      }
     }
     renderAnalysisFreshness(payload);
     updateVtInlineSummary(payload);

@@ -34,11 +34,11 @@ describe('mergeIntegrationLookups', () => {
 
   it('is not ok when all peers error', () => {
     const result = mergeIntegrationLookups('1.2.3.4', 'ip', [
-      { integrationId: 'vt', status: 'error', error: 'fail' },
+      { integrationId: 'vt', status: 'error', error: 'fail', errorKey: 'errorVtRateLimit' },
       { integrationId: 'abuse', status: 'error', error: 'fail' },
     ]);
     expect(result.ok).toBe(false);
-    expect(result.errorKey).toBe('errorNoProvider');
+    expect(result.errorKey).toBe('errorVtRateLimit');
   });
 
   it('empty lookups → errorNoProvider', () => {
@@ -47,13 +47,42 @@ describe('mergeIntegrationLookups', () => {
     expect(result.errorKey).toBe('errorNoProvider');
   });
 
-  it('all disabled/skipped → ok false without errorKey', () => {
+  it('all disabled/skipped → ok false with errorNoProvider', () => {
     const result = mergeIntegrationLookups('1.2.3.4', 'ip', [
       { integrationId: 'vt', status: 'disabled' },
       { integrationId: 'abuse', status: 'skipped' },
     ]);
     expect(result.ok).toBe(false);
+    expect(result.errorKey).toBe('errorNoProvider');
+  });
+
+  it('surfaces peer errorKey when mixed with disabled (not errorNoProvider)', () => {
+    const result = mergeIntegrationLookups('example.com', 'domain', [
+      { integrationId: 'vt', status: 'error', error: 'boom', errorKey: 'errorVtUnauthorized' },
+      { integrationId: 'usom', status: 'disabled' },
+    ]);
+    expect(result.ok).toBe(false);
+    expect(result.errorKey).toBe('errorVtUnauthorized');
+  });
+
+  it('coerces VT errorVtNotFound into ok empty (no errorNoProvider)', () => {
+    const result = mergeIntegrationLookups('deadbeef', 'file', [
+      {
+        integrationId: 'vt',
+        status: 'error',
+        error: 'Not found',
+        errorKey: 'errorVtNotFound',
+        errorVars: { kind: 'file' },
+      },
+      { integrationId: 'abuse', status: 'skipped' },
+      { integrationId: 'usom', status: 'skipped' },
+    ]);
+    expect(result.ok).toBe(true);
     expect(result.errorKey).toBeUndefined();
+    expect(result.byIntegration.vt).toMatchObject({
+      status: 'ok',
+      data: { detail: { vtNotFound: true, vtNotFoundKind: 'file' } },
+    });
   });
 });
 
