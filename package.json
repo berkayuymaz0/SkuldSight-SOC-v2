@@ -20,6 +20,10 @@
     "fitness:layer-imports": "node scripts/fitness-layer-imports.mjs",
     "fitness:catalog-drift": "vitest run src/services/integrations/registry.drift.test.ts",
     "fitness": "npm run fitness:chrome-core && npm run fitness:layer-imports && npm run fitness:ui-flat-peers && npm run fitness:catalog-drift",
+    "store:probe": "node store-assets/probe.mjs",
+    "store:capture": "node store-assets/capture.mjs",
+    "store:compose": "node store-assets/compose.mjs",
+    "store:assets": "npm run build && npm run store:capture && npm run store:compose",
     "postinstall": "wxt prepare"
   },
   "dependencies": {
@@ -52,6 +56,8 @@
     "eslint": "^10.7.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "happy-dom": "^20.10.6",
+    "playwright-core": "^1.62.1",
+    "pngjs": "^7.0.0",
     "stylelint": "^17.13.0",
     "stylelint-config-standard": "^40.0.0",
     "tailwindcss": "^4.3.3",

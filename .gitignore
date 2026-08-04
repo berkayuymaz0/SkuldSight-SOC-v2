@@ -5,3 +5,5 @@ dist/
 coverage/
 *.zip
 .DS_Store
+store-assets/.cache/
+store-assets/raw/

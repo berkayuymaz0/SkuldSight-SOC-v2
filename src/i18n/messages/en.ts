@@ -584,7 +584,7 @@ export const en = {
     optDashColVerdict: "Verdict",
     optDashColSource: "Source",
     optDashColDuration: "Duration",
-    optDashDurationMs: "%{n} ms",
+    optDashDurationMs: "{n} ms",
     optDashSourcePopup: "Popup",
     optDashSourceSidepanel: "Side panel",
     optDashSourceContent: "Page",

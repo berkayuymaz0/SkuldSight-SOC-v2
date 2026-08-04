@@ -1,0 +1,133 @@
+<!doctype html>
+<!--
+  Served over an intercepted https:// URL during capture so the content script (matches
+  https://*/*) injects normally. Indicators are wrapped in [data-ioc] spans purely so the
+  capture script can compute hover coordinates; detection itself works on the text nodes.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>SOC-4821 · Suspicious outbound traffic from build agent</title>
+    <style>
+      :root {
+        --ink: #1f2937;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --chrome: #f8fafc;
+        --accent: #2563eb;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font: 15px/1.65 -apple-system, "Segoe UI", system-ui, sans-serif;
+        color: var(--ink);
+        background: #fff;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+        background: var(--chrome);
+        padding: 14px 40px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .logo {
+        width: 26px; height: 26px; border-radius: 7px;
+        background: linear-gradient(145deg, #334155, #0f172a);
+        display: grid; place-items: center;
+        color: #e2e8f0; font-size: 12px; font-weight: 700; letter-spacing: .5px;
+      }
+      .product { font-weight: 650; letter-spacing: -.01em; }
+      .crumbs { color: var(--muted); font-size: 13px; }
+      main { max-width: 980px; margin: 0 auto; padding: 22px 40px 60px; }
+      .sev {
+        display: inline-block; padding: 3px 10px; border-radius: 999px;
+        background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;
+        font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em;
+      }
+      h1 { font-size: 26px; line-height: 1.25; margin: 10px 0 6px; letter-spacing: -.02em; }
+      .byline { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+      .grid {
+        display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px;
+        background: var(--line); border: 1px solid var(--line); border-radius: 10px;
+        overflow: hidden; margin: 4px 0 26px;
+      }
+      .cell { background: #fff; padding: 12px 14px; }
+      .cell dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+      .cell dd { margin: 0; font-weight: 600; font-size: 14px; }
+      h2 { font-size: 15px; margin: 28px 0 10px; letter-spacing: -.01em; }
+      p { margin: 0 0 14px; }
+      code, .log {
+        font-family: "SF Mono", "Fira Code", Consolas, monospace;
+      }
+      .log {
+        background: #0f172a; color: #cbd5e1; border-radius: 10px;
+        padding: 16px 18px; font-size: 12.5px; line-height: 1.85;
+        white-space: pre-wrap; overflow-x: auto;
+      }
+      .log .lvl { color: #fbbf24; }
+      .log .ts { color: #64748b; }
+      table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+      th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+      th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+      td:first-child { font-family: "SF Mono", "Fira Code", Consolas, monospace; }
+      .tag { font-size: 12px; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="logo">IR</div>
+      <span class="product">Incident Response</span>
+      <span class="crumbs">/ Queue / Network / SOC-4821</span>
+    </header>
+
+    <main>
+      <span class="sev">High severity</span>
+      <h1>Suspicious outbound traffic from build agent <code>ci-runner-07</code></h1>
+      <p class="byline">Opened 3 hours ago by Detection Engineering · Assigned to Tier 2 · SLA 4h</p>
+
+      <h2>Summary</h2>
+      <p>
+        The build agent began beaconing to <span data-ioc="ip-malicious">192.175.48.17</span> shortly
+        after a dependency refresh. Name resolution for
+        <span data-ioc="domain-malicious">cdn-update-check.example.com</span> preceded every
+        connection, and one worker was redirected to
+        <span data-ioc="url-suspicious">https://portal-login.example.com/session/verify?ref=8f31a</span>
+        while an operator was signed in.
+      </p>
+      <p>
+        A dropped artefact matching <span data-ioc="hash">44d88612fea8a8f36de82e1278abb02f</span> was
+        quarantined by the endpoint agent. Traffic to
+        <span data-ioc="ip-suspicious">192.31.196.88</span> looks like unrelated scanner noise, and the
+        mirror at <span data-ioc="domain-clean">docs.example.com</span> is expected.
+      </p>
+
+      <dl class="grid">
+        <div class="cell"><dt>Detection</dt><dd>Egress to new ASN</dd></div>
+        <div class="cell"><dt>Host</dt><dd>ci-runner-07</dd></div>
+        <div class="cell"><dt>First seen</dt><dd>03:12 UTC</dd></div>
+        <div class="cell"><dt>Events</dt><dd>418</dd></div>
+      </dl>
+
+      <h2>Proxy log excerpt</h2>
+      <div class="log"><span class="ts">03:12:44</span> <span class="lvl">ALLOW</span> ci-runner-07 → 192.175.48.17:443 CONNECT bytes=1284
+<span class="ts">03:12:44</span> <span class="lvl">DNS</span>   cdn-update-check.example.com → 192.175.48.17 ttl=300
+<span class="ts">03:14:02</span> <span class="lvl">ALLOW</span> ci-runner-07 → 192.175.48.17:443 CONNECT bytes=902
+<span class="ts">03:19:31</span> <span class="lvl">ALLOW</span> ci-runner-07 → 192.31.196.88:80  GET /status
+<span class="ts">03:21:07</span> <span class="lvl">ALLOW</span> ci-runner-07 → docs.example.com:443 GET /runbooks/triage</div>
+
+      <h2>Indicators extracted by the pipeline</h2>
+      <table>
+        <thead>
+          <tr><th>Indicator</th><th>Type</th><th>Source</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>192.175.48.17</td><td>IPv4</td><td>Proxy</td><td class="tag">Beacon destination, 5 min interval</td></tr>
+          <tr><td>cdn-update-check.example.com</td><td>Domain</td><td>DNS</td><td class="tag">Registered 21 days ago</td></tr>
+          <tr><td>44d88612fea8a8f36de82e1278abb02f</td><td>MD5</td><td>EDR</td><td class="tag">Quarantined on write</td></tr>
+          <tr><td>192.31.196.88</td><td>IPv4</td><td>Netflow</td><td class="tag">Low volume, single port</td></tr>
+        </tbody>
+      </table>
+    </main>
+  </body>
+</html>

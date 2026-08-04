@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- 1400x560 marquee tile: copy on the left, real UI fading into the background on the right.
+     Third-party services are named as text chips only, never with their logos. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>{{CSS}}</style>
+    <style>
+      .canvas { width: {{WIDTH}}px; height: {{HEIGHT}}px; }
+      .art-dashboard {
+        width: {{DASH_W}}px;
+        height: {{DASH_H}}px;
+        left: {{DASH_X}}px;
+        top: {{DASH_Y}}px;
+        z-index: 1;
+      }
+      .art-popup {
+        width: {{POPUP_W}}px;
+        height: {{POPUP_H}}px;
+        left: {{POPUP_X}}px;
+        top: {{POPUP_Y}}px;
+        z-index: 2;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="canvas">
+      <div class="marquee">
+        <div class="marquee-copy">
+          <header class="brand">
+            <img src="{{ICON}}" alt="" />
+            <span class="brand-name">SkuldSight<span class="brand-pill">SOC</span></span>
+          </header>
+          <h2>{{HEADLINE}}</h2>
+          <p>{{SUBLINE}}</p>
+          <div class="peer-chips">
+            <span>VirusTotal</span>
+            <span>AbuseIPDB</span>
+            <span>USOM</span>
+          </div>
+        </div>
+        <div class="marquee-art">
+          <img class="art-dashboard" src="{{DASHBOARD}}" alt="" />
+          <img class="art-popup" src="{{POPUP}}" alt="" />
+        </div>
+      </div>
+      <div class="accent-bar"></div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- Rendered by compose.mjs. {{TOKENS}} are replaced with exact pixel geometry so the layout
+     never depends on how the browser happens to wrap or flex. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>{{CSS}}</style>
+    <style>
+      .canvas { width: {{WIDTH}}px; height: {{HEIGHT}}px; }
+      .content { padding: {{PAD_TOP}}px {{PAD_X}}px {{PAD_BOTTOM}}px; }
+      .media { width: {{MEDIA_W}}px; height: {{MEDIA_H}}px; }
+    </style>
+  </head>
+  <body>
+    <div class="canvas layout-{{LAYOUT}}">
+      <div class="content">
+        <header class="brand">
+          <img src="{{ICON}}" alt="" />
+          <span class="brand-name">SkuldSight<span class="brand-pill">SOC</span></span>
+        </header>
+        {{BODY}}
+      </div>
+      <div class="accent-bar"></div>
+    </div>
+  </body>
+</html>

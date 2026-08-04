@@ -585,7 +585,7 @@ export const tr = {
     optDashColVerdict: "Sonuç",
     optDashColSource: "Kaynak",
     optDashColDuration: "Süre",
-    optDashDurationMs: "%{n} ms",
+    optDashDurationMs: "{n} ms",
     optDashSourcePopup: "Popup",
     optDashSourceSidepanel: "Yan panel",
     optDashSourceContent: "Sayfa",
