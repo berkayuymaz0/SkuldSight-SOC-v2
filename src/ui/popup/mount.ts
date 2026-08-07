@@ -18,7 +18,6 @@ import {
   invalidateNewsSourceFilterCache,
 } from '@/ui/popup/feeds';
 import {
-  closeResult,
   consumePendingContextScan,
   handleVtReanalyzeClick,
   renderResult,
@@ -27,6 +26,7 @@ import {
   updateQueueBadge,
 } from '@/ui/popup/result';
 import {
+  closeResultAndCancel,
   downloadBatchCsv,
   expandScanInput,
   loadBatchHistoryList,
@@ -61,6 +61,7 @@ import {
   applyScanPreset,
   checkKeyAndHint,
   copyToClipboard,
+  hideError,
   openOptions,
   refreshMascotBubbleText,
   runAutoConnectionTest,
@@ -137,7 +138,10 @@ async function initLangAndUi(): Promise<void> {
 }
 /** Tarama, sekme, haber feed'leri ve storage değişikliklerini handler'lara bağlar. */
 function wireEventListeners(): void {
-  dom.input?.addEventListener('input', () => void updateScanQuotaHint());
+  dom.input?.addEventListener('input', () => {
+    hideError();
+    void updateScanQuotaHint();
+  });
 
   [
     { node: dom.presetQuick, name: 'quick' },
@@ -159,7 +163,7 @@ function wireEventListeners(): void {
   });
   dom.btnOptions?.addEventListener('click', () => openOptions());
   dom.btnOptionsInline?.addEventListener('click', () => openOptions());
-  dom.btnResultClose?.addEventListener('click', closeResult);
+  dom.btnResultClose?.addEventListener('click', closeResultAndCancel);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented) {
       return;
@@ -231,7 +235,8 @@ function wireEventListeners(): void {
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && (changes.vtApiKey || changes.vtApiKeySavedAt)) {
+    // Prefer savedAt / presence — avoid depending on raw vtApiKey newValue (ADR-012).
+    if (area === 'local' && (changes.vtApiKeySavedAt || changes.vtApiKey)) {
       invalidateVtStatusCache();
       void checkKeyAndHint();
       void runAutoConnectionTest(true);

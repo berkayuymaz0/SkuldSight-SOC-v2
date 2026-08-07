@@ -7,7 +7,11 @@ import { MASCOT_BUBBLES } from '@/ui/popup/mascot-bubbles';
 import { dom, popupState } from '@/ui/popup/state';
 import { refreshVtConnectionUi, loadVtApiKeyState, applyNoKeyHint } from './vt-status-cache';
 import { syncFileActionButtonLabel } from '@/ui/popup/scan/file-input';
-import { updateScanCompactPreview } from './scan-form';
+import {
+  getActiveScanPresetId,
+  syncPresetButtons,
+  updateScanCompactPreview,
+} from './scan-form';
 
 // Geçerli açık veya koyu tema tercihini döndürür.
 export function getPopupTheme(): 'light' | 'dark' {
@@ -152,6 +156,8 @@ export async function checkKeyAndHint(): Promise<void> {
 // Popup'taki tüm çeviri metinlerini ve erişilebilirlik etiketlerini yeniler.
 export async function applyPopupLang(): Promise<void> {
   applyI18n(document, t, { titleKey: 'popupTitle' });
+  // data-i18n-title would overwrite long tips; re-apply tip titles after i18n.
+  syncPresetButtons(getActiveScanPresetId());
   const kbdHint = document.querySelector('.kbd-hint[data-i18n="kbdScan"]');
   if (kbdHint) {
     const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
@@ -168,6 +174,11 @@ export async function applyPopupLang(): Promise<void> {
   }
   if (dom.btnResultClose) {
     dom.btnResultClose.setAttribute('aria-label', t('closeResult'));
+  }
+  if (dom.btnScan && dom.btnScan.getAttribute('aria-busy') !== 'true') {
+    dom.btnScan.textContent = t('scan');
+  } else if (dom.btnScan) {
+    dom.btnScan.textContent = t('scanning');
   }
   refreshConnStatusLabels();
   syncThemeToggleLabels();

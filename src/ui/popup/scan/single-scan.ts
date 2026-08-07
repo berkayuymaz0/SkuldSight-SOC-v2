@@ -2,11 +2,11 @@
 
 import { t } from '@/i18n';
 
-import { dismissScanResultView, stopQueuePoll } from '@/ui/popup/result';
+import { closeResult, dismissScanResultView, stopQueuePoll } from '@/ui/popup/result';
 
 import { dom, popupState } from '@/ui/popup/state';
 
-import { setScanInputExpanded, showError } from '@/ui/popup/helpers';
+import { isScanBusy, setScanInputExpanded, showError } from '@/ui/popup/helpers';
 
 import { setFileActionMode, validateBatchLines } from './file-input';
 
@@ -22,9 +22,8 @@ function isSingleScanStopVisible(): boolean {
   return Boolean(dom.btnSingleStop && !dom.btnSingleStop.hidden);
 }
 
-export function expandScanInput(): void {
-  // Escape / collapse must cancel in-flight work — hiding UI alone leaves the
-  // port alive so a late partial/final can reopen pending result chrome.
+/** Cancel in-flight scan the same way Escape / expand does (Stop-aware). */
+export function cancelInFlightScanUi(): void {
   if (isBatchScanStopVisible()) {
     stopBatchScan();
   } else if (isSingleScanStopVisible()) {
@@ -32,6 +31,18 @@ export function expandScanInput(): void {
   } else {
     cancelInFlightScans();
   }
+}
+
+/** Result card X — must cancel Phase B / Stop, not only hide the card. */
+export function closeResultAndCancel(): void {
+  cancelInFlightScanUi();
+  closeResult();
+}
+
+export function expandScanInput(): void {
+  // Escape / collapse must cancel in-flight work — hiding UI alone leaves the
+  // port alive so a late partial/final can reopen pending result chrome.
+  cancelInFlightScanUi();
   dismissScanResultView();
   if (dom.batchWrap) {
     dom.batchWrap.hidden = true;
@@ -61,6 +72,9 @@ export function getLinesFromInput(): string[] {
 }
 
 export function runScan(): void {
+  if (isScanBusy()) {
+    return;
+  }
   const lines = getLinesFromInput();
   dismissScanResultView();
   popupState.recentOpenRequestId += 1;

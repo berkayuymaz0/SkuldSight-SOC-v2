@@ -20,7 +20,10 @@ export function applyI18n(
   });
   doc.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
     const key = el.getAttribute('data-i18n-placeholder');
-    if (key && el instanceof HTMLInputElement) {
+    if (
+      key &&
+      (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)
+    ) {
       el.placeholder = translate(key);
     }
   });

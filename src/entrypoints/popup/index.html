@@ -92,7 +92,7 @@
         >
           <span class="scan-input-surface-icon scan-input-compact-icon" data-ui-icon="shield-check" data-ui-icon-size="18" data-ui-icon-stroke="1.85" aria-hidden="true"></span>
           <span class="scan-input-surface-copy scan-input-compact-copy">
-            <span class="scan-input-surface-label scan-input-compact-label" data-i18n="scanCompactLabel">New lookup</span>
+            <span class="scan-input-surface-label scan-input-compact-label" data-i18n="scanCompactLabel">New scan</span>
             <span class="scan-input-compact-preview is-empty" id="scan-compact-preview"></span>
           </span>
           <span class="scan-input-compact-chevron" data-ui-icon="chevron-down" aria-hidden="true"></span>
@@ -101,8 +101,8 @@
         <div class="scan-input-surface-head">
           <span class="scan-input-surface-icon" data-ui-icon="shield-check" data-ui-icon-size="18" data-ui-icon-stroke="1.85" aria-hidden="true"></span>
           <div class="scan-input-surface-copy">
-            <span class="scan-input-surface-label" data-i18n="scanExpandedLabel">Lookup</span>
-            <span class="scan-input-surface-hint" data-i18n="scanExpandedHint">IP, hash, domain, or URL — one per line</span>
+            <h2 class="scan-input-surface-label" id="scan-expanded-label" data-i18n="scanExpandedLabel">Scan</h2>
+            <span id="scan-expanded-hint" class="scan-input-surface-hint" data-i18n="scanExpandedHint">IP, hash, domain, or URL — one per line</span>
           </div>
         </div>
         <label class="sr-only" for="ioc-input" data-i18n="iocLabel">IoCs (one per line)</label>
@@ -110,9 +110,10 @@
           id="ioc-input"
           class="ioc-textarea"
           aria-busy="false"
+          aria-describedby="scan-expanded-hint scan-quota-hint"
           rows="4"
           data-i18n-placeholder="iocPlaceholder"
-          placeholder="Enter IP, hash, domain, or URL — one per line for batch"
+          placeholder="8.8.8.8  ·  example.com  ·  https://…"
           spellcheck="false"
           autocomplete="off"
         ></textarea>
@@ -125,7 +126,6 @@
               class="scan-preset-seg soc-seg"
               data-preset="quick"
               data-i18n="scanPresetQuickShort"
-              data-i18n-title="scanPresetQuick"
               aria-pressed="false"
             >Quick</button>
             <button
@@ -134,16 +134,14 @@
               class="scan-preset-seg soc-seg"
               data-preset="detailed"
               data-i18n="scanPresetDetailedShort"
-              data-i18n-title="scanPresetDetailed"
               aria-pressed="false"
-            >Detail</button>
+            >Detailed</button>
             <button
               type="button"
               id="preset-analyst"
               class="scan-preset-seg soc-seg"
               data-preset="analyst"
               data-i18n="scanPresetAnalystShort"
-              data-i18n-title="scanPresetAnalyst"
               aria-pressed="false"
             >Analyst</button>
           </div>
@@ -156,6 +154,7 @@
           class="sr-only"
           accept=".csv,.txt,.tsv,text/csv,text/plain"
           aria-hidden="true"
+          tabindex="-1"
         />
 
         <div class="scan-actions">
@@ -169,8 +168,8 @@
           >
             Stop scan
           </button>
-          <button type="button" id="btn-file-action" class="btn btn-secondary btn-small btn-file-action is-icon-only" data-mode="load" aria-label="Load from file"></button>
-          <span id="queue-badge" class="queue-badge" hidden></span>
+          <button type="button" id="btn-file-action" class="btn btn-secondary btn-small btn-file-action is-icon-only" data-mode="load" data-i18n-aria-label="loadFromFile" aria-label="Load from file"></button>
+          <span id="queue-badge" class="queue-badge" role="status" aria-live="polite" hidden></span>
         </div>
         <p class="kbd-hint" data-i18n="kbdScan">Ctrl+Enter to scan</p>
         </div>

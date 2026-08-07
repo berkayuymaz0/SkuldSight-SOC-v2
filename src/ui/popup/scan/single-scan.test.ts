@@ -26,9 +26,12 @@ vi.mock('./file-input', () => ({
   validateBatchLines: vi.fn(() => ({ ok: true })),
 }));
 
+const isScanBusy = vi.fn(() => false);
+
 vi.mock('@/ui/popup/helpers', () => ({
   setScanInputExpanded: vi.fn(),
   showError: vi.fn(),
+  isScanBusy: () => isScanBusy(),
 }));
 
 vi.mock('./scan-lifecycle', () => ({
@@ -37,9 +40,9 @@ vi.mock('./scan-lifecycle', () => ({
 
 import { dom } from '@/ui/popup/state';
 import { dismissScanResultView } from '@/ui/popup/result';
-import { stopBatchScan, stopSingleScan } from './port-client';
+import { runBatchScan, runSingleScan, stopBatchScan, stopSingleScan } from './port-client';
 import { cancelInFlightScans } from './scan-lifecycle';
-import { expandScanInput } from './single-scan';
+import { expandScanInput, runScan } from './single-scan';
 
 describe('expandScanInput', () => {
   beforeEach(() => {
@@ -96,5 +99,28 @@ describe('expandScanInput', () => {
     expect(stopSingleScan).not.toHaveBeenCalled();
     expect(cancelInFlightScans).toHaveBeenCalledTimes(1);
     expect(dismissScanResultView).toHaveBeenCalled();
+  });
+});
+
+describe('runScan', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    isScanBusy.mockReturnValue(false);
+    if (!dom.input) {
+      dom.input = document.createElement('textarea');
+    }
+    dom.input.value = '1.2.3.4';
+  });
+
+  it('no-ops while scan is busy', () => {
+    isScanBusy.mockReturnValue(true);
+    runScan();
+    expect(runSingleScan).not.toHaveBeenCalled();
+    expect(runBatchScan).not.toHaveBeenCalled();
+  });
+
+  it('starts a single scan when idle', () => {
+    runScan();
+    expect(runSingleScan).toHaveBeenCalledTimes(1);
   });
 });

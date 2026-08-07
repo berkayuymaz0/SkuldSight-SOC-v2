@@ -15,6 +15,23 @@ import type { ScanPresetsMap } from '@/shared/presets';
 import { SCAN_PRESET_KEY, SCAN_PRESETS_KEY, dom, isSidepanel, popupState } from '@/ui/popup/state';
 import { refreshVtQuotaHint } from './vt-status-cache';
 
+function nonemptyInputLines(): string[] {
+  const raw = dom.input?.value || '';
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/** Aktif preset düğmesinden (veya varsayılan quick) preset id döndürür. */
+export function getActiveScanPresetId(): string {
+  const active = [dom.presetQuick, dom.presetDetailed, dom.presetAnalyst].find(
+    (btn) => btn?.classList.contains('is-active') || btn?.getAttribute('aria-pressed') === 'true',
+  );
+  const id = active?.getAttribute('data-preset') || '';
+  return id === 'detailed' || id === 'analyst' || id === 'quick' ? id : 'quick';
+}
+
 // Storage'dan okunan tarama preset haritasını popup state'ine yazar.
 export function applyPresetMap(rawMap: unknown): void {
   popupState.scanPresets = normalizeScanPresetsStorage(rawMap) as ScanPresetsMap;
@@ -50,22 +67,42 @@ export async function updateScanQuotaHint(presetId?: string): Promise<void> {
   if (!dom.scanQuotaHint) {
     return;
   }
+  const lines = nonemptyInputLines();
+  if (lines.length === 0) {
+    dom.scanQuotaHint.hidden = true;
+    dom.scanQuotaHint.textContent = '';
+    dom.scanQuotaHint.removeAttribute('title');
+    await refreshVtQuotaHint();
+    return;
+  }
+
   const data = await storageGet([SCAN_PRESET_KEY, SCAN_PRESETS_KEY]);
   const active =
     presetId ||
     (typeof data[SCAN_PRESET_KEY] === 'string' ? data[SCAN_PRESET_KEY] : '') ||
     'quick';
   applyPresetMap(data[SCAN_PRESETS_KEY]);
-  const detected = detectIocKind(dom.input?.value ?? '');
+  const detected = detectIocKind(lines[0]!);
   const kind = detected !== 'unknown' ? detected : 'file';
   const profile = resolvePresetForKind(popupState.scanPresets, active, kind);
-  const n = estimateVtCallsForPreset(profile, kind);
-  const abuseN = estimateAbuseCallsForPreset(profile, kind);
+  const perItemVt = estimateVtCallsForPreset(profile, kind);
+  const perItemAbuse = estimateAbuseCallsForPreset(profile, kind);
+  const count = lines.length;
+  const n = perItemVt * count;
+  const abuseN = perItemAbuse * count;
   let fullHint: string;
   let shortHint: string;
   if (kind === 'ip' && abuseN > 0) {
-    fullHint = t('scanQuotaHintIp', { vt: n, abuse: abuseN });
-    shortHint = t('scanQuotaHintIpShort', { vt: n, abuse: abuseN });
+    if (count > 1) {
+      fullHint = t('scanQuotaHintIpMulti', { count, vt: n, abuse: abuseN });
+      shortHint = t('scanQuotaHintIpMultiShort', { count, vt: n, abuse: abuseN });
+    } else {
+      fullHint = t('scanQuotaHintIp', { vt: n, abuse: abuseN });
+      shortHint = t('scanQuotaHintIpShort', { vt: n, abuse: abuseN });
+    }
+  } else if (count > 1) {
+    fullHint = t('scanQuotaHintMulti', { count, n });
+    shortHint = t('scanQuotaHintMultiShort', { count, n });
   } else {
     fullHint = t('scanQuotaHint', { n });
     shortHint = t('scanQuotaHintShort', { n });
@@ -142,11 +179,14 @@ export function collapseScanInput(): void {
 
 // Hata mesajı alanını gizler ve içeriğini temizler.
 export function hideError(): void {
-  if (!dom.errorMsg) {
-    return;
+  if (dom.errorMsg) {
+    dom.errorMsg.hidden = true;
+    dom.errorMsg.textContent = '';
   }
-  dom.errorMsg.hidden = true;
-  dom.errorMsg.textContent = '';
+  if (dom.input) {
+    dom.input.removeAttribute('aria-invalid');
+    dom.input.removeAttribute('aria-errormessage');
+  }
 }
 
 // Hata metnini gösterir ve sonuç panelini gizler.
@@ -157,9 +197,18 @@ export function showError(text: unknown): void {
     );
     dom.errorMsg.hidden = false;
   }
+  if (dom.input) {
+    dom.input.setAttribute('aria-invalid', 'true');
+    dom.input.setAttribute('aria-errormessage', 'error-msg');
+  }
   if (dom.resultWrap) {
     dom.resultWrap.hidden = true;
   }
+}
+
+/** Tarama sırasında Scan düğmesinin busy olup olmadığını döndürür. */
+export function isScanBusy(): boolean {
+  return Boolean(dom.btnScan?.disabled || dom.btnScan?.getAttribute('aria-busy') === 'true');
 }
 
 // Tarama sırasında düğme ve giriş alanının meşgul durumunu ayarlar.
@@ -168,8 +217,18 @@ export function setLoading(on: boolean): void {
     dom.btnScan.disabled = on;
     dom.btnScan.classList.toggle('is-loading', on);
     dom.btnScan.setAttribute('aria-busy', on ? 'true' : 'false');
+    dom.btnScan.textContent = on ? t('scanning') : t('scan');
   }
   if (dom.input) {
     dom.input.setAttribute('aria-busy', on ? 'true' : 'false');
+    dom.input.readOnly = on;
+  }
+  [dom.presetQuick, dom.presetDetailed, dom.presetAnalyst].forEach((btn) => {
+    if (btn) {
+      btn.disabled = on;
+    }
+  });
+  if (dom.btnFileAction) {
+    dom.btnFileAction.disabled = on;
   }
 }

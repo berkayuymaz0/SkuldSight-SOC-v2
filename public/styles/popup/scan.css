@@ -83,6 +83,7 @@
 
 .scan-input-surface-label,
 .scan-input-compact-label {
+  margin: 0;
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -205,11 +206,19 @@
 
 .scan-presets {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
   min-width: 0;
   margin: 0;
   padding: 0;
+}
+
+.scan-presets .scan-quota-hint {
+  flex: 1 1 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .ioc-textarea + .scan-presets {
@@ -688,7 +697,7 @@
   align-items: center;
   gap: 0.62rem;
   margin-top: 0.18rem;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 .btn-scan-main {
@@ -767,15 +776,10 @@
 }
 
 html[data-surface='sidepanel'] .scan-presets {
-  flex-wrap: wrap;
   gap: 0.35rem;
 }
 
 html[data-surface='sidepanel'] .scan-presets .scan-quota-hint {
-  flex: 1 1 100%;
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
   font-size: 0.6rem;
   opacity: 0.9;
 }
