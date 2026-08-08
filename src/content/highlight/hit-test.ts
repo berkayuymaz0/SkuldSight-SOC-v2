@@ -9,6 +9,15 @@ type CaretPositionLike = {
   offset: number;
 };
 
+/** Avoid `instanceof Text` — `Text` is undefined under Vitest's node env. */
+function isTextNode(node: Node): node is Text {
+  return node.nodeType === 3; // Node.TEXT_NODE
+}
+
+function isElementNode(node: Node): node is Element {
+  return node.nodeType === 1; // Node.ELEMENT_NODE
+}
+
 function caretAtPoint(x: number, y: number): CaretPositionLike | null {
   if (typeof document === 'undefined') {
     return null;
@@ -42,10 +51,10 @@ function caretAtPoint(x: number, y: number): CaretPositionLike | null {
 export function resolveCaretToText(
   caret: CaretPositionLike,
 ): { textNode: Text; offset: number } | null {
-  if (caret.offsetNode instanceof Text) {
+  if (isTextNode(caret.offsetNode)) {
     return { textNode: caret.offsetNode, offset: caret.offset };
   }
-  if (!(caret.offsetNode instanceof Element)) {
+  if (!isElementNode(caret.offsetNode)) {
     return null;
   }
   // Element caret: offset is a child index, not a character offset.
@@ -54,7 +63,7 @@ export function resolveCaretToText(
   const around = [children[idx], children[idx - 1], children[0]];
   for (let i = 0; i < around.length; i++) {
     const node = around[i];
-    if (node instanceof Text) {
+    if (node && isTextNode(node)) {
       const offset = node === children[idx - 1] ? node.length : 0;
       return { textNode: node, offset };
     }
@@ -168,7 +177,7 @@ export function markAtPoint(x: number, y: number): IocMark | null {
 
   // Primary: caret only when offsetNode is Text (geometry-first contract).
   const caret = caretAtPoint(x, y);
-  if (caret?.offsetNode instanceof Text) {
+  if (caret && isTextNode(caret.offsetNode)) {
     const byIndex =
       findIndexedMarkAtOffset(caret.offsetNode, caret.offset) ||
       findMarkAtTextOffset(caret.offsetNode, caret.offset);
@@ -194,7 +203,7 @@ export function markAtPoint(x: number, y: number): IocMark | null {
         continue;
       }
     } catch {
-      continue;
+      // Coarse filter unavailable — still try client-rect hit test.
     }
     if (!pointHitsMarkRect(mark, x, y)) {
       continue;
@@ -206,7 +215,7 @@ export function markAtPoint(x: number, y: number): IocMark | null {
   }
 
   // Last resort: Element-caret heuristic after geometry miss.
-  if (caret && !(caret.offsetNode instanceof Text)) {
+  if (caret && !isTextNode(caret.offsetNode)) {
     const resolved = resolveCaretToText(caret);
     if (resolved) {
       const byIndex =
