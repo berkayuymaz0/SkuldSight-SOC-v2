@@ -8,7 +8,7 @@ import {
   resolveIntegrationEnabledRaw,
   type IntegrationCatalogEntry,
 } from '@/shared/integrations/catalog';
-import { storageGet, storageSet } from '@/shared/storage-gateway';
+import { storageGet, storageSet, storageRemove } from '@/shared/storage-gateway';
 
 /** DOM'da paneli olan entegrasyon sekmeleri. */
 export function optionsIntegrationEntries(): IntegrationCatalogEntry[] {
@@ -35,6 +35,11 @@ export async function loadIntegrationEnabledMap(): Promise<Record<string, boolea
 
 export async function saveIntegrationEnabledMap(map: Record<string, boolean>): Promise<void> {
   await storageSet({ [INTEGRATION_ENABLED_KEY]: normalizeIntegrationEnabledMap(map) });
+  try {
+    await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
+  } catch {
+    // Legacy key may already be gone.
+  }
 }
 
 /** Form checkbox'ından peer enable durumunu okur (eksikse true). */

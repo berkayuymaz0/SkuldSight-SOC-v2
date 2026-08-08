@@ -61,4 +61,17 @@ describe('hasAnyPendingPeer', () => {
       hasAnyPendingPeer({ presentation: { cards: [{ id: 'usom', status: 'pending' }] } }),
     ).toBe(true);
   });
+
+  it('ignores stale asyncPeersPending when all known peers are terminal', () => {
+    expect(
+      hasAnyPendingPeer({
+        asyncPeersPending: true,
+        peerSlots: {
+          abuse: { status: 'ok' },
+          usom: { status: 'error' },
+        },
+      }),
+    ).toBe(false);
+  });
 });
+

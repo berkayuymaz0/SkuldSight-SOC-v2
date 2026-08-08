@@ -105,28 +105,8 @@ export function createFileUploadIcon(): SVGSVGElement {
   return createUiIcon('file-upload', 16, '2');
 }
 
-export function createRefreshIcon(): SVGSVGElement {
-  return createUiIcon('refresh');
-}
-
 export function createDownloadIcon(): SVGSVGElement {
   return createUiIcon('download');
-}
-
-export function createCopyIcon(): SVGSVGElement {
-  return createUiIcon('copy');
-}
-
-export function createSettingsIcon(): SVGSVGElement {
-  return createUiIcon('settings');
-}
-
-export function createSunIcon(): SVGSVGElement {
-  return createUiIcon('sun');
-}
-
-export function createMoonIcon(): SVGSVGElement {
-  return createUiIcon('moon');
 }
 
 export type ContentBadgeKind = 'domain' | 'url' | 'file' | 'ip';

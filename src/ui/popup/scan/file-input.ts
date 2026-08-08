@@ -8,7 +8,13 @@ import { createDownloadIcon, createFileUploadIcon } from '@/shared/ui-icons';
 
 import { dom, popupState } from '@/ui/popup/state';
 
-import { clearElement, hideError, showCopyToast, showError } from '@/ui/popup/helpers';
+import {
+  clearElement,
+  hideError,
+  setFileImportStatus,
+  showError,
+  updateScanQuotaHint,
+} from '@/ui/popup/helpers';
 
 import { downloadBatchCsv } from './batch-csv';
 
@@ -24,15 +30,6 @@ export function validateBatchLines(lines: string[]) {
     }
   }
   return { ok: true as const };
-}
-// Metin kutusundaki girdiyi satırlara ayırıp boş satırları atarak IoC listesi döndürür.
-
-function getLinesFromInput(): string[] {
-  const raw = dom.input?.value || '';
-  return raw
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
 }
 // CSV hücresindeki çift tırnak kaçışlarını kaldırarak ham değeri döndürür.
 
@@ -122,14 +119,19 @@ export function syncFileActionButtonLabel(): void {
     return;
   }
   const isDownload = fileActionMode() === 'download';
-  dom.btnFileAction.classList.add('is-icon-only');
   clearElement(dom.btnFileAction);
   if (isDownload) {
+    dom.btnFileAction.classList.remove('is-icon-only');
     dom.btnFileAction.appendChild(createDownloadIcon());
+    const label = document.createElement('span');
+    label.className = 'btn-file-action-label';
+    label.textContent = t('fileActionDownloadShort');
+    dom.btnFileAction.appendChild(label);
     dom.btnFileAction.title = t('downloadResultsCsv');
     dom.btnFileAction.setAttribute('aria-label', t('downloadResultsCsv'));
     return;
   }
+  dom.btnFileAction.classList.add('is-icon-only');
   dom.btnFileAction.appendChild(createFileUploadIcon());
   dom.btnFileAction.title = t('loadFromFileTitle');
   dom.btnFileAction.setAttribute('aria-label', t('loadFromFile'));
@@ -188,7 +190,8 @@ export function wireScanFileInput(): void {
       }
       setFileActionMode('load');
       hideError();
-      showCopyToast(t('fileImportLoaded', { n: lines.length }));
+      setFileImportStatus(t('fileImportLoaded', { n: lines.length }));
+      void updateScanQuotaHint();
     };
     reader.onerror = () => {
       dom.fileIocList!.value = '';

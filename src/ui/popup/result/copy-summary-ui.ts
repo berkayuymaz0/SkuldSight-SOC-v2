@@ -20,6 +20,7 @@ import {
   setScanInputExpanded,
   showError,
 } from '@/ui/popup/helpers';
+import { setSingleStopRunning } from '@/ui/popup/scan/scan-lifecycle';
 import { renderResult } from './render-card';
 import {
   clearMountedPeers,
@@ -51,15 +52,16 @@ export async function updateQueueBadge(): Promise<void> {
     } else {
       dom.queueBadge.hidden = true;
     }
-  } catch {
-    /* ignore */
+  } catch (err) {
+    console.error('[SkuldSight:popup:queueBadge]', err);
   }
 }
 /** Kuyruk rozetini periyodik olarak güncellemek için interval başlatır. */
 export function startQueuePoll(): void {
   stopQueuePoll();
   void updateQueueBadge();
-  popupState.queueTimer = window.setInterval(() => void updateQueueBadge(), 5000);
+  const QUEUE_BADGE_POLL_MS = 5_000;
+  popupState.queueTimer = window.setInterval(() => void updateQueueBadge(), QUEUE_BADGE_POLL_MS);
 }
 /** Kuyruk rozeti periyodik güncellemesini durdurur. */
 export function stopQueuePoll(): void {
@@ -107,10 +109,7 @@ export function resetScanPanelOnOpen(): void {
     dom.btnBatchStop.hidden = true;
     dom.btnBatchStop.disabled = true;
   }
-  if (dom.btnSingleStop) {
-    dom.btnSingleStop.hidden = true;
-    dom.btnSingleStop.disabled = true;
-  }
+  setSingleStopRunning(false);
 }
 /** Sayfa-içi taramadan gelen bekleyen sonucu gösterir veya hatayı yansıtır. */
 export function showPendingContextScan(row: { ioc?: string; payload?: ScanResultPayload }): void {

@@ -16,7 +16,7 @@ function sanitizeVtPermalink(raw: unknown): string {
   if (!href) return '';
   try {
     const u = new URL(href);
-    if (u.protocol !== 'https:' || !u.hostname.endsWith('virustotal.com')) {
+    if (u.protocol !== 'https:' || u.hostname !== 'www.virustotal.com') {
       return '';
     }
     return u.href;

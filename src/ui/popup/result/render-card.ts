@@ -96,8 +96,9 @@ function scrollResultIntoView(opts: { force?: boolean } = {}): void {
     });
   };
   const isCompact = dom.inputSurfaceCard?.classList.contains('is-compact');
+  const UI_SCROLL_DELAY_MS = 260;
   if (isCompact && !opts.force) {
-    popupState.scrollResultDelayTimer = window.setTimeout(run, 260);
+    popupState.scrollResultDelayTimer = window.setTimeout(run, UI_SCROLL_DELAY_MS);
     return;
   }
   if (isCompact && opts.force) {

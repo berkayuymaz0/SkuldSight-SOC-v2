@@ -5,8 +5,11 @@ import type { IntegrationLookupResult } from '@/core/integrations';
 import { peerData } from '@/core/integrations';
 import type { AbuseLookupFailure } from '@/services/integrations/abuse/abuse-parse';
 import { abuseThreatFromScore } from '@/services/integrations/abuse/abuse-parse';
-import { enrichAbuseForIp, hasAbuseApiKey } from '@/services/integrations/abuse';
+import { enrichAbuseForIp } from '@/services/integrations/abuse';
+import { getStoredApiKeyState, storageGet } from '@/services/storage';
 import { toLookupError } from '@/core/integrations/provider-error';
+import { normalizeApiKeyTtlDays } from '@/shared/core';
+import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 import { presetToAbuseFlags, type AbuseFlags } from '@/shared/presets';
 
 /** Fan-out injects scanPreset (or abuseFlags) via LookupContext.settings. */
@@ -28,7 +31,18 @@ export async function lookupAbuse(ctx: LookupContext): Promise<IntegrationLookup
   if (ctx.detected.kind !== 'ip') {
     return { integrationId: 'abuse', status: 'skipped' };
   }
-  if (!(await hasAbuseApiKey())) {
+  const abuseKey = await getStoredApiKeyState('abuse');
+  if (abuseKey.expired) {
+    const ttlData = await storageGet([API_KEY_TTL_DAYS_KEY]);
+    const days = normalizeApiKeyTtlDays(ttlData[API_KEY_TTL_DAYS_KEY]);
+    return {
+      integrationId: 'abuse',
+      status: 'disabled',
+      errorKey: 'errorAbuseKeyExpired',
+      errorVars: { days },
+    };
+  }
+  if (!abuseKey.key) {
     return { integrationId: 'abuse', status: 'disabled', errorKey: 'errorNoKey' };
   }
 

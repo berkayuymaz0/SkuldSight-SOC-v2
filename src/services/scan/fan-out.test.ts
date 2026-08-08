@@ -495,4 +495,102 @@ describe('runPeerLookupsStreaming', () => {
       vi.useRealTimers();
     }
   });
+
+  it('uses VT 180s hang budget when skipPolling is unset', async () => {
+    vi.useFakeTimers();
+    try {
+      registerPlugin(
+        makePlugin({
+          id: 'vt',
+          capabilities: {
+            iocKinds: ['url'],
+            requiresApiKey: false,
+            timing: 'sync',
+          },
+          lookup: async (ctx) => {
+            await new Promise<void>((_resolve, reject) => {
+              const onAbort = () => {
+                reject(ctx.signal?.reason ?? new Error('aborted'));
+              };
+              if (ctx.signal?.aborted) {
+                onAbort();
+                return;
+              }
+              ctx.signal?.addEventListener('abort', onAbort, { once: true });
+            });
+            return { integrationId: 'vt', status: 'ok' as const };
+          },
+        }),
+      );
+
+      const pending = runPeerLookups(
+        { kind: 'url', value: 'https://evil.com/x' },
+        {
+          skipExtras: true,
+          phase: 'all',
+          enabledMap: { vt: true },
+        },
+      );
+      await vi.advanceTimersByTimeAsync(45_000);
+      // Still hanging under VT budget
+      let settled = false;
+      void pending.then(() => {
+        settled = true;
+      });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(135_000);
+      const result = await pending;
+      expect(result.byIntegration.vt?.status).toBe('error');
+      expect(result.byIntegration.vt?.errorKey).toBe('errorPeerTimeout');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses 45s hang budget for VT when skipPolling is true', async () => {
+    vi.useFakeTimers();
+    try {
+      registerPlugin(
+        makePlugin({
+          id: 'vt',
+          capabilities: {
+            iocKinds: ['url'],
+            requiresApiKey: false,
+            timing: 'sync',
+          },
+          lookup: async (ctx) => {
+            await new Promise<void>((_resolve, reject) => {
+              const onAbort = () => {
+                reject(ctx.signal?.reason ?? new Error('aborted'));
+              };
+              if (ctx.signal?.aborted) {
+                onAbort();
+                return;
+              }
+              ctx.signal?.addEventListener('abort', onAbort, { once: true });
+            });
+            return { integrationId: 'vt', status: 'ok' as const };
+          },
+        }),
+      );
+
+      const pending = runPeerLookups(
+        { kind: 'url', value: 'https://evil.com/x' },
+        {
+          skipExtras: true,
+          skipPolling: true,
+          phase: 'all',
+          enabledMap: { vt: true },
+        },
+      );
+      await vi.advanceTimersByTimeAsync(45_000);
+      const result = await pending;
+      expect(result.byIntegration.vt?.status).toBe('error');
+      expect(result.byIntegration.vt?.errorKey).toBe('errorPeerTimeout');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

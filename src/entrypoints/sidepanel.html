@@ -111,13 +111,14 @@
           id="ioc-input"
           class="ioc-textarea"
           aria-busy="false"
-          aria-describedby="scan-expanded-hint scan-quota-hint"
+          aria-describedby="scan-expanded-hint scan-quota-hint scan-line-count"
           rows="4"
           data-i18n-placeholder="iocPlaceholder"
           placeholder="8.8.8.8  ·  example.com  ·  https://…"
           spellcheck="false"
           autocomplete="off"
         ></textarea>
+        <p id="scan-line-count" class="scan-line-count" hidden aria-live="polite"></p>
         <div class="scan-presets" role="group" aria-labelledby="scan-presets-title">
           <span id="scan-presets-title" class="scan-presets-title" data-i18n="scanPresetTitleShort">Preset</span>
           <div class="scan-preset-segments soc-segments">
@@ -163,15 +164,22 @@
           <button
             type="button"
             id="btn-single-stop"
-            class="btn btn-danger btn-small single-stop-btn"
+            class="btn btn-danger btn-small single-stop-btn is-slot-reserved"
             data-i18n="singleStopScan"
-            hidden
+            aria-hidden="true"
+            disabled
           >
             Stop scan
           </button>
           <button type="button" id="btn-file-action" class="btn btn-secondary btn-small btn-file-action is-icon-only" data-mode="load" data-i18n-aria-label="loadFromFile" aria-label="Load from file"></button>
           <span id="queue-badge" class="queue-badge" role="status" aria-live="polite" hidden></span>
         </div>
+        <p id="error-msg" class="error" role="alert" hidden></p>
+        <p id="no-key-hint" class="hint" hidden>
+          <span data-i18n="noApiKey">No API key configured.</span>
+          <button type="button" id="btn-options-inline" class="linkish" data-i18n="openSettingsLink">Open settings</button>
+        </p>
+        <p id="file-import-status" class="file-import-status" hidden aria-live="polite"></p>
         <p class="kbd-hint" data-i18n="kbdScan">Ctrl+Enter to scan</p>
         </div>
       </div>
@@ -333,8 +341,6 @@
       </article>
     </section>
 
-    <p id="error-msg" class="error" role="alert" hidden></p>
-
     <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden></div>
 
     <section class="recent-section" aria-labelledby="recent-title">
@@ -356,10 +362,6 @@
       </div>
     </section>
 
-    <p id="no-key-hint" class="hint" hidden>
-      <span data-i18n="noApiKey">No API key configured.</span>
-      <button type="button" id="btn-options-inline" class="linkish" data-i18n="openSettingsLink">Open settings</button>
-    </p>
     </section>
 
     <section id="panel-news" class="tab-panel" hidden>

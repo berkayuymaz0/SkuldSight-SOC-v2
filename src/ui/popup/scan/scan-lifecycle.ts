@@ -60,12 +60,19 @@ function syncBatchStopButtonHidden(): void {
   dom.btnBatchStop.disabled = true;
 }
 
-function syncSingleStopButtonHidden(): void {
+/** Tekil Stop: layout yerini korur (visibility); running=false iken slot rezervli. */
+export function setSingleStopRunning(running: boolean): void {
   if (!dom.btnSingleStop) {
     return;
   }
-  dom.btnSingleStop.hidden = true;
-  dom.btnSingleStop.disabled = true;
+  dom.btnSingleStop.hidden = false;
+  dom.btnSingleStop.classList.toggle('is-slot-reserved', !running);
+  dom.btnSingleStop.disabled = !running;
+  dom.btnSingleStop.setAttribute('aria-hidden', running ? 'false' : 'true');
+}
+
+function syncSingleStopButtonHidden(): void {
+  setSingleStopRunning(false);
 }
 
 /** Açık tekil/batch taramalarını iptal eder; recent açma / boş Search gibi dış akışlar için. */

@@ -46,6 +46,7 @@ vi.mock('@/shared/log-background-error', () => ({
 
 import {
   handleScanInputStreaming,
+  persistFinalScanResult,
   persistPartialScanResult,
 } from '@/services/scan/with-side-effects';
 
@@ -97,6 +98,40 @@ describe('handleScanInputStreaming', () => {
     expect(result).toEqual(okResult);
     expect(persistSingleScanSuccess).not.toHaveBeenCalled();
     // Partial may have been scheduled before abort; final must not run.
+    expect(clearScanSessionIntent).toHaveBeenCalled();
+    expect(persistContextScanResult).toHaveBeenCalled();
+  });
+
+  it('terminalizes context when orchestrator throws AbortError', async () => {
+    const ac = new AbortController();
+    runScanPreparedStreaming.mockImplementation(
+      async (
+        _prepared: string,
+        _opts: { signal?: AbortSignal },
+        onProgress: (p: {
+          result: typeof okResult;
+          phase: string;
+          pendingPeers: string[];
+        }) => Promise<void>,
+      ) => {
+        await onProgress({
+          result: { ...okResult, asyncPeersPending: true } as typeof okResult & {
+            asyncPeersPending: boolean;
+          },
+          phase: 'partial',
+          pendingPeers: ['usom'],
+        });
+        ac.abort();
+        const err = new Error('Aborted');
+        err.name = 'AbortError';
+        throw err;
+      },
+    );
+
+    await expect(
+      handleScanInputStreaming('1.1.1.1', 'popup', { signal: ac.signal }, vi.fn()),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(persistContextScanResult).toHaveBeenCalled();
     expect(clearScanSessionIntent).toHaveBeenCalled();
   });
 
@@ -260,6 +295,36 @@ describe('persistPartialScanResult', () => {
     const ac = new AbortController();
     ac.abort();
     await persistPartialScanResult(okResult, 'content', { signal: ac.signal });
+    expect(persistContextScanResult).not.toHaveBeenCalled();
+  });
+});
+
+describe('persistFinalScanResult', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    persistContextScanResult.mockResolvedValue(undefined);
+    persistSingleScanSuccess.mockResolvedValue(undefined);
+  });
+
+  it('writes context sticky on !ok final so pending peer state is cleared', async () => {
+    const fail = {
+      ok: false as const,
+      ioc: '1.1.1.1',
+      errorKey: 'errorScanFailed',
+      error: 'failed',
+      asyncPeersPending: true,
+      pendingPeers: ['usom'],
+    };
+    await persistFinalScanResult(fail, 'popup');
+    expect(persistContextScanResult).toHaveBeenCalledWith(fail, '1.1.1.1');
+    expect(persistSingleScanSuccess).not.toHaveBeenCalled();
+  });
+
+  it('does not write context sticky for batch !ok finals', async () => {
+    await persistFinalScanResult(
+      { ok: false, ioc: '1.1.1.1', errorKey: 'errorScanFailed', error: 'failed' },
+      'batch',
+    );
     expect(persistContextScanResult).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,131 @@
+// RUN_INTEGRATION_LOOKUP timeout / abort mapping.
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const getPlugin = vi.fn();
+const readEnabledMap = vi.fn();
+const detectIoc = vi.fn();
+const toLookupError = vi.fn((err: unknown) => {
+  const e = err as { message?: string; name?: string };
+  if (e?.name === 'TimeoutError' || /timed out/i.test(String(e?.message || ''))) {
+    return { error: 'Peer lookup timed out', errorKey: 'errorPeerTimeout' };
+  }
+  return { error: String(e?.message || 'lookup_failed'), errorKey: 'errorUsomGeneric' };
+});
+
+vi.mock('@/services/integrations/register-all', () => ({}));
+vi.mock('@/services/integrations/registry', () => ({
+  getPlugin: (...args: unknown[]) => getPlugin(...args),
+}));
+vi.mock('@/services/scan', () => ({
+  readEnabledMap: (...args: unknown[]) => readEnabledMap(...args),
+  requestVtReanalysis: vi.fn(),
+  clearScanCache: vi.fn(),
+}));
+vi.mock('@/core/ioc/detect', () => ({
+  detectIoc: (...args: unknown[]) => detectIoc(...args),
+}));
+vi.mock('@/core/integrations/provider-error', () => ({
+  toLookupError: (err: unknown) => toLookupError(err),
+}));
+vi.mock('@/services/integrations/vt', () => ({
+  fetchVtQuotas: vi.fn(),
+}));
+vi.mock('@/services/settings/uimode', () => ({
+  applyUiMode: vi.fn(),
+  openSkuldSightUi: vi.fn(),
+}));
+vi.mock('@/services/storage', () => ({
+  hasStoredApiKey: vi.fn(),
+  saveStoredApiKey: vi.fn(),
+}));
+vi.mock('@/messaging/broadcast', () => ({
+  broadcastScanCacheCleared: vi.fn(),
+}));
+vi.mock('@/shared/log-background-error', () => ({
+  logBackgroundError: vi.fn(),
+}));
+
+import { registerScanMessageHandlers } from './scan-message-handlers';
+import { VT_PEER_LOOKUP_TIMEOUT_MS } from '@/shared/scan/timeouts';
+
+describe('RUN_INTEGRATION_LOOKUP', () => {
+  const handlers = new Map<string, (data: unknown) => Promise<unknown>>();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    handlers.clear();
+    registerScanMessageHandlers((name, fn) => {
+      handlers.set(name, fn as (data: unknown) => Promise<unknown>);
+    });
+    readEnabledMap.mockResolvedValue({ vt: true, abuse: true });
+    detectIoc.mockReturnValue({ kind: 'ip', value: '1.1.1.1' });
+  });
+
+  it('maps hanging peer to errorPeerTimeout', async () => {
+    vi.useFakeTimers();
+    try {
+      getPlugin.mockReturnValue({
+        id: 'abuse',
+        lookup: () => new Promise(() => {}),
+      });
+      const pending = handlers.get('RUN_INTEGRATION_LOOKUP')!({
+        integrationId: 'abuse',
+        ioc: '1.1.1.1',
+      });
+      await vi.advanceTimersByTimeAsync(45_000);
+      const res = (await pending) as { ok: boolean; errorKey?: string };
+      expect(res.ok).toBe(false);
+      expect(res.errorKey).toBe('errorPeerTimeout');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses VT 180s timeout budget', async () => {
+    vi.useFakeTimers();
+    try {
+      getPlugin.mockReturnValue({
+        id: 'vt',
+        lookup: () => new Promise(() => {}),
+      });
+      detectIoc.mockReturnValue({ kind: 'url', value: 'https://evil.com' });
+      const pending = handlers.get('RUN_INTEGRATION_LOOKUP')!({
+        integrationId: 'vt',
+        ioc: 'https://evil.com',
+      });
+      await vi.advanceTimersByTimeAsync(45_000);
+      let settled = false;
+      void pending.then(() => {
+        settled = true;
+      });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(VT_PEER_LOOKUP_TIMEOUT_MS - 45_000);
+      const res = (await pending) as { ok: boolean; errorKey?: string };
+      expect(res.ok).toBe(false);
+      expect(res.errorKey).toBe('errorPeerTimeout');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects empty / unknown / disabled IoC', async () => {
+    getPlugin.mockReturnValue({ id: 'abuse', lookup: vi.fn() });
+    expect(
+      await handlers.get('RUN_INTEGRATION_LOOKUP')!({ integrationId: 'abuse', ioc: '' }),
+    ).toMatchObject({ ok: false, error: 'missing_ioc' });
+
+    detectIoc.mockReturnValue({ kind: 'unknown', value: 'x' });
+    expect(
+      await handlers.get('RUN_INTEGRATION_LOOKUP')!({ integrationId: 'abuse', ioc: 'x' }),
+    ).toMatchObject({ ok: false, error: 'invalid_ioc' });
+
+    detectIoc.mockReturnValue({ kind: 'ip', value: '1.1.1.1' });
+    readEnabledMap.mockResolvedValue({ abuse: false });
+    expect(
+      await handlers.get('RUN_INTEGRATION_LOOKUP')!({ integrationId: 'abuse', ioc: '1.1.1.1' }),
+    ).toMatchObject({ ok: false, status: 'disabled' });
+  });
+});

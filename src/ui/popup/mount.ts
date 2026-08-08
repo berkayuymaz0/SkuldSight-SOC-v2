@@ -66,6 +66,7 @@ import {
   refreshMascotBubbleText,
   runAutoConnectionTest,
   sendToBackground,
+  setFileImportStatus,
   setPopupTheme,
   setUiLang,
   showCopyToast,
@@ -140,6 +141,7 @@ async function initLangAndUi(): Promise<void> {
 function wireEventListeners(): void {
   dom.input?.addEventListener('input', () => {
     hideError();
+    setFileImportStatus(null);
     void updateScanQuotaHint();
   });
 

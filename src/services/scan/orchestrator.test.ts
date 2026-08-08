@@ -425,5 +425,43 @@ describe('scan orchestrator', () => {
       expect(final.scanResult?.byIntegration.usom?.status).toBe('ok');
       expect(final.pendingPeers).toEqual([]);
     });
+
+    it('emits a single phase=final when the only peer is skipped', async () => {
+      const phases: string[] = [];
+      runPeerLookupsStreaming.mockImplementation(
+        async (
+          _detected: DetectedIoc,
+          _opts: unknown,
+          onPeerComplete?: (p: PeerStreamProgress) => void | Promise<void>,
+        ) => {
+          const after: ScanResult = {
+            ok: true,
+            ioc: 'example.com',
+            iocKind: 'domain',
+            byIntegration: {
+              vt: { integrationId: 'vt', status: 'skipped' },
+            },
+          };
+          if (onPeerComplete) {
+            await onPeerComplete({
+              accumulated: after,
+              completedId: 'vt',
+              pendingIds: [],
+            });
+          }
+          return after;
+        },
+      );
+
+      await scanIocStreaming(
+        { kind: 'domain', value: 'example.com' },
+        { skipExtras: true, bypassCache: true },
+        (progress) => {
+          phases.push(progress.phase);
+        },
+      );
+
+      expect(phases).toEqual(['final']);
+    });
   });
 });

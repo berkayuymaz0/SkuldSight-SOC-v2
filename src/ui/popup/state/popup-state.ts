@@ -22,6 +22,7 @@ const scan: ScanUiState = {
   singleUserCancelled: false,
   vtReanalyzeStatusIocKey: '',
   scanPresets: getDefaultScanPresetsMap(),
+  vtKeyReady: true,
 };
 
 const batch: BatchUiState = {

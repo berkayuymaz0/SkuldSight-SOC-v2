@@ -23,13 +23,15 @@ export function prepareUrlForExternalScan(
   if (!normalized || !isLikelyHttpUrl(normalized)) {
     return normalized;
   }
-  if (allowFullUrl === true) {
-    return normalized;
-  }
   try {
     const parsed = new URL(normalized);
-    parsed.search = '';
-    parsed.hash = '';
+    // Defense-in-depth: never forward userinfo credentials to external lookups.
+    parsed.username = '';
+    parsed.password = '';
+    if (allowFullUrl !== true) {
+      parsed.search = '';
+      parsed.hash = '';
+    }
     return parsed.href;
   } catch {
     return normalized;

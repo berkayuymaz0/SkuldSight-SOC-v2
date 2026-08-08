@@ -53,10 +53,6 @@ export function queueDepth(lane?: ScanQueueLane): number {
   );
 }
 
-export function batchQueueDepth(): number {
-  return batchScanQueue.size + batchScanQueue.pending;
-}
-
 // Test ortamında tüm kuyrukları temizler.
 export function resetScanQueueForTests(): void {
   contentScanQueue.clear();

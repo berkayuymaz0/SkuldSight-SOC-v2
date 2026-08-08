@@ -1,16 +1,13 @@
 // Presentation-first peer field reads — slot/card prefer, flat fallback (strangler dual-read).
 
 import type { PeerSignals } from '@/core/integrations/peer-data';
-import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
+import {
+  isPeerPending,
+  peerSlotStatus,
+  type PeerSlotLike,
+} from '@/shared/scan/peer-status';
 
-export type PeerSlotLike = {
-  status?: string;
-  signals?: unknown;
-  detail?: unknown;
-  error?: string;
-  errorKey?: string;
-  errorVars?: Record<string, string | number>;
-};
+export type { PeerSlotLike };
 
 /** Loose payload shape compatible with ScanResultPayload dual-read. */
 export type PeerReadPayload = {

@@ -27,6 +27,7 @@ import {
 import {
   addMark,
   canAcceptMoreMarksNow,
+  reclaimMarkBudget,
   clearAllMarks,
   ensureHighlights,
   hasAnyMarkForTextNode,
@@ -162,7 +163,7 @@ function recordIocsForTextNode(textNode: Text): boolean {
   const snapshot = textNodeSnapshot(textNode);
   // Always drop stale ranges first — even when at capacity — so edits do not linger.
   removeStaleMarksForTextNode(textNode, snapshot);
-  // Free offscreen slots only when at capacity (avoids scroll thrash under budget).
+  // Length-only here — flush callers reclaim once; addMark uses ensureMarkBudget.
   if (!canAcceptMoreMarksNow()) {
     return false;
   }
@@ -288,6 +289,7 @@ function processVisibleTextIocs(root: Node | null): ScanPassResult {
   if (!base) {
     return { incomplete: false, scannedAny: false };
   }
+  reclaimMarkBudget();
   const { nodes, hitLimit } = collectVisibleTextNodes(base, MAX_TEXT_NODES_PER_FLUSH);
   let incomplete = hitLimit;
   let scannedAny = nodes.length > 0;
@@ -365,6 +367,7 @@ function flushPendingDomainScan(): void {
   let i = 0;
   let scannedAny = false;
   let stoppedForCapacity = false;
+  reclaimMarkBudget();
 
   for (; i < flushCount; i++) {
     if (!canAcceptMoreMarksNow()) {

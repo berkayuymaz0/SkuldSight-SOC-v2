@@ -48,15 +48,6 @@ export function isApiKeyExpired(
   return Date.now() - ts > effectiveTtl;
 }
 
-// Kullanıcı tanımlı istek aralığını VT kota kurallarına uygun 15–20 sn aralığına sıkıştırır.
-export function clampRateSec(sec: unknown): number {
-  const n = Number(sec);
-  if (!isFinite(n)) {
-    return DEFAULT_RATE_INTERVAL_SEC;
-  }
-  return Math.min(MAX_RATE_INTERVAL_SEC, Math.max(MIN_RATE_INTERVAL_SEC, Math.round(n)));
-}
-
 // SOC'tan yapıştırılan defang, tırnak ve hatalı birleşik domain gürültüsünü temizler.
 export function normalizeIocInput(raw: unknown): string {
   let s = String(raw ?? '').trim();

@@ -2,10 +2,6 @@
 
 export const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
 
-export const IPV4_FULL_RE = new RegExp(
-  '^(?:' + IPV4_OCTET + ')(?:\\.(?:' + IPV4_OCTET + ')){3}$',
-);
-
 export const COMBINED_IP_RE = new RegExp(
   '\\b' +
     IPV4_OCTET +

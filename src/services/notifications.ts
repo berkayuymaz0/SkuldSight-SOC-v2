@@ -1,5 +1,7 @@
 // chrome.notifications API ile kullanıcıya tarama, haber ve kuyruk uyarıları gösterir.
 
+import { logBackgroundError } from '@/shared/log-background-error';
+
 export const APP_NAME = 'SkuldSight SOC';
 export const NOTIFY_MESSAGE_MAX = 250;
 
@@ -15,13 +17,18 @@ export function showNotification(kind: string, title: string, message: string): 
     if (msg.length > NOTIFY_MESSAGE_MAX) {
       msg = `${msg.slice(0, NOTIFY_MESSAGE_MAX - 3)}...`;
     }
-    chrome.notifications.create(uniqueNotificationId(kind), {
+    const created = chrome.notifications.create(uniqueNotificationId(kind), {
       type: 'basic',
       iconUrl: chrome.runtime.getURL('icons/icon48.png'),
       title: String(title || APP_NAME),
       message: msg,
     });
-  } catch {
-    // notifications may be unavailable
+    if (created && typeof (created as Promise<string>).then === 'function') {
+      void (created as Promise<string>).catch((err) =>
+        logBackgroundError('notifications:create', err),
+      );
+    }
+  } catch (err) {
+    logBackgroundError('notifications:create', err);
   }
 }

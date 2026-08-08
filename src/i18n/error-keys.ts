@@ -6,6 +6,7 @@ import type { MessageKey } from './messages';
 /** All `error*` MessageKeys that may appear on scan/peer wires. */
 export const ERROR_MESSAGE_KEYS = [
   'errorAbuseGeneric',
+  'errorAbuseKeyExpired',
   'errorAbuseRateLimit',
   'errorAbuseUnauthorized',
   'errorBatchDisconnected',

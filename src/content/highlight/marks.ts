@@ -65,11 +65,50 @@ export function removeMark(mark: IocMark): void {
   } catch {
     // Range may already be detached.
   }
-  const idx = cs.iocMarks.indexOf(mark);
-  if (idx >= 0) {
-    cs.iocMarks.splice(idx, 1);
+  // Prefer O(1)-ish index sync; rebuild array without indexOf when possible.
+  const next: IocMark[] = [];
+  for (let i = 0; i < cs.iocMarks.length; i++) {
+    if (cs.iocMarks[i] !== mark) {
+      next.push(cs.iocMarks[i]!);
+    }
+  }
+  if (next.length !== cs.iocMarks.length) {
+    cs.iocMarks.length = 0;
+    for (let i = 0; i < next.length; i++) {
+      cs.iocMarks.push(next[i]!);
+    }
   }
   indexRemoveMark(mark);
+}
+
+/** Bulk-remove marks (single array rebuild — avoids O(n²) prune loops). */
+export function removeMarksBulk(toRemove: ReadonlySet<IocMark>): number {
+  if (toRemove.size === 0) {
+    return 0;
+  }
+  const kept: IocMark[] = [];
+  let removed = 0;
+  for (let i = 0; i < cs.iocMarks.length; i++) {
+    const mark = cs.iocMarks[i]!;
+    if (!toRemove.has(mark)) {
+      kept.push(mark);
+      continue;
+    }
+    removed += 1;
+    hideHoverChipIfMark(mark);
+    const highlight = getHighlightForState(mark.state);
+    try {
+      highlight?.delete(mark.range);
+    } catch {
+      // Range may already be detached.
+    }
+    indexRemoveMark(mark);
+  }
+  cs.iocMarks.length = 0;
+  for (let i = 0; i < kept.length; i++) {
+    cs.iocMarks.push(kept[i]!);
+  }
+  return removed;
 }
 
 /** Move a mark between highlight state buckets (pending -> verdict). */
@@ -113,37 +152,52 @@ export function moveMarksForValue(
 
 /** Drop marks whose text nodes left the document. */
 export function pruneDetachedMarks(): void {
-  for (let i = cs.iocMarks.length - 1; i >= 0; i--) {
+  const drop = new Set<IocMark>();
+  for (let i = 0; i < cs.iocMarks.length; i++) {
     const mark = cs.iocMarks[i]!;
     if (!mark.textNode.isConnected) {
-      removeMark(mark);
+      drop.add(mark);
     }
   }
+  removeMarksBulk(drop);
 }
 
 /**
  * Drop marks whose ranges no longer intersect the viewport.
  * Frees MAX_MARKS slots so newly visible IoCs (e.g. long CSV/raw files) can be painted.
+ * Stops once `stopAfter` slots are freed (capacity reclaim).
  */
-export function pruneOffscreenMarks(margin = OFFSCREEN_RECLAIM_MARGIN_PX): number {
-  let removed = 0;
-  for (let i = cs.iocMarks.length - 1; i >= 0; i--) {
+export function pruneOffscreenMarks(
+  margin = OFFSCREEN_RECLAIM_MARGIN_PX,
+  stopAfter = Number.POSITIVE_INFINITY,
+): number {
+  const drop = new Set<IocMark>();
+  for (let i = 0; i < cs.iocMarks.length; i++) {
+    if (drop.size >= stopAfter) {
+      break;
+    }
     const mark = cs.iocMarks[i]!;
     if (!mark.textNode.isConnected) {
-      removeMark(mark);
-      removed += 1;
+      drop.add(mark);
       continue;
     }
     if (!isDomRangeInViewport(mark.range, margin)) {
-      removeMark(mark);
-      removed += 1;
+      drop.add(mark);
     }
   }
-  return removed;
+  return removeMarksBulk(drop);
 }
 
 /** Remove every mark bound to a specific text node. */
 export function removeMarksForTextNode(textNode: Text): void {
+  const byRange = marksIndex.get(textNode);
+  if (byRange && byRange.size > 0) {
+    for (const mark of Array.from(byRange.values())) {
+      removeMark(mark);
+    }
+    return;
+  }
+  // Fallback for marks registered outside the index (tests / legacy).
   for (let i = cs.iocMarks.length - 1; i >= 0; i--) {
     const mark = cs.iocMarks[i]!;
     if (mark.textNode === textNode) {
@@ -154,12 +208,35 @@ export function removeMarksForTextNode(textNode: Text): void {
 
 /** Drop marks on a text node whose snapshot no longer matches. */
 export function removeStaleMarksForTextNode(textNode: Text, snapshot: string): void {
+  const byRange = marksIndex.get(textNode);
+  if (byRange && byRange.size > 0) {
+    for (const mark of Array.from(byRange.values())) {
+      if (mark.snapshot !== snapshot) {
+        removeMark(mark);
+      }
+    }
+    return;
+  }
   for (let i = cs.iocMarks.length - 1; i >= 0; i--) {
     const mark = cs.iocMarks[i]!;
     if (mark.textNode === textNode && mark.snapshot !== snapshot) {
       removeMark(mark);
     }
   }
+}
+
+/** Indexed offset hit for a text node (avoids scanning all marks). */
+export function findIndexedMarkAtOffset(textNode: Text, offset: number): IocMark | null {
+  const byRange = marksIndex.get(textNode);
+  if (!byRange) {
+    return null;
+  }
+  for (const mark of byRange.values()) {
+    if (offset >= mark.start && offset < mark.end) {
+      return mark;
+    }
+  }
+  return null;
 }
 
 /** True when any mark is indexed for this text node (O(1) via marksIndex). */
@@ -184,12 +261,22 @@ export function hasMarkForRange(
 export function reclaimMarkBudget(): void {
   pruneDetachedMarks();
   if (cs.iocMarks.length >= MAX_MARKS) {
-    pruneOffscreenMarks();
+    // Free a modest batch of slots then stop (avoid full-list layout thrash).
+    const need = Math.max(32, Math.min(120, cs.iocMarks.length - MAX_MARKS + 64));
+    pruneOffscreenMarks(OFFSCREEN_RECLAIM_MARGIN_PX, need);
   }
 }
 
-/** Returns true if more marks can be accepted after budget reclamation. */
+/** Length-only check — call `reclaimMarkBudget` once per flush before hot loops. */
 export function canAcceptMoreMarksNow(): boolean {
+  return cs.iocMarks.length < MAX_MARKS;
+}
+
+/** Reclaim once, then length check (for addMark / capacity bail). */
+export function ensureMarkBudget(): boolean {
+  if (cs.iocMarks.length < MAX_MARKS) {
+    return true;
+  }
   reclaimMarkBudget();
   return cs.iocMarks.length < MAX_MARKS;
 }
@@ -207,7 +294,7 @@ export function addMark(opts: {
   if (!supportsHighlightApi) {
     return null;
   }
-  if (!canAcceptMoreMarksNow()) {
+  if (!ensureMarkBudget()) {
     return null;
   }
   const range = createRangeForOffsets(opts.textNode, opts.start, opts.end);

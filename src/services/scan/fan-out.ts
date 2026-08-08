@@ -154,7 +154,7 @@ async function runPluginLookup(
       resolve({
         integrationId: plugin.id,
         status: 'error',
-        error: 'peer lookup timeout',
+        error: 'Peer lookup timed out',
         errorKey: 'errorPeerTimeout',
       });
     }, timeoutMs);

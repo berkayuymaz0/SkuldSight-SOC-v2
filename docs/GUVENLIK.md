@@ -14,7 +14,7 @@ flowchart LR
 ```
 
 - **HTTP auth header'larına API key ekleme yalnızca background service worker'da** yapılır
-- **API key persist ve okuma yalnızca service worker'dadır** (`SAVE_API_KEY` / `CLEAR_API_KEY` = **options only**; `HAS_API_KEY` / `TEST_INTEGRATION_CONNECTION` / `GET_VT_QUOTAS` = trusted UI). Trusted UI (options/popup) raw key material'i `chrome.storage`'dan okumaz — yalnızca presence / quota DTO ([ADR-012](./adr/012-sw-only-secrets.md); matris: [MESAJLASMA.md](./MESAJLASMA.md))
+- **API key persist ve okuma yalnızca service worker'dadır** (`SAVE_API_KEY` / `CLEAR_API_KEY` = **options only**; `HAS_API_KEY` / `TEST_INTEGRATION_CONNECTION` / `GET_VT_QUOTAS` = trusted UI). Trusted UI (options/popup) raw key material'i `chrome.storage.get` ile okumaz — yalnızca presence / quota DTO ([ADR-012](./adr/012-sw-only-secrets.md); matris: [MESAJLASMA.md](./MESAJLASMA.md)). Residual: aynı extension context'te `chrome.storage.onChanged` callback'i `changes[vtApiKey].newValue` alabilir — asla log/forward edilmez; UI yenileme `savedAt` / presence üzerinden yapılır.
 - Content script `getContentSettings()` ile yalnızca UI tercihlerini alır
 - Tüm uzak istekler background üzerinden gider
 
@@ -152,7 +152,7 @@ Release öncesi veya güvenlik değişikliği sonrası:
 - [ ] On-page IOC: kinds / density / chip / list mode kaydı (`#page-badges`)
 - [ ] Master toggle kapalıyken appearance/lists disabled
 - [ ] Whitelist + boş liste kaydı engelleniyor
-- [ ] Rate limit yapılandırması kaydediliyor (General → Behavior)
+- [ ] Rate limit yapılandırması kaydediliyor (Integrations → VT/Abuse/USOM rate-limit kartı)
 - [ ] Sekme geçişi ve hash deep link (`#integrations/vt`, `#copy-summary`, `#page-badges`, `#general`) çalışıyor
 - [ ] Popup ayarlar düğmesi options sayfasını açıyor
 - [ ] Dil değişikliği (EN/TR) popup'a yansıyor

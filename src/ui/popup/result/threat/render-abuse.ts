@@ -13,6 +13,7 @@ import { shouldShowPeerCard } from '@/shared/scan/presentation';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { peerHasRenderableData, resolveAbuseDetail } from '@/shared/scan/peer-slot-read';
 import { normalizeUiThreatLevel } from './render-context-shared';
+import { peerErrorMessage } from './peer-error-message';
 
 export function setProviderPill(el: HTMLElement | null, text: string, levelClass: string): void {
   if (!el) {
@@ -46,23 +47,9 @@ export function shouldShowAbuseCard(payload: ScanResultPayload | null): boolean 
 }
 
 export function abuseErrorMessage(abuse: Record<string, unknown> | undefined): string {
-  if (!abuse) {
-    return '';
-  }
-  if (abuse.error === 'not_configured') {
-    return t('abuseNotConfigured');
-  }
-  if (abuse.errorKey && typeof abuse.errorKey === 'string' && t(abuse.errorKey) !== abuse.errorKey) {
-    const vars =
-      abuse.errorVars && typeof abuse.errorVars === 'object'
-        ? (abuse.errorVars as Record<string, string | number>)
-        : undefined;
-    return t(abuse.errorKey, vars);
-  }
-  if (abuse.error) {
-    return String(abuse.error);
-  }
-  return '';
+  return peerErrorMessage(abuse, {
+    specials: { not_configured: 'abuseNotConfigured' },
+  });
 }
 
 export function syncAbuseCardVisibility(payload: ScanResultPayload | null): void {

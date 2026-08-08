@@ -75,8 +75,8 @@ html[data-surface="sidepanel"] #panel-scan {
 
 html[data-surface="sidepanel"] #panel-scan > .panel,
 html[data-surface="sidepanel"] #panel-scan > #result-wrap:not([hidden]),
-html[data-surface="sidepanel"] #panel-scan > #error-msg:not([hidden]),
-html[data-surface="sidepanel"] #panel-scan > #no-key-hint:not([hidden]) {
+html[data-surface="sidepanel"] #panel-scan #error-msg:not([hidden]),
+html[data-surface="sidepanel"] #panel-scan #no-key-hint:not([hidden]) {
   flex-shrink: 0;
 }
 

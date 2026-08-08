@@ -11,6 +11,7 @@ import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { peerHasRenderableData, resolveUsomDetail } from '@/shared/scan/peer-slot-read';
 
 import { setProviderPill } from './render-abuse';
+import { peerErrorMessage } from './peer-error-message';
 
 const USOM_APPLICABLE_KINDS = new Set(['ip', 'domain', 'url']);
 
@@ -42,23 +43,7 @@ function setUsomInlineSummaryLevel(el: HTMLElement, level: 'malicious' | 'clean'
 }
 
 export function usomErrorMessage(usom: Record<string, unknown> | undefined): string {
-  if (!usom) {
-    return '';
-  }
-  if (usom.errorKey && typeof usom.errorKey === 'string') {
-    const vars =
-      usom.errorVars && typeof usom.errorVars === 'object'
-        ? (usom.errorVars as Record<string, string | number>)
-        : undefined;
-    const msg = t(usom.errorKey, vars);
-    if (msg !== usom.errorKey) {
-      return msg;
-    }
-  }
-  if (usom.error) {
-    return String(usom.error);
-  }
-  return t('usomLookupFailed');
+  return peerErrorMessage(usom, { fallbackKey: 'usomLookupFailed' });
 }
 
 export function syncUsomCardVisibility(payload: ScanResultPayload | null): void {

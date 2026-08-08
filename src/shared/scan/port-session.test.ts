@@ -191,4 +191,17 @@ describe('createSingleScanPortSession', () => {
     port.onDisconnect._emit();
     expect(onDisconnect).not.toHaveBeenCalled();
   });
+
+  it('postScan throw triggers onDisconnect and finishes the session', () => {
+    installPort();
+    const onDecision = vi.fn();
+    const onDisconnect = vi.fn();
+    const session = createSingleScanPortSession({ onDecision, onDisconnect });
+    port.postMessage.mockImplementation(() => {
+      throw new Error('Attempting to use a disconnected port object');
+    });
+    session.postScan({ payload: '1.1.1.1' });
+    expect(onDisconnect).toHaveBeenCalledTimes(1);
+    expect(session.isFinished()).toBe(true);
+  });
 });

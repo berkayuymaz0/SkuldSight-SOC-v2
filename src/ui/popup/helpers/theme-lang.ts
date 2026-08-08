@@ -1,7 +1,9 @@
 // Tema, dil, maskot balonu, bağlantı durumu ve popup i18n yenileme.
 
 import { lang, setLang, t } from '@/i18n';
-import { storageSet } from '@/shared/storage-gateway';
+import { normalizeApiKeyTtlDays } from '@/shared/core';
+import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
+import { storageGet, storageSet } from '@/shared/storage-gateway';
 import { applyI18n } from '@/shared/summary';
 import { MASCOT_BUBBLES } from '@/ui/popup/mascot-bubbles';
 import { dom, popupState } from '@/ui/popup/state';
@@ -149,8 +151,15 @@ export async function runAutoConnectionTest(force = false): Promise<void> {
 
 // Süresi dolmuş API anahtarını temizler ve anahtar yok uyarısını gösterir.
 export async function checkKeyAndHint(): Promise<void> {
-  const { hasKey, expired } = await loadVtApiKeyState();
-  applyNoKeyHint(hasKey, expired);
+  const [{ hasKey, expired }, ttlData] = await Promise.all([
+    loadVtApiKeyState(),
+    storageGet([API_KEY_TTL_DAYS_KEY]),
+  ]);
+  applyNoKeyHint(
+    hasKey,
+    expired,
+    normalizeApiKeyTtlDays(ttlData[API_KEY_TTL_DAYS_KEY]),
+  );
 }
 
 // Popup'taki tüm çeviri metinlerini ve erişilebilirlik etiketlerini yeniler.

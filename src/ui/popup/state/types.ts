@@ -111,6 +111,8 @@ export interface ScanUiState {
   singleUserCancelled: boolean;
   vtReanalyzeStatusIocKey: string;
   scanPresets: import('@/shared').ScanPresetsMap;
+  /** VirusTotal API anahtarı var ve süresi dolmamışsa true — Scan enable gate. */
+  vtKeyReady: boolean;
 }
 
 /** Toplu tarama geçmişi ve dışa aktarma tamponları. */
@@ -230,6 +232,8 @@ export interface PopupDom {
   resultHeroChips: HTMLElement | null;
   resultReputation: HTMLElement | null;
   scanQuotaHint: HTMLElement | null;
+  scanLineCount: HTMLElement | null;
+  fileImportStatus: HTMLElement | null;
   vtQuotaHint: HTMLElement | null;
   copyToast: HTMLElement | null;
   resultLink: HTMLAnchorElement | null;

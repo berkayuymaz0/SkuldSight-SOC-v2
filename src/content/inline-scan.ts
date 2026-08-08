@@ -229,7 +229,7 @@ function runInlineScan(mark: IocMark): void {
         }
 
         if (decision.kind === 'error_missing_result') {
-          finishWithError(ct('domainBadgeScanFailed'));
+          finishWithError(ct('errorNoResponse'));
           return;
         }
 
@@ -262,7 +262,16 @@ function runInlineScan(mark: IocMark): void {
         }
 
         if (decision.kind === 'apply_finish') {
-          applyPanelResult(decision.result as ContentScanResult, decision.phase);
+          const finalRes = decision.result as ContentScanResult;
+          applyPanelResult(finalRes, decision.phase);
+          if (finalRes.persistError || finalRes.asyncPeersFailed) {
+            const note = document.createElement('div');
+            note.className = 'vt-domain-panel-status';
+            note.textContent = finalRes.persistError
+              ? ct('toastScanPersistFailed')
+              : ct('toastAsyncPeersIncomplete');
+            panel.appendChild(note);
+          }
           finishPort();
         }
       },

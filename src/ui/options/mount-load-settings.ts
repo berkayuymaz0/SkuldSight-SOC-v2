@@ -9,6 +9,7 @@ import {
 import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import {
   API_KEY_TTL_DAYS_KEY,
+  CONTENT_SETTINGS_KEYS,
   NOTIFY_CONTEXT_KEY,
   NOTIFY_NEWS_KEY,
   NOTIFY_QUEUED_KEY,
@@ -50,7 +51,6 @@ import {
 /** Sayfa açılışında storage'dan tüm ayarları okuyup UI'ya uygular. */
 export async function loadInitialSettings(): Promise<void> {
   const keys = [
-    'vtUiLang',
     INTEGRATION_RATE_LIMITS_KEY,
     INTEGRATION_ENABLED_KEY,
     INTEGRATION_ENABLED_KEY_LEGACY,
@@ -60,15 +60,8 @@ export async function loadInitialSettings(): Promise<void> {
     NOTIFY_NEWS_KEY,
     NOTIFY_CONTEXT_KEY,
     API_KEY_TTL_DAYS_KEY,
-    'vtContentIocBadges',
+    ...CONTENT_SETTINGS_KEYS,
     STORAGE_KEYS.scanFullUrls,
-    'vtDomainBadgeBlacklist',
-    'vtDomainBadgeWhitelist',
-    'vtContentIocListMode',
-    'vtContentIocKinds',
-    'vtContentIocDensity',
-    'vtContentIocChip',
-    'vtPopupTheme',
     SCAN_PRESETS_KEY,
     COPY_SUMMARY_CONFIG_KEY,
     COPY_SUMMARY_FIELDS_KEY,

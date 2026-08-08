@@ -80,6 +80,8 @@ export const dom: PopupDom = {
   resultHeroChips: null,
   resultReputation: null,
   scanQuotaHint: null,
+  scanLineCount: null,
+  fileImportStatus: null,
   vtQuotaHint: null,
   copyToast: null,
   resultLink: null,
@@ -212,6 +214,8 @@ export function bindDomRefs(): void {
   dom.resultHeroChips = document.getElementById('result-hero-chips');
   dom.resultReputation = document.getElementById('result-reputation');
   dom.scanQuotaHint = document.getElementById('scan-quota-hint');
+  dom.scanLineCount = document.getElementById('scan-line-count');
+  dom.fileImportStatus = document.getElementById('file-import-status');
   dom.vtQuotaHint = document.getElementById('vt-quota-hint');
   dom.copyToast = document.getElementById('copy-toast');
   dom.resultLink = document.getElementById('result-link') as HTMLAnchorElement | null;

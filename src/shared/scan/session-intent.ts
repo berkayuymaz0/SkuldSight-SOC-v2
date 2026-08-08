@@ -33,7 +33,8 @@ export async function clearScanSessionIntent(): Promise<void> {
   }
   try {
     await area.remove(SCAN_SESSION_INTENT_KEY);
-  } catch {
-    /* ignore */
+  } catch (err) {
+    const { logBackgroundError } = await import('@/shared/log-background-error');
+    logBackgroundError('scan:sessionIntentClear', err);
   }
 }

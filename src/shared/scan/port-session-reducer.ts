@@ -1,6 +1,7 @@
 // Chrome-free tekil scan port mesaj reducer — popup + content ortak karar mantığı.
 
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import type { PeerSlotLike } from '@/shared/scan/peer-slot-read';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 import { isNoMatchScanFailure, promoteNoMatchScanResult } from '@/shared/scan/no-match';
 
@@ -15,7 +16,7 @@ export interface ScanPortResultLike {
   asyncPeersFailed?: boolean;
   error?: string;
   errorKey?: string;
-  peerSlots?: Record<string, { status?: string } | undefined> | null;
+  peerSlots?: Record<string, PeerSlotLike | undefined> | null;
   presentation?: { cards?: Array<{ id: string; status?: string }> } | null;
   [key: string]: unknown;
 }

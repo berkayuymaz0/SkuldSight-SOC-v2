@@ -10,6 +10,7 @@ import {
   listAllSummarySections,
 } from './profiles';
 import type { CopySummaryConfig, CopySummaryProfileId } from './types';
+import { STORAGE_KEYS } from '@/shared/storage-keys';
 
 function isV2Config(raw: unknown): raw is CopySummaryConfig {
   return !!(
@@ -26,7 +27,6 @@ export function migrateCopySummaryFieldsToConfig(
   fieldsRaw: unknown,
 ): CopySummaryConfig {
   const fields: CopySummaryFields = normalizeCopySummaryFields(fieldsRaw);
-  const base = buildDefaultCopySummaryConfig();
   // Use IP row as primary mapping signal (richest); merge OR across kinds for globals.
   const anyOn = (key: keyof CopySummaryFields['ip']): boolean =>
     fields.ip[key] === true ||
@@ -99,14 +99,13 @@ export function normalizeCopySummaryConfig(raw: unknown): CopySummaryConfig {
 export function resolveCopySummaryConfigFromStorage(
   data: Record<string, unknown>,
 ): CopySummaryConfig {
-  if (data.vtCopySummaryConfig != null) {
-    return normalizeCopySummaryConfig(data.vtCopySummaryConfig);
+  const cfg = data[STORAGE_KEYS.copySummaryConfig];
+  if (cfg != null) {
+    return normalizeCopySummaryConfig(cfg);
   }
-  if (data[STORAGE_KEYS_COPY_LEGACY] != null || data.vtCopySummaryFields != null) {
-    return normalizeCopySummaryConfig(data.vtCopySummaryFields);
+  const legacy = data[STORAGE_KEYS.copySummaryFields];
+  if (legacy != null) {
+    return normalizeCopySummaryConfig(legacy);
   }
   return buildDefaultCopySummaryConfig();
 }
-
-const STORAGE_KEYS_COPY_LEGACY = 'vtCopySummaryFields';
-

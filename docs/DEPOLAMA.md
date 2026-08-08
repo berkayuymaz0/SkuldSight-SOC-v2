@@ -56,7 +56,7 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 
 | Sabit | Storage anahtarı | Açıklama |
 |-------|------------------|----------|
-| `contextScanResult` | `vtContextScanResult` | Context menu tarama sonucu |
+| `contextScanResult` | `vtContextScanResult` | Popup/content/context sticky scan row (partial→final; side panel onChanged) |
 | `scanPreset` | `vtScanPreset` | Aktif scan preset |
 | `scanPresets` | `vtScanPresets` | Özel preset tanımları |
 | `copySummaryConfig` | `vtCopySummaryConfig` | Özet kopyalama profili (triage/report + section flags, v2) |
@@ -166,7 +166,7 @@ Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden yönetilir
 | News okundu map | `vtNewsReadMap` | TTL yok; **max 500** (insertion order) | Popup `pruneNewsReadMap` (load + save) |
 | Scan sonucu cache | in-memory `scan-cache` | **5 dk** (`SCAN_CACHE_TTL_MS`) | `services/scan/scan-cache` |
 | Popup VT status cache | in-memory `vt-status-cache` | **5 dk** (`VT_STATUS_CACHE_TTL_MS`) | Popup invalidate / TTL |
-| Context scan sonucu | `vtContextScanResult` | tek seferlik consume | Popup mount / clear |
+| Context scan sonucu | `vtContextScanResult` | Live overwrite; mount + onChanged consume; abort/`!ok` terminalize pending | Popup mount / side panel onChanged |
 | History | `vtRecentHistory` / `vtBatchHistory` | max **100** / max **10** (+ CSV **100_000**); ayrıca kullanıcı silme | analytics slice + `CLEAR_HISTORY_SECTION` |
 | Scan events | `vtScanEvents` | max **1000** + **60 gün**; `CLEAR_HISTORY_SECTION` (`general` tümü; `batch` yalnız `source:'batch'`) | `services/scan-events` + history clear |
 

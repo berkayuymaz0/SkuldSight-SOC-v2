@@ -176,6 +176,19 @@ export function resetFormDirtyState(formId: string): void {
   clearDirty(formId);
 }
 
+/** True when the form has unsaved local edits. */
+export function isFormDirty(formId: string): boolean {
+  return dirtyForms.has(formId);
+}
+
+/** Remote storage sync: only clear dirty when the user is not mid-edit. */
+export function resetFormDirtyStateIfClean(formId: string): void {
+  if (isFormDirty(formId)) {
+    return;
+  }
+  resetFormDirtyState(formId);
+}
+
 /** Form kaydı başarısız olduğunda sticky Save poll'unu hemen serbest bırakır. */
 export function notifyFormSaveFailed(formId: string): void {
   if (!formId) {

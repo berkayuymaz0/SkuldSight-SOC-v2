@@ -5,10 +5,12 @@ import { findMarkAtTextOffset } from '@/content/highlight/hit-test';
 import {
   canAcceptMoreMarksNow,
   clearAllMarks,
+  ensureMarkBudget,
   moveMarkState,
   moveMarksForValue,
   pruneDetachedMarks,
   pruneOffscreenMarks,
+  reclaimMarkBudget,
   removeMark,
   removeStaleMarksForTextNode,
 } from '@/content/highlight/marks';
@@ -181,7 +183,7 @@ describe('mark lifecycle', () => {
     expect(cs.iocMarks[0]).toBe(fresh);
   });
 
-  it('canAcceptMoreMarksNow prunes detached marks at capacity', () => {
+  it('ensureMarkBudget / reclaimMarkBudget prunes detached marks at capacity', () => {
     for (let i = 0; i < MAX_MARKS; i++) {
       cs.iocMarks.push(
         mockMark({
@@ -191,8 +193,11 @@ describe('mark lifecycle', () => {
         }),
       );
     }
-    expect(canAcceptMoreMarksNow()).toBe(true);
+    expect(canAcceptMoreMarksNow()).toBe(false);
+    expect(ensureMarkBudget()).toBe(true);
     expect(cs.iocMarks).toHaveLength(0);
+    reclaimMarkBudget();
+    expect(canAcceptMoreMarksNow()).toBe(true);
   });
 
   it('pruneOffscreenMarks drops marks outside the viewport', () => {

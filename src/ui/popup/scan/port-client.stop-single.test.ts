@@ -56,6 +56,7 @@ vi.mock('@/ui/popup/helpers/scan-form', () => ({
 }));
 
 import { dom, popupState } from '@/ui/popup/state';
+import { setSingleStopRunning } from './scan-lifecycle';
 import { stopSingleScan } from './port-client';
 
 describe('stopSingleScan', () => {
@@ -72,8 +73,7 @@ describe('stopSingleScan', () => {
     if (!dom.btnScan) {
       dom.btnScan = document.createElement('button');
     }
-    dom.btnSingleStop.hidden = false;
-    dom.btnSingleStop.disabled = false;
+    setSingleStopRunning(true);
     setLoading.mockImplementation((on: boolean) => {
       if (dom.btnScan) {
         dom.btnScan.disabled = on;
@@ -86,8 +86,8 @@ describe('stopSingleScan', () => {
     dom.btnScan.setAttribute('aria-busy', 'true');
   });
 
-  it('no-ops when Stop is hidden', () => {
-    dom.btnSingleStop!.hidden = true;
+  it('no-ops when Stop is reserved/idle', () => {
+    setSingleStopRunning(false);
     const disconnect = vi.fn();
     popupState.singleScanPort = { disconnect } as unknown as chrome.runtime.Port;
     stopSingleScan();
@@ -95,7 +95,7 @@ describe('stopSingleScan', () => {
     expect(popupState.scanSessionId).toBe(10);
   });
 
-  it('bumps session, disconnects port, hides Stop, clears loading, toasts', () => {
+  it('bumps session, disconnects port, reserves Stop, clears loading, toasts', () => {
     const disconnect = vi.fn();
     popupState.singleScanPort = { disconnect } as unknown as chrome.runtime.Port;
     popupState.singleScanTimer = window.setTimeout(() => undefined, 60_000);
@@ -105,7 +105,7 @@ describe('stopSingleScan', () => {
     expect(popupState.scanSessionId).toBe(11);
     expect(popupState.singleScanPort).toBeNull();
     expect(disconnect).toHaveBeenCalledTimes(1);
-    expect(dom.btnSingleStop?.hidden).toBe(true);
+    expect(dom.btnSingleStop?.classList.contains('is-slot-reserved')).toBe(true);
     expect(setLoading).toHaveBeenCalledWith(false);
     expect(popupState.singleScanTimer).toBeNull();
     expect(popupState.singleUserCancelled).toBe(false);

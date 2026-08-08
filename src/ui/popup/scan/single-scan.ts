@@ -12,14 +12,18 @@ import { setFileActionMode, validateBatchLines } from './file-input';
 
 import { runBatchScan, runSingleScan, stopBatchScan, stopSingleScan } from './port-client';
 
-import { cancelInFlightScans } from './scan-lifecycle';
+import { cancelInFlightScans, setSingleStopRunning } from './scan-lifecycle';
 
 function isBatchScanStopVisible(): boolean {
   return Boolean(dom.btnBatchStop && !dom.btnBatchStop.hidden);
 }
 
 function isSingleScanStopVisible(): boolean {
-  return Boolean(dom.btnSingleStop && !dom.btnSingleStop.hidden);
+  return Boolean(
+    dom.btnSingleStop &&
+      !dom.btnSingleStop.disabled &&
+      !dom.btnSingleStop.classList.contains('is-slot-reserved'),
+  );
 }
 
 /** Cancel in-flight scan the same way Escape / expand does (Stop-aware). */
@@ -54,10 +58,7 @@ export function expandScanInput(): void {
     dom.btnBatchStop.hidden = true;
     dom.btnBatchStop.disabled = true;
   }
-  if (dom.btnSingleStop) {
-    dom.btnSingleStop.hidden = true;
-    dom.btnSingleStop.disabled = true;
-  }
+  setSingleStopRunning(false);
   setFileActionMode('load');
   setScanInputExpanded(true);
   dom.input?.focus();
@@ -72,7 +73,7 @@ export function getLinesFromInput(): string[] {
 }
 
 export function runScan(): void {
-  if (isScanBusy()) {
+  if (isScanBusy() || !popupState.vtKeyReady) {
     return;
   }
   const lines = getLinesFromInput();

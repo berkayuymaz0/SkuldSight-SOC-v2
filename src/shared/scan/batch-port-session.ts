@@ -70,12 +70,21 @@ export function createBatchScanPortSession(
   return {
     port,
     postBatch(msg) {
-      port.postMessage({
-        type: 'SCAN_BATCH',
-        lines: msg.lines,
-        stripNoise: msg.stripNoise,
-        batchUseAbuse: msg.batchUseAbuse,
-      });
+      try {
+        port.postMessage({
+          type: 'SCAN_BATCH',
+          lines: msg.lines,
+          stripNoise: msg.stripNoise,
+          batchUseAbuse: msg.batchUseAbuse,
+        });
+      } catch (err) {
+        console.error('[SkuldSight:ports:vt-batch:postBatch]', err);
+        if (finished || opts.isStale?.()) {
+          return;
+        }
+        opts.onDisconnect?.();
+        finish();
+      }
     },
     finish,
   };

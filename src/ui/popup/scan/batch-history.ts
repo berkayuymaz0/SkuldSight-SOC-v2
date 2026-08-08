@@ -267,8 +267,8 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
         return;
       }
       applyPeerLookupResponse(payload as Record<string, unknown>, res);
-    } catch {
-      /* ignore */
+    } catch (err) {
+      console.error('[SkuldSight:popup:batchHistory:abuseLookup]', err);
     }
     finish();
     return;

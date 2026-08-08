@@ -1,6 +1,15 @@
 // Shared peer slot status / pending helpers (Chrome-free).
 
-export type PeerSlotsBag = Record<string, { status?: string } | undefined> | null | undefined;
+export type PeerSlotLike = {
+  status?: string;
+  signals?: unknown;
+  detail?: unknown;
+  error?: string;
+  errorKey?: string;
+  errorVars?: Record<string, string | number>;
+};
+
+export type PeerSlotsBag = Record<string, PeerSlotLike | undefined> | null | undefined;
 
 /** Read status from peerSlots, falling back to presentation.cards (ADR-010 wire). */
 export function peerSlotStatus(
@@ -48,7 +57,11 @@ export function isPeerPending(
   return false;
 }
 
-/** True when any peer is still pending (flags or peerSlots / presentation cards). */
+/**
+ * True when any peer is still pending.
+ * Terminal peerSlots/cards status wins over global asyncPeersPending / pendingPeers
+ * (see isPeerPending).
+ */
 export function hasAnyPendingPeer(
   payload: {
     peerSlots?: PeerSlotsBag;
@@ -60,23 +73,32 @@ export function hasAnyPendingPeer(
   if (!payload) {
     return false;
   }
-  if (payload.asyncPeersPending === true) {
-    return true;
-  }
-  if (Array.isArray(payload.pendingPeers) && payload.pendingPeers.length > 0) {
-    return true;
+  const ids = new Set<string>();
+  if (Array.isArray(payload.pendingPeers)) {
+    for (const id of payload.pendingPeers) {
+      ids.add(id);
+    }
   }
   const slots = payload.peerSlots;
   if (slots) {
     for (const id of Object.keys(slots)) {
-      if (slots[id]?.status === 'pending') {
-        return true;
-      }
+      ids.add(id);
     }
   }
   const cards = payload.presentation?.cards;
-  if (cards?.some((c) => c.status === 'pending')) {
+  if (cards) {
+    for (const c of cards) {
+      ids.add(c.id);
+    }
+  }
+  // Legacy USOM/Abuse flag when no slot/card ids are known yet.
+  if (ids.size === 0 && payload.asyncPeersPending === true) {
     return true;
+  }
+  for (const id of ids) {
+    if (isPeerPending(payload, id)) {
+      return true;
+    }
   }
   return false;
 }

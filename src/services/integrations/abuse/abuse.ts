@@ -60,6 +60,7 @@ async function fetchAbuseJson(
   url: URL,
   apiKey: string,
   signal?: AbortSignal,
+  opts?: { useThrottle?: boolean },
 ): Promise<AbuseApiPayload> {
   const key = String(apiKey || '').trim();
   const { ok, status, text, data } = await integrationRequest<AbuseApiPayload>({
@@ -69,6 +70,7 @@ async function fetchAbuseJson(
     headers: { Accept: 'application/json' },
     signal,
     authHeader: key ? { name: 'Key', value: key } : undefined,
+    useThrottle: opts?.useThrottle,
   });
 
   if (text && data == null) {
@@ -254,7 +256,7 @@ export async function testAbuseApiConnection(
     const url = new URL('https://api.abuseipdb.com/api/v2/check');
     url.searchParams.set('ipAddress', '1.1.1.1');
     url.searchParams.set('maxAgeInDays', '30');
-    await fetchAbuseJson(url, key);
+    await fetchAbuseJson(url, key, undefined, { useThrottle: false });
     return { ok: true };
   } catch (e) {
     const err = e as Error;

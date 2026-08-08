@@ -123,15 +123,20 @@ export async function persistFinalScanResult(
   const shouldRecordEvent =
     source !== 'batch' && opts.skipAnalytics !== true;
 
+  const ioc = String(result.ioc ?? '').trim();
+
   // Hatalı taramalar da event log'a girer (batch ports tarafında toplanır).
+  // Context sticky'deki pending peer state'i temizlemek için !ok final da yazılır.
   if (!result.ok) {
     if (shouldRecordEvent) {
       void recordScanEventSafe(result, source, opts.startedAt);
     }
+    if ((isExternalScanPersistSource(source) || source === 'popup') && ioc) {
+      await persistContextScanResult(result, ioc);
+    }
     return;
   }
 
-  const ioc = String(result.ioc ?? '').trim();
   if (source !== 'batch' && opts.skipRecent !== true) {
     await persistSingleScanSuccess(result);
   }
@@ -275,55 +280,18 @@ export async function handleScanInputStreaming(
     }
   }
 
-  const result = await runScanPreparedStreaming(
-    prepared,
-    {
-      ...opts,
-      useBatchQueue: source === 'batch' || opts.useBatchQueue === true,
-      scanQueueLane: source === 'content' ? 'content' : 'ui',
-    },
-    async (progress) => {
-      if (opts.signal?.aborted) {
-        return;
-      }
-      if (progress.phase === 'final') {
-        sawFinalProgress = true;
-        const emitted = await persistFinalBeforeEmit(progress.result);
-        if (onProgress) {
-          await onProgress({
-            ...progress,
-            result: emitted,
-            pendingPeers: [],
-          });
-        }
-        return;
-      }
-      if (!opts.skipPersist) {
-        // Serialize partial writes so a late partial cannot overwrite final
-        partialPersistChain = partialPersistChain
-          .then(() => persistPartialScanResult(progress.result, source, opts))
-          .catch((err) => {
-            logBackgroundError('scan:persistPartial', err);
-          });
-      }
-      if (onProgress) {
-        await onProgress(progress);
-      }
-    },
-  );
+  let lastPartialForAbort: ScanRunResult | null = null;
 
-  if (opts.signal?.aborted) {
-    // Drain in-flight partial persists so a late write cannot clobber a newer scan.
+  async function finalizeContextOnAbort(partial: ScanRunResult | null | undefined): Promise<void> {
     await partialPersistChain;
-    // User cancel / disconnect: terminalize pending peers in context so UI cannot resurrect spinners.
     if (
       !opts.skipPersist &&
       (source === 'popup' || source === 'content') &&
-      result &&
-      hasAnyPendingPeer(result)
+      partial &&
+      hasAnyPendingPeer(partial)
     ) {
       try {
-        const terminal = finalizePendingOnUserCancel(result);
+        const terminal = finalizePendingOnUserCancel(partial);
         const ioc = String(terminal.ioc ?? prepared).trim();
         if (ioc) {
           await persistContextScanResult(terminal, ioc);
@@ -333,6 +301,59 @@ export async function handleScanInputStreaming(
       }
     }
     void clearScanSessionIntent();
+  }
+
+  let result: ScanRunResult;
+  try {
+    result = await runScanPreparedStreaming(
+      prepared,
+      {
+        ...opts,
+        useBatchQueue: source === 'batch' || opts.useBatchQueue === true,
+        scanQueueLane: source === 'content' ? 'content' : 'ui',
+      },
+      async (progress) => {
+        if (opts.signal?.aborted) {
+          return;
+        }
+        if (progress.phase === 'final') {
+          sawFinalProgress = true;
+          const emitted = await persistFinalBeforeEmit(progress.result);
+          if (onProgress) {
+            await onProgress({
+              ...progress,
+              result: emitted,
+              pendingPeers: [],
+            });
+          }
+          return;
+        }
+        lastPartialForAbort = progress.result;
+        if (!opts.skipPersist) {
+          // Serialize partial writes so a late partial cannot overwrite final
+          partialPersistChain = partialPersistChain
+            .then(() => persistPartialScanResult(progress.result, source, opts))
+            .catch((err) => {
+              logBackgroundError('scan:persistPartial', err);
+            });
+        }
+        if (onProgress) {
+          await onProgress(progress);
+        }
+      },
+    );
+  } catch (err) {
+    // Fan-out / orchestrator throw on abort — still terminalize sticky pending peers.
+    if (opts.signal?.aborted) {
+      await finalizeContextOnAbort(lastPartialForAbort);
+      throw err;
+    }
+    throw err;
+  }
+
+  if (opts.signal?.aborted) {
+    // Drain in-flight partial persists so a late write cannot clobber a newer scan.
+    await finalizeContextOnAbort(result ?? lastPartialForAbort);
     return result;
   }
 

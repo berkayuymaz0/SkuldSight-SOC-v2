@@ -35,6 +35,12 @@ function extractErrorKeys(source: string): string[] {
 }
 
 describe('error message keys', () => {
+  it('en and tr message tables have identical key sets', () => {
+    const enKeys = Object.keys(messages.en).sort();
+    const trKeys = Object.keys(messages.tr).sort();
+    expect(trKeys).toEqual(enKeys);
+  });
+
   it('ERROR_MESSAGE_KEYS exist in both en and tr tables', () => {
     for (const key of ERROR_MESSAGE_KEYS) {
       expect(messages.en[key], `missing en:${key}`).toBeTypeOf('string');

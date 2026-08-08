@@ -36,6 +36,7 @@ detectIoc
 | status | Anlam |
 |--------|--------|
 | `ok` | Kullanılabilir sonuç |
+| `pending` | Peer henüz bitmedi (`pendingPeers` / compose `pendingPeerIds`) |
 | `skipped` | Kind / applicable değil |
 | `disabled` | Kullanıcı kapalı veya key yok |
 | `error` | Çağrı/parse başarısız |

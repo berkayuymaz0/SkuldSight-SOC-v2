@@ -19,9 +19,9 @@ import { uniqueNewsKey } from '@/shared/news-key';
 
 import { buildSeenKeyMap } from './cache';
 import { fetchCatalogFeedText } from './news/fetch';
-import { parseFeedItems } from './news/parse';
+import { NEWS_MAX_ITEMS_PER_FEED, parseFeedItems } from './news/parse';
 import { getNewsSourcePrefs, resolveActiveNewsSources } from './news/preferences';
-import { clearNewsCache, readSanitizedNewsCache, sanitizeFeedItems } from './news/storage';
+import { readSanitizedNewsCache, sanitizeFeedItems } from './news/storage';
 import {
   mapUsomItemsToFeedItems,
   USOM_NEWS_MAX_ITEMS,
@@ -44,7 +44,7 @@ export const NEWS_CACHE_KEY = STORAGE_KEYS.newsCache;
 export const NEWS_CACHE_AT_KEY = STORAGE_KEYS.newsFetchedAt;
 export const NEWS_CACHE_TTL_MS = 10 * 60 * 1000;
 /** Kaynak başına önbelleğe alınacak en fazla haber sayısı. */
-export const NEWS_MAX_ITEMS_PER_SOURCE = 8;
+export const NEWS_MAX_ITEMS_PER_SOURCE = NEWS_MAX_ITEMS_PER_FEED;
 /** Birleşik önbellek üst sınırı. */
 export const NEWS_MAX_ITEMS = 120;
 /** Limit parallel RSS fetches to reduce connection pressure on slow hosts. */
@@ -188,6 +188,12 @@ async function fetchNewsFeedNowUncoalesced(): Promise<FeedPayload> {
 
   const items = sanitizeFeedItems(mergeNewsFeedItems(merged));
   const warning = formatPartialFetchWarning(errors);
+  if (errors.length > 0) {
+    logBackgroundError(
+      'feeds:partialFetch',
+      new Error(warning || `${errors.length} feed source(s) failed`),
+    );
+  }
   if (!items.length && errors.length) {
     throw new Error(errors[0] || 'No news items parsed from feeds');
   }
@@ -249,6 +255,7 @@ export async function getNewsPayload(forceRefresh = false): Promise<FeedPayload>
     };
   } catch (err) {
     if (cache.length > 0) {
+      logBackgroundError('feeds:getNewsPayload', err);
       return {
         ok: true,
         items: cache,

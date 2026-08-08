@@ -394,6 +394,44 @@ describe('registerPortHandlers', () => {
 
       expect(port.postMessage).not.toHaveBeenCalled();
     });
+
+    it('aborts in-flight scan when safePortPost fails (dead receiver)', async () => {
+      let capturedSignal: AbortSignal | undefined;
+      let progressCallback:
+        | ((progress: {
+            result: { ok: boolean; ioc?: string };
+            phase: string;
+            pendingPeers: unknown[];
+          }) => void | Promise<void>)
+        | undefined;
+
+      handleScanInputStreaming.mockImplementation(
+        async (_input, _source, opts: { signal?: AbortSignal }, onProgress) => {
+          capturedSignal = opts?.signal;
+          progressCallback = onProgress;
+          return new Promise(() => {
+            /* hang until aborted */
+          });
+        },
+      );
+
+      const port = connect('vt-single', popupSender);
+      port.onMessage._emit({ type: 'SCAN_SINGLE', payload: '1.1.1.1' });
+      await flushAsync();
+
+      port.postMessage.mockImplementation(() => {
+        throw new Error('port disconnected');
+      });
+
+      await progressCallback?.({
+        result: { ok: true, ioc: '1.1.1.1' },
+        phase: 'partial',
+        pendingPeers: ['abuseipdb'],
+      });
+      await flushAsync();
+
+      expect(capturedSignal?.aborted).toBe(true);
+    });
   });
 
   describe('vt-batch', () => {

@@ -2,7 +2,10 @@
 // ADR-012: raw API key asla storageGet ile okunmaz — yalnızca HAS_API_KEY presence.
 
 import { t } from '@/i18n';
-import { dom } from '@/ui/popup/state';
+import { DEFAULT_API_KEY_TTL_DAYS, normalizeApiKeyTtlDays } from '@/shared/core';
+import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
+import { storageGet } from '@/shared/storage-gateway';
+import { dom, popupState } from '@/ui/popup/state';
 
 import { sendToBackground } from './messaging';
 
@@ -24,6 +27,27 @@ let vtStatusCache: VtStatusCache | null = null;
 
 export function invalidateVtStatusCache(): void {
   vtStatusCache = null;
+}
+
+/** API key hazır değilse Scan'i kilitler; loading sırasında dokunmaz. */
+export function syncScanButtonKeyGate(): void {
+  if (!dom.btnScan) {
+    return;
+  }
+  if (dom.btnScan.getAttribute('aria-busy') === 'true') {
+    return;
+  }
+  const ready = popupState.vtKeyReady;
+  dom.btnScan.disabled = !ready;
+  if (!ready) {
+    dom.btnScan.setAttribute('aria-describedby', 'no-key-hint');
+    dom.btnScan.title = t('noApiKey');
+  } else {
+    if (dom.btnScan.getAttribute('aria-describedby') === 'no-key-hint') {
+      dom.btnScan.removeAttribute('aria-describedby');
+    }
+    dom.btnScan.removeAttribute('title');
+  }
 }
 
 function applyVtQuotaToDom(quota: VtQuotaSnapshot | null): void {
@@ -115,18 +139,22 @@ export async function loadVtApiKeyState(): Promise<{ hasKey: boolean; expired: b
 }
 
 /** Anahtar yok / süresi dolmuş uyarısını günceller. */
-export function applyNoKeyHint(hasKey: boolean, expired = false): void {
+export function applyNoKeyHint(hasKey: boolean, expired = false, ttlDays?: number): void {
+  popupState.vtKeyReady = hasKey && !expired;
+  syncScanButtonKeyGate();
   if (!dom.noKeyHint) {
     return;
   }
   const label = dom.noKeyHint.querySelector('[data-i18n]') as HTMLElement | null;
   if (expired) {
+    const days = ttlDays ?? DEFAULT_API_KEY_TTL_DAYS;
+    const text = t('errorVtKeyExpired', { days });
     dom.noKeyHint.hidden = false;
     if (label) {
       label.setAttribute('data-i18n', 'errorVtKeyExpired');
-      label.textContent = t('errorVtKeyExpired');
+      label.textContent = text;
     } else {
-      dom.noKeyHint.textContent = t('errorVtKeyExpired');
+      dom.noKeyHint.textContent = text;
     }
     return;
   }
@@ -217,8 +245,15 @@ export async function refreshVtQuotaHint(force = false): Promise<void> {
 
 /** API anahtarı varsa bağlantı durumunu ve kotayı tek akışta günceller. */
 export async function refreshVtConnectionUi(force = false): Promise<void> {
-  const { hasKey, expired } = await loadVtApiKeyState();
-  applyNoKeyHint(hasKey, expired);
+  const [{ hasKey, expired }, ttlData] = await Promise.all([
+    loadVtApiKeyState(),
+    storageGet([API_KEY_TTL_DAYS_KEY]),
+  ]);
+  applyNoKeyHint(
+    hasKey,
+    expired,
+    normalizeApiKeyTtlDays(ttlData[API_KEY_TTL_DAYS_KEY]),
+  );
   if (!dom.connStatus) {
     return;
   }

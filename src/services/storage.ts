@@ -119,6 +119,11 @@ export interface StorageSchema {
   [STORAGE_KEYS.uiMode]: 'popup' | 'sidepanel';
   [STORAGE_KEYS.apiKeyTtlDays]: number;
   [STORAGE_KEYS.scanFullUrls]: boolean;
+  [STORAGE_KEYS.heimdallEnabled]: boolean;
+  [STORAGE_KEYS.batchUseAbuse]: boolean;
+  [STORAGE_KEYS.optionsActiveTab]: string;
+  [STORAGE_KEYS.optionsIntegrationTab]: string;
+  [STORAGE_KEYS.optionsSetupDismissed]: boolean;
   [INTEGRATION_RATE_LIMITS_KEY]: IntegrationRateLimits;
   [VT_API_KEY]: string;
   [VT_API_KEY_SAVED_AT]: number;

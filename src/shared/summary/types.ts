@@ -102,6 +102,8 @@ export type SummaryPayloadLike = {
     listed?: boolean;
     match?: Record<string, unknown>;
     error?: string;
+    errorKey?: string;
+    errorVars?: Record<string, string | number>;
   };
   peerSlots?: Record<
     string,

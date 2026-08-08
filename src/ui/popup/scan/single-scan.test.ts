@@ -34,14 +34,18 @@ vi.mock('@/ui/popup/helpers', () => ({
   isScanBusy: () => isScanBusy(),
 }));
 
-vi.mock('./scan-lifecycle', () => ({
-  cancelInFlightScans: vi.fn(),
-}));
+vi.mock('./scan-lifecycle', async () => {
+  const actual = await vi.importActual<typeof import('./scan-lifecycle')>('./scan-lifecycle');
+  return {
+    ...actual,
+    cancelInFlightScans: vi.fn(),
+  };
+});
 
-import { dom } from '@/ui/popup/state';
+import { dom, popupState } from '@/ui/popup/state';
 import { dismissScanResultView } from '@/ui/popup/result';
 import { runBatchScan, runSingleScan, stopBatchScan, stopSingleScan } from './port-client';
-import { cancelInFlightScans } from './scan-lifecycle';
+import { cancelInFlightScans, setSingleStopRunning } from './scan-lifecycle';
 import { expandScanInput, runScan } from './single-scan';
 
 describe('expandScanInput', () => {
@@ -64,8 +68,7 @@ describe('expandScanInput', () => {
     }
     dom.btnBatchStop.hidden = true;
     dom.btnBatchStop.disabled = true;
-    dom.btnSingleStop.hidden = true;
-    dom.btnSingleStop.disabled = true;
+    setSingleStopRunning(false);
     dom.batchWrap.hidden = false;
     dom.btnBatchDownload.hidden = true;
   });
@@ -82,18 +85,18 @@ describe('expandScanInput', () => {
 
   it('calls stopSingleScan when single Stop is visible', () => {
     dom.btnBatchStop!.hidden = true;
-    dom.btnSingleStop!.hidden = false;
+    setSingleStopRunning(true);
     expandScanInput();
     expect(stopSingleScan).toHaveBeenCalledTimes(1);
     expect(stopBatchScan).not.toHaveBeenCalled();
     expect(cancelInFlightScans).not.toHaveBeenCalled();
     expect(dismissScanResultView).toHaveBeenCalled();
-    expect(dom.btnSingleStop?.hidden).toBe(true);
+    expect(dom.btnSingleStop?.classList.contains('is-slot-reserved')).toBe(true);
   });
 
   it('cancels in-flight work when both Stop buttons are idle', () => {
     dom.btnBatchStop!.hidden = true;
-    dom.btnSingleStop!.hidden = true;
+    setSingleStopRunning(false);
     expandScanInput();
     expect(stopBatchScan).not.toHaveBeenCalled();
     expect(stopSingleScan).not.toHaveBeenCalled();
@@ -106,6 +109,7 @@ describe('runScan', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     isScanBusy.mockReturnValue(false);
+    popupState.vtKeyReady = true;
     if (!dom.input) {
       dom.input = document.createElement('textarea');
     }
@@ -117,6 +121,12 @@ describe('runScan', () => {
     runScan();
     expect(runSingleScan).not.toHaveBeenCalled();
     expect(runBatchScan).not.toHaveBeenCalled();
+  });
+
+  it('no-ops when API key is not ready', () => {
+    popupState.vtKeyReady = false;
+    runScan();
+    expect(runSingleScan).not.toHaveBeenCalled();
   });
 
   it('starts a single scan when idle', () => {

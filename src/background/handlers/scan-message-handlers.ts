@@ -12,9 +12,13 @@ import { broadcastScanCacheCleared } from '@/messaging/broadcast';
 import { applyUiMode, openSkuldSightUi } from '@/services/settings/uimode';
 import { hasStoredApiKey, saveStoredApiKey } from '@/services/storage';
 import { toLookupError } from '@/core/integrations/provider-error';
+import { logBackgroundError } from '@/shared/log-background-error';
 
 import type { MessageHandlerRegistrar } from './message-handler-registry';
-import { INTEGRATION_LOOKUP_TIMEOUT_MS } from '@/shared/scan/timeouts';
+import {
+  INTEGRATION_LOOKUP_TIMEOUT_MS,
+  VT_PEER_LOOKUP_TIMEOUT_MS,
+} from '@/shared/scan/timeouts';
 
 export function registerScanMessageHandlers(register: MessageHandlerRegistrar): void {
   register('VT_REANALYZE', async (data) => {
@@ -23,6 +27,7 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
         ProtocolMap['VT_REANALYZE']
       >;
     } catch (err) {
+      logBackgroundError('messages:VT_REANALYZE', err);
       const e = err as { message?: string; errorKey?: string; errorVars?: Record<string, string> };
       return {
         ok: false,
@@ -51,6 +56,7 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     try {
       return await plugin.testConnection(data.apiKey != null ? String(data.apiKey) : undefined);
     } catch (err) {
+      logBackgroundError('messages:TEST_INTEGRATION_CONNECTION', err);
       const e = err as Error;
       return {
         ok: false,
@@ -114,18 +120,35 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
       } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
     }
 
+    const timeoutMs = id === 'vt' ? VT_PEER_LOOKUP_TIMEOUT_MS : INTEGRATION_LOOKUP_TIMEOUT_MS;
     const ac = new AbortController();
+    let timedOut = false;
     const timer = setTimeout(() => {
+      timedOut = true;
       const timeoutErr = new Error('Peer lookup timed out');
       timeoutErr.name = 'TimeoutError';
       ac.abort(timeoutErr);
-    }, INTEGRATION_LOOKUP_TIMEOUT_MS);
+    }, timeoutMs);
     try {
       // HTTP katmanı zaten throttle ediyor — dış throttle çift kuyruk oluşturur.
-      const lookup = await plugin.lookup({
-        detected: { kind: detected.kind, value: detected.value },
-        signal: ac.signal,
-      });
+      // Promise.race cuts the await even if the plugin ignores AbortSignal.
+      const lookup = await Promise.race([
+        plugin.lookup({
+          detected: { kind: detected.kind, value: detected.value },
+          signal: ac.signal,
+        }),
+        new Promise<never>((_, reject) => {
+          const onAbort = () => {
+            const reason = ac.signal.reason ?? new Error('Peer lookup timed out');
+            reject(reason instanceof Error ? reason : new Error(String(reason)));
+          };
+          if (ac.signal.aborted) {
+            onAbort();
+            return;
+          }
+          ac.signal.addEventListener('abort', onAbort, { once: true });
+        }),
+      ]);
 
       return {
         ok: lookup.status === 'ok',
@@ -137,7 +160,7 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
         ...(lookup.errorVars ? { errorVars: lookup.errorVars } : {}),
       } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
     } catch (err) {
-      if (ac.signal.aborted) {
+      if (ac.signal.aborted || timedOut) {
         const mapped = toLookupError(ac.signal.reason ?? err);
         return {
           ok: false,
@@ -146,6 +169,7 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
           integrationId: id,
         } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
       }
+      logBackgroundError('messages:RUN_INTEGRATION_LOOKUP', err);
       const mapped = toLookupError(err);
       return {
         ok: false,

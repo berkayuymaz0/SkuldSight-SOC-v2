@@ -3,7 +3,8 @@
 import { sleep } from '@/services/http-client';
 import { integrationRequest, type IntegrationRequestResult } from '@/services/integrations/http';
 import { getStoredApiKeyState, storageGet, storageSet } from '@/services/storage';
-import { VT_USER_HANDLE } from '@/shared/storage-keys';
+import { normalizeApiKeyTtlDays } from '@/shared/core';
+import { API_KEY_TTL_DAYS_KEY, VT_USER_HANDLE } from '@/shared/storage-keys';
 
 export const VT_API = 'https://www.virustotal.com/api/v3';
 const VT_USERS_ME = `${VT_API}/users/me`;
@@ -116,11 +117,13 @@ export async function hasVtApiKey(): Promise<boolean> {
 export async function getApiKey(): Promise<string> {
   const vt = await getStoredApiKeyState('vt');
   if (vt.expired) {
+    const ttlData = await storageGet([API_KEY_TTL_DAYS_KEY]);
+    const days = normalizeApiKeyTtlDays(ttlData[API_KEY_TTL_DAYS_KEY]);
     const expiredErr = new Error(
-      'VirusTotal API key expired (14 days). Set a new key in options.',
+      `VirusTotal API key expired (${days} days). Set a new key in options.`,
     ) as VtApiError;
     expiredErr.errorKey = 'errorVtKeyExpired';
-    expiredErr.errorVars = {};
+    expiredErr.errorVars = { days: String(days) };
     throw expiredErr;
   }
   if (!vt.key) {

@@ -62,7 +62,7 @@ describe('scan-lifecycle', () => {
     expect(singleDisconnect).toHaveBeenCalledTimes(1);
     expect(batchDisconnect).toHaveBeenCalledTimes(1);
     expect(dom.btnBatchStop?.hidden).toBe(true);
-    expect(dom.btnSingleStop?.hidden).toBe(true);
+    expect(dom.btnSingleStop?.classList.contains('is-slot-reserved')).toBe(true);
     expect(dom.batchWrap?.hidden).toBe(true);
     expect(popupState.batchUserCancelled).toBe(false);
     expect(popupState.singleUserCancelled).toBe(false);

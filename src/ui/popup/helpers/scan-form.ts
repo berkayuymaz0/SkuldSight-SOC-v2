@@ -1,6 +1,7 @@
 // Tarama formu, preset, kota ipucu ve hata/loading durumu.
 
 import { resolveErrorMessage, t } from '@/i18n';
+import { MAX_BATCH_LINES } from '@/messaging';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 import {
   detectIocKind,
@@ -13,7 +14,7 @@ import {
 } from '@/shared/presets';
 import type { ScanPresetsMap } from '@/shared/presets';
 import { SCAN_PRESET_KEY, SCAN_PRESETS_KEY, dom, isSidepanel, popupState } from '@/ui/popup/state';
-import { refreshVtQuotaHint } from './vt-status-cache';
+import { refreshVtQuotaHint, syncScanButtonKeyGate } from './vt-status-cache';
 
 function nonemptyInputLines(): string[] {
   const raw = dom.input?.value || '';
@@ -62,8 +63,40 @@ export function syncPresetButtons(activePreset: string): void {
   });
 }
 
+/** Textarea satır sayısını N / max olarak gösterir. */
+export function updateScanLineCount(): void {
+  if (!dom.scanLineCount) {
+    return;
+  }
+  const n = nonemptyInputLines().length;
+  if (n === 0) {
+    dom.scanLineCount.hidden = true;
+    dom.scanLineCount.textContent = '';
+    dom.scanLineCount.classList.remove('is-over');
+    return;
+  }
+  dom.scanLineCount.textContent = t('scanLineCount', { n, max: MAX_BATCH_LINES });
+  dom.scanLineCount.classList.toggle('is-over', n > MAX_BATCH_LINES);
+  dom.scanLineCount.hidden = false;
+}
+
+/** Dosya import durum satırını gösterir veya gizler. */
+export function setFileImportStatus(text: string | null): void {
+  if (!dom.fileImportStatus) {
+    return;
+  }
+  if (!text) {
+    dom.fileImportStatus.hidden = true;
+    dom.fileImportStatus.textContent = '';
+    return;
+  }
+  dom.fileImportStatus.textContent = text;
+  dom.fileImportStatus.hidden = false;
+}
+
 // Seçili preset ve IoC türüne göre tahmini API çağrısı ipucunu gösterir.
 export async function updateScanQuotaHint(presetId?: string): Promise<void> {
+  updateScanLineCount();
   if (!dom.scanQuotaHint) {
     return;
   }
@@ -208,16 +241,20 @@ export function showError(text: unknown): void {
 
 /** Tarama sırasında Scan düğmesinin busy olup olmadığını döndürür. */
 export function isScanBusy(): boolean {
-  return Boolean(dom.btnScan?.disabled || dom.btnScan?.getAttribute('aria-busy') === 'true');
+  return dom.btnScan?.getAttribute('aria-busy') === 'true';
 }
 
 // Tarama sırasında düğme ve giriş alanının meşgul durumunu ayarlar.
 export function setLoading(on: boolean): void {
   if (dom.btnScan) {
-    dom.btnScan.disabled = on;
     dom.btnScan.classList.toggle('is-loading', on);
     dom.btnScan.setAttribute('aria-busy', on ? 'true' : 'false');
     dom.btnScan.textContent = on ? t('scanning') : t('scan');
+    if (on) {
+      dom.btnScan.disabled = true;
+    } else {
+      syncScanButtonKeyGate();
+    }
   }
   if (dom.input) {
     dom.input.setAttribute('aria-busy', on ? 'true' : 'false');

@@ -3,14 +3,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { lookupVt } from './lookup';
-import { hasVtApiKey, vtFetch } from '@/services/integrations/vt';
+import { vtFetch } from '@/services/integrations/vt';
+import { getStoredApiKeyState } from '@/services/storage';
 import type { LookupContext } from '@/services/integrations/types';
 
 vi.mock('@/services/integrations/vt', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/integrations/vt')>();
   return {
     ...actual,
-    hasVtApiKey: vi.fn(),
     vtFetch: vi.fn(),
   };
 });
@@ -25,12 +25,25 @@ vi.mock('./enrich', () => ({
 
 vi.mock('@/services/storage', () => ({
   storageGet: vi.fn(async () => ({})),
+  getStoredApiKeyState: vi.fn(async () => ({ key: 'test-key', expired: false })),
 }));
 
 describe('lookupVt private IP guard', () => {
   beforeEach(() => {
-    vi.mocked(hasVtApiKey).mockResolvedValue(true);
+    vi.mocked(getStoredApiKeyState).mockResolvedValue({ key: 'test-key', expired: false });
     vi.mocked(vtFetch).mockReset();
+  });
+
+  it('surfaces errorVtKeyExpired when stored key TTL elapsed', async () => {
+    vi.mocked(getStoredApiKeyState).mockResolvedValue({ key: '', expired: true });
+    const result = await lookupVt({ detected: { kind: 'ip', value: '8.8.8.8' } });
+    expect(result).toMatchObject({
+      integrationId: 'vt',
+      status: 'disabled',
+      errorKey: 'errorVtKeyExpired',
+      errorVars: { days: expect.any(Number) },
+    });
+    expect(vtFetch).not.toHaveBeenCalled();
   });
 
   it('rejects private IPs without calling VT', async () => {

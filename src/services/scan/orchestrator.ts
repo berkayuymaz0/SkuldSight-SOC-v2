@@ -50,6 +50,8 @@ export interface ScanOptions {
   skipAsyncPeers?: boolean;
   /** Pre-read enabled map — avoids N+1 storage IPC in Phase B. */
   enabledMap?: Record<string, boolean>;
+  /** Pre-read scan preset — avoids a second storage IPC in Phase B cache key. */
+  scanPreset?: ScanPresetKind | null;
 }
 
 export interface ScanRunResult extends ScanPayload {
@@ -192,7 +194,11 @@ export async function prepareScanContext(
   throwIfScanAborted(signal);
 
   const skipExtras = !!opts.skipExtras;
-  const presetProfile = skipExtras ? null : await loadScanPresetProfile(detected.kind);
+  const presetProfile = skipExtras
+    ? null
+    : opts.scanPreset !== undefined
+      ? opts.scanPreset
+      : await loadScanPresetProfile(detected.kind);
   throwIfScanAborted(signal);
   const scanFlags = skipExtras ? SKIP_EXTRAS_FLAGS : presetToRuntimeFlags(presetProfile!);
   const lookupSettings = {
@@ -275,7 +281,13 @@ export async function runScanPrepared(
   throwIfScanAborted(scanOpts.signal);
   // Read once and thread through both phases — Phase B reuses it instead of a second storageGet.
   const enabledMap = scanOpts.enabledMap ?? (await readEnabledMap());
-  const effectiveOpts: ScanOptions = { ...scanOpts, enabledMap };
+  const scanPreset =
+    scanOpts.scanPreset !== undefined
+      ? scanOpts.scanPreset
+      : scanOpts.skipExtras
+        ? null
+        : await loadScanPresetProfile(detected.kind);
+  const effectiveOpts: ScanOptions = { ...scanOpts, enabledMap, scanPreset };
   throwIfScanAborted(effectiveOpts.signal);
   const lane = effectiveOpts.scanQueueLane === 'content' ? 'content' : 'ui';
   const enqueue = effectiveOpts.useBatchQueue
@@ -386,7 +398,11 @@ export async function completeAsyncScanPeers(
   // Cache'i Phase B sonrası kanonik (async-included) sonuçla güncelle
   const fullOpts: ScanOptions = { ...opts, skipAsyncPeers: false };
   const skipExtras = !!opts.skipExtras;
-  const presetProfile = skipExtras ? null : await loadScanPresetProfile(detected.kind);
+  const presetProfile = skipExtras
+    ? null
+    : opts.scanPreset !== undefined
+      ? opts.scanPreset
+      : await loadScanPresetProfile(detected.kind);
   const cacheKey = buildScanCacheKey(detected, presetProfile, fullOpts, enabledMap);
   setCachedScanResult(cacheKey, merged);
 
@@ -425,6 +441,7 @@ export async function scanIocStreaming(
     }
   }
 
+  let emittedPeerFinal = false;
   const finalScan = await runPeerLookupsStreaming(
     detected,
     {
@@ -442,9 +459,13 @@ export async function scanIocStreaming(
         asyncPeersPending: pendingIds.length > 0,
       });
       if (onProgress) {
+        const phase = pendingIds.length > 0 ? 'partial' : 'final';
+        if (phase === 'final') {
+          emittedPeerFinal = true;
+        }
         await onProgress({
           result: partial,
-          phase: pendingIds.length > 0 ? 'partial' : 'final',
+          phase,
           pendingPeers: pendingIds,
           completedId,
         });
@@ -459,12 +480,9 @@ export async function scanIocStreaming(
     asyncPeersPending: false,
   });
 
-  // Son peer zaten phase=final yayınladıysa tekrar etme; yoksa (0 peer) final gönder.
-  const lastHadPeers = Object.keys(finalScan.byIntegration).some((id) => {
-    const row = finalScan.byIntegration[id];
-    return row && row.status !== 'disabled' && row.status !== 'skipped';
-  });
-  if (!lastHadPeers && onProgress) {
+  // Peer completion may already have emitted phase=final (including all-skipped).
+  // Extra final only when no progress callback saw pendingIds.length === 0 (e.g. 0 plugins).
+  if (!emittedPeerFinal && onProgress) {
     await onProgress({ result: finalResult, phase: 'final', pendingPeers: [] });
   }
 

@@ -154,6 +154,12 @@ export function fromLegacyScanPayload(payload: ScanPayload): ScanResult {
         },
       ),
       error: payload.abuseipdb.error,
+      ...(typeof payload.abuseipdb.errorKey === 'string'
+        ? { errorKey: payload.abuseipdb.errorKey }
+        : {}),
+      ...(payload.abuseipdb.errorVars && typeof payload.abuseipdb.errorVars === 'object'
+        ? { errorVars: payload.abuseipdb.errorVars as Record<string, string | number> }
+        : {}),
     };
   }
 
@@ -169,6 +175,10 @@ export function fromLegacyScanPayload(payload: ScanPayload): ScanResult {
         },
       ),
       error: payload.usom.error,
+      ...(typeof payload.usom.errorKey === 'string' ? { errorKey: payload.usom.errorKey } : {}),
+      ...(payload.usom.errorVars && typeof payload.usom.errorVars === 'object'
+        ? { errorVars: payload.usom.errorVars as Record<string, string | number> }
+        : {}),
     };
   }
 

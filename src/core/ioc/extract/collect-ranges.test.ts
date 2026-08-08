@@ -9,6 +9,27 @@ function rangesOfKind(ranges: IocRange[], kind: ContentIocKind): string[] {
 }
 
 describe('collectIocRanges', () => {
+  it('returns empty array for empty input', () => {
+    expect(collectIocRanges('')).toEqual([]);
+  });
+
+  it('filters private/loopback URL hosts', () => {
+    expect(rangesOfKind(collectIocRanges('see http://192.168.1.1/admin'), 'url')).toEqual([]);
+    expect(rangesOfKind(collectIocRanges('see http://127.0.0.1/'), 'url')).toEqual([]);
+    expect(rangesOfKind(collectIocRanges('see http://localhost/x'), 'url')).toEqual([]);
+  });
+
+  it('strips URL userinfo credentials and still extracts the URL (no email occupy FN)', () => {
+    const ranges = collectIocRanges('see https://alice:s3cret@evil.com/login now');
+    expect(rangesOfKind(ranges, 'url')).toEqual(['https://evil.com/login']);
+    expect(ranges.filter((r) => (r as { kind: string }).kind === 'email')).toEqual([]);
+  });
+
+  it('rejects single-label and .local URL hosts', () => {
+    expect(rangesOfKind(collectIocRanges('see http://intranet/dash'), 'url')).toEqual([]);
+    expect(rangesOfKind(collectIocRanges('see https://app.corp.local/x'), 'url')).toEqual([]);
+  });
+
   it.each([
     ['visit example.com today', ['example.com']],
     ['berkay.uymaz@gmail.com', []],

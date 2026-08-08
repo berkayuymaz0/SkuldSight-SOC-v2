@@ -27,7 +27,6 @@ export {
   parsePageListRules,
   serializePageListRules,
   pageMatchesRules,
-  shouldBlockOnPageIoc as shouldBlockOnPageIocForLocation,
   normalizeContentIocListMode,
   type ContentIocListMode,
   type PageLocationParts,
@@ -43,9 +42,6 @@ export {
   type ContentIocDensity,
   type ContentIocChipMode,
 } from '@/shared/page-ioc/prefs';
-
-/** @deprecated Prefer parsePageListRules. */
-export const parseBlacklistRules = parsePageListRules;
 
 /** Content script arayüzünde i18n çeviri kısayolu. */
 export function ct(key: string, vars?: Record<string, string | number>): string {
@@ -120,11 +116,6 @@ export function shouldBlockOnPageIoc(): boolean {
       path: String(location.pathname || ''),
     },
   });
-}
-
-/** @deprecated Use shouldBlockOnPageIoc. */
-export function isCurrentPageBlacklisted(): boolean {
-  return shouldBlockOnPageIoc();
 }
 
 /** Background'dan gelen tüm content script ayarlarını uygular. */

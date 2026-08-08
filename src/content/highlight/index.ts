@@ -18,6 +18,8 @@ export {
   hasMarkForRange,
   hasAnyMarkForTextNode,
   canAcceptMoreMarksNow,
+  ensureMarkBudget,
+  findIndexedMarkAtOffset,
   clearAllMarks,
   resetAllMarkStatesToPending,
   reclaimMarkBudget,

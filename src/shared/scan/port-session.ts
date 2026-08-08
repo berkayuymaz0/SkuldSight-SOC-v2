@@ -137,13 +137,22 @@ export function createSingleScanPortSession(
   return {
     port,
     postScan(msg) {
-      port.postMessage({
-        type: 'SCAN_SINGLE',
-        payload: msg.payload,
-        stripNoise: msg.stripNoise,
-        source: msg.source,
-        forceRefresh: msg.forceRefresh,
-      });
+      try {
+        port.postMessage({
+          type: 'SCAN_SINGLE',
+          payload: msg.payload,
+          stripNoise: msg.stripNoise,
+          source: msg.source,
+          forceRefresh: msg.forceRefresh,
+        });
+      } catch (err) {
+        console.error('[SkuldSight:ports:vt-single:postScan]', err);
+        if (finished || opts.isStale?.()) {
+          return;
+        }
+        opts.onDisconnect?.();
+        finish();
+      }
     },
     disconnect: finish,
     finish,

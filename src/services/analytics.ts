@@ -318,62 +318,67 @@ export async function persistSingleScanSuccess(payload: ScanPayload): Promise<vo
 
 // Eski sürüm analytics yoksa recent ve batch geçmişinden sayaçları geriye dönük doldurur.
 export async function ensureAnalyticsBackfilled(): Promise<void> {
-  const stored = await storageGet([
-    ANALYTICS_KEY,
-    RECENT_HISTORY_KEY,
-    BATCH_HISTORY_KEY,
-  ]);
-  if (stored[ANALYTICS_KEY] && Number((stored[ANALYTICS_KEY] as Analytics).version) === ANALYTICS_VERSION) {
-    return;
-  }
-  const recent = Array.isArray(stored[RECENT_HISTORY_KEY]) ? stored[RECENT_HISTORY_KEY] : [];
-  const batches = Array.isArray(stored[BATCH_HISTORY_KEY]) ? stored[BATCH_HISTORY_KEY] : [];
-  const a = defaultAnalytics(ANALYTICS_VERSION);
-  recent.forEach((it) => {
-    const row = it as Record<string, unknown>;
-    if (!row || row.type === 'batch-summary') {
-      return;
-    }
-    const entry: ScanStatEntry = {
-      ts: Number(row.ts),
-      kind: String(row.kind ?? ''),
-      threatLevel: row.threatLevel as string | undefined,
-    };
-    const abuse = row.abuseipdb as { ok?: boolean; score?: number } | undefined;
+  return enqueueLocalDataWrite(async () => {
+    const stored = await storageGet([
+      ANALYTICS_KEY,
+      RECENT_HISTORY_KEY,
+      BATCH_HISTORY_KEY,
+    ]);
     if (
-      row.kind === 'ip' &&
-      abuse &&
-      abuse.ok === true &&
-      abuse.score != null &&
-      Number.isFinite(Number(abuse.score))
+      stored[ANALYTICS_KEY] &&
+      Number((stored[ANALYTICS_KEY] as Analytics).version) === ANALYTICS_VERSION
     ) {
-      entry.abuseScore = Number(abuse.score);
-    }
-    applyScanStatEntryToAnalytics(a, entry);
-  });
-  batches.forEach((b) => {
-    const batch = b as BatchSummary;
-    if (!batch) {
       return;
     }
-    const c = batch.counts || ({} as BatchSummaryCounts);
-    const bk = batch.byKind || ({} as BatchSummaryByKind);
-    const total = Math.max(0, Number(batch.total) || 0);
-    a.totalScans += total;
-    a.threats.malicious += Math.max(0, Number(c.malicious) || 0);
-    a.threats.suspicious += Math.max(0, Number(c.suspicious) || 0);
-    a.threats.clean += Math.max(0, Number(c.clean) || 0);
-    (['ip', 'domain', 'url', 'file'] as const).forEach((kk) => {
-      a.byKind[kk] += Math.max(0, Number(bk[kk]) || 0);
+    const recent = Array.isArray(stored[RECENT_HISTORY_KEY]) ? stored[RECENT_HISTORY_KEY] : [];
+    const batches = Array.isArray(stored[BATCH_HISTORY_KEY]) ? stored[BATCH_HISTORY_KEY] : [];
+    const a = defaultAnalytics(ANALYTICS_VERSION);
+    recent.forEach((it) => {
+      const row = it as Record<string, unknown>;
+      if (!row || row.type === 'batch-summary') {
+        return;
+      }
+      const entry: ScanStatEntry = {
+        ts: Number(row.ts),
+        kind: String(row.kind ?? ''),
+        threatLevel: row.threatLevel as string | undefined,
+      };
+      const abuse = row.abuseipdb as { ok?: boolean; score?: number } | undefined;
+      if (
+        row.kind === 'ip' &&
+        abuse &&
+        abuse.ok === true &&
+        abuse.score != null &&
+        Number.isFinite(Number(abuse.score))
+      ) {
+        entry.abuseScore = Number(abuse.score);
+      }
+      applyScanStatEntryToAnalytics(a, entry);
     });
-    if (total > 0) {
-      const k = dayKeyFromTs(batch.ts);
-      a.byDay[k] = (a.byDay[k] || 0) + total;
-    }
+    batches.forEach((b) => {
+      const batch = b as BatchSummary;
+      if (!batch) {
+        return;
+      }
+      const c = batch.counts || ({} as BatchSummaryCounts);
+      const bk = batch.byKind || ({} as BatchSummaryByKind);
+      const total = Math.max(0, Number(batch.total) || 0);
+      a.totalScans += total;
+      a.threats.malicious += Math.max(0, Number(c.malicious) || 0);
+      a.threats.suspicious += Math.max(0, Number(c.suspicious) || 0);
+      a.threats.clean += Math.max(0, Number(c.clean) || 0);
+      (['ip', 'domain', 'url', 'file'] as const).forEach((kk) => {
+        a.byKind[kk] += Math.max(0, Number(bk[kk]) || 0);
+      });
+      if (total > 0) {
+        const k = dayKeyFromTs(batch.ts);
+        a.byDay[k] = (a.byDay[k] || 0) + total;
+      }
+    });
+    a.byDay = pruneByDay(a.byDay, ANALYTICS_DAYS_KEEP);
+    a.lastUpdated = Date.now();
+    await storageSet({ [ANALYTICS_KEY]: a });
   });
-  a.byDay = pruneByDay(a.byDay, ANALYTICS_DAYS_KEEP);
-  a.lastUpdated = Date.now();
-  await storageSet({ [ANALYTICS_KEY]: a });
 }
 
 // Uzantı başlangıcında analytics backfill işlemini tetikler.

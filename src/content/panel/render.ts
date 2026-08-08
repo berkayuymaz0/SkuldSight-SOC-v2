@@ -330,7 +330,7 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
   // Pending wins over any stale flat/error detail so timeout text cannot flash mid-stream.
   if (isPeerPending(res, 'usom')) {
     host.appendChild(
-      el('div', 'vt-panel-peer vt-panel-abuse-compact is-note', ct('usomChecking')),
+      el('div', 'vt-panel-peer vt-panel-peer-compact is-note', ct('usomChecking')),
     );
     return;
   }
@@ -348,7 +348,7 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
       host.appendChild(
         el(
           'div',
-          'vt-panel-peer vt-panel-abuse-compact is-note',
+          'vt-panel-peer vt-panel-peer-compact is-note',
           msg || ct('usomLookupFailed'),
         ),
       );
@@ -364,7 +364,7 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
     host.appendChild(
       el(
         'div',
-        'vt-panel-peer vt-panel-abuse-compact is-note',
+        'vt-panel-peer vt-panel-peer-compact is-note',
         msg || ct('usomLookupFailed'),
       ),
     );
@@ -378,7 +378,7 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
         : ct('usomLookupPending');
   const tone =
     usom.listed === true ? ' is-mal' : usom.listed === false ? ' is-clean' : '';
-  const block = el('div', `vt-panel-peer vt-panel-abuse-compact${tone}`);
+  const block = el('div', `vt-panel-peer vt-panel-peer-compact${tone}`);
   block.appendChild(el('span', 'vt-panel-usom-tag', 'USOM'));
   block.appendChild(el('span', 'vt-panel-abuse-sum', line));
   host.appendChild(block);

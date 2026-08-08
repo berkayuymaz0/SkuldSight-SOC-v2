@@ -15,7 +15,7 @@ export function shouldSkipTextNode(node: Text | null): boolean {
   const p = node.parentElement;
   if (
     p.closest(
-      'script,style,noscript,textarea,input,select,option,button,[contenteditable="true"]',
+      'script,style,noscript,textarea,input,select,option,button,[contenteditable]:not([contenteditable="false"])',
     )
   ) {
     return true;

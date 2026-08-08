@@ -35,6 +35,31 @@ import { detectIoc } from '@/core/ioc/detect';
 import { logBackgroundError } from '@/shared/log-background-error';
 import type { ScanEvent } from '@/shared/scan-events';
 
+
+
+function safePortPost(port: chrome.runtime.Port, msg: unknown): boolean {
+  try {
+    port.postMessage(msg);
+    return true;
+  } catch {
+    // Receiver disconnected.
+    return false;
+  }
+}
+
+/** Post; on failure mark port dead and abort in-flight work (no further DONE/RESULT). */
+function postOrAbort(
+  port: chrome.runtime.Port,
+  msg: unknown,
+  onDead: () => void,
+): boolean {
+  if (!safePortPost(port, msg)) {
+    onDead();
+    return false;
+  }
+  return true;
+}
+
 // Port bağlantılarını doğrular; tekli ve toplu scan akışlarını yönetir.
 export function registerPortHandlers(): void {
   chrome.runtime.onConnect.addListener((port: chrome.runtime.Port) => {
@@ -51,16 +76,20 @@ export function registerPortHandlers(): void {
     if (port.name === 'vt-single') {
       let disconnected = false;
       let abortController = new AbortController();
-      port.onDisconnect.addListener(() => {
+      const markDead = (): void => {
         disconnected = true;
         abortController.abort();
+      };
+      port.onDisconnect.addListener(() => {
+        markDead();
       });
 
       port.onMessage.addListener((raw: unknown) => {
         const msg = parseSingleScanMessage(raw);
         if (!msg) {
-          try {
-            port.postMessage({
+          postOrAbort(
+            port,
+            {
               type: 'SCAN_RESULT',
               result: {
                 ok: false,
@@ -68,18 +97,18 @@ export function registerPortHandlers(): void {
                 errorKey: 'errorInvalidScanMessage',
               },
               phase: 'final',
-            });
-          } catch {
-            // Receiver disconnected.
-          }
+            },
+            markDead,
+          );
           return;
         }
 
         const fromContent = isTrustedContentSender(sender);
         // Attribution / rate-limit gönderen bağlamından türetilir; istemci `source` alanına güvenilmez.
         if (msg.source === 'content' && !fromContent) {
-          try {
-            port.postMessage({
+          postOrAbort(
+            port,
+            {
               type: 'SCAN_RESULT',
               result: {
                 ok: false,
@@ -87,10 +116,9 @@ export function registerPortHandlers(): void {
                 errorKey: 'errorInvalidScanMessage',
               },
               phase: 'final',
-            });
-          } catch {
-            // Receiver disconnected.
-          }
+            },
+            markDead,
+          );
           return;
         }
 
@@ -98,8 +126,9 @@ export function registerPortHandlers(): void {
           const tabId = sender?.tab?.id ?? 0;
           const rateCheck = checkContentScanRateLimit(tabId);
           if (!rateCheck.ok) {
-            try {
-              port.postMessage({
+            postOrAbort(
+              port,
+              {
                 type: 'SCAN_RESULT',
                 result: {
                   ok: false,
@@ -107,10 +136,9 @@ export function registerPortHandlers(): void {
                   errorKey: rateCheck.errorKey || 'errorContentScanRateLimit',
                 },
                 phase: 'final',
-              });
-            } catch {
-              // Receiver disconnected.
-            }
+              },
+              markDead,
+            );
             return;
           }
         }
@@ -143,8 +171,9 @@ export function registerPortHandlers(): void {
               return;
             }
             const pending = pendingPeers ?? result.pendingPeers ?? [];
-            try {
-              port.postMessage({
+            postOrAbort(
+              port,
+              {
                 type: 'SCAN_RESULT',
                 result: {
                   ...toWireScanPayload(result),
@@ -153,26 +182,25 @@ export function registerPortHandlers(): void {
                 },
                 phase,
                 pendingPeers: pending,
-              });
-            } catch {
-              // Receiver disconnected.
-            }
+              },
+              markDead,
+            );
           },
         ).catch((err) => {
           if (disconnected || runSignal.aborted) {
             return;
           }
           logBackgroundError('ports:vt-single', err);
-          try {
-            port.postMessage({
+          postOrAbort(
+            port,
+            {
               type: 'SCAN_RESULT',
               result: scanErrorResult(err),
               phase: 'final',
               pendingPeers: [],
-            });
-          } catch {
-            // Receiver disconnected.
-          }
+            },
+            markDead,
+          );
         });
       });
       return;
@@ -181,23 +209,26 @@ export function registerPortHandlers(): void {
     if (port.name === 'vt-batch') {
       let disconnected = false;
       let abortController = new AbortController();
-      port.onDisconnect.addListener(() => {
+      const markDead = (): void => {
         disconnected = true;
         abortController.abort();
+      };
+      port.onDisconnect.addListener(() => {
+        markDead();
       });
 
       port.onMessage.addListener((raw: unknown) => {
         const msg = parseBatchScanMessage(raw);
         if (!msg) {
-          try {
-            port.postMessage({
+          postOrAbort(
+            port,
+            {
               type: 'BATCH_ERROR',
               error: 'invalid_message',
               errorKey: 'errorInvalidScanMessage',
-            });
-          } catch {
-            // Receiver disconnected.
-          }
+            },
+            markDead,
+          );
           return;
         }
 
@@ -228,16 +259,20 @@ export function registerPortHandlers(): void {
               if (disconnected || runSignal.aborted) {
                 break;
               }
-              try {
-                port.postMessage({
-                  type: 'BATCH_LINE',
-                  index: i,
-                  total,
-                  status: 'empty',
-                  raw: String(line ?? ''),
-                });
-              } catch {
-                // Receiver disconnected.
+              if (
+                !postOrAbort(
+                  port,
+                  {
+                    type: 'BATCH_LINE',
+                    index: i,
+                    total,
+                    status: 'empty',
+                    raw: String(line ?? ''),
+                  },
+                  markDead,
+                )
+              ) {
+                break;
               }
               continue;
             }
@@ -247,16 +282,20 @@ export function registerPortHandlers(): void {
                 if (disconnected || runSignal.aborted) {
                   break;
                 }
-                try {
-                  port.postMessage({
-                    type: 'BATCH_LINE',
-                    index: i,
-                    total,
-                    line: prepared,
-                    ...cachedResult,
-                  });
-                } catch {
-                  // Receiver disconnected.
+                if (
+                  !postOrAbort(
+                    port,
+                    {
+                      type: 'BATCH_LINE',
+                      index: i,
+                      total,
+                      line: prepared,
+                      ...cachedResult,
+                    },
+                    markDead,
+                  )
+                ) {
+                  break;
                 }
                 continue;
               }
@@ -285,16 +324,20 @@ export function registerPortHandlers(): void {
                 startedAt: lineStartedAt,
               });
               if (evt) scanEvents.push(evt);
-              try {
-                port.postMessage({
-                  type: 'BATCH_LINE',
-                  index: i,
-                  total,
-                  line: prepared,
-                  ...wireResult,
-                });
-              } catch {
-                // Receiver disconnected.
+              if (
+                !postOrAbort(
+                  port,
+                  {
+                    type: 'BATCH_LINE',
+                    index: i,
+                    total,
+                    line: prepared,
+                    ...wireResult,
+                  },
+                  markDead,
+                )
+              ) {
+                break;
               }
             } catch (err) {
               if (disconnected || runSignal.aborted) {
@@ -311,16 +354,20 @@ export function registerPortHandlers(): void {
                     )
                   : null;
               if (lineEvt) scanEvents.push(lineEvt);
-              try {
-                port.postMessage({
-                  type: 'BATCH_LINE',
-                  index: i,
-                  total,
-                  line: prepared,
-                  ...mapped,
-                });
-              } catch {
-                // Receiver disconnected.
+              if (
+                !postOrAbort(
+                  port,
+                  {
+                    type: 'BATCH_LINE',
+                    index: i,
+                    total,
+                    line: prepared,
+                    ...mapped,
+                  },
+                  markDead,
+                )
+              ) {
+                break;
               }
             }
           }
@@ -344,26 +391,22 @@ export function registerPortHandlers(): void {
             return;
           }
           await flushBatchSideEffects();
-          try {
-            port.postMessage({ type: 'BATCH_DONE' });
-          } catch {
-            // Receiver disconnected.
-          }
+          postOrAbort(port, { type: 'BATCH_DONE' }, markDead);
         })().catch((err) => {
           if (disconnected || runSignal.aborted) {
             return;
           }
           logBackgroundError('ports:vt-batch', err);
           const mapped = scanErrorResult(err);
-          try {
-            port.postMessage({
+          postOrAbort(
+            port,
+            {
               type: 'BATCH_ERROR',
               error: mapped.error || 'Batch failed',
               errorKey: mapped.errorKey || 'errorBatchFailed',
-            });
-          } catch {
-            // Receiver disconnected.
-          }
+            },
+            markDead,
+          );
         });
       });
       return;

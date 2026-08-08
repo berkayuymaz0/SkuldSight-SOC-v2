@@ -1,5 +1,6 @@
 // Resolve which IocMark sits under a viewport point (hover / click hit-test).
 
+import { findIndexedMarkAtOffset } from '@/content/highlight/marks';
 import { isInsideOwnVtDecoration } from '@/content/own-ui';
 import { cs, type IocMark } from '@/content/state';
 
@@ -165,8 +166,36 @@ export function markAtPoint(x: number, y: number): IocMark | null {
     return null;
   }
 
+  // Primary: caret only when offsetNode is Text (geometry-first contract).
+  const caret = caretAtPoint(x, y);
+  if (caret?.offsetNode instanceof Text) {
+    const byIndex =
+      findIndexedMarkAtOffset(caret.offsetNode, caret.offset) ||
+      findMarkAtTextOffset(caret.offsetNode, caret.offset);
+    if (byIndex && isMarkTopmostAtPoint(byIndex, x, y)) {
+      return byIndex;
+    }
+  }
+
+  // Geometry fallback: bounding-box coarse filter then topmost check.
+  const PAD = 2;
   for (let i = 0; i < cs.iocMarks.length; i++) {
     const mark = cs.iocMarks[i]!;
+    try {
+      const box = mark.range.getBoundingClientRect();
+      if (
+        box.width > 0 &&
+        box.height > 0 &&
+        (x < box.left - PAD ||
+          x > box.right + PAD ||
+          y < box.top - PAD ||
+          y > box.bottom + PAD)
+      ) {
+        continue;
+      }
+    } catch {
+      continue;
+    }
     if (!pointHitsMarkRect(mark, x, y)) {
       continue;
     }
@@ -176,13 +205,17 @@ export function markAtPoint(x: number, y: number): IocMark | null {
     return mark;
   }
 
-  const caret = caretAtPoint(x, y);
-  if (!caret || !(caret.offsetNode instanceof Text)) {
-    return null;
-  }
-  const byCaret = findMarkAtTextOffset(caret.offsetNode, caret.offset);
-  if (byCaret && isMarkTopmostAtPoint(byCaret, x, y)) {
-    return byCaret;
+  // Last resort: Element-caret heuristic after geometry miss.
+  if (caret && !(caret.offsetNode instanceof Text)) {
+    const resolved = resolveCaretToText(caret);
+    if (resolved) {
+      const byIndex =
+        findIndexedMarkAtOffset(resolved.textNode, resolved.offset) ||
+        findMarkAtTextOffset(resolved.textNode, resolved.offset);
+      if (byIndex && isMarkTopmostAtPoint(byIndex, x, y)) {
+        return byIndex;
+      }
+    }
   }
   return null;
 }

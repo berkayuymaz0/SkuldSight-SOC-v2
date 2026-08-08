@@ -20,6 +20,35 @@ export const scanPortResultBodySchema = z
     error: z.string().optional(),
     errorKey: z.string().optional(),
     errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+    presentation: z
+      .object({
+        cards: z
+          .array(
+            z
+              .object({
+                id: z.string(),
+                status: z.string().optional(),
+                errorKey: z.string().optional(),
+              })
+              .passthrough(),
+          )
+          .optional(),
+      })
+      .passthrough()
+      .optional(),
+    peerSlots: z
+      .record(
+        z.string(),
+        z
+          .object({
+            status: z.string().optional(),
+            error: z.string().optional(),
+            errorKey: z.string().optional(),
+            errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+          })
+          .passthrough(),
+      )
+      .optional(),
   })
   .passthrough();
 

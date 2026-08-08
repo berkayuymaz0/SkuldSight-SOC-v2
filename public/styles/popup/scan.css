@@ -221,8 +221,30 @@
   overflow-wrap: anywhere;
 }
 
-.ioc-textarea + .scan-presets {
-  margin-top: 0.1rem;
+.ioc-textarea + .scan-line-count {
+  margin-top: -0.35rem;
+}
+
+.scan-line-count,
+.file-import-status {
+  margin: 0;
+  font-size: 0.65rem;
+  color: var(--text-muted, var(--muted));
+  line-height: 1.25;
+}
+
+.scan-line-count.is-over {
+  color: #f87171;
+  font-weight: 600;
+}
+
+.input-surface-card .error {
+  margin: 0;
+}
+
+.input-surface-card .hint {
+  margin: 0;
+  font-size: 0.72rem;
 }
 
 .scan-presets-title {
@@ -302,6 +324,11 @@
   padding: 0.28rem 0.58rem;
   font-size: 0.68rem;
   white-space: nowrap;
+}
+
+.single-stop-btn.is-slot-reserved {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .batch-progress-label {
@@ -704,8 +731,26 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.4rem;
   min-width: 7rem;
   flex: 1 1 auto;
+}
+
+.btn-scan-main.is-loading::before {
+  content: '';
+  width: 0.72rem;
+  height: 0.72rem;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  animation: scan-btn-spin 0.7s linear infinite;
+  flex: 0 0 auto;
+}
+
+@keyframes scan-btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .btn-scan-main,
@@ -719,15 +764,28 @@
   padding: 0.42rem 0.72rem;
   min-height: 2.08rem;
   font-size: 0.74rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
 }
 
 .btn-file-action.is-icon-only {
   width: 2.08rem;
   min-width: 2.08rem;
   padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+}
+
+.btn-file-action[data-mode='download'] {
+  border-color: rgba(52, 211, 153, 0.45);
+  color: rgba(167, 243, 208, 0.95);
+  background: rgba(52, 211, 153, 0.1);
+}
+
+.btn-file-action-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .file-action-icon,

@@ -292,7 +292,14 @@ export function ensurePeerCardRenderersRegistered(): void {
       chipSummary: abuseChipSummary,
       chipLevel: (p) => {
         const status = peerSlotStatus(p, 'abuse');
-        if (status === 'error' || status === 'disabled') return 'neutral';
+        if (
+          status === 'error' ||
+          status === 'disabled' ||
+          status === 'pending' ||
+          isPeerPending(p, 'abuse')
+        ) {
+          return 'neutral';
+        }
         const signals = peerSignals(p, 'abuse');
         if (p.threatLevelAbuse) {
           return normalizeUiThreatLevel(p.threatLevelAbuse);
@@ -307,6 +314,15 @@ export function ensurePeerCardRenderersRegistered(): void {
         return 'neutral';
       },
       isHostile: (p) => {
+        const status = peerSlotStatus(p, 'abuse');
+        if (
+          status === 'error' ||
+          status === 'disabled' ||
+          status === 'pending' ||
+          isPeerPending(p, 'abuse')
+        ) {
+          return false;
+        }
         const signals = peerSignals(p, 'abuse');
         const abuse = resolveAbuseDetail(p) as { ok?: boolean; score?: number } | undefined;
         const score =

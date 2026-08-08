@@ -28,16 +28,6 @@ export function applySafeExternalLink(anchor: HTMLAnchorElement | null, href: st
   anchor.rel = 'noopener noreferrer';
 }
 
-// Dizi değerlerini virgülle birleştirir; boşsa yedek metin kullanır.
-export function safeJoinValues(values: unknown[], fallback: string): string {
-  const list = Array.isArray(values)
-    ? values
-        .map((x) => String(x || '').trim())
-        .filter(Boolean)
-    : [];
-  return list.length ? list.join(', ') : fallback;
-}
-
 // Kısa süreli panoya kopyalandı bildirimini gösterir.
 export function showCopyToast(message: string): void {
   showUiToast({

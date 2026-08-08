@@ -4,6 +4,7 @@ import { sendMessage } from '@/messaging/protocol';
 import {
   INTEGRATION_CATALOG,
   INTEGRATION_ENABLED_KEY,
+  INTEGRATION_ENABLED_KEY_LEGACY,
   normalizeIntegrationEnabledMap,
 } from '@/shared/integrations/catalog';
 import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
@@ -25,7 +26,15 @@ import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 import { STORAGE_KEYS, normalizeApiKeyTtlDays } from '@/shared/core';
 
 import { showConfirm } from './confirm-dialog';
-import { notifyFormSaveFailed, resetFormDirtyState, withFormSubmit } from './form-dirty';
+import {
+  isFormDirty,
+  notifyFormSaveFailed,
+  resetFormDirtyState,
+  resetFormDirtyStateIfClean,
+  withFormSubmit,
+} from './form-dirty';
+import { enqueueOptionsWrite } from './storage-write-queue';
+import { storageRemove } from '@/shared/storage-gateway';
 import {
   refreshAbuseIntegrationStatus,
   refreshVtIntegrationStatus,
@@ -160,13 +169,13 @@ function bindStorageListener(): void {
       applyOptionsLang();
       refreshPageIocListsI18n();
     }
-    if (
-      changes[VT_API_KEY] ||
-      changes[VT_API_KEY_SAVED_AT] ||
-      changes[ABUSE_API_KEY] ||
-      changes[ABUSE_API_KEY_SAVED_AT]
-    ) {
+    // Presence/TTL markers only — do not read raw API key newValue (ADR-012).
+    if (changes[VT_API_KEY_SAVED_AT] || changes[ABUSE_API_KEY_SAVED_AT]) {
       void loadStoredApiKeys({ preserveDraft: true });
+      void refreshVtIntegrationStatus();
+      void refreshAbuseIntegrationStatus();
+      notifySetupChecklistRefresh();
+    } else if (changes[VT_API_KEY] || changes[ABUSE_API_KEY]) {
       void refreshVtIntegrationStatus();
       void refreshAbuseIntegrationStatus();
       notifySetupChecklistRefresh();
@@ -181,17 +190,28 @@ function bindStorageListener(): void {
       const raw = changes[INTEGRATION_RATE_LIMITS_KEY]?.newValue as
         | typeof DEFAULT_RATE_LIMITS
         | undefined;
-      if (raw) {
+      if (
+        raw &&
+        !isFormDirty('vt-integration-form') &&
+        !isFormDirty('abuse-integration-form') &&
+        !isFormDirty('usom-integration-form')
+      ) {
         setIntegrationRateLimitsToForm(raw);
       }
     }
     if (changes[INTEGRATION_ENABLED_KEY] || changes.vtIntegrationEnabled) {
-      const raw =
-        changes[INTEGRATION_ENABLED_KEY]?.newValue ?? changes.vtIntegrationEnabled?.newValue;
-      setIntegrationEnabledToForm(normalizeIntegrationEnabledMap(raw));
-      resetFormDirtyState('vt-integration-form');
-      resetFormDirtyState('abuse-integration-form');
-      resetFormDirtyState('usom-integration-form');
+      if (
+        !isFormDirty('vt-integration-form') &&
+        !isFormDirty('abuse-integration-form') &&
+        !isFormDirty('usom-integration-form')
+      ) {
+        const raw =
+          changes[INTEGRATION_ENABLED_KEY]?.newValue ?? changes.vtIntegrationEnabled?.newValue;
+        setIntegrationEnabledToForm(normalizeIntegrationEnabledMap(raw));
+      }
+      resetFormDirtyStateIfClean('vt-integration-form');
+      resetFormDirtyStateIfClean('abuse-integration-form');
+      resetFormDirtyStateIfClean('usom-integration-form');
     }
     if (changes[NOTIFY_QUEUED_KEY] && dom.notifyQueued) {
       dom.notifyQueued.checked = changes[NOTIFY_QUEUED_KEY].newValue !== false;
@@ -211,12 +231,14 @@ function bindStorageListener(): void {
       );
     }
     if (changes.vtContentIocBadges && dom.contentIocBadges) {
-      dom.contentIocBadges.checked = changes.vtContentIocBadges.newValue !== false;
-      syncPageIocControlsEnabled(dom.contentIocBadges.checked);
-      resetFormDirtyState('page-badges-form');
+      if (!isFormDirty('page-badges-form')) {
+        dom.contentIocBadges.checked = changes.vtContentIocBadges.newValue !== false;
+        syncPageIocControlsEnabled(dom.contentIocBadges.checked);
+      }
+      resetFormDirtyStateIfClean('page-badges-form');
     }
     const scanFullUrlsChange = changes[STORAGE_KEYS.scanFullUrls];
-    if (scanFullUrlsChange && dom.scanFullUrls) {
+    if (scanFullUrlsChange && dom.scanFullUrls && !isFormDirty('vt-integration-form')) {
       dom.scanFullUrls.checked = scanFullUrlsChange.newValue === true;
     }
     if (
@@ -224,50 +246,58 @@ function bindStorageListener(): void {
       changes.vtContentIocDensity ||
       changes.vtContentIocChip
     ) {
-      const current = getPageIocAppearancePayload();
-      setPageIocAppearanceFromStorage({
-        kinds: changes.vtContentIocKinds
-          ? changes.vtContentIocKinds.newValue
-          : current.vtContentIocKinds,
-        density: changes.vtContentIocDensity
-          ? changes.vtContentIocDensity.newValue
-          : current.vtContentIocDensity,
-        chip: changes.vtContentIocChip
-          ? changes.vtContentIocChip.newValue
-          : current.vtContentIocChip,
-      });
-      resetFormDirtyState('page-badges-form');
+      if (!isFormDirty('page-badges-form')) {
+        const current = getPageIocAppearancePayload();
+        setPageIocAppearanceFromStorage({
+          kinds: changes.vtContentIocKinds
+            ? changes.vtContentIocKinds.newValue
+            : current.vtContentIocKinds,
+          density: changes.vtContentIocDensity
+            ? changes.vtContentIocDensity.newValue
+            : current.vtContentIocDensity,
+          chip: changes.vtContentIocChip
+            ? changes.vtContentIocChip.newValue
+            : current.vtContentIocChip,
+        });
+      }
+      resetFormDirtyStateIfClean('page-badges-form');
     }
     if (
       changes.vtDomainBadgeBlacklist ||
       changes.vtDomainBadgeWhitelist ||
       changes.vtContentIocListMode
     ) {
-      const current = getPageIocListPayload();
-      setPageIocListsFromStorage({
-        mode: changes.vtContentIocListMode
-          ? changes.vtContentIocListMode.newValue
-          : current.vtContentIocListMode,
-        blacklist: changes.vtDomainBadgeBlacklist
-          ? changes.vtDomainBadgeBlacklist.newValue
-          : current.vtDomainBadgeBlacklist,
-        whitelist: changes.vtDomainBadgeWhitelist
-          ? changes.vtDomainBadgeWhitelist.newValue
-          : current.vtDomainBadgeWhitelist,
-      });
-      resetFormDirtyState('page-badges-form');
+      if (!isFormDirty('page-badges-form')) {
+        const current = getPageIocListPayload();
+        setPageIocListsFromStorage({
+          mode: changes.vtContentIocListMode
+            ? changes.vtContentIocListMode.newValue
+            : current.vtContentIocListMode,
+          blacklist: changes.vtDomainBadgeBlacklist
+            ? changes.vtDomainBadgeBlacklist.newValue
+            : current.vtDomainBadgeBlacklist,
+          whitelist: changes.vtDomainBadgeWhitelist
+            ? changes.vtDomainBadgeWhitelist.newValue
+            : current.vtDomainBadgeWhitelist,
+        });
+      }
+      resetFormDirtyStateIfClean('page-badges-form');
     }
     if (changes[COPY_SUMMARY_CONFIG_KEY] || changes[COPY_SUMMARY_FIELDS_KEY]) {
       void storageGet([COPY_SUMMARY_CONFIG_KEY, COPY_SUMMARY_FIELDS_KEY]).then((data) => {
-        setCopySummaryConfigToForm(resolveCopySummaryConfigFromStorage(data as Record<string, unknown>));
-        resetFormDirtyState('copy-summary-form');
+        if (!isFormDirty('copy-summary-form')) {
+          setCopySummaryConfigToForm(
+            resolveCopySummaryConfigFromStorage(data as Record<string, unknown>),
+          );
+        }
+        resetFormDirtyStateIfClean('copy-summary-form');
       });
     }
     if (changes[SCAN_PRESETS_KEY]) {
       renderPresetInputs(normalizeScanPresetsStorage(changes[SCAN_PRESETS_KEY].newValue));
     }
     const newsSourcePrefsChange = changes[STORAGE_KEYS.newsSourcePrefs];
-    if (newsSourcePrefsChange) {
+    if (newsSourcePrefsChange && !isFormDirty('news-sources-form')) {
       applyNewsSourcePrefsFromStorage(newsSourcePrefsChange.newValue);
     }
   });
@@ -293,56 +323,56 @@ function bindForms(): void {
     e.preventDefault();
     const key = (dom.apiKey?.value || '').trim();
     const submitBtn = dom.keyForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-    setButtonBusy(submitBtn, true);
-    void saveApiKeyViaSw('vt', key)
-      .then((result) => {
+    withFormSubmit(
+      'key-form',
+      submitBtn,
+      async () => {
+        const result = await saveApiKeyViaSw('vt', key);
         if (result === 'noop') {
           showToast(t('toastApiKeyUnchanged'), 'warn');
         } else {
           showToast(t('toastApiSaved'));
         }
-        resetFormDirtyState('key-form');
         if (dom.apiKey) {
           dom.apiKey.value = '';
         }
         void refreshVtIntegrationStatus(key || undefined);
         notifySetupChecklistRefresh();
-        return loadStoredApiKeys();
-      })
-      .catch((err) => {
-        console.error('[SkuldSight:options:apiKeySave]', err);
-        notifyFormSaveFailed('key-form');
-        showToast(chromeErrorMessage(t('toastErrApiKeySave')));
-      })
-      .finally(() => setButtonBusy(submitBtn, false));
+        await loadStoredApiKeys();
+      },
+      {
+        errToastKey: 'toastErrApiKeySave',
+        logTag: 'apiKeySave',
+      },
+    );
   });
 
   dom.abuseKeyForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     const key = (dom.abuseApiKey?.value || '').trim();
     const submitBtn = dom.abuseKeyForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-    setButtonBusy(submitBtn, true);
-    void saveApiKeyViaSw('abuse', key)
-      .then((result) => {
+    withFormSubmit(
+      'abuse-key-form',
+      submitBtn,
+      async () => {
+        const result = await saveApiKeyViaSw('abuse', key);
         if (result === 'noop') {
           showToast(t('toastApiKeyUnchanged'), 'warn');
         } else {
           showToast(t('toastAbuseApiSaved'));
         }
-        resetFormDirtyState('abuse-key-form');
         if (dom.abuseApiKey) {
           dom.abuseApiKey.value = '';
         }
         void refreshAbuseIntegrationStatus(key || undefined);
         notifySetupChecklistRefresh();
-        return loadStoredApiKeys();
-      })
-      .catch((err) => {
-        console.error('[SkuldSight:options:abuseApiKeySave]', err);
-        notifyFormSaveFailed('abuse-key-form');
-        showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave')));
-      })
-      .finally(() => setButtonBusy(submitBtn, false));
+        await loadStoredApiKeys();
+      },
+      {
+        errToastKey: 'toastErrAbuseApiKeySave',
+        logTag: 'abuseApiKeySave',
+      },
+    );
   });
 
   dom.btnTestAbuseApi?.addEventListener('click', () => {
@@ -396,67 +426,69 @@ function bindForms(): void {
   dom.vtIntegrationForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     const submitBtn = dom.vtIntegrationForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-    setButtonBusy(submitBtn, true);
-    void storageGet([INTEGRATION_RATE_LIMITS_KEY])
-      .then(async (data) => {
-        const current =
-          (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
-          DEFAULT_RATE_LIMITS;
-        const limits = mergeIntegrationRateLimits(
-          current,
-          'vt',
-          readRateLimitsForIntegration('vt'),
-        );
-        const enabledMap = await withUpdatedEnabledFlag('vt', readEnabledFromForm('vt'));
-        return storageSet({
-          [INTEGRATION_RATE_LIMITS_KEY]: limits,
-          [INTEGRATION_ENABLED_KEY]: enabledMap,
-          [STORAGE_KEYS.scanFullUrls]: dom.scanFullUrls ? dom.scanFullUrls.checked : false,
+    withFormSubmit(
+      'vt-integration-form',
+      submitBtn,
+      async () => {
+        await enqueueOptionsWrite(async () => {
+          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
+          const current =
+            (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
+            DEFAULT_RATE_LIMITS;
+          const limits = mergeIntegrationRateLimits(
+            current,
+            'vt',
+            readRateLimitsForIntegration('vt'),
+          );
+          const enabledMap = await withUpdatedEnabledFlag('vt', readEnabledFromForm('vt'));
+          await storageSet({
+            [INTEGRATION_RATE_LIMITS_KEY]: limits,
+            [INTEGRATION_ENABLED_KEY]: enabledMap,
+            [STORAGE_KEYS.scanFullUrls]: dom.scanFullUrls ? dom.scanFullUrls.checked : false,
+          });
+          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
         });
-      })
-      .then(() => {
-        showToast(t('toastVtSettingsSaved'));
-        resetFormDirtyState('vt-integration-form');
-      })
-      .catch((err) => {
-        console.error('[SkuldSight:options:vtIntegrationSave]', err);
-        notifyFormSaveFailed('vt-integration-form');
-        showToast(chromeErrorMessage(t('toastErrBehaviorSave')));
-      })
-      .finally(() => setButtonBusy(submitBtn, false));
+      },
+      {
+        successToastKey: 'toastVtSettingsSaved',
+        errToastKey: 'toastErrBehaviorSave',
+        logTag: 'vtIntegrationSave',
+      },
+    );
   });
 
   dom.abuseIntegrationForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     const submitBtn = dom.abuseIntegrationForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-    setButtonBusy(submitBtn, true);
-    void storageGet([INTEGRATION_RATE_LIMITS_KEY])
-      .then(async (data) => {
-        const current =
-          (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
-          DEFAULT_RATE_LIMITS;
-        const limits = mergeIntegrationRateLimits(
-          current,
-          'abuse',
-          readRateLimitsForIntegration('abuse'),
-        );
-        const enabledMap = await withUpdatedEnabledFlag('abuse', readEnabledFromForm('abuse'));
-        return storageSet({
-          [INTEGRATION_RATE_LIMITS_KEY]: limits,
-          [INTEGRATION_ENABLED_KEY]: enabledMap,
-          vtBatchUseAbuse: dom.batchUseAbuse ? dom.batchUseAbuse.checked : true,
+    withFormSubmit(
+      'abuse-integration-form',
+      submitBtn,
+      async () => {
+        await enqueueOptionsWrite(async () => {
+          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
+          const current =
+            (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
+            DEFAULT_RATE_LIMITS;
+          const limits = mergeIntegrationRateLimits(
+            current,
+            'abuse',
+            readRateLimitsForIntegration('abuse'),
+          );
+          const enabledMap = await withUpdatedEnabledFlag('abuse', readEnabledFromForm('abuse'));
+          await storageSet({
+            [INTEGRATION_RATE_LIMITS_KEY]: limits,
+            [INTEGRATION_ENABLED_KEY]: enabledMap,
+            vtBatchUseAbuse: dom.batchUseAbuse ? dom.batchUseAbuse.checked : true,
+          });
+          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
         });
-      })
-      .then(() => {
-        showToast(t('toastAbuseSettingsSaved'));
-        resetFormDirtyState('abuse-integration-form');
-      })
-      .catch((err) => {
-        console.error('[SkuldSight:options:abuseIntegrationSave]', err);
-        notifyFormSaveFailed('abuse-integration-form');
-        showToast(chromeErrorMessage(t('toastErrBehaviorSave')));
-      })
-      .finally(() => setButtonBusy(submitBtn, false));
+      },
+      {
+        successToastKey: 'toastAbuseSettingsSaved',
+        errToastKey: 'toastErrBehaviorSave',
+        logTag: 'abuseIntegrationSave',
+      },
+    );
   });
 
   dom.usomIntegrationForm?.addEventListener('submit', (e) => {
@@ -464,61 +496,67 @@ function bindForms(): void {
     const submitBtn = dom.usomIntegrationForm?.querySelector(
       'button[type="submit"]',
     ) as HTMLButtonElement | null;
-    setButtonBusy(submitBtn, true);
-    void storageGet([INTEGRATION_RATE_LIMITS_KEY])
-      .then(async (data) => {
-        const current =
-          (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
-          DEFAULT_RATE_LIMITS;
-        const limits = mergeIntegrationRateLimits(
-          current,
-          'usom',
-          readRateLimitsForIntegration('usom'),
-        );
-        const enabledMap = await withUpdatedEnabledFlag('usom', readEnabledFromForm('usom'));
-        return storageSet({
-          [INTEGRATION_RATE_LIMITS_KEY]: limits,
-          [INTEGRATION_ENABLED_KEY]: enabledMap,
+    withFormSubmit(
+      'usom-integration-form',
+      submitBtn,
+      async () => {
+        await enqueueOptionsWrite(async () => {
+          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
+          const current =
+            (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
+            DEFAULT_RATE_LIMITS;
+          const limits = mergeIntegrationRateLimits(
+            current,
+            'usom',
+            readRateLimitsForIntegration('usom'),
+          );
+          const enabledMap = await withUpdatedEnabledFlag('usom', readEnabledFromForm('usom'));
+          await storageSet({
+            [INTEGRATION_RATE_LIMITS_KEY]: limits,
+            [INTEGRATION_ENABLED_KEY]: enabledMap,
+          });
+          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
         });
-      })
-      .then(() => {
-        showToast(t('toastUsomSettingsSaved'));
-        resetFormDirtyState('usom-integration-form');
-      })
-      .catch((err) => {
-        console.error('[SkuldSight:options:usomIntegrationSave]', err);
-        notifyFormSaveFailed('usom-integration-form');
-        showToast(chromeErrorMessage(t('toastErrBehaviorSave')));
-      })
-      .finally(() => setButtonBusy(submitBtn, false));
+      },
+      {
+        successToastKey: 'toastUsomSettingsSaved',
+        errToastKey: 'toastErrBehaviorSave',
+        logTag: 'usomIntegrationSave',
+      },
+    );
   });
 
   dom.generalForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     const submitBtn = dom.generalForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-    setButtonBusy(submitBtn, true);
-    void storageSet({
-      [NOTIFY_QUEUED_KEY]: !!dom.notifyQueued?.checked,
-      [NOTIFY_NEWS_KEY]: !!dom.notifyNews?.checked,
-      [NOTIFY_CONTEXT_KEY]: !!dom.notifyContext?.checked,
-      [API_KEY_TTL_DAYS_KEY]: normalizeApiKeyTtlDays(dom.apiKeyTtlDays?.value),
-    })
-      .then(() => {
-        showToast(t('toastBehaviorSaved'));
-        resetFormDirtyState('general-form');
-      })
-      .catch((err) => {
-        console.error('[SkuldSight:options:generalFormSave]', err);
-        notifyFormSaveFailed('general-form');
-        showToast(chromeErrorMessage(t('toastErrBehaviorSave')));
-      })
-      .finally(() => setButtonBusy(submitBtn, false));
+    withFormSubmit(
+      'general-form',
+      submitBtn,
+      async () => {
+        await storageSet({
+          [NOTIFY_QUEUED_KEY]: !!dom.notifyQueued?.checked,
+          [NOTIFY_NEWS_KEY]: !!dom.notifyNews?.checked,
+          [NOTIFY_CONTEXT_KEY]: !!dom.notifyContext?.checked,
+          [API_KEY_TTL_DAYS_KEY]: normalizeApiKeyTtlDays(dom.apiKeyTtlDays?.value),
+        });
+        await Promise.all([
+          refreshVtIntegrationStatus(),
+          refreshAbuseIntegrationStatus(),
+        ]);
+      },
+      {
+        successToastKey: 'toastBehaviorSaved',
+        errToastKey: 'toastErrBehaviorSave',
+        logTag: 'generalFormSave',
+      },
+    );
   });
 
   dom.pageBadgesForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!hasAnyPageIocKindEnabled()) {
       showToast(t('toastPageIocKindsEmpty'), 'warn');
+      notifyFormSaveFailed('page-badges-form');
       return;
     }
     const listPayload = getPageIocListPayload();
@@ -527,25 +565,26 @@ function bindForms(): void {
       !String(listPayload.vtDomainBadgeWhitelist || '').trim()
     ) {
       showToast(t('toastPageIocWhitelistEmpty'), 'warn');
+      notifyFormSaveFailed('page-badges-form');
       return;
     }
     const submitBtn = dom.pageBadgesForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-    setButtonBusy(submitBtn, true);
-    void storageSet({
-      vtContentIocBadges: dom.contentIocBadges ? dom.contentIocBadges.checked : true,
-      ...listPayload,
-      ...getPageIocAppearancePayload(),
-    })
-      .then(() => {
-        showToast(t('toastPageBadgesSaved'));
-        resetFormDirtyState('page-badges-form');
-      })
-      .catch((err) => {
-        console.error('[SkuldSight:options:pageBadgesSave]', err);
-        notifyFormSaveFailed('page-badges-form');
-        showToast(chromeErrorMessage(t('toastErrPageBadgesSave')), 'error');
-      })
-      .finally(() => setButtonBusy(submitBtn, false));
+    withFormSubmit(
+      'page-badges-form',
+      submitBtn,
+      async () => {
+        await storageSet({
+          vtContentIocBadges: dom.contentIocBadges ? dom.contentIocBadges.checked : true,
+          ...listPayload,
+          ...getPageIocAppearancePayload(),
+        });
+      },
+      {
+        successToastKey: 'toastPageBadgesSaved',
+        errToastKey: 'toastErrPageBadgesSave',
+        logTag: 'pageBadgesSave',
+      },
+    );
   });
 
   dom.contentIocBadges?.addEventListener('change', () => {
@@ -557,20 +596,20 @@ function bindForms(): void {
   dom.copySummaryForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     const submitBtn = dom.copySummaryForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-    const nextConfig = readCopySummaryConfigFromForm();
-    setButtonBusy(submitBtn, true);
-    void storageSet({ [COPY_SUMMARY_CONFIG_KEY]: nextConfig })
-      .then(() => {
+    withFormSubmit(
+      'copy-summary-form',
+      submitBtn,
+      async () => {
+        const nextConfig = readCopySummaryConfigFromForm();
+        await storageSet({ [COPY_SUMMARY_CONFIG_KEY]: nextConfig });
         setCopySummaryConfigToForm(nextConfig);
-        showToast(t('toastSaved'));
-        resetFormDirtyState('copy-summary-form');
-      })
-      .catch((err) => {
-        console.error('[SkuldSight:options:copySummarySave]', err);
-        notifyFormSaveFailed('copy-summary-form');
-        showToast(chromeErrorMessage(t('toastErrCopySummarySave')));
-      })
-      .finally(() => setButtonBusy(submitBtn, false));
+      },
+      {
+        successToastKey: 'toastSaved',
+        errToastKey: 'toastErrCopySummarySave',
+        logTag: 'copySummarySave',
+      },
+    );
   });
 
   dom.btnCopySummaryTemplateReset?.addEventListener('click', () => {

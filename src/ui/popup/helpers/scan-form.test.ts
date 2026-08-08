@@ -9,21 +9,27 @@ vi.mock('@/shared/storage-gateway', () => ({
   storageSet: vi.fn(async () => undefined),
 }));
 
-vi.mock('./vt-status-cache', () => ({
-  refreshVtQuotaHint: vi.fn(async () => undefined),
-}));
+vi.mock('./vt-status-cache', async () => {
+  const actual = await vi.importActual<typeof import('./vt-status-cache')>('./vt-status-cache');
+  return {
+    ...actual,
+    refreshVtQuotaHint: vi.fn(async () => undefined),
+  };
+});
 
 import { storageGet } from '@/shared/storage-gateway';
 import { getDefaultScanPresetsMap } from '@/shared/presets';
 import { dom, popupState } from '@/ui/popup/state';
-import { setLoading, updateScanQuotaHint } from './scan-form';
+import { setLoading, updateScanLineCount, updateScanQuotaHint } from './scan-form';
 
 describe('updateScanQuotaHint', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     popupState.scanPresets = getDefaultScanPresetsMap();
+    popupState.vtKeyReady = true;
     dom.input = document.createElement('textarea');
     dom.scanQuotaHint = document.createElement('p');
+    dom.scanLineCount = document.createElement('p');
     dom.scanQuotaHint.hidden = false;
     dom.scanQuotaHint.textContent = 'stale';
     vi.mocked(storageGet).mockResolvedValue({ vtScanPreset: 'quick' });
@@ -45,8 +51,29 @@ describe('updateScanQuotaHint', () => {
   });
 });
 
+describe('updateScanLineCount', () => {
+  beforeEach(() => {
+    dom.input = document.createElement('textarea');
+    dom.scanLineCount = document.createElement('p');
+  });
+
+  it('hides when empty and shows N/max when filled', () => {
+    dom.input!.value = '';
+    updateScanLineCount();
+    expect(dom.scanLineCount?.hidden).toBe(true);
+
+    dom.input!.value = 'a\nb\nc';
+    updateScanLineCount();
+    expect(dom.scanLineCount?.hidden).toBe(false);
+    expect(dom.scanLineCount?.textContent).toMatch(/3/);
+    expect(dom.scanLineCount?.textContent).toMatch(/250/);
+    expect(dom.scanLineCount?.classList.contains('is-over')).toBe(false);
+  });
+});
+
 describe('setLoading', () => {
   beforeEach(() => {
+    popupState.vtKeyReady = true;
     dom.btnScan = document.createElement('button');
     dom.btnScan.textContent = 'Scan';
     dom.input = document.createElement('textarea');
@@ -68,5 +95,13 @@ describe('setLoading', () => {
     expect(dom.btnScan?.disabled).toBe(false);
     expect(dom.input?.readOnly).toBe(false);
     expect(dom.presetQuick?.disabled).toBe(false);
+  });
+
+  it('keeps Scan disabled when API key is not ready', () => {
+    popupState.vtKeyReady = false;
+    setLoading(true);
+    setLoading(false);
+    expect(dom.btnScan?.disabled).toBe(true);
+    expect(dom.btnScan?.getAttribute('aria-busy')).toBe('false');
   });
 });

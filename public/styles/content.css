@@ -489,6 +489,7 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   white-space: nowrap;
 }
 
+.vt-panel-peer-compact,
 .vt-panel-abuse-compact {
   margin-top: 8px;
   display: flex;
@@ -519,6 +520,7 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   color: #bbf7d0;
 }
 
+.vt-panel-peer-compact.is-note,
 .vt-panel-abuse-compact.is-note {
   font-size: var(--type-label-size);
   font-style: italic;
@@ -707,6 +709,7 @@ button.vt-ioc-chip[data-vt-theme='light'][data-vt-state='unknown'] {
   color: #0f172a;
 }
 
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer-compact,
 .vt-domain-panel[data-vt-theme='light'] .vt-panel-abuse-compact {
   color: #64748b;
 }

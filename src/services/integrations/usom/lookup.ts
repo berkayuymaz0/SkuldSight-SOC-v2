@@ -327,13 +327,13 @@ export async function lookupUsomForIoc(
     if (opts.signal?.aborted) {
       throw err;
     }
-    const mapped = toLookupError(err, 'lookup_failed');
+    const mapped = toLookupError(err, 'USOM lookup failed');
     return {
       ok: false,
       applicable: true,
       listed: false,
       error: mapped.error,
-      ...(mapped.errorKey ? { errorKey: mapped.errorKey } : {}),
+      errorKey: mapped.errorKey || 'errorUsomGeneric',
       ...(mapped.errorVars ? { errorVars: mapped.errorVars } : {}),
     };
   }

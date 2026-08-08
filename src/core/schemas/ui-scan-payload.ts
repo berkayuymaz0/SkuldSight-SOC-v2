@@ -64,8 +64,20 @@ export interface ScanResultPayload {
     confidence?: number;
     malwareNames?: string[];
   }>;
-  abuseipdb?: Record<string, unknown>;
-  usom?: Record<string, unknown>;
+  abuseipdb?: Record<string, unknown> & {
+    error?: string;
+    errorKey?: string;
+    errorVars?: Record<string, string | number>;
+    ok?: boolean;
+  };
+  usom?: Record<string, unknown> & {
+    error?: string;
+    errorKey?: string;
+    errorVars?: Record<string, string | number>;
+    ok?: boolean;
+    applicable?: boolean;
+    listed?: boolean;
+  };
   threatLevelUsom?: ThreatLevel | string;
   customVerdict?: Verdict;
   vtUnavailable?: boolean;

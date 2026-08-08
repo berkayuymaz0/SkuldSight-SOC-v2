@@ -10,7 +10,6 @@ export {
   MIN_RATE_INTERVAL_SEC,
   STORAGE_KEYS,
   apiKeyTtlMs,
-  clampRateSec,
   dayKeyFromTs,
   isApiKeyExpired,
   normalizeApiKeyTtlDays,

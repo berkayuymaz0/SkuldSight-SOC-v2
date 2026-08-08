@@ -12,9 +12,9 @@ import {
 } from '@/shared/news-sources';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 
-import { notifyFormSaveFailed, resetFormDirtyState } from './form-dirty';
+import { resetFormDirtyState, withFormSubmit } from './form-dirty';
 import { dom } from './state';
-import { setButtonBusy, showToast, t } from './settings';
+import { t } from './settings';
 
 let workingPrefs: NewsSourcePrefs = defaultNewsSourcePrefs();
 
@@ -181,25 +181,25 @@ export async function loadNewsSourcePrefsToForm(): Promise<void> {
 export async function saveNewsSourcePrefsFromForm(): Promise<void> {
   const submitBtn =
     dom.newsSourcesForm?.querySelector<HTMLButtonElement>('button[type="submit"]') ?? null;
-  setButtonBusy(submitBtn, true);
-  try {
-    await storageSet({
-      [STORAGE_KEYS.newsSourcePrefs]: sanitizeNewsSourcePrefs(workingPrefs),
-      [STORAGE_KEYS.newsCache]: [],
-      [STORAGE_KEYS.newsFetchedAt]: 0,
-    });
-    resetFormDirtyState('news-sources-form');
-    showToast(t('optNewsSourcesSaved'));
-    void sendMessage('REFRESH_NEWS', undefined).catch(() => {
-      // background refresh is best-effort after save
-    });
-  } catch (err) {
-    console.error('[SkuldSight:options:newsSourcesSave]', err);
-    notifyFormSaveFailed('news-sources-form');
-    showToast(err instanceof Error ? err.message : t('optNewsSourcesSaveError'));
-  } finally {
-    setButtonBusy(submitBtn, false);
-  }
+  withFormSubmit(
+    'news-sources-form',
+    submitBtn,
+    async () => {
+      await storageSet({
+        [STORAGE_KEYS.newsSourcePrefs]: sanitizeNewsSourcePrefs(workingPrefs),
+        [STORAGE_KEYS.newsCache]: [],
+        [STORAGE_KEYS.newsFetchedAt]: 0,
+      });
+      void sendMessage('REFRESH_NEWS', undefined).catch(() => {
+        // background refresh is best-effort after save
+      });
+    },
+    {
+      successToastKey: 'optNewsSourcesSaved',
+      errToastKey: 'optNewsSourcesSaveError',
+      logTag: 'newsSourcesSave',
+    },
+  );
 }
 
 /** Varsayılan katalog tercihlerine döner. */

@@ -57,14 +57,27 @@ function createQueue(id: IntegrationId, config: IntegrationRateLimitConfig): PQu
   });
 }
 
+function configEntryEqual(
+  a: IntegrationRateLimitConfig | undefined,
+  b: IntegrationRateLimitConfig | undefined,
+): boolean {
+  if (!a || !b) {
+    return a === b;
+  }
+  return a.enabled === b.enabled && a.intervalMs === b.intervalMs && a.intervalCap === b.intervalCap;
+}
+
 function rebuildQueues(config: IntegrationRateLimits): void {
   for (const id of rateLimitIds()) {
+    const cfg = config[id];
     const existing = queues.get(id);
+    if (existing && configEntryEqual(currentConfig[id], cfg)) {
+      continue;
+    }
     if (existing) {
       existing.clear();
       existing.pause();
     }
-    const cfg = config[id];
     if (cfg) {
       queues.set(id, createQueue(id, cfg));
     }
@@ -72,8 +85,9 @@ function rebuildQueues(config: IntegrationRateLimits): void {
 }
 
 export function applyRateLimitConfig(stored: Partial<IntegrationRateLimits> | null | undefined): void {
-  currentConfig = mergeRateLimitConfig(stored);
-  rebuildQueues(currentConfig);
+  const next = mergeRateLimitConfig(stored);
+  rebuildQueues(next);
+  currentConfig = next;
 }
 
 export async function applyStorageConfig(): Promise<void> {

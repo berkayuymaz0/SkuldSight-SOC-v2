@@ -6,7 +6,6 @@ import {
   extractIocDetails,
   extractStats,
   guiPermalink,
-  hasVtApiKey,
   pollVtAnalysis,
   threatLevel,
   urlToVtId,
@@ -17,8 +16,9 @@ import {
   type VtStats,
 } from '@/services/integrations/vt';
 import type { LookupContext } from '@/services/integrations/types';
-import { storageGet } from '@/services/storage';
-import { STORAGE_KEYS } from '@/shared/core';
+import { getStoredApiKeyState, storageGet } from '@/services/storage';
+import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
+import { normalizeApiKeyTtlDays, STORAGE_KEYS } from '@/shared/core';
 import { peerData } from '@/core/integrations';
 import { toLookupError } from '@/core/integrations/provider-error';
 import { prepareUrlForExternalScan } from '@/shared/ioc';
@@ -129,7 +129,7 @@ async function fetchUrlObject(
  * URL için scanFullUrls ayarını uygular.
  * Fan-out zaten hazırladıysa (settings.scanFullUrls / urlPrepared) ikinci storage okuması yok.
  */
-export async function resolveDetectedForVt(ctx: LookupContext): Promise<DetectedIoc> {
+async function resolveDetectedForVt(ctx: LookupContext): Promise<DetectedIoc> {
   if (ctx.detected.kind !== 'url') {
     return ctx.detected;
   }
@@ -154,7 +154,7 @@ export async function resolveDetectedForVt(ctx: LookupContext): Promise<Detected
   };
 }
 
-export async function fetchVtByKind(
+async function fetchVtByKind(
   detected: DetectedIoc,
   opts: { skipPolling?: boolean; signal?: AbortSignal } = {},
 ): Promise<unknown | null> {
@@ -173,7 +173,7 @@ export async function fetchVtByKind(
   }
 }
 
-export async function buildVtDetailPayload(
+async function buildVtDetailPayload(
   detected: DetectedIoc,
   data: unknown,
   opts: {
@@ -257,7 +257,7 @@ export async function buildVtDetailPayload(
   return { detail: vtDetail as Record<string, unknown>, level };
 }
 
-export function toVtPeerResult(
+function toVtPeerResult(
   detail: Record<string, unknown>,
   level: ThreatLevel,
 ): IntegrationLookupResult {
@@ -331,7 +331,18 @@ function toVtErrorResult(e: unknown, fallbackKind = ''): IntegrationLookupResult
 
 /** VT peer lookup — başarıda data = legacy VT alanları (ScanPayload şekli). */
 export async function lookupVt(ctx: LookupContext): Promise<IntegrationLookupResult> {
-  if (!(await hasVtApiKey())) {
+  const vtKey = await getStoredApiKeyState('vt');
+  if (vtKey.expired) {
+    const ttlData = await storageGet([API_KEY_TTL_DAYS_KEY]);
+    const days = normalizeApiKeyTtlDays(ttlData[API_KEY_TTL_DAYS_KEY]);
+    return {
+      integrationId: 'vt',
+      status: 'disabled',
+      errorKey: 'errorVtKeyExpired',
+      errorVars: { days },
+    };
+  }
+  if (!vtKey.key) {
     return { integrationId: 'vt', status: 'disabled', errorKey: 'errorVtNoKey' };
   }
 

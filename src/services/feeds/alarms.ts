@@ -1,6 +1,7 @@
 // Haber feed'leri için chrome alarm kaydı ve otomatik yenileme bildirimleri.
 
 import { localStorage } from '@/services/storage';
+import { logBackgroundError } from '@/shared/log-background-error';
 
 import {
   countNewNewsItems,
@@ -44,10 +45,15 @@ export async function refreshNewsWithOptionalNotification(
 // 10 dakikada bir haber feed'ini otomatik yenilemek için chrome alarm'ı kaydeder.
 export function ensureNewsAutoRefreshAlarm(): void {
   try {
-    chrome.alarms.create(NEWS_AUTO_REFRESH_ALARM, {
+    const created = chrome.alarms.create(NEWS_AUTO_REFRESH_ALARM, {
       periodInMinutes: NEWS_CACHE_TTL_MS / 60_000,
     });
-  } catch {
-    // alarms may be unavailable in some contexts
+    if (created && typeof (created as Promise<void>).then === 'function') {
+      void (created as Promise<void>).catch((err) =>
+        logBackgroundError('alarms:ensureNews', err),
+      );
+    }
+  } catch (err) {
+    logBackgroundError('alarms:ensureNews', err);
   }
 }

@@ -159,6 +159,7 @@ Background: `batchUseAbuse === false` → `skipIntegrationIds: ['abuse']`. Prefe
 | `INLINE_SCAN_TIMEOUT_MS` | 180_000 | Content overall soft timeout — `= PHASE_B_TIMEOUT_MS` (max(PEER, VT), aligned with longest peer hang) |
 | `SINGLE_SCAN_TIMEOUT_MS` | 180_000 | Popup overall soft timeout |
 | `INTEGRATION_LOOKUP_TIMEOUT_MS` | 45_000 | `RUN_INTEGRATION_LOOKUP` message path |
+| Batch wall (popup) | `min(lines × PEER_LOOKUP_TIMEOUT_MS, PHASE_B_TIMEOUT_MS × 4)` | `batchWallTimeoutMs` / `port-client.runBatchScan` — soft disconnect + interrupted finalize |
 
 Phase A (sync|either) + Phase B (`completeAsyncScanPeers`) yalnız **reanalyze** gibi sync-only ikincil yollarda kalır. **batch** ve **context-menu** streaming core kullanır (batch progress no-op / final only).
 **BATCH_LINE / BATCH_DONE / BATCH_ERROR** (background → client, `vt-batch`)
@@ -176,7 +177,11 @@ Port `disconnect` olduğunda background `AbortController.abort()` çağırır ve
 - Popup UI `scanSessionId` + [`scan-lifecycle.ts`](../src/ui/popup/scan/scan-lifecycle.ts) `cancelInFlightScans()` / `stopSingleScan()` / `stopBatchScan()` ile stale sonuçları yok sayar; tekil Stop `#btn-single-stop` port disconnect ile iptal eder
 - **User cancel** (`stopSingleScan` / `cancelInFlightScans`): `finalizePendingOnUserCancel` → pending peer'ler `skipped` (error değil)
 - Soft-timeout / unexpected disconnect: `finalizePendingScanPayload` → pending peer'ler `error` + `errorPeerTimeout` / `errorPortDisconnected`
+- SW streaming abort (`signal`): `finalizeContextOnAbort` → pending → skipped + `persistContextScanResult` (sticky terminalize)
+- `!ok` final (popup/content): context sticky'ye de yazılır (pending temizliği; history değil)
+- `safePortPost` fail: `disconnected` + `AbortController.abort()` — DONE/RESULT yok; in-flight HTTP kesilir
 - Popup `vt-single` / `vt-batch` taramaları `bypassCache: true` ile in-memory scan cache'i atlar; content inline cache ayrıdır
+- Pending semantiği: terminal `peerSlots`/`cards` status global `asyncPeersPending` / `pendingPeers` flag'ini ezer (`hasAnyPendingPeer` → `isPeerPending`)
 
 ### Content scan rate limit
 

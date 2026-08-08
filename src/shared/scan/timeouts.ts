@@ -30,3 +30,11 @@ export const SINGLE_SCAN_TIMEOUT_MS = PHASE_B_TIMEOUT_MS;
 
 /** RUN_INTEGRATION_LOOKUP message path (non-VT peer bulkhead). */
 export const INTEGRATION_LOOKUP_TIMEOUT_MS = PEER_LOOKUP_TIMEOUT_MS;
+
+/** Popup vt-batch client wall — soft disconnect + interrupted finalize. */
+export function batchWallTimeoutMs(lineCount: number): number {
+  return Math.min(
+    Math.max(lineCount, 1) * PEER_LOOKUP_TIMEOUT_MS,
+    PHASE_B_TIMEOUT_MS * 4,
+  );
+}

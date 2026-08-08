@@ -1,6 +1,8 @@
 // URL aday normalizasyonu ve metin içi URL çıkarma.
 
 import { applyPasteDefang } from '@/core/ioc/normalize';
+import { isRegistrableDomain } from '@/core/ioc/validate/domain';
+import { isIpToken, isPublicRoutableIp } from '@/core/ioc/validate/ip';
 
 import type { TextRange } from './hash';
 import { overlapsAny } from './ranges';
@@ -11,10 +13,43 @@ function trimUrlTrailingPunct(s: unknown): string {
   return String(s ?? '').replace(/[.,;:!?)\]}>]+$/, '');
 }
 
+/** Strip URL userinfo so credentials never become scannable IoC values. */
+function stripUrlUserinfo(href: string): string {
+  try {
+    const parsed = new URL(href);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return href;
+    }
+    if (!parsed.username && !parsed.password) {
+      return href;
+    }
+    parsed.username = '';
+    parsed.password = '';
+    return parsed.href;
+  } catch {
+    return href;
+  }
+}
+
 export function normalizeUrlCandidate(raw: unknown): string {
   let s = applyPasteDefang(String(raw ?? '').trim());
   s = trimUrlTrailingPunct(s);
-  return s;
+  return stripUrlUserinfo(s);
+}
+
+/**
+ * Reject private/loopback/link-local IP hosts, single-label hosts, and `.local`
+ * (aligned with bare-IP public guard + registrable domain for names).
+ */
+function isScannableHttpUrlHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!host || host === 'localhost' || host === 'local' || host.endsWith('.local')) {
+    return false;
+  }
+  if (isIpToken(host)) {
+    return isPublicRoutableIp(host);
+  }
+  return isRegistrableDomain(host);
 }
 
 export function isLikelyHttpUrl(
@@ -29,7 +64,10 @@ export function isLikelyHttpUrl(
   }
   try {
     const parsed = new URL(u);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    return isScannableHttpUrlHost(parsed.hostname);
   } catch {
     return false;
   }
@@ -48,9 +86,11 @@ export function findUrlsInText(text: unknown): TextRange[] {
     if (!isLikelyHttpUrl(normalized, { alreadyNormalized: true })) {
       continue;
     }
+    // Prefer trimmed span so trailing punct is not highlighted.
+    const punctTrimmedRaw = trimUrlTrailingPunct(raw);
     const range: TextRange = {
       start,
-      end: start + raw.length,
+      end: start + punctTrimmedRaw.length,
       value: normalized,
       kind: 'url',
     };

@@ -46,6 +46,7 @@ export interface ContentScanResult extends SummaryPayload {
   pendingPeers?: string[];
   asyncPeersPending?: boolean;
   asyncPeersFailed?: boolean;
+  persistError?: boolean;
   presentation?: ScanPresentationView;
   peerSlots?: Record<
     string,

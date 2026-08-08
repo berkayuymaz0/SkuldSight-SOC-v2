@@ -208,7 +208,8 @@ export async function applyUiMode(mode: UiMode): Promise<void> {
       await chrome.action.setPopup({ popup: POPUP_PATH });
       await closeGlobalSidePanel();
     }
-  } catch {
+  } catch (err) {
+    logBackgroundError('settings:uimode:applyUiMode', err);
     try {
       await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
     } catch {

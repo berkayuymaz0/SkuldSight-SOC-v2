@@ -1,6 +1,5 @@
 // VT summary contributor — detections, reputation, context, details allowlist, mitre, sandbox.
 
-import type { IocKindId } from '@/shared/integrations/catalog';
 import {
   peerSignals,
   resolveVtDetails,
