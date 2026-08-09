@@ -247,7 +247,7 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
     renderResult(payload);
   };
 
-  // Prefer presentation/peerSlots (ADR-010) — flat abuseipdb is deleted by applyPresentation.
+  // Prefer presentation/peerSlots (ADR-010) — flat peer bags are deleted by applyPresentation.
   if (payload.iocKind === 'ip' && !resolveAbuseDetail(payload)) {
     try {
       const vtLevel =
