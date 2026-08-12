@@ -54,6 +54,7 @@ export const STORAGE_KEYS = {
   optionsActiveTab: 'vtOptionsActiveTab',
   optionsIntegrationTab: 'vtOptionsIntegrationTab',
   optionsSetupDismissed: 'vtOptionsSetupDismissed',
+  optionsSetupPresetsVisited: 'vtOptionsSetupPresetsVisited',
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
@@ -61,3 +62,4 @@ export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
 export const OPTIONS_ACTIVE_TAB_KEY = STORAGE_KEYS.optionsActiveTab;
 export const OPTIONS_INTEGRATION_TAB_KEY = STORAGE_KEYS.optionsIntegrationTab;
 export const OPTIONS_SETUP_DISMISSED_KEY = STORAGE_KEYS.optionsSetupDismissed;
+export const OPTIONS_SETUP_PRESETS_VISITED_KEY = STORAGE_KEYS.optionsSetupPresetsVisited;

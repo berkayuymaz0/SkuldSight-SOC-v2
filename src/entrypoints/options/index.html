@@ -166,21 +166,35 @@
           </div>
           <p class="setup-checklist-sub" data-i18n="optSetupSub">Complete these steps to start scanning with SkuldSight SOC.</p>
           <ol class="setup-steps">
-            <li class="setup-step" data-step="vt-key" role="button" tabindex="0">
-              <span class="setup-step-check" aria-checked="false"></span>
-              <span class="setup-step-text" data-i18n="optSetupStepVtKey">Add your VirusTotal API key</span>
+            <li class="setup-step" data-step="vt-key">
+              <button type="button" class="setup-step-btn">
+                <span class="setup-step-check" aria-hidden="true"></span>
+                <span class="setup-step-text" data-i18n="optSetupStepVtKey">Add your VirusTotal API key</span>
+              </button>
             </li>
-            <li class="setup-step" data-step="vt-test" role="button" tabindex="0">
-              <span class="setup-step-check" aria-checked="false"></span>
-              <span class="setup-step-text" data-i18n="optSetupStepVtTest">Test VirusTotal connection</span>
+            <li class="setup-step" data-step="vt-test">
+              <button type="button" class="setup-step-btn">
+                <span class="setup-step-check" aria-hidden="true"></span>
+                <span class="setup-step-text" data-i18n="optSetupStepVtTest">Test VirusTotal connection</span>
+              </button>
             </li>
-            <li class="setup-step" data-step="abuse-key" role="button" tabindex="0">
-              <span class="setup-step-check" aria-checked="false"></span>
-              <span class="setup-step-text" data-i18n="optSetupStepAbuseKey">Add AbuseIPDB key (optional, for IP enrichment)</span>
+            <li class="setup-step" data-step="abuse-key">
+              <button type="button" class="setup-step-btn">
+                <span class="setup-step-check" aria-hidden="true"></span>
+                <span class="setup-step-text" data-i18n="optSetupStepAbuseKey">Add AbuseIPDB key (optional, for IP enrichment)</span>
+              </button>
             </li>
-            <li class="setup-step" data-step="presets" role="button" tabindex="0">
-              <span class="setup-step-check" aria-checked="false"></span>
-              <span class="setup-step-text" data-i18n="optSetupStepPresets">Review scan presets</span>
+            <li class="setup-step" data-step="usom-enable">
+              <button type="button" class="setup-step-btn">
+                <span class="setup-step-check" aria-hidden="true"></span>
+                <span class="setup-step-text" data-i18n="optSetupStepUsom">Enable USOM enrichment (optional, no API key)</span>
+              </button>
+            </li>
+            <li class="setup-step" data-step="presets">
+              <button type="button" class="setup-step-btn">
+                <span class="setup-step-check" aria-hidden="true"></span>
+                <span class="setup-step-text" data-i18n="optSetupStepPresets">Review scan presets</span>
+              </button>
             </li>
           </ol>
         </aside>
@@ -270,9 +284,9 @@
                     <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
                     <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
                   </span>
-                  <span class="switch" aria-hidden="true">
+                  <span class="switch">
                     <input type="checkbox" id="integration-enabled-vt" checked />
-                    <span class="switch-track">
+                    <span class="switch-track" aria-hidden="true">
                       <span class="switch-thumb"></span>
                     </span>
                   </span>
@@ -289,9 +303,9 @@
                     <span class="pro-mode-copy">
                       <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
                     </span>
-                    <span class="switch" aria-hidden="true">
+                    <span class="switch">
                       <input type="checkbox" id="rate-vt-enabled" checked />
-                      <span class="switch-track">
+                      <span class="switch-track" aria-hidden="true">
                         <span class="switch-thumb"></span>
                       </span>
                     </span>
@@ -308,7 +322,7 @@
                     </span>
                     <div class="slider-row">
                       <input type="range" id="rate-vt-interval" min="1" max="60" step="1" value="16" />
-                      <span id="rate-vt-interval-label" class="slider-label">16 seconds</span>
+                      <span id="rate-vt-interval-label" class="slider-label" aria-live="polite"></span>
                     </div>
                   </label>
                 </article>
@@ -323,9 +337,9 @@
                     <span class="pro-mode-title" data-i18n="optScanFullUrls">Send full URLs to VirusTotal (include query strings)</span>
                     <span class="field-hint" data-i18n="optScanFullUrlsHint">Off by default: URL query and hash are stripped before external lookup to avoid leaking tokens.</span>
                   </span>
-                  <span class="switch" aria-hidden="true">
+                  <span class="switch">
                     <input type="checkbox" id="scan-full-urls" />
-                    <span class="switch-track">
+                    <span class="switch-track" aria-hidden="true">
                       <span class="switch-thumb"></span>
                     </span>
                   </span>
@@ -342,19 +356,19 @@
                 <p class="sub" data-i18n="optVtPresetsSub">Configure VT enrichment for Quick, Detailed, and Analyst modes.</p>
                 <dl class="preset-abbr-legend preset-abbr-legend--vt">
                   <div class="preset-abbr-item">
-                    <dt>REL</dt>
+                    <dt data-i18n-title="optPresetAbbrRel">REL</dt>
                     <dd data-i18n="optPresetAbbrRel">Primary relationship (+1 VT call)</dd>
                   </div>
                   <div class="preset-abbr-item">
-                    <dt>REL+</dt>
+                    <dt data-i18n-title="optPresetAbbrRelPlus">REL+</dt>
                     <dd data-i18n="optPresetAbbrRelPlus">Primary + secondary pivots (+2 VT calls)</dd>
                   </div>
                   <div class="preset-abbr-item">
-                    <dt>STD</dt>
+                    <dt data-i18n-title="optPresetAbbrStd">STD</dt>
                     <dd data-i18n="optPresetAbbrStd">Standard AV labels (max 8, parse only)</dd>
                   </div>
                   <div class="preset-abbr-item">
-                    <dt>EXT</dt>
+                    <dt data-i18n-title="optPresetAbbrExt">EXT</dt>
                     <dd data-i18n="optPresetAbbrExt">Extended AV labels (max 20, parse only)</dd>
                   </div>
                 </dl>
@@ -415,9 +429,9 @@
                     <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
                     <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
                   </span>
-                  <span class="switch" aria-hidden="true">
+                  <span class="switch">
                     <input type="checkbox" id="integration-enabled-abuse" checked />
-                    <span class="switch-track">
+                    <span class="switch-track" aria-hidden="true">
                       <span class="switch-thumb"></span>
                     </span>
                   </span>
@@ -434,9 +448,9 @@
                     <span class="pro-mode-copy">
                       <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
                     </span>
-                    <span class="switch" aria-hidden="true">
+                    <span class="switch">
                       <input type="checkbox" id="rate-abuse-enabled" />
-                      <span class="switch-track">
+                      <span class="switch-track" aria-hidden="true">
                         <span class="switch-thumb"></span>
                       </span>
                     </span>
@@ -453,7 +467,7 @@
                     </span>
                     <div class="slider-row">
                       <input type="range" id="rate-abuse-interval" min="1" max="60" step="1" value="5" />
-                      <span id="rate-abuse-interval-label" class="slider-label">5 seconds</span>
+                      <span id="rate-abuse-interval-label" class="slider-label" aria-live="polite"></span>
                     </div>
                   </label>
                 </article>
@@ -467,9 +481,9 @@
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optBatchUseAbuse">Enable AbuseIPDB enrichment during batch scans (IP only)</span>
                   </span>
-                  <span class="switch" aria-hidden="true">
+                  <span class="switch">
                     <input type="checkbox" id="batch-use-abuse" checked />
-                    <span class="switch-track">
+                    <span class="switch-track" aria-hidden="true">
                       <span class="switch-thumb"></span>
                     </span>
                   </span>
@@ -486,11 +500,11 @@
                 <p class="sub" data-i18n="optAbusePresetsSub">Configure AbuseIPDB enrichment for IP scans in each preset mode.</p>
                 <dl class="preset-abbr-legend preset-abbr-legend--abuse">
                   <div class="preset-abbr-item">
-                    <dt>ABU</dt>
+                    <dt data-i18n-title="optPresetAbbrAbu">ABU</dt>
                     <dd data-i18n="optPresetAbbrAbu">AbuseIPDB for IP: CHK = check only; CHK+30d/90d = check + category reports</dd>
                   </div>
                   <div class="preset-abbr-item">
-                    <dt>ABU+</dt>
+                    <dt data-i18n-title="optPresetAbbrAbuseScore">ABU+</dt>
                     <dd data-i18n="optPresetAbbrAbuseScore">Threat vs visual score tiers (see README)</dd>
                   </div>
                 </dl>
@@ -529,9 +543,9 @@
                     <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
                     <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
                   </span>
-                  <span class="switch" aria-hidden="true">
+                  <span class="switch">
                     <input type="checkbox" id="integration-enabled-usom" checked />
-                    <span class="switch-track">
+                    <span class="switch-track" aria-hidden="true">
                       <span class="switch-thumb"></span>
                     </span>
                   </span>
@@ -549,9 +563,9 @@
                     <span class="pro-mode-copy">
                       <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
                     </span>
-                    <span class="switch" aria-hidden="true">
+                    <span class="switch">
                       <input type="checkbox" id="rate-usom-enabled" checked />
-                      <span class="switch-track">
+                      <span class="switch-track" aria-hidden="true">
                         <span class="switch-thumb"></span>
                       </span>
                     </span>
@@ -568,7 +582,7 @@
                     </span>
                     <div class="slider-row">
                       <input type="range" id="rate-usom-interval" min="1" max="60" step="1" value="3" />
-                      <span id="rate-usom-interval-label" class="slider-label">3 seconds</span>
+                      <span id="rate-usom-interval-label" class="slider-label" aria-live="polite"></span>
                     </div>
                   </label>
                 </article>
@@ -668,9 +682,9 @@
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optNotifyQueued">Show notification when a request waits on the rate limit queue</span>
                   </span>
-                  <span class="switch" aria-hidden="true">
+                  <span class="switch">
                     <input type="checkbox" id="notify-queued" checked />
-                    <span class="switch-track">
+                    <span class="switch-track" aria-hidden="true">
                       <span class="switch-thumb"></span>
                     </span>
                   </span>
@@ -687,9 +701,9 @@
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optNotifyNews">Show notification when new RSS items or USOM alerts arrive on automatic refresh</span>
                   </span>
-                  <span class="switch" aria-hidden="true">
+                  <span class="switch">
                     <input type="checkbox" id="notify-news" checked />
-                    <span class="switch-track">
+                    <span class="switch-track" aria-hidden="true">
                       <span class="switch-thumb"></span>
                     </span>
                   </span>
@@ -704,9 +718,9 @@
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optNotifyContext">Show notification when a context-menu scan finishes (success or error)</span>
                   </span>
-                  <span class="switch" aria-hidden="true">
+                  <span class="switch">
                     <input type="checkbox" id="notify-context" checked />
-                    <span class="switch-track">
+                    <span class="switch-track" aria-hidden="true">
                       <span class="switch-thumb"></span>
                     </span>
                   </span>
@@ -761,10 +775,10 @@
                 <label class="copy-preview-kind">
                   <span class="sr-only" data-i18n="optCopyPreviewKind">IoC kind</span>
                   <select id="copy-summary-preview-kind" class="input">
-                    <option value="ip">IP</option>
-                    <option value="domain">Domain</option>
-                    <option value="url">URL</option>
-                    <option value="file">File</option>
+                    <option value="ip" data-i18n="optDashKindIp">IP</option>
+                    <option value="domain" data-i18n="optDashKindDomain">Domain</option>
+                    <option value="url" data-i18n="optDashKindUrl">URL</option>
+                    <option value="file" data-i18n="optDashKindFile">File</option>
                   </select>
                 </label>
               </div>
@@ -808,9 +822,9 @@
                     <span id="title-page-badges-detection" class="pro-mode-title" data-i18n="optContentIocBadges">Enable on-page IOC highlighting</span>
                     <span class="field-hint" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text. Hover the mark to open a scan button. HTTPS pages only (Chrome 105+).</span>
                   </span>
-                  <span class="switch" aria-hidden="true">
+                  <span class="switch">
                     <input type="checkbox" id="content-ioc-badges" name="vtContentIocBadges" checked />
-                    <span class="switch-track">
+                    <span class="switch-track" aria-hidden="true">
                       <span class="switch-thumb"></span>
                     </span>
                   </span>
@@ -949,16 +963,31 @@
       <section class="section section-data" aria-labelledby="title-data-section">
         <div class="section-head">
           <h1 id="title-data-section" class="section-title" data-i18n="optTabData">Data</h1>
-          <p class="section-sub" data-i18n="optHistorySub">Recent lookups are stored only in this browser profile.</p>
+          <p class="section-sub" data-i18n="optHistorySub">Recent lookups and batch runs are stored only in this browser profile.</p>
         </div>
 
         <section class="card glass card-data" aria-labelledby="title-data">
           <div class="card-head">
             <h2 id="title-data" data-i18n="optSectionData">Data management</h2>
+            <p class="sub" data-i18n="optDataManageSub">Clear locally stored scan history. API keys and settings are not affected.</p>
           </div>
-          <div class="data-actions">
-            <button type="button" id="btn-clear-history" class="btn btn-danger" data-i18n="optClearHistory">Clear recent lookups</button>
-            <button type="button" id="btn-clear-batch" class="btn btn-danger btn-ghost" data-i18n="optClearBatch">Clear batch history</button>
+          <div class="data-actions-stack">
+            <article class="data-action-row">
+              <div class="data-action-copy">
+                <h3 class="data-action-title" data-i18n="optDataRecentTitle">Recent lookups</h3>
+                <p class="data-action-hint" data-i18n="optDataRecentHint">Single-IoC and popup scan history for this profile.</p>
+                <p id="data-recent-count" class="data-action-count" aria-live="polite">—</p>
+              </div>
+              <button type="button" id="btn-clear-history" class="btn btn-danger" data-i18n="optClearHistory">Clear recent lookups</button>
+            </article>
+            <article class="data-action-row">
+              <div class="data-action-copy">
+                <h3 class="data-action-title" data-i18n="optDataBatchTitle">Batch history</h3>
+                <p class="data-action-hint" data-i18n="optDataBatchHint">Saved batch summaries and CSV exports from batch scans.</p>
+                <p id="data-batch-count" class="data-action-count" aria-live="polite">—</p>
+              </div>
+              <button type="button" id="btn-clear-batch" class="btn btn-danger btn-ghost" data-i18n="optClearBatch">Clear batch history</button>
+            </article>
           </div>
         </section>
       </section>
@@ -995,7 +1024,7 @@
         <path class="check-path" d="M5 13l4 4L19 7" />
       </svg>
     </span>
-    <span id="toast-text">Saved</span>
+    <span id="toast-text" data-i18n="toastSaved">Saved</span>
   </div>
 
   <script type="module" src="./main.ts"></script>

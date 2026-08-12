@@ -94,6 +94,7 @@ API key içermez; content script'e gönderilmez.
 | `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `general` / `copy-summary` / `page-badges` / `news-sources` / `data`) |
 | `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse` / `usom`) |
 | `vtOptionsSetupDismissed` | Kurulum checklist banner'ı kapatıldı mı |
+| `vtOptionsSetupPresetsVisited` | Kurulum checklist — tarama şablonları adımı ziyaret edildi mi |
 
 Sekme konumu ayrıca URL hash ile paylaşılabilir (`#integrations/vt`, `#copy-summary`, `#page-badges`, `#general`, `#news-sources`, …). Kaynak: `src/ui/options/tabs.ts`.
 

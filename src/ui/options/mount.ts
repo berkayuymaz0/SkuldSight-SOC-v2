@@ -10,6 +10,7 @@ import { bindOptionsTabs, restoreOptionsTabs, trySetActiveOptionsTab } from './t
 import { bindConfirmDialog } from './confirm-dialog';
 import { bindUnsavedBar, initFormDirtyTracking } from './form-dirty';
 import { bindSetupChecklist } from './onboarding';
+import { bindDataPanel } from './data-panel';
 import { bindOptionsThemeToggle } from './theme-toggle';
 import { bindApiKeyVisibilityToggles } from './key-visibility';
 import { mountDashboard } from './dashboard';
@@ -41,6 +42,7 @@ export async function mountOptions(): Promise<void> {
   bindUnsavedBar();
   bindApiKeyVisibilityToggles();
   bindSetupChecklist();
+  bindDataPanel();
   bindOptionsThemeToggle();
   bindAllOptionsListeners();
   bindUiModePicker();

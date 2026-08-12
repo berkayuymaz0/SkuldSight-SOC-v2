@@ -89,7 +89,7 @@ export function App(): ReactElement {
 
       <KpiRow kpi={selectors.kpi} t={t} />
 
-      <div className="tw:grid tw:gap-3 tw:lg:grid-cols-3">
+      <div className="tw:grid tw:gap-4 tw:lg:grid-cols-3">
         <Card className="tw:lg:col-span-2">
           <CardHeader>
             <CardTitle>{t('optDashThreatTrend')}</CardTitle>
@@ -121,8 +121,8 @@ export function App(): ReactElement {
       {/* One two-column region rather than two grid rows: the narrow cards are
           shorter than the wide ones, and separate rows leave a dead gap
           between them. Each column's trailing card absorbs the slack instead. */}
-      <div className="tw:grid tw:gap-3 tw:lg:grid-cols-3">
-        <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-3 tw:lg:col-span-2">
+      <div className="tw:grid tw:gap-4 tw:lg:grid-cols-3">
+        <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-4 tw:lg:col-span-2">
           <RecentScansTable
             events={selectors.filtered}
             hasEvents={selectors.hasEvents}
@@ -136,7 +136,7 @@ export function App(): ReactElement {
             t={t}
           />
         </div>
-        <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-3">
+        <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-4">
           <IntegrationHealth peerStats={selectors.peerStats} t={t} />
           {/* The calendar only spans ~10 week columns, so it stays in the
               narrow column to keep its cells square instead of stretching flat. */}
@@ -152,7 +152,7 @@ export function App(): ReactElement {
         </div>
       </div>
 
-      <div className="tw:grid tw:gap-3 tw:lg:grid-cols-3">
+      <div className="tw:grid tw:gap-4 tw:lg:grid-cols-3">
         <div className="tw:min-w-0 tw:lg:col-span-2">
           <BatchPanel batches={selectors.batches} labels={verdictLabels} t={t} />
         </div>

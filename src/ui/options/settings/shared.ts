@@ -5,6 +5,7 @@ import { applyI18n } from '@/shared/summary';
 import { showUiToast } from '@/shared/ui-toast';
 
 import { refreshApiKeyVisibilityToggles } from '../key-visibility';
+import { refreshDataPanelCounts } from '../data-panel';
 import { dom, state } from '../state';
 import { updateAllRateLimitLabels } from './rate-limits';
 
@@ -20,6 +21,7 @@ export function applyOptionsLang(): void {
     titleSuffixKey: 'optSettingsDocTitle',
   });
   updateAllRateLimitLabels();
+  void refreshDataPanelCounts();
   // Show/Hide labels are set in JS (not data-i18n); refresh after lang apply.
   refreshApiKeyVisibilityToggles();
   // data-i18n-placeholder resets paste placeholders — restore vault presence hint

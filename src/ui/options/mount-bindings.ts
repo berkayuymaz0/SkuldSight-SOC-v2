@@ -26,6 +26,7 @@ import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 import { STORAGE_KEYS, normalizeApiKeyTtlDays } from '@/shared/core';
 
 import { showConfirm } from './confirm-dialog';
+import { refreshDataPanelCounts } from './data-panel';
 import {
   isFormDirty,
   notifyFormSaveFailed,
@@ -516,6 +517,7 @@ function bindForms(): void {
             [INTEGRATION_ENABLED_KEY]: enabledMap,
           });
           await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
+          notifySetupChecklistRefresh();
         });
       },
       {
@@ -659,7 +661,10 @@ function bindForms(): void {
       }
       setButtonBusy(dom.btnClearHistory, true);
       void sendMessage('CLEAR_HISTORY_SECTION', { section: 'general' })
-        .then(() => showToast(t('toastHistoryCleared')))
+        .then(() => {
+          showToast(t('toastHistoryCleared'));
+          void refreshDataPanelCounts();
+        })
         .catch((err) => {
           console.error('[SkuldSight:options:clearHistory]', err);
           showToast(chromeErrorMessage(t('toastErrHistoryClear')));
@@ -680,7 +685,10 @@ function bindForms(): void {
       }
       setButtonBusy(dom.btnClearBatch, true);
       void sendMessage('CLEAR_HISTORY_SECTION', { section: 'batch' })
-        .then(() => showToast(t('toastBatchCleared')))
+        .then(() => {
+          showToast(t('toastBatchCleared'));
+          void refreshDataPanelCounts();
+        })
         .catch((err) => {
           console.error('[SkuldSight:options:clearHistory]', err);
           showToast(chromeErrorMessage(t('toastErrBatchClear')));

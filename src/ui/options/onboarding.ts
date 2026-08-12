@@ -3,8 +3,12 @@
 
 import { sendMessage } from '@/messaging/protocol';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
-import { OPTIONS_SETUP_DISMISSED_KEY } from '@/shared/storage-keys';
+import {
+  OPTIONS_SETUP_DISMISSED_KEY,
+  OPTIONS_SETUP_PRESETS_VISITED_KEY,
+} from '@/shared/storage-keys';
 
+import { loadIntegrationEnabledMap } from './integrations';
 import { isVtConnectionOk } from './integration-status';
 import { setActiveIntegrationTab, setActiveOptionsTab } from './tabs';
 import { dom } from './state';
@@ -15,16 +19,16 @@ function stepEl(step: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`.setup-step[data-step="${step}"]`);
 }
 
+function stepButton(step: string): HTMLButtonElement | null {
+  return stepEl(step)?.querySelector<HTMLButtonElement>('.setup-step-btn') ?? null;
+}
+
 function setStepDone(step: string, done: boolean): void {
   const el = stepEl(step);
   if (!el) {
     return;
   }
   el.classList.toggle('is-done', done);
-  const box = el.querySelector('.setup-step-check');
-  if (box) {
-    box.setAttribute('aria-checked', done ? 'true' : 'false');
-  }
 }
 
 /** Checklist adımlarını storage ve duruma göre günceller. */
@@ -34,28 +38,40 @@ export async function refreshSetupChecklist(): Promise<void> {
     return;
   }
 
-  const data = await storageGet([OPTIONS_SETUP_DISMISSED_KEY]);
+  const data = await storageGet([
+    OPTIONS_SETUP_DISMISSED_KEY,
+    OPTIONS_SETUP_PRESETS_VISITED_KEY,
+  ]);
   if (data[OPTIONS_SETUP_DISMISSED_KEY] === true) {
     host.hidden = true;
     return;
   }
 
-  const [vt, abuse] = await Promise.all([
+  const [vt, abuse, enabledMap] = await Promise.all([
     sendMessage('HAS_API_KEY', { integrationId: 'vt' }),
     sendMessage('HAS_API_KEY', { integrationId: 'abuse' }),
+    loadIntegrationEnabledMap(),
   ]);
   const hasVtKey = !!vt?.hasKey;
   const hasAbuseKey = !!abuse?.hasKey;
   const vtOk = isVtConnectionOk();
+  const usomEnabled = enabledMap.usom !== false;
+  const presetsVisited = data[OPTIONS_SETUP_PRESETS_VISITED_KEY] === true;
 
   setStepDone('vt-key', hasVtKey);
   setStepDone('vt-test', vtOk);
   setStepDone('abuse-key', hasAbuseKey);
-  setStepDone('presets', vtOk);
+  setStepDone('usom-enable', usomEnabled);
+  setStepDone('presets', presetsVisited);
 
   const allCoreDone = hasVtKey && vtOk;
   host.hidden = allCoreDone;
   host.classList.toggle('is-complete', allCoreDone);
+}
+
+async function markPresetsVisited(): Promise<void> {
+  await storageSet({ [OPTIONS_SETUP_PRESETS_VISITED_KEY]: true });
+  setStepDone('presets', true);
 }
 
 function scrollToVtKey(): void {
@@ -70,9 +86,16 @@ function scrollToAbuseKey(): void {
   dom.abuseApiKey?.focus();
 }
 
+function scrollToUsomSettings(): void {
+  setActiveOptionsTab('integrations', true);
+  setActiveIntegrationTab('usom', true);
+  document.getElementById('integration-enabled-usom')?.focus();
+}
+
 function scrollToVtPresets(): void {
   setActiveOptionsTab('integrations', true);
   setActiveIntegrationTab('vt', true);
+  void markPresetsVisited();
   document.getElementById('title-vt-presets')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -86,13 +109,14 @@ export function bindSetupChecklist(): void {
     });
   });
 
-  stepEl('vt-key')?.addEventListener('click', scrollToVtKey);
-  stepEl('vt-test')?.addEventListener('click', () => {
+  stepButton('vt-key')?.addEventListener('click', scrollToVtKey);
+  stepButton('vt-test')?.addEventListener('click', () => {
     scrollToVtKey();
     dom.btnTestApi?.click();
   });
-  stepEl('abuse-key')?.addEventListener('click', scrollToAbuseKey);
-  stepEl('presets')?.addEventListener('click', scrollToVtPresets);
+  stepButton('abuse-key')?.addEventListener('click', scrollToAbuseKey);
+  stepButton('usom-enable')?.addEventListener('click', scrollToUsomSettings);
+  stepButton('presets')?.addEventListener('click', scrollToVtPresets);
 
   void refreshSetupChecklist();
 }

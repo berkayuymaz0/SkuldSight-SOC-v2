@@ -1246,6 +1246,54 @@ textarea.blacklist-input:focus {
   }
 }
 
+.data-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.data-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.data-action-row:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.data-action-copy {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.data-action-title {
+  margin: 0 0 0.2rem;
+  font-size: 0.86rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.data-action-hint {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.data-action-count {
+  margin: 0.35rem 0 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: rgba(148, 163, 184, 0.95);
+}
+
 .data-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1269,13 +1317,15 @@ textarea.blacklist-input:focus {
 
   .actions,
   .actions-split,
-  .data-actions {
+  .data-actions,
+  .data-action-row {
     justify-content: stretch;
   }
 
   .actions .btn,
   .actions-split .btn,
-  .data-actions .btn {
+  .data-actions .btn,
+  .data-action-row .btn {
     width: 100%;
   }
 

@@ -42,7 +42,7 @@ Bağımlılıklar: [`package.json`](../package.json)
 | Background (service worker) | `src/entrypoints/background.ts` | Mesaj hub, tarama, feed, bildirim |
 | Popup | `src/entrypoints/popup/` | Ana analist arayüzü |
 | Side panel | `src/entrypoints/sidepanel.html` | Popup ile aynı UI (`popup/main.ts`) |
-| Options | `src/entrypoints/options/` | Sekmeli ayarlar: Dashboard, Integrations (VT/Abuse), General, Data |
+| Options | `src/entrypoints/options/` | Sekmeli ayarlar: Analytics, Integrations (VT/Abuse/USOM), General, Copy summary, On-page IOC, News sources, Data |
 | Content script | `src/entrypoints/content.ts` | HTTPS sayfalarda IoC highlight + hover chip |
 
 Minimum Chrome sürümü: **105** (`wxt.config.ts`).
