@@ -1,7 +1,7 @@
 // Sonuç paneli barrel — kart render, tehdit bağlamı ve özet/kuyruk yardımcılarını dışa aktarır.
 
 export {
-  buildSummaryLine,
+  buildPopupCopySummary,
   closeResult,
   consumePendingContextScan,
   dismissScanResultView,

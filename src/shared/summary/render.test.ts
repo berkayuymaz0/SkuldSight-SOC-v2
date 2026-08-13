@@ -65,7 +65,7 @@ describe('renderCopySummary', () => {
       abuseipdb: { ok: true, score: 40, totalReports: 2 },
     };
     const line = renderCopySummary(payload, { translate: t, config: cfg, profile: 'report' });
-    expect(line).toContain('summaryReputation');
+    expect(line).toContain('summaryVtReputation');
     expect(line).toContain('summaryAbuseReports');
   });
 
@@ -107,5 +107,17 @@ describe('renderCopySummary', () => {
     expect(line).toContain('summaryVtDetections');
     expect(line).toContain('summaryAbuseScore');
     expect(line).toContain('summaryReportLink');
+  });
+
+  it('emits peer error on first enabled section when primary section off', () => {
+    const cfg = buildDefaultCopySummaryConfig();
+    cfg.profiles.triage['vt.detections'] = false;
+    cfg.profiles.triage['vt.reputation'] = true;
+    const line = renderCopySummary(
+      { iocKind: 'ip', peerSlots: { vt: { status: 'error' } }, reputation: 12 },
+      { translate: t, config: cfg, profile: 'triage' },
+    );
+    expect(line).toContain('summaryPeerError');
+    expect(line).not.toContain('summaryVtDetections');
   });
 });

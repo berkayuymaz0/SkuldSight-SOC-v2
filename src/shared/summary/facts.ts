@@ -71,11 +71,7 @@ function extractCore(payload: SummaryPayloadLike): CoreFactBag {
   let scannedAt: string | null = null;
   const freshness = resolveVtUiField<{ days?: number | null }>(payload, 'analysisFreshness');
   const days = freshness?.days ?? payload.analysisFreshness?.days;
-  if (days != null && Number.isFinite(Number(days))) {
-    // Prefer relative age; absolute scan timestamp often absent on flat payload.
-    scannedAt = null;
-  }
-  // detailLastAnalysis if present
+  // Prefer detailLastAnalysis when present; otherwise relative age via analysisDays in render.
   const details = resolveVtDetails(payload) || payload.details;
   if (Array.isArray(details)) {
     const row = details.find((r) => r.id === 'detailLastAnalysis');
@@ -87,7 +83,7 @@ function extractCore(payload: SummaryPayloadLike): CoreFactBag {
   return {
     ioc: payload.ioc ? String(payload.ioc) : '',
     iocKind: (kind as IocKindId) || kind,
-    threatLevel: payload.threatLevel ? String(payload.threatLevel) : 'neutral',
+    threatLevel: payload.threatLevel ? String(payload.threatLevel).trim() : '',
     scannedAt,
     analysisDays:
       days != null && Number.isFinite(Number(days)) ? Number(days) : null,

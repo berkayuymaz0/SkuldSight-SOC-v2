@@ -5,7 +5,9 @@ import {
   usomAddressDetailUrl,
 } from '@/shared/feeds/usom-address';
 import { peerSignals, resolveUsomDetail } from '@/shared/scan/peer-slot-read';
+import { peerSlotStatus } from '@/shared/scan/peer-status';
 import type { TranslateFn } from '../fields';
+import type { CopySummaryProfileId } from '../types';
 import type { PeerFactSlice, SummaryPayloadLike, SummarySectionDef } from '../types';
 import type { SummaryContributor } from './registry';
 
@@ -35,11 +37,6 @@ const SECTIONS: SummarySectionDef[] = [
   },
 ];
 
-function peerStatus(payload: SummaryPayloadLike): string | undefined {
-  const s = payload.peerSlots?.usom?.status;
-  return typeof s === 'string' ? s : undefined;
-}
-
 function sanitizeUsomUrl(url: string): string {
   try {
     const parsed = new URL(url);
@@ -61,7 +58,7 @@ function resolveUsomLink(matchId: number): string {
 }
 
 function contribute(payload: SummaryPayloadLike): PeerFactSlice {
-  const status = peerStatus(payload);
+  const status = peerSlotStatus(payload, 'usom');
   if (status === 'disabled' || status === 'skipped') {
     return { status };
   }
@@ -95,14 +92,14 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
   };
 }
 
-function renderSection(sectionId: string, slice: PeerFactSlice, t: TranslateFn): string[] {
-  if (slice.status === 'disabled' || slice.status === 'skipped') {
-    return [];
-  }
-  if (slice.status === 'error') {
-    if (sectionId === 'usom.status') {
-      return [t('summaryPeerError', { peer: 'USOM' })];
-    }
+function renderSection(
+  sectionId: string,
+  slice: PeerFactSlice,
+  t: TranslateFn,
+  _payload: SummaryPayloadLike,
+  _ctx: { profile: CopySummaryProfileId },
+): string[] {
+  if (slice.status === 'disabled' || slice.status === 'skipped' || slice.status === 'error') {
     return [];
   }
   if (slice.status === 'pending' || !slice.data) {
@@ -163,5 +160,5 @@ export const usomSummaryContributor: SummaryContributor = {
   applies: (kind) => USOM_KINDS.has(String(kind)),
   sections: SECTIONS,
   contribute: (payload) => contribute(payload),
-  renderSection: (id, slice, t) => renderSection(id, slice, t),
+  renderSection,
 };

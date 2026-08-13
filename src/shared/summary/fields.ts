@@ -56,67 +56,6 @@ const SUMMARY_KIND_I18N: Record<string, string> = {
   file: 'optKindFile',
 };
 
-// IoC türüne göre özet satırındaki detay alanlarının gösterim sırası (arka plan extractIocDetails ile uyumlu).
-export const SUMMARY_DETAIL_ORDER: Record<string, string[]> = {
-  file: [
-    'detailFileName',
-    'detailFileSize',
-    'detailFileType',
-    'detailProduct',
-    'detailDescription',
-    'detailSigners',
-    'detailCopyright',
-    'detailSignatureStatus',
-    'detailMd5',
-    'detailSha1',
-    'detailSha256',
-    'detailMagic',
-    'detailTimesSubmitted',
-    'detailContactedWithDetections',
-    'detailFirstSeen',
-    'detailLastSeen',
-    'detailLastAnalysis',
-  ],
-  domain: [
-    'detailRegistrar',
-    'detailWhois',
-    'detailCategories',
-    'detailCreationDate',
-    'detailLastAnalysis',
-    'detailDnsValues',
-    'detailVotes',
-    'detailHttpsCert',
-  ],
-  ip: [
-    'detailCountry',
-    'detailRir',
-    'detailAsn',
-    'detailAsOwner',
-    'detailNetwork',
-    'detailLastAnalysis',
-    'detailVotes',
-    'detailJarm',
-    'detailHttpsCert',
-    'detailAbuseScore',
-    'detailAbuseReports',
-    'detailAbuseLastReported',
-    'detailAbuseTopCategory',
-  ],
-  url: [
-    'detailFinalUrl',
-    'detailPageTitle',
-    'detailHttpStatus',
-    'detailRedirectChain',
-    'detailLastAnalysis',
-    'detailCategories',
-  ],
-};
-
-export const SUMMARY_DETAIL_FIELD_KEY: Record<string, string> = {
-  detailAbuseScore: 'abuseScore',
-  detailAbuseReports: 'abuseReports',
-};
-
 // VirusTotal itibar skorunu özet satırında gösterilecek metne dönüştürür.
 export function formatReputationSummary(rep: unknown): string {
   if (rep === undefined || rep === null || rep === '') {
@@ -205,41 +144,4 @@ export function formatDetailRowValue(row: SummaryDetailRow, translate: Translate
   return String(val != null ? val : '')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-export function normSummaryToken(s: unknown): string {
-  return String(s ?? '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
-
-export function summaryValueSeen(seen: Set<string>, value: unknown): boolean {
-  const n = normSummaryToken(value);
-  if (!n) {
-    return true;
-  }
-  if (seen.has(n)) {
-    return true;
-  }
-  seen.add(n);
-  return false;
-}
-
-export function pushSummaryLine(
-  lines: string[],
-  seen: Set<string>,
-  text: string,
-  value: unknown,
-): void {
-  const v = String(value != null ? value : '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!v) {
-    return;
-  }
-  if (summaryValueSeen(seen, v)) {
-    return;
-  }
-  lines.push(text);
 }

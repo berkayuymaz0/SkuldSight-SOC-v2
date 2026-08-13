@@ -44,7 +44,7 @@ export function migrateCopySummaryFieldsToConfig(
       anyOn('suggestedThreat') || anyOn('tags') || anyOn('distinctLabels');
     flags['vt.details'] = profile === 'report';
     flags['vt.mitre'] = fields.file.mitre === true;
-    flags['vt.sandbox'] = profile === 'report' && fields.file.mitre === true;
+    // vt.sandbox / vt.whois / vt.engines keep profile defaults from buildDefaultProfileFlags
     flags['abuse.score'] = fields.ip.abuseScore === true;
     flags['abuse.reports'] = fields.ip.abuseReports === true;
     flags['usom.status'] = true;
@@ -85,7 +85,6 @@ export function normalizeCopySummaryConfig(raw: unknown): CopySummaryConfig {
         triage: fill('triage'),
         report: fill('report'),
       },
-      kindOverrides: raw.kindOverrides,
     };
   }
   if (raw && typeof raw === 'object') {

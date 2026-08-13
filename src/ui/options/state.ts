@@ -35,7 +35,6 @@ export interface OptionsDom {
   btnCopySummaryTemplateReset: HTMLButtonElement | null;
   btnCopyProfileTriage: HTMLButtonElement | null;
   btnCopyProfileReport: HTMLButtonElement | null;
-  copyMatrixToggles: HTMLButtonElement[];
   uiLang: HTMLSelectElement | null;
   apiKey: HTMLInputElement | null;
   rateVtEnabled: HTMLInputElement | null;
@@ -108,7 +107,6 @@ export const dom: OptionsDom = {
   ) as HTMLButtonElement | null,
   btnCopyProfileTriage: document.getElementById('btn-copy-profile-triage') as HTMLButtonElement | null,
   btnCopyProfileReport: document.getElementById('btn-copy-profile-report') as HTMLButtonElement | null,
-  copyMatrixToggles: [],
   uiLang: document.getElementById('ui-lang') as HTMLSelectElement | null,
   apiKey: document.getElementById('api-key') as HTMLInputElement | null,
   rateVtEnabled: document.getElementById('rate-vt-enabled') as HTMLInputElement | null,
@@ -192,10 +190,8 @@ export const presetInputs: Record<PresetName, PresetRowInputs> = {
     abuseOverall: null,
   },
 };
-/** Şablon render sonrası preset ve kopya matrisi form elemanı referanslarını yeniler. */
+/** Şablon render sonrası preset form elemanı referanslarını yeniler. */
 export function refreshDynamicDomRefs(): void {
-  dom.copyMatrixToggles = Array.from(document.querySelectorAll<HTMLButtonElement>('.copy-matrix-toggle'));
-
   (['quick', 'detailed', 'analyst'] as const).forEach((name) => {
     presetInputs[name] = {
       rel: document.getElementById(`preset-${name}-rel`) as HTMLInputElement | null,

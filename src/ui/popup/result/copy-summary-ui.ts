@@ -31,7 +31,7 @@ import {
 } from './threat';
 
 /** Kullanıcı ayarlarına göre tarama sonucundan panoya kopyalanacak çok satırlı özet üretir. */
-export function buildSummaryLine(payload: ScanResultPayload): string {
+export function buildPopupCopySummary(payload: ScanResultPayload): string {
   return renderCopySummary(payload, {
     translate: t,
     config: popupState.copySummaryConfig || undefined,

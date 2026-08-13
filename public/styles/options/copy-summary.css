@@ -198,6 +198,14 @@
   transform: translateY(-0.06rem) rotate(45deg);
 }
 
+.copy-section-row--inactive {
+  opacity: 0.45;
+}
+
+.copy-section-row--inactive .copy-section-row-label {
+  font-style: italic;
+}
+
 /* Preview */
 .copy-cs-preview {
   position: sticky;

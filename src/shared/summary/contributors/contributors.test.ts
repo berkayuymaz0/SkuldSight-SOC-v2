@@ -2,6 +2,8 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { buildDefaultCopySummaryConfig } from '../profiles';
+import { renderCopySummary } from '../render';
 import { clearSummaryContributorsForTests } from './registry';
 import {
   ensureSummaryContributorsRegistered,
@@ -11,6 +13,7 @@ import { vtSummaryContributor } from './vt';
 import { abuseSummaryContributor } from './abuse';
 import { usomSummaryContributor } from './usom';
 
+const ctx = { profile: 'triage' as const };
 const t = (key: string, vars?: Record<string, unknown>) =>
   vars ? `${key}:${JSON.stringify(vars)}` : key;
 
@@ -29,7 +32,7 @@ describe('summary contributors', () => {
     expect(mitre.appliesTo).toEqual(['file']);
   });
 
-  it('VT contribute builds detection ratio and renderSection emits error line', () => {
+  it('VT contribute builds detection ratio aligned with engineTotals', () => {
     const ok = vtSummaryContributor.contribute(
       {
         iocKind: 'ip',
@@ -40,18 +43,37 @@ describe('summary contributors', () => {
     );
     expect(ok.status).toBe('ok');
     expect(ok.data?.ratio).toBe('1/16');
+  });
 
-    const errSlice = vtSummaryContributor.contribute(
+  it('renderCopySummary emits peer error on first enabled section', () => {
+    const cfg = buildDefaultCopySummaryConfig();
+    const line = renderCopySummary(
       { iocKind: 'ip', peerSlots: { vt: { status: 'error' } } },
+      { translate: t, config: cfg, profile: 'triage' },
+    );
+    expect(line).toContain('summaryPeerError');
+  });
+
+  it('VT respects presentation.cards status when peerSlots absent', () => {
+    const disabled = vtSummaryContributor.contribute(
+      {
+        iocKind: 'ip',
+        presentation: { cards: [{ id: 'vt', status: 'disabled' }] },
+        stats: { malicious: 5, suspicious: 0, undetected: 10, harmless: 0 },
+      },
       { kind: 'ip' },
     );
-    const lines = vtSummaryContributor.renderSection(
-      'vt.detections',
-      errSlice,
-      t,
-      { iocKind: 'ip' },
+    expect(disabled.status).toBe('disabled');
+    const cfg = buildDefaultCopySummaryConfig();
+    const line = renderCopySummary(
+      {
+        iocKind: 'ip',
+        presentation: { cards: [{ id: 'vt', status: 'disabled' }] },
+        stats: { malicious: 5, suspicious: 0, undetected: 10, harmless: 0 },
+      },
+      { translate: t, config: cfg, profile: 'triage' },
     );
-    expect(lines[0]).toContain('summaryPeerError');
+    expect(line).not.toContain('summaryVtDetections');
   });
 
   it('VT contribute builds detection ratio from peerSlots detail without flat stats', () => {
@@ -71,6 +93,15 @@ describe('summary contributors', () => {
     expect(ok.data?.ratio).toBe('3/18');
   });
 
+  it('vtUnavailable yields error slice', () => {
+    const slice = vtSummaryContributor.contribute(
+      { iocKind: 'ip', vtUnavailable: true, peerSlots: { vt: { status: 'ok' } } },
+      { kind: 'ip' },
+    );
+    expect(slice.status).toBe('error');
+    expect(slice.error).toBe('vt_unavailable');
+  });
+
   it('Abuse applies only to IP', () => {
     expect(abuseSummaryContributor.applies('ip')).toBe(true);
     expect(abuseSummaryContributor.applies('domain')).toBe(false);
@@ -86,7 +117,7 @@ describe('summary contributors', () => {
       { kind: 'domain' },
     );
     expect(
-      usomSummaryContributor.renderSection('usom.status', listed, t, { iocKind: 'domain' }),
+      usomSummaryContributor.renderSection('usom.status', listed, t, { iocKind: 'domain' }, ctx),
     ).toContain('summaryUsomListed');
 
     const disabled = usomSummaryContributor.contribute(
@@ -94,7 +125,7 @@ describe('summary contributors', () => {
       { kind: 'domain' },
     );
     expect(
-      usomSummaryContributor.renderSection('usom.status', disabled, t, { iocKind: 'domain' }),
+      usomSummaryContributor.renderSection('usom.status', disabled, t, { iocKind: 'domain' }, ctx),
     ).toEqual([]);
   });
 
@@ -115,10 +146,10 @@ describe('summary contributors', () => {
       { kind: 'domain' },
     );
     expect(
-      vtSummaryContributor.renderSection('vt.whois', slice, t, { iocKind: 'domain' })[0],
+      vtSummaryContributor.renderSection('vt.whois', slice, t, { iocKind: 'domain' }, ctx)[0],
     ).toContain('summaryWhois');
     expect(
-      vtSummaryContributor.renderSection('vt.engines', slice, t, { iocKind: 'domain' })[0],
+      vtSummaryContributor.renderSection('vt.engines', slice, t, { iocKind: 'domain' }, ctx)[0],
     ).toContain('summaryFlaggingEngines');
   });
 
@@ -141,7 +172,7 @@ describe('summary contributors', () => {
     expect(
       abuseSummaryContributor.renderSection('abuse.categories', abuseSlice, t, {
         iocKind: 'ip',
-      })[0],
+      }, ctx)[0],
     ).toContain('summaryAbuseCategories');
 
     const usomSlice = usomSummaryContributor.contribute(
@@ -155,7 +186,7 @@ describe('summary contributors', () => {
     const linkLine =
       usomSummaryContributor.renderSection('usom.link', usomSlice, t, {
         iocKind: 'domain',
-      })[0] || '';
+      }, ctx)[0] || '';
     expect(linkLine).toContain('summaryReportLink');
     expect(linkLine).toContain('zararli-baglantilar');
   });

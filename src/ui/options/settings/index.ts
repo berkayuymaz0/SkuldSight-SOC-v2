@@ -2,6 +2,7 @@
 
 export {
   bindCopySummaryForm,
+  copySummaryDirtyFingerprint,
   mountCopySummarySections,
   readCopySummaryConfigFromForm,
   refreshCopySummaryPreview,

@@ -60,7 +60,14 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `scanPreset` | `vtScanPreset` | Aktif scan preset |
 | `scanPresets` | `vtScanPresets` | Özel preset tanımları |
 | `copySummaryConfig` | `vtCopySummaryConfig` | Özet kopyalama profili (triage/report + section flags, v2) |
-| `copySummaryFields` | `vtCopySummaryFields` | (legacy) v1 alan matrisi — yoksa config buradan migrate edilir |
+| `copySummaryFields` | `vtCopySummaryFields` | (legacy) v1 alan matrisi — yoksa config buradan migrate edilir; v2 kayıtta silinir |
+
+### Copy summary (v2)
+
+- **Profiller:** `triage` (kısa not) ve `report` (daha dolu); `activeProfile` popup/content kopyasında kullanılır.
+- **Bölümler:** core (`identity`, `verdict`, `timestamps`, `links`) + peer contributor section id'leri (`vt.detections`, `abuse.score`, `usom.link`, …).
+- **Link modeli:** VT/Abuse permalink'leri core `links` bölümünde; USOM `usom.link` contributor bölümünde.
+- **Legacy:** `vtCopySummaryFields` yalnızca okuma/migrate; Options kaydı yalnızca `vtCopySummaryConfig` yazar.
 | `newsReadMap` | `vtNewsReadMap` | Okunmuş haber işaretleri |
 | `skuldsightScanIntent` | (session) | Scan session intent — BG yazar; popup/sidepanel Stop UI port disconnect ile iptal eder ([ADR-011](./adr/011-single-streaming-pipeline.md) B5) |
 | `newsCache` | `vtNewsCache` | RSS cache |

@@ -1,7 +1,6 @@
 // Tarama sonuçlarından kopyalanabilir özet metni üretme ve popup/panel i18n güncellemesi.
 
 export {
-  SUMMARY_DETAIL_ORDER,
   formatReputationSummary,
   resolveSignatureState,
   signatureStatusI18nKey,

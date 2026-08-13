@@ -604,6 +604,7 @@ function bindForms(): void {
       async () => {
         const nextConfig = readCopySummaryConfigFromForm();
         await storageSet({ [COPY_SUMMARY_CONFIG_KEY]: nextConfig });
+        await storageRemove(COPY_SUMMARY_FIELDS_KEY);
         setCopySummaryConfigToForm(nextConfig);
       },
       {

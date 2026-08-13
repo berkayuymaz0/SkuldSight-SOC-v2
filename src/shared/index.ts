@@ -83,7 +83,6 @@ export {
   abuseScoreToRiskTier,
   checkboxesFromRelMode,
   classifyVtTagTone,
-  defaultCopySummaryFields,
   detectIocKind,
   findFileHashesInText,
   findUrlsInText,
@@ -92,7 +91,6 @@ export {
   isLikelyHttpUrl,
   isPublicRoutableIp,
   mapTagsToHeroChips,
-  normalizeCopySummaryFields,
   normalizeUrlCandidate,
   overlapsAny,
   payloadToBadgeRisk,
@@ -104,9 +102,6 @@ export {
 export type {
   AbuseRiskTier,
   BadgeRisk,
-  CopySummaryFieldKey,
-  CopySummaryFields,
-  CopySummaryKind,
   FileHashToken,
   HeroChip,
   IocKind,
@@ -116,7 +111,6 @@ export type {
 } from './ioc';
 
 export {
-  SUMMARY_DETAIL_ORDER,
   applyI18n,
   buildSummaryLine,
   renderCopySummary,

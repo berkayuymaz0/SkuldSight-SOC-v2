@@ -10,6 +10,10 @@ import type { TranslateFn } from '../fields';
 
 export type SummaryContributeCtx = { kind: IocKindId | string };
 
+export type SummaryRenderSectionCtx = {
+  profile: import('../types').CopySummaryProfileId;
+};
+
 export type SummaryContributor = {
   id: string;
   order: number;
@@ -21,6 +25,7 @@ export type SummaryContributor = {
     slice: PeerFactSlice,
     t: TranslateFn,
     payload: SummaryPayloadLike,
+    ctx: SummaryRenderSectionCtx,
   ) => string[];
 };
 

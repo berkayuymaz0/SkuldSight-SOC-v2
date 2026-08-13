@@ -25,6 +25,14 @@ describe('copy summary migrate', () => {
     expect(cfg.profiles.triage.links).toBe(true);
   });
 
+  it('migrate keeps vt.sandbox independent of file.mitre', () => {
+    const fields = defaultCopySummaryFields();
+    fields.file.mitre = false;
+    const cfg = migrateCopySummaryFieldsToConfig(fields);
+    expect(cfg.profiles.report['vt.sandbox']).toBe(true);
+    expect(cfg.profiles.report['vt.mitre']).toBe(false);
+  });
+
   it('normalize accepts already-v2 config', () => {
     const raw = {
       version: 2 as const,

@@ -1,18 +1,20 @@
 // VT summary contributor — detections, reputation, context, details allowlist, mitre, sandbox.
 
 import {
-  peerSignals,
   resolveVtDetails,
   resolveVtStats,
   resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
+import { peerSlotStatus } from '@/shared/scan/peer-status';
 import {
   formatDetailRowValue,
   formatReputationSummary,
   type TranslateFn,
 } from '../fields';
+import type { CopySummaryProfileId } from '../types';
 import type { PeerFactSlice, SummaryPayloadLike, SummarySectionDef } from '../types';
 import type { SummaryContributor } from './registry';
+import { engineTotals } from '../engine-totals';
 
 const VT_KINDS = new Set<string>(['ip', 'domain', 'url', 'file']);
 
@@ -90,18 +92,13 @@ const SECTIONS: SummarySectionDef[] = [
   },
 ];
 
-function peerStatus(payload: SummaryPayloadLike): string | undefined {
-  const s = payload.peerSlots?.vt?.status;
-  return typeof s === 'string' ? s : undefined;
-}
-
 function contribute(payload: SummaryPayloadLike): PeerFactSlice {
-  const status = peerStatus(payload);
+  const status = peerSlotStatus(payload, 'vt');
   if (status === 'disabled' || status === 'skipped') {
     return { status };
   }
   if (payload.vtUnavailable) {
-    return { status: 'disabled' };
+    return { status: 'error', error: 'vt_unavailable' };
   }
   if (status === 'error') {
     return { status: 'error', error: 'vt_error' };
@@ -115,14 +112,9 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
       },
     };
   }
-  const s = resolveVtStats(payload) || payload.stats || {};
-  const mal = Number(s.malicious) || 0;
-  const susp = Number(s.suspicious) || 0;
-  const und = Number(s.undetected) || 0;
-  const harm = Number(s.harmless) || 0;
-  const sum = mal + susp + und + harm;
-  const detected = mal + susp;
-  const ratio = sum > 0 ? `${detected}/${sum}` : '';
+  const stats = resolveVtStats(payload) || payload.stats || {};
+  const totals = engineTotals(stats);
+  const ratio = totals.sum > 0 ? `${totals.detected}/${totals.sum}` : '';
 
   const detailMap: Record<string, string> = {};
   const allow = DETAIL_ALLOWLIST[String(payload.iocKind || '')] || [];
@@ -196,22 +188,15 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
     .filter(Boolean);
 
   const mitre = resolveVtUiField<{ ids?: string[] }>(payload, 'mitreTechniques');
-  const permalink =
-    resolveVtUiField<string>(payload, 'permalink') ||
-    (payload.permalink ? String(payload.permalink).trim() : '');
-  const threatLevelVt =
-    payload.threatLevelVt ||
-    resolveVtUiField<string>(payload, 'threatLevelVt') ||
-    peerSignals(payload, 'vt')?.threatLevel ||
-    '';
 
   return {
     status: status || 'ok',
     data: {
-      mal,
-      susp,
-      und,
-      sum,
+      mal: totals.mal,
+      susp: totals.susp,
+      und: totals.und,
+      harm: totals.harmless,
+      sum: totals.sum,
       ratio,
       reputation: resolveVtUiField(payload, 'reputation') ?? payload.reputation,
       suggestedLabel: tc?.suggestedLabel ? String(tc.suggestedLabel).trim() : '',
@@ -223,8 +208,6 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
       engines,
       mitreIds: mitre?.ids?.slice(0, 12) || payload.mitreTechniques?.ids?.slice(0, 12) || [],
       sandbox,
-      permalink: permalink ? String(permalink).trim() : '',
-      threatLevelVt,
     },
   };
 }
@@ -234,14 +217,9 @@ function renderSection(
   slice: PeerFactSlice,
   t: TranslateFn,
   payload: SummaryPayloadLike,
+  _ctx: { profile: CopySummaryProfileId },
 ): string[] {
-  if (slice.status === 'disabled' || slice.status === 'skipped') {
-    return [];
-  }
-  if (slice.status === 'error') {
-    if (sectionId === 'vt.detections') {
-      return [t('summaryPeerError', { peer: 'VT' })];
-    }
+  if (slice.status === 'disabled' || slice.status === 'skipped' || slice.status === 'error') {
     return [];
   }
   const d = slice.data || {};
@@ -259,6 +237,7 @@ function renderSection(
           mal: Number(d.mal) || 0,
           susp: Number(d.susp) || 0,
           und: Number(d.und) || 0,
+          harm: Number(d.harm) || 0,
         }),
       );
       if (d.ratio) {
@@ -271,7 +250,7 @@ function renderSection(
   if (sectionId === 'vt.reputation') {
     const rep = formatReputationSummary(d.reputation);
     if (rep !== '—') {
-      lines.push(t('summaryReputation', { rep }));
+      lines.push(t('summaryVtReputation', { rep }));
     }
     return lines;
   }
@@ -300,7 +279,6 @@ function renderSection(
     const detailMap = (d.details || {}) as Record<string, string>;
     const allow = DETAIL_ALLOWLIST[kind] || [];
     for (const id of allow) {
-      // file: md5/sha1 only in report-like fullness — always emit if present when section on
       const raw = detailMap[id];
       if (!raw) continue;
       const val = formatDetailRowValue({ id, value: raw }, t);

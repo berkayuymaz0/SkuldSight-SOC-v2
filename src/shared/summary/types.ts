@@ -30,6 +30,7 @@ export type PeerFactSlice = {
 export type CoreFactBag = {
   ioc: string;
   iocKind: IocKindId | string;
+  /** Empty when aggregate threat level is absent on payload. */
   threatLevel: string;
   scannedAt: string | null;
   analysisDays: number | null;
@@ -49,9 +50,6 @@ export type CopySummaryConfig = {
     triage: Record<string, boolean>;
     report: Record<string, boolean>;
   };
-  kindOverrides?: Partial<
-    Record<IocKindId, Partial<Record<string, boolean>>>
-  >;
 };
 
 export type SummaryPayloadLike = {

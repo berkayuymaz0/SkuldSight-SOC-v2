@@ -18,6 +18,9 @@ import type {
   SummaryPayloadLike,
 } from './types';
 import { CORE_SUMMARY_SECTIONS } from './sections-core';
+import { localizedThreatLevel, peerDisplayName } from './threat-labels';
+import { peerErrorLine } from './peer-error';
+import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 
 export type RenderCopySummaryOptions = {
   translate?: TranslateFn;
@@ -45,15 +48,19 @@ function renderCoreSection(
   }
   if (sectionId === 'verdict') {
     if (core.threatLevel) {
-      lines.push(t('summaryThreatLevel', { level: core.threatLevel }));
+      lines.push(
+        t('summaryThreatLevel', {
+          level: localizedThreatLevel(core.threatLevel, t),
+        }),
+      );
     }
     if (profile === 'report') {
       for (const [peer, level] of Object.entries(core.peerLevels)) {
         if (level) {
           lines.push(
             t('summaryPeerThreatLevel', {
-              peer: peer.toUpperCase(),
-              level,
+              peer: peerDisplayName(peer),
+              level: localizedThreatLevel(level, t),
             }),
           );
         }
@@ -82,6 +89,55 @@ function renderCoreSection(
   return lines;
 }
 
+function appendPeerSections(
+  lines: string[],
+  deferredLinkLines: string[],
+  payload: SummaryPayloadLike,
+  bag: SummaryFactBag,
+  config: CopySummaryConfig,
+  profile: CopySummaryProfileId,
+  kind: string,
+  t: TranslateFn,
+): void {
+  for (const contrib of getRegisteredSummaryContributors()) {
+    if (!contrib.applies(kind)) continue;
+    const slice = bag.byIntegration[contrib.id];
+    if (!slice) continue;
+
+    let peerErrorEmitted = false;
+
+    for (const sec of contrib.sections) {
+      if (!sectionAppliesToKind(sec, kind)) continue;
+      if (!isSectionEnabled(config, profile, sec.id, kind)) continue;
+
+      if (
+        (slice.status === 'error' || slice.error === 'vt_unavailable') &&
+        !peerErrorEmitted
+      ) {
+        const out = [peerErrorLine(contrib.id, t)];
+        if (sec.group === 'links') {
+          deferredLinkLines.push(...out);
+        } else {
+          lines.push(...out);
+        }
+        peerErrorEmitted = true;
+        continue;
+      }
+
+      if (slice.status === 'disabled' || slice.status === 'skipped') {
+        continue;
+      }
+
+      const out = contrib.renderSection(sec.id, slice, t, payload, { profile });
+      if (sec.group === 'links') {
+        deferredLinkLines.push(...out);
+      } else {
+        lines.push(...out);
+      }
+    }
+  }
+}
+
 export function renderCopySummary(
   payload: unknown,
   opts: RenderCopySummaryOptions = {},
@@ -107,7 +163,10 @@ export function renderCopySummary(
   const lines: string[] = [];
   const deferredLinkLines: string[] = [];
 
-  // Core (links en sonda — peer içeriğinden sonra)
+  if (hasAnyPendingPeer(p)) {
+    lines.push(t('summaryPeersPending'));
+  }
+
   for (const sec of CORE_SUMMARY_SECTIONS) {
     if (sec.id === 'links') continue;
     if (!sectionAppliesToKind(sec, kind)) continue;
@@ -115,22 +174,7 @@ export function renderCopySummary(
     lines.push(...renderCoreSection(sec.id, bag, t, profile));
   }
 
-  // Peer sections by contributor order (link grubu sonra)
-  for (const contrib of getRegisteredSummaryContributors()) {
-    if (!contrib.applies(kind)) continue;
-    const slice = bag.byIntegration[contrib.id];
-    if (!slice) continue;
-    for (const sec of contrib.sections) {
-      if (!sectionAppliesToKind(sec, kind)) continue;
-      if (!isSectionEnabled(config, profile, sec.id, kind)) continue;
-      const out = contrib.renderSection(sec.id, slice, t, p);
-      if (sec.group === 'links') {
-        deferredLinkLines.push(...out);
-      } else {
-        lines.push(...out);
-      }
-    }
-  }
+  appendPeerSections(lines, deferredLinkLines, p, bag, config, profile, kind, t);
 
   lines.push(...deferredLinkLines);
 
@@ -152,7 +196,6 @@ export function buildSummaryLine(
   translate?: TranslateFn,
   enabledFields?: Record<string, boolean> | null,
 ): string {
-  // Legacy callers pass per-kind field map; map coarse flags onto triage profile.
   if (enabledFields) {
     const config = buildDefaultCopySummaryConfig();
     const triage = { ...config.profiles.triage };
@@ -176,10 +219,6 @@ export function buildSummaryLine(
     if (enabledFields.mitre === false) triage['vt.mitre'] = false;
     if (enabledFields.time === false) triage.timestamps = false;
     if (enabledFields.reportLink === false) triage.links = false;
-    // When only ioc true in old test: identity on, rest off if explicitly false
-    if (enabledFields.kind === false) {
-      // keep identity if ioc true — rendered together; ok for tests
-    }
     if (enabledFields.vt === false) {
       triage['vt.detections'] = false;
     }

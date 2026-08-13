@@ -22,7 +22,7 @@ import {
   handleVtReanalyzeClick,
   renderResult,
   resetScanPanelOnOpen,
-  buildSummaryLine,
+  buildPopupCopySummary,
   updateQueueBadge,
 } from '@/ui/popup/result';
 import {
@@ -190,9 +190,15 @@ function wireEventListeners(): void {
   });
   dom.btnCopySummary?.addEventListener('click', () => {
     if (!popupState.lastResultPayload?.ioc) {
+      showCopyToast(t('copySummaryFailed'));
       return;
     }
-    void copyToClipboard(buildSummaryLine(popupState.lastResultPayload))
+    const text = buildPopupCopySummary(popupState.lastResultPayload);
+    if (!String(text || '').trim()) {
+      showCopyToast(t('copySummaryEmpty'));
+      return;
+    }
+    void copyToClipboard(text)
       .then(() => {
         const profile = popupState.copySummaryConfig?.activeProfile || 'triage';
         const profileLabel =
@@ -276,8 +282,7 @@ function wireEventListeners(): void {
       (changes[COPY_SUMMARY_CONFIG_KEY] || changes[COPY_SUMMARY_FIELDS_KEY])
     ) {
       popupState.copySummaryConfig = resolveCopySummaryConfigFromStorage({
-        vtCopySummaryConfig:
-          changes[COPY_SUMMARY_CONFIG_KEY]?.newValue ?? popupState.copySummaryConfig,
+        vtCopySummaryConfig: changes[COPY_SUMMARY_CONFIG_KEY]?.newValue,
         vtCopySummaryFields: changes[COPY_SUMMARY_FIELDS_KEY]?.newValue,
       });
     }

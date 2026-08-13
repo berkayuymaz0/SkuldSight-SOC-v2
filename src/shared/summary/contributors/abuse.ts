@@ -1,9 +1,12 @@
 // AbuseIPDB summary contributor — IP only.
 
 import { peerSignals, resolveAbuseDetail } from '@/shared/scan/peer-slot-read';
+import { peerSlotStatus } from '@/shared/scan/peer-status';
 import type { TranslateFn } from '../fields';
+import type { CopySummaryProfileId } from '../types';
 import type { PeerFactSlice, SummaryPayloadLike, SummarySectionDef } from '../types';
 import type { SummaryContributor } from './registry';
+import { localizedThreatLevel, peerDisplayName } from '../threat-labels';
 
 const SECTIONS: SummarySectionDef[] = [
   {
@@ -29,11 +32,6 @@ const SECTIONS: SummarySectionDef[] = [
   },
 ];
 
-function peerStatus(payload: SummaryPayloadLike): string | undefined {
-  const s = payload.peerSlots?.abuse?.status;
-  return typeof s === 'string' ? s : undefined;
-}
-
 function categoryLines(abuse: Record<string, unknown> | undefined): string[] {
   const rows = abuse?.categoryBreakdown;
   if (!Array.isArray(rows) || !rows.length) return [];
@@ -56,7 +54,7 @@ function categoryLines(abuse: Record<string, unknown> | undefined): string[] {
 }
 
 function contribute(payload: SummaryPayloadLike): PeerFactSlice {
-  const status = peerStatus(payload);
+  const status = peerSlotStatus(payload, 'abuse');
   if (status === 'disabled' || status === 'skipped') {
     return { status };
   }
@@ -88,14 +86,10 @@ function renderSection(
   sectionId: string,
   slice: PeerFactSlice,
   t: TranslateFn,
+  _payload: SummaryPayloadLike,
+  ctx: { profile: CopySummaryProfileId },
 ): string[] {
-  if (slice.status === 'disabled' || slice.status === 'skipped') {
-    return [];
-  }
-  if (slice.status === 'error') {
-    if (sectionId === 'abuse.score') {
-      return [t('summaryPeerError', { peer: 'AbuseIPDB' })];
-    }
+  if (slice.status === 'disabled' || slice.status === 'skipped' || slice.status === 'error') {
     return [];
   }
   if (slice.status === 'pending' || !slice.data) {
@@ -107,11 +101,11 @@ function renderSection(
   if (sectionId === 'abuse.score') {
     if (d.score != null && Number.isFinite(Number(d.score))) {
       lines.push(t('summaryAbuseScore', { score: Number(d.score) }));
-      if (d.threatLevelAbuse) {
+      if (d.threatLevelAbuse && ctx.profile === 'triage') {
         lines.push(
           t('summaryPeerThreatLevel', {
-            peer: 'AbuseIPDB',
-            level: String(d.threatLevelAbuse),
+            peer: peerDisplayName('abuse'),
+            level: localizedThreatLevel(String(d.threatLevelAbuse), t),
           }),
         );
       }
@@ -146,5 +140,5 @@ export const abuseSummaryContributor: SummaryContributor = {
   applies: (kind) => kind === 'ip',
   sections: SECTIONS,
   contribute: (payload) => contribute(payload),
-  renderSection: (id, slice, t) => renderSection(id, slice, t),
+  renderSection,
 };

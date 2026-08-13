@@ -55,13 +55,8 @@ export function isSectionEnabled(
   config: CopySummaryConfig,
   profile: CopySummaryProfileId,
   sectionId: string,
-  kind?: IocKindId | string,
+  _kind?: IocKindId | string,
 ): boolean {
-  const override =
-    kind && config.kindOverrides?.[kind as IocKindId]?.[sectionId];
-  if (typeof override === 'boolean') {
-    return override;
-  }
   const flags = config.profiles[profile];
   if (flags && typeof flags[sectionId] === 'boolean') {
     return flags[sectionId] === true;

@@ -35,7 +35,7 @@ describe('summary contributor registry', () => {
         },
       ],
       contribute: () => ({ status: 'ok', data: {} }),
-      renderSection: () => ['mock'],
+      renderSection: (_id, _slice, _t, _payload, _ctx) => ['mock'],
     };
     registerSummaryContributor(mock);
     const ids = listAllSummarySections().map((s) => s.id);

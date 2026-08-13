@@ -8,6 +8,7 @@ import {
   listAllSummarySections,
   normalizeCopySummaryConfig,
   renderCopySummary,
+  sectionAppliesToKind,
   type CopySummaryConfig,
   type CopySummaryProfileId,
   type SummarySectionDef,
@@ -20,147 +21,139 @@ let cleanConfig: CopySummaryConfig = buildDefaultCopySummaryConfig();
 
 const GROUP_ORDER = ['identity', 'verdict', 'sources', 'context', 'artifacts', 'links'] as const;
 
+const ABUSE_DETAIL_KEY = 'abuse' + 'ipdb';
+
+const MOCK_BASE = {
+  threatLevel: 'suspicious',
+  threatLevelVt: 'suspicious',
+  stats: { malicious: 3, suspicious: 2, undetected: 60, harmless: 10 },
+  reputation: 12,
+  analysisFreshness: { days: 5, stale: false },
+  threatContext: {
+    suggestedLabel: 'phishing',
+    popularNames: [{ value: 'PhishKit' }],
+    distinctLabels: [{ label: 'malware', count: 2 }],
+  },
+  hero: { tagChips: [{ value: 'scanner' }] },
+  engineBreakdown: {
+    engines: [
+      { engine: 'Avast', category: 'malicious' },
+      { engine: 'BitDefender', category: 'malicious' },
+    ],
+  },
+};
+
 const MOCK_PAYLOAD_BY_KIND: Record<string, Record<string, unknown>> = {
   ip: {
+    ...MOCK_BASE,
     ok: true,
     iocKind: 'ip',
     ioc: '1.2.3.4',
-    threatLevel: 'suspicious',
-    threatLevelVt: 'suspicious',
     threatLevelAbuse: 'suspicious',
     threatLevelUsom: 'clean',
-    stats: { malicious: 3, suspicious: 2, undetected: 60, harmless: 10 },
-    reputation: 12,
     permalink: 'https://www.virustotal.com/gui/ip-address/1.2.3.4',
-    analysisFreshness: { days: 5, stale: false },
     details: [
       { id: 'detailCountry', value: 'US' },
       { id: 'detailAsn', value: '15169' },
       { id: 'detailAsOwner', value: 'Example AS' },
+      { id: 'detailNetwork', value: '1.2.3.0/24' },
+      { id: 'detailRir', value: 'ARIN' },
+      { id: 'detailLastAnalysis', value: '2026-01-15' },
     ],
-    threatContext: {
-      suggestedLabel: 'phishing',
-      popularNames: [{ value: 'PhishKit' }],
-      distinctLabels: [{ label: 'malware', count: 2 }],
+    peerSlots: {
+      vt: { status: 'ok' },
+      abuse: {
+        status: 'ok',
+        detail: {
+          [ABUSE_DETAIL_KEY]: {
+            ok: true,
+            score: 42,
+            totalReports: 8,
+            lastReportedAt: '2026-01-01',
+            abuseLink: 'https://example.com/check/1.2.3.4',
+            categoryBreakdown: [
+              { name: 'Brute-Force', count: 5 },
+              { name: 'SSH', count: 2 },
+            ],
+          },
+        },
+      },
+      usom: {
+        status: 'ok',
+        detail: { usom: { ok: true, listed: false } },
+      },
     },
-    hero: { tagChips: [{ value: 'scanner' }] },
-    peerSlots: { vt: { status: 'ok' }, abuse: { status: 'ok' }, usom: { status: 'ok' } },
-    engineBreakdown: {
-      engines: [
-        { engine: 'Avast', category: 'malicious' },
-        { engine: 'BitDefender', category: 'malicious' },
-      ],
-    },
-    abuseipdb: {
-      ok: true,
-      score: 42,
-      totalReports: 8,
-      lastReportedAt: '2026-01-01',
-      abuseLink: 'https://www.abuseipdb.com/check/1.2.3.4',
-      categoryBreakdown: [
-        { name: 'Brute-Force', count: 5 },
-        { name: 'SSH', count: 2 },
-      ],
-    },
-    usom: { ok: true, listed: false },
   },
   domain: {
+    ...MOCK_BASE,
     ok: true,
     iocKind: 'domain',
     ioc: 'example.com',
-    threatLevel: 'suspicious',
-    threatLevelVt: 'suspicious',
     threatLevelUsom: 'malicious',
-    stats: { malicious: 3, suspicious: 2, undetected: 60, harmless: 10 },
-    reputation: 12,
-    permalink: 'https://www.virustotal.com/gui/ip-address/1.2.3.4',
-    analysisFreshness: { days: 5, stale: false },
+    permalink: 'https://www.virustotal.com/gui/domain/example.com',
     details: [
       { id: 'detailRegistrar', value: 'Example Registrar' },
       { id: 'detailCreationDate', value: '2020-01-01' },
+      { id: 'detailCategories', value: 'phishing' },
       { id: 'detailWhois', value: 'Example Registrar · created 2020-01-01 · updated 2024-06-01' },
+      { id: 'detailLastAnalysis', value: '2026-01-10' },
     ],
-    threatContext: {
-      suggestedLabel: 'phishing',
-      popularNames: [{ value: 'PhishKit' }],
-      distinctLabels: [{ label: 'malware', count: 2 }],
-    },
-    hero: { tagChips: [{ value: 'scanner' }] },
-    peerSlots: { vt: { status: 'ok' }, abuse: { status: 'ok' }, usom: { status: 'ok' } },
-    engineBreakdown: {
-      engines: [
-        { engine: 'Avast', category: 'malicious' },
-        { engine: 'BitDefender', category: 'malicious' },
-      ],
-    },
-    usom: {
-      ok: true,
-      listed: true,
-      match: { id: 99, type: 'phishing', source: 'USOM', date: '2026-06-01' },
+    peerSlots: {
+      vt: { status: 'ok' },
+      usom: {
+        status: 'ok',
+        detail: {
+          usom: {
+            ok: true,
+            listed: true,
+            match: { id: 99, type: 'phishing', source: 'USOM', date: '2026-06-01' },
+          },
+        },
+      },
     },
   },
   url: {
+    ...MOCK_BASE,
     ok: true,
     iocKind: 'url',
     ioc: 'https://evil.example/path',
-    threatLevel: 'suspicious',
-    threatLevelVt: 'suspicious',
-    stats: { malicious: 3, suspicious: 2, undetected: 60, harmless: 10 },
-    reputation: 12,
-    permalink: 'https://www.virustotal.com/gui/ip-address/1.2.3.4',
-    analysisFreshness: { days: 5, stale: false },
+    permalink: 'https://www.virustotal.com/gui/url/https%3A%2F%2Fevil.example%2Fpath',
     details: [
       { id: 'detailFinalUrl', value: 'https://evil.example/path' },
       { id: 'detailHttpStatus', value: '200' },
+      { id: 'detailRedirectChain', value: 'https://evil.example → https://evil.example/path' },
+      { id: 'detailPageTitle', value: 'Login' },
     ],
-    threatContext: {
-      suggestedLabel: 'phishing',
-      popularNames: [{ value: 'PhishKit' }],
-      distinctLabels: [{ label: 'malware', count: 2 }],
+    peerSlots: {
+      vt: { status: 'ok' },
+      usom: {
+        status: 'ok',
+        detail: { usom: { ok: true, listed: false } },
+      },
     },
-    hero: { tagChips: [{ value: 'scanner' }] },
-    peerSlots: { vt: { status: 'ok' }, abuse: { status: 'ok' }, usom: { status: 'ok' } },
-    engineBreakdown: {
-      engines: [
-        { engine: 'Avast', category: 'malicious' },
-        { engine: 'BitDefender', category: 'malicious' },
-      ],
-    },
-    usom: { ok: true, listed: false },
   },
   file: {
+    ...MOCK_BASE,
     ok: true,
     iocKind: 'file',
     ioc: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-    threatLevel: 'suspicious',
-    threatLevelVt: 'suspicious',
-    stats: { malicious: 3, suspicious: 2, undetected: 60, harmless: 10 },
-    reputation: 12,
-    permalink: 'https://www.virustotal.com/gui/ip-address/1.2.3.4',
-    analysisFreshness: { days: 5, stale: false },
+    permalink:
+      'https://www.virustotal.com/gui/file/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
     mitreTechniques: { ids: ['T1059', 'T1082'] },
     sandboxVerdicts: [{ name: 'SandboxA', category: 'malicious', malwareNames: ['Trojan'] }],
     details: [
       { id: 'detailFileName', value: 'sample.exe' },
+      { id: 'detailFileType', value: 'PE32' },
+      { id: 'detailFileSize', value: '102400' },
       {
         id: 'detailSha256',
         value: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
       },
+      { id: 'detailMd5', value: 'd41d8cd98f00b204e9800998ecf8427e' },
+      { id: 'detailSha1', value: 'da39a3ee5e6b4b0d3255bfef95601890afd80709' },
       { id: 'detailSignatureStatus', value: 'invalid' },
     ],
-    threatContext: {
-      suggestedLabel: 'phishing',
-      popularNames: [{ value: 'PhishKit' }],
-      distinctLabels: [{ label: 'malware', count: 2 }],
-    },
-    hero: { tagChips: [{ value: 'scanner' }] },
-    peerSlots: { vt: { status: 'ok' }, abuse: { status: 'ok' }, usom: { status: 'ok' } },
-    engineBreakdown: {
-      engines: [
-        { engine: 'Avast', category: 'malicious' },
-        { engine: 'BitDefender', category: 'malicious' },
-      ],
-    },
+    peerSlots: { vt: { status: 'ok' } },
   },
 };
 
@@ -172,7 +165,6 @@ function cloneCopySummaryConfig(cfg: CopySummaryConfig): CopySummaryConfig {
       triage: { ...cfg.profiles.triage },
       report: { ...cfg.profiles.report },
     },
-    kindOverrides: cfg.kindOverrides ? structuredClone(cfg.kindOverrides) : undefined,
   };
 }
 
@@ -180,7 +172,6 @@ function groupLabelKey(group: string): string {
   return `optCopyGroup_${group}`;
 }
 
-/** Toggle satırlarını draft ile senkronla (tek helper). */
 function syncTogglePressed(
   selector: string,
   isPressed: (el: HTMLButtonElement) => boolean,
@@ -195,6 +186,34 @@ function readToggleFlagsIntoDraft(profile: CopySummaryProfileId): void {
     const id = btn.dataset.sectionId || '';
     if (!id) return;
     draftConfig.profiles[profile][id] = btn.getAttribute('aria-pressed') === 'true';
+  });
+}
+
+function previewKind(): string {
+  const sel = document.getElementById('copy-summary-preview-kind') as HTMLSelectElement | null;
+  return sel?.value || 'ip';
+}
+
+function syncSectionApplicability(kind: string): void {
+  const sections = listAllSummarySections();
+  document.querySelectorAll<HTMLButtonElement>('.copy-section-row[data-section-id]').forEach((btn) => {
+    const id = btn.dataset.sectionId || '';
+    const sec = sections.find((s) => s.id === id);
+    if (!sec) return;
+    const applies = sectionAppliesToKind(sec, kind);
+    btn.classList.toggle('copy-section-row--inactive', !applies);
+    btn.setAttribute('aria-disabled', applies ? 'false' : 'true');
+  });
+}
+
+/** Dirty fingerprint — both profiles + activeProfile (form-dirty uses this). */
+export function copySummaryDirtyFingerprint(): string {
+  readToggleFlagsIntoDraft(editingProfile);
+  return JSON.stringify({
+    v: 2,
+    activeProfile: draftConfig.activeProfile,
+    triage: draftConfig.profiles.triage,
+    report: draftConfig.profiles.report,
   });
 }
 
@@ -251,6 +270,7 @@ export function mountCopySummarySections(): void {
     block.appendChild(row);
     host.appendChild(block);
   }
+  syncSectionApplicability(previewKind());
 }
 
 function syncProfileButtons(): void {
@@ -268,17 +288,16 @@ function syncSectionTogglesFromDraft(): void {
   });
 }
 
-/** Storage / dış kaynaktan forma uygula. */
 export function setCopySummaryConfigToForm(raw: unknown): void {
   draftConfig = normalizeCopySummaryConfig(raw);
   cleanConfig = cloneCopySummaryConfig(draftConfig);
   editingProfile = draftConfig.activeProfile;
   syncProfileButtons();
   syncSectionTogglesFromDraft();
+  syncSectionApplicability(previewKind());
   refreshCopySummaryPreview();
 }
 
-/** Formdan kayıt edilecek config. */
 export function readCopySummaryConfigFromForm(): CopySummaryConfig {
   draftConfig.activeProfile = editingProfile;
   readToggleFlagsIntoDraft(editingProfile);
@@ -289,9 +308,6 @@ export function readCopySummaryConfigFromForm(): CopySummaryConfig {
       triage: { ...draftConfig.profiles.triage },
       report: { ...draftConfig.profiles.report },
     },
-    kindOverrides: draftConfig.kindOverrides
-      ? structuredClone(draftConfig.kindOverrides)
-      : undefined,
   };
 }
 
@@ -301,6 +317,7 @@ export function setEditingCopySummaryProfile(profile: CopySummaryProfileId): voi
   draftConfig.activeProfile = profile;
   syncProfileButtons();
   syncSectionTogglesFromDraft();
+  syncSectionApplicability(previewKind());
   refreshCopySummaryPreview();
   document.getElementById('copy-summary-form')?.dispatchEvent(new Event('input', { bubbles: true }));
 }
@@ -312,24 +329,20 @@ export function resetActiveCopySummaryProfile(): void {
   document.getElementById('copy-summary-form')?.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-/** Sticky revert / tab discard sonrası DOM → draftConfig senkronu. */
 function revertCopySummaryFromForm(): void {
   draftConfig = cloneCopySummaryConfig(cleanConfig);
-  const report = document.getElementById('btn-copy-profile-report');
-  editingProfile = report?.getAttribute('aria-pressed') === 'true' ? 'report' : 'triage';
-  draftConfig.activeProfile = editingProfile;
+  editingProfile = cleanConfig.activeProfile;
   syncProfileButtons();
-  readToggleFlagsIntoDraft(editingProfile);
+  syncSectionTogglesFromDraft();
+  syncSectionApplicability(previewKind());
   refreshCopySummaryPreview();
 }
 
-let copySummaryRevertBound = false;
-
-/** copy-summary-revert (form-dirty) dinleyicisini bağlar. */
 export function bindCopySummaryForm(): void {
-  if (copySummaryRevertBound) return;
-  copySummaryRevertBound = true;
-  document.getElementById('copy-summary-form')?.addEventListener('copy-summary-revert', () => {
+  const form = document.getElementById('copy-summary-form');
+  if (!form || form.hasAttribute('data-copy-summary-bound')) return;
+  form.setAttribute('data-copy-summary-bound', '1');
+  form.addEventListener('copy-summary-revert', () => {
     revertCopySummaryFromForm();
   });
 }
@@ -343,6 +356,7 @@ export function refreshCopySummaryPreview(): void {
   const sel = document.getElementById('copy-summary-preview-kind') as HTMLSelectElement | null;
   if (!pre) return;
   const kind = sel?.value || 'ip';
+  syncSectionApplicability(kind);
   const cfg = readCopySummaryConfigFromForm();
   cfg.activeProfile = editingProfile;
   pre.textContent = renderCopySummary(mockPayloadForKind(kind), {
@@ -350,4 +364,8 @@ export function refreshCopySummaryPreview(): void {
     config: cfg,
     profile: editingProfile,
   });
+}
+
+export function onCopySummaryPreviewKindChange(): void {
+  refreshCopySummaryPreview();
 }

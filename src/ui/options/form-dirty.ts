@@ -1,5 +1,6 @@
 // Options — kaydedilmemiş form değişiklikleri ve sticky kaydet çubuğu.
 
+import { copySummaryDirtyFingerprint } from './settings/copy-summary';
 import { dom } from './state';
 import { showConfirm } from './confirm-dialog';
 import { setButtonBusy, showToast, t } from './settings';
@@ -32,6 +33,9 @@ function isDirtyIgnored(el: Element): boolean {
 }
 
 function serializeForm(form: HTMLFormElement): string {
+  if (form.id === 'copy-summary-form') {
+    return copySummaryDirtyFingerprint();
+  }
   const entries: string[] = [];
   const seen = new Set<string>();
 

@@ -1,0 +1,44 @@
+// buildSummaryFacts unit tests.
+
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { clearSummaryContributorsForTests } from './contributors/registry';
+import {
+  ensureSummaryContributorsRegistered,
+  resetSummaryContributorRegistrationForTests,
+} from './contributors/register-all';
+import { buildSummaryFacts } from './facts';
+
+describe('buildSummaryFacts', () => {
+  beforeEach(() => {
+    clearSummaryContributorsForTests();
+    resetSummaryContributorRegistrationForTests();
+    ensureSummaryContributorsRegistered();
+  });
+
+  it('omits aggregate threat level when payload has none', () => {
+    const bag = buildSummaryFacts({ ioc: '1.2.3.4', iocKind: 'ip' });
+    expect(bag.core.threatLevel).toBe('');
+  });
+
+  it('prefers detailLastAnalysis over relative freshness', () => {
+    const bag = buildSummaryFacts({
+      ioc: '1.2.3.4',
+      iocKind: 'ip',
+      threatLevel: 'suspicious',
+      analysisFreshness: { days: 3 },
+      details: [{ id: 'detailLastAnalysis', value: '2026-01-15 12:00' }],
+    });
+    expect(bag.core.scannedAt).toBe('2026-01-15 12:00');
+    expect(bag.core.analysisDays).toBe(3);
+  });
+
+  it('reads peer disabled status from presentation.cards', () => {
+    const bag = buildSummaryFacts({
+      iocKind: 'ip',
+      presentation: { cards: [{ id: 'vt', status: 'disabled' }] },
+      stats: { malicious: 1, suspicious: 0, undetected: 10, harmless: 5 },
+    });
+    expect(bag.byIntegration.vt?.status).toBe('disabled');
+  });
+});
