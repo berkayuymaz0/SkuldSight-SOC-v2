@@ -93,13 +93,25 @@ describe('summary contributors', () => {
     expect(ok.data?.ratio).toBe('3/18');
   });
 
-  it('vtUnavailable yields error slice', () => {
+  it('vtUnavailable with ok slot stays ok', () => {
     const slice = vtSummaryContributor.contribute(
-      { iocKind: 'ip', vtUnavailable: true, peerSlots: { vt: { status: 'ok' } } },
+      {
+        iocKind: 'ip',
+        vtUnavailable: true,
+        peerSlots: { vt: { status: 'ok' } },
+        stats: { malicious: 1, suspicious: 0, undetected: 10, harmless: 5 },
+      },
       { kind: 'ip' },
     );
-    expect(slice.status).toBe('error');
-    expect(slice.error).toBe('vt_unavailable');
+    expect(slice.status).toBe('ok');
+  });
+
+  it('vtUnavailable without slot is disabled', () => {
+    const slice = vtSummaryContributor.contribute(
+      { iocKind: 'ip', vtUnavailable: true },
+      { kind: 'ip' },
+    );
+    expect(slice.status).toBe('disabled');
   });
 
   it('Abuse applies only to IP', () => {
@@ -189,5 +201,33 @@ describe('summary contributors', () => {
       }, ctx)[0] || '';
     expect(linkLine).toContain('summaryReportLink');
     expect(linkLine).toContain('zararli-baglantilar');
+  });
+
+  it('Abuse pending does not use stale flat bag', () => {
+    const slice = abuseSummaryContributor.contribute(
+      {
+        iocKind: 'ip',
+        peerSlots: { abuse: { status: 'pending' } },
+        abuseipdb: { ok: true, score: 99, abuseLink: 'https://www.abuseipdb.com/check/1.2.3.4' },
+      },
+      { kind: 'ip' },
+    );
+    expect(slice.status).toBe('pending');
+    expect(slice.data).toBeUndefined();
+  });
+
+  it('USOM pending does not treat missing detail as ok', () => {
+    const slice = usomSummaryContributor.contribute(
+      {
+        iocKind: 'domain',
+        peerSlots: { usom: { status: 'pending' } },
+        usom: { ok: true, listed: false },
+      },
+      { kind: 'domain' },
+    );
+    expect(slice.status).toBe('pending');
+    expect(
+      usomSummaryContributor.renderSection('usom.status', slice, t, { iocKind: 'domain' }, ctx),
+    ).toEqual([]);
   });
 });

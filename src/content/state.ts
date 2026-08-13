@@ -35,30 +35,13 @@ export interface UsomPanelData {
 
 export interface ContentScanResult extends SummaryPayload {
   stats?: SummaryPayload['stats'] & {
-    harmless?: number;
     timeout?: number;
     failure?: number;
   };
-  abuseipdb?: AbusePanelData;
-  usom?: UsomPanelData;
+  presentation?: ScanPresentationView;
   threatSeverity?: { level?: string };
-  analysisFreshness?: { days?: number | null };
-  pendingPeers?: string[];
-  asyncPeersPending?: boolean;
   asyncPeersFailed?: boolean;
   persistError?: boolean;
-  presentation?: ScanPresentationView;
-  peerSlots?: Record<
-    string,
-    {
-      status?: string;
-      signals?: unknown;
-      detail?: unknown;
-      error?: string;
-      errorKey?: string;
-      errorVars?: Record<string, string | number>;
-    }
-  >;
 }
 
 export const HOVER_CHIP_ATTR = 'data-vt-ioc-chip';

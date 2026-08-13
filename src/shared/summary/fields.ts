@@ -23,31 +23,7 @@ export interface SummaryDetailRow {
   value?: unknown;
 }
 
-export interface SummaryPayload {
-  ok?: boolean;
-  ioc?: string;
-  iocKind?: string;
-  reputation?: unknown;
-  permalink?: string;
-  threatLevel?: string;
-  stats?: {
-    malicious?: number;
-    suspicious?: number;
-    undetected?: number;
-  };
-  threatContext?: {
-    suggestedLabel?: string;
-    popularNames?: Array<{ value?: string }>;
-    distinctLabels?: Array<{ label?: string; count?: number }>;
-  };
-  details?: SummaryDetailRow[];
-  hero?: {
-    tagChips?: Array<{ value?: string }>;
-  };
-  mitreTechniques?: {
-    ids?: string[];
-  };
-}
+export type { SummaryPayloadLike as SummaryPayload } from './types';
 
 const SUMMARY_KIND_I18N: Record<string, string> = {
   ip: 'optKindIp',

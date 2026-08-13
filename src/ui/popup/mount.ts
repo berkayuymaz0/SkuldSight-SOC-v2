@@ -281,10 +281,15 @@ function wireEventListeners(): void {
       area === 'local' &&
       (changes[COPY_SUMMARY_CONFIG_KEY] || changes[COPY_SUMMARY_FIELDS_KEY])
     ) {
-      popupState.copySummaryConfig = resolveCopySummaryConfigFromStorage({
-        vtCopySummaryConfig: changes[COPY_SUMMARY_CONFIG_KEY]?.newValue,
-        vtCopySummaryFields: changes[COPY_SUMMARY_FIELDS_KEY]?.newValue,
-      });
+      void storageGet([COPY_SUMMARY_CONFIG_KEY, COPY_SUMMARY_FIELDS_KEY])
+        .then((data) => {
+          popupState.copySummaryConfig = resolveCopySummaryConfigFromStorage(
+            data as Record<string, unknown>,
+          );
+        })
+        .catch((err) => {
+          console.error('[SkuldSight:popup:copySummaryStorage]', err);
+        });
     }
     if (area === 'local' && changes[SCAN_PRESETS_KEY]) {
       applyPresetMap(changes[SCAN_PRESETS_KEY].newValue);

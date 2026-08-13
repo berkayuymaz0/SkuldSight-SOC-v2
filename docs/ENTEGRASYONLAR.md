@@ -78,7 +78,7 @@ Agent skill (kanonik checklist): [`.cursor/skills/skuldsight-add-integration/`](
    - `render(payload)` body (shell dinamik; HTML’e `<details>` eklenmez)
 8. **Copy summary contributor:** `registerSummaryContributor` — [`shared/summary/contributors/`](../src/shared/summary/contributors/) + [`register-all.ts`](../src/shared/summary/contributors/register-all.ts)  
    - `applies(kind)` + `sections[]` (`defaultOn` triage/report)  
-   - `contribute(payload) → PeerFactSlice` (önemli sinyaller; `disabled`/`skipped` → satır yok; `error` → peer'in **açık ilk** section'ında tek `summaryPeerError` satırı)  
+   - `contribute(payload) → PeerFactSlice` (önemli sinyaller; `disabled`/`skipped` → satır yok; `error` → peer'in **açık ilk** section'ında tek `summaryPeerError` satırı; `pending` → contributor satırı yok; engine başa `summaryPeersPending` koyar)  
    - `renderSection(sectionId, slice, t)`  
    - i18n: `optCopySection…` + `summary…` satır anahtarları  
    - Birim test: contribute + renderSection (mock slice)

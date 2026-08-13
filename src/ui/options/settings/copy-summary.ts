@@ -202,7 +202,15 @@ function syncSectionApplicability(kind: string): void {
     if (!sec) return;
     const applies = sectionAppliesToKind(sec, kind);
     btn.classList.toggle('copy-section-row--inactive', !applies);
-    btn.setAttribute('aria-disabled', applies ? 'false' : 'true');
+    btn.removeAttribute('aria-disabled');
+    if (!applies) {
+      const hint = t('optCopySectionInactiveKind');
+      btn.title = hint;
+      btn.setAttribute('aria-description', hint);
+    } else {
+      btn.removeAttribute('title');
+      btn.removeAttribute('aria-description');
+    }
   });
 }
 
@@ -294,7 +302,6 @@ export function setCopySummaryConfigToForm(raw: unknown): void {
   editingProfile = draftConfig.activeProfile;
   syncProfileButtons();
   syncSectionTogglesFromDraft();
-  syncSectionApplicability(previewKind());
   refreshCopySummaryPreview();
 }
 

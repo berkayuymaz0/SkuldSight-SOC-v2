@@ -106,4 +106,16 @@ describe('applyPresentationToFlatPayload', () => {
     const slots = payload.peerSlots as Record<string, { status: string } | undefined>;
     expect(slots.vt?.status).toBe('error');
   });
+
+  it('clears leftover vtUnavailable when hydrating from cards', () => {
+    const presentation: ScanPresentationView = {
+      ioc: 'evil.com',
+      iocKind: 'domain',
+      ok: true,
+      cards: [{ id: 'vt', status: 'ok', detail: {}, signals: {} }],
+    };
+    const payload: Record<string, unknown> = { vtUnavailable: true };
+    applyPresentationToFlatPayload(payload, presentation);
+    expect(payload.vtUnavailable).toBeUndefined();
+  });
 });

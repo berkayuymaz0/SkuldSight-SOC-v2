@@ -30,6 +30,10 @@ export {
   type ContentSettingsUpdatedMessage,
 } from '@/core/schemas/content-settings';
 export {
+  copySummaryConfigSchema,
+  type CopySummaryConfigV2,
+} from '@/core/schemas/copy-summary-config';
+export {
   feedItemSchema,
   newsFeedResponseSchema,
   type FeedItem,

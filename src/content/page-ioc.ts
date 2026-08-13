@@ -82,13 +82,12 @@ function refreshVisibleChip(): void {
   chip.setAttribute('aria-label', title);
 }
 
-/** Kullanıcının seçtiği dili belleğe ve sayfa `<html lang>` özniteliğine yansıtır. */
+/** Kullanıcının seçtiği dili eklenti UI’sine yansıtır (host `<html lang>` dokunulmaz). */
 export function syncContentLang(isTr: boolean): void {
   const lang = isTr ? 'tr' : 'en';
   setLang(lang);
-  if (document.documentElement) {
-    document.documentElement.lang = lang;
-  }
+  cs.hoverChip?.setAttribute('lang', lang);
+  cs.domainPanel?.setAttribute('lang', lang);
   refreshVisibleChip();
 }
 

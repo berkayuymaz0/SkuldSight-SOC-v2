@@ -48,7 +48,7 @@ function extractCore(payload: SummaryPayloadLike): CoreFactBag {
     links.push({ id: 'vt', labelKey: 'openReportShort', href: vtLink });
   }
   const abuse = resolveAbuseDetail(payload);
-  const abuseLink = sanitizeAbuseUrl(abuse?.abuseLink ?? payload.abuseipdb?.abuseLink);
+  const abuseLink = sanitizeAbuseUrl(abuse?.abuseLink);
   if (abuseLink) {
     links.push({ id: 'abuse', labelKey: 'panelAbuseOpenShort', href: abuseLink });
   }

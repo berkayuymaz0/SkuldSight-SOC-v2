@@ -80,6 +80,7 @@ export function applyPresentationToFlatPayload(
   // Drop stale flat peer bags so pending cards cannot resolve to a prior timeout/error.
   delete payload.abuseipdb;
   delete payload.usom;
+  delete payload.vtUnavailable;
 
   // Rebuild slots from cards only — do not merge leftover statuses from a previous render.
   const peerSlots: Record<string, unknown> = {};

@@ -5,7 +5,7 @@ import {
   usomAddressDetailUrl,
 } from '@/shared/feeds/usom-address';
 import { peerSignals, resolveUsomDetail } from '@/shared/scan/peer-slot-read';
-import { peerSlotStatus } from '@/shared/scan/peer-status';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import type { TranslateFn } from '../fields';
 import type { CopySummaryProfileId } from '../types';
 import type { PeerFactSlice, SummaryPayloadLike, SummarySectionDef } from '../types';
@@ -62,12 +62,15 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
   if (status === 'disabled' || status === 'skipped') {
     return { status };
   }
-  const usom = resolveUsomDetail(payload) || (payload.usom as Record<string, unknown> | undefined);
+  if (status === 'pending' || isPeerPending(payload, 'usom')) {
+    return { status: 'pending' };
+  }
+  const usom = resolveUsomDetail(payload);
   if (status === 'error' || (usom && usom.ok !== true && usom.error)) {
     return { status: 'error', error: String(usom?.error || 'usom_error') };
   }
   if (!usom) {
-    return { status: status || (payload.asyncPeersPending ? 'pending' : 'ok') };
+    return { status: status || 'pending' };
   }
   if (usom.ok !== true) {
     return { status: 'error', error: 'usom_error' };

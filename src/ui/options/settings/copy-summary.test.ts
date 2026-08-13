@@ -8,6 +8,7 @@ import {
   bindCopySummaryForm,
   copySummaryDirtyFingerprint,
   mountCopySummarySections,
+  onCopySummaryPreviewKindChange,
   setCopySummaryConfigToForm,
   setEditingCopySummaryProfile,
 } from './copy-summary';
@@ -18,7 +19,7 @@ function mountCopySummaryDom(): void {
       <div id="copy-summary-sections"></div>
       <button type="button" id="btn-copy-profile-triage" aria-pressed="true"></button>
       <button type="button" id="btn-copy-profile-report" aria-pressed="false"></button>
-      <select id="copy-summary-preview-kind"><option value="ip" selected>IP</option></select>
+      <select id="copy-summary-preview-kind"><option value="ip" selected>IP</option><option value="domain">Domain</option></select>
       <pre id="copy-summary-preview"></pre>
     </form>
   `;
@@ -52,5 +53,17 @@ describe('copy-summary options', () => {
       new Event('copy-summary-revert', { bubbles: true }),
     );
     expect(copySummaryDirtyFingerprint()).toBe(baseline);
+  });
+
+  it('inactive kind rows stay clickable without aria-disabled', () => {
+    const sel = document.getElementById('copy-summary-preview-kind') as HTMLSelectElement;
+    sel.value = 'domain';
+    onCopySummaryPreviewKindChange();
+    const abuseRow = document.querySelector<HTMLButtonElement>('[data-section-id="abuse.score"]');
+    expect(abuseRow?.classList.contains('copy-section-row--inactive')).toBe(true);
+    expect(abuseRow?.getAttribute('aria-disabled')).toBeNull();
+    const before = abuseRow?.getAttribute('aria-pressed');
+    abuseRow?.click();
+    expect(abuseRow?.getAttribute('aria-pressed')).not.toBe(before);
   });
 });

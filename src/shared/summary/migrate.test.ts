@@ -46,4 +46,14 @@ describe('copy summary migrate', () => {
     expect(cfg.activeProfile).toBe('report');
     expect(cfg.profiles.report.verdict).toBe(true);
   });
+
+  it('normalize rejects array profiles as not-v2', () => {
+    const cfg = normalizeCopySummaryConfig({
+      version: 2,
+      activeProfile: 'triage',
+      profiles: [],
+    });
+    expect(cfg.version).toBe(2);
+    expect(cfg.profiles.triage.identity).toBe(true);
+  });
 });

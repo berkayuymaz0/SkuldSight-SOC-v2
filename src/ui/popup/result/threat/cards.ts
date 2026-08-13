@@ -142,6 +142,13 @@ function vtChipSummary(payload: ScanResultPayload): string {
 }
 
 function abuseChipSummary(payload: ScanResultPayload): string {
+  const pending =
+    peerSlotStatus(payload, 'abuse') === 'pending' ||
+    isPeerPending(payload, 'abuse') ||
+    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('abuse'));
+  if (pending) {
+    return '…';
+  }
   const signals = peerSignals(payload, 'abuse');
   if (signals?.score != null && Number.isFinite(Number(signals.score))) {
     const status = peerSlotStatus(payload, 'abuse');
@@ -158,13 +165,6 @@ function abuseChipSummary(payload: ScanResultPayload): string {
   if (abuse?.error === 'not_configured') {
     return t('abuseNotConfiguredShort');
   }
-  const pending =
-    peerSlotStatus(payload, 'abuse') === 'pending' ||
-    isPeerPending(payload, 'abuse') ||
-    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('abuse'));
-  if (pending) {
-    return '…';
-  }
   if (abuse) {
     const slot = getPeerSlot(payload, 'abuse');
     const errorKey =
@@ -180,8 +180,15 @@ function abuseChipSummary(payload: ScanResultPayload): string {
 }
 
 function usomChipSummary(payload: ScanResultPayload): string {
-  const signals = peerSignals(payload, 'usom');
   const status = peerSlotStatus(payload, 'usom');
+  const pending =
+    status === 'pending' ||
+    isPeerPending(payload, 'usom') ||
+    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('usom'));
+  if (pending) {
+    return '…';
+  }
+  const signals = peerSignals(payload, 'usom');
   if (typeof signals?.listed === 'boolean' && status !== 'error') {
     return signals.listed === true ? t('usomListedShort') : t('usomNotListedShort');
   }
@@ -189,11 +196,7 @@ function usomChipSummary(payload: ScanResultPayload): string {
     | { ok?: boolean; listed?: boolean; errorKey?: string; errorVars?: Record<string, string | number> }
     | undefined;
   if (!usom) {
-    const pending =
-      status === 'pending' ||
-      isPeerPending(payload, 'usom') ||
-      (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('usom'));
-    return pending ? '…' : '—';
+    return '—';
   }
   if (usom.ok !== true) {
     const slot = getPeerSlot(payload, 'usom');
@@ -365,7 +368,14 @@ export function ensurePeerCardRenderersRegistered(): void {
       chipSummary: usomChipSummary,
       chipLevel: (p) => {
         const status = peerSlotStatus(p, 'usom');
-        if (status === 'error' || status === 'disabled') return 'neutral';
+        if (
+          status === 'error' ||
+          status === 'disabled' ||
+          status === 'pending' ||
+          isPeerPending(p, 'usom')
+        ) {
+          return 'neutral';
+        }
         if (p.threatLevelUsom) {
           return normalizeUiThreatLevel(p.threatLevelUsom);
         }
@@ -381,6 +391,15 @@ export function ensurePeerCardRenderersRegistered(): void {
         return 'neutral';
       },
       isHostile: (p) => {
+        const status = peerSlotStatus(p, 'usom');
+        if (
+          status === 'error' ||
+          status === 'disabled' ||
+          status === 'pending' ||
+          isPeerPending(p, 'usom')
+        ) {
+          return false;
+        }
         const signals = peerSignals(p, 'usom');
         if (signals?.listed === true) return true;
         const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;

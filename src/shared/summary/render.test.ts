@@ -120,4 +120,13 @@ describe('renderCopySummary', () => {
     expect(line).toContain('summaryPeerError');
     expect(line).not.toContain('summaryVtDetections');
   });
+
+  it('emits summaryPeersPending when a peer is still pending', () => {
+    const cfg = buildDefaultCopySummaryConfig();
+    const line = renderCopySummary(
+      { iocKind: 'ip', peerSlots: { usom: { status: 'pending' } } },
+      { translate: t, config: cfg, profile: 'triage' },
+    );
+    expect(line).toContain('summaryPeersPending');
+  });
 });

@@ -1,7 +1,7 @@
 // AbuseIPDB summary contributor — IP only.
 
 import { peerSignals, resolveAbuseDetail } from '@/shared/scan/peer-slot-read';
-import { peerSlotStatus } from '@/shared/scan/peer-status';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import type { TranslateFn } from '../fields';
 import type { CopySummaryProfileId } from '../types';
 import type { PeerFactSlice, SummaryPayloadLike, SummarySectionDef } from '../types';
@@ -58,7 +58,10 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
   if (status === 'disabled' || status === 'skipped') {
     return { status };
   }
-  const abuse = resolveAbuseDetail(payload) || (payload.abuseipdb as Record<string, unknown> | undefined);
+  if (status === 'pending' || isPeerPending(payload, 'abuse')) {
+    return { status: 'pending' };
+  }
+  const abuse = resolveAbuseDetail(payload);
   if (abuse?.error === 'not_configured') {
     return { status: 'disabled' };
   }

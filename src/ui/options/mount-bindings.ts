@@ -285,14 +285,16 @@ function bindStorageListener(): void {
       resetFormDirtyStateIfClean('page-badges-form');
     }
     if (changes[COPY_SUMMARY_CONFIG_KEY] || changes[COPY_SUMMARY_FIELDS_KEY]) {
-      void storageGet([COPY_SUMMARY_CONFIG_KEY, COPY_SUMMARY_FIELDS_KEY]).then((data) => {
-        if (!isFormDirty('copy-summary-form')) {
-          setCopySummaryConfigToForm(
-            resolveCopySummaryConfigFromStorage(data as Record<string, unknown>),
-          );
-        }
-        resetFormDirtyStateIfClean('copy-summary-form');
-      });
+      const cfgChange = changes[COPY_SUMMARY_CONFIG_KEY];
+      if (!isFormDirty('copy-summary-form') && cfgChange?.newValue != null) {
+        setCopySummaryConfigToForm(
+          resolveCopySummaryConfigFromStorage({
+            vtCopySummaryConfig: cfgChange.newValue,
+            vtCopySummaryFields: changes[COPY_SUMMARY_FIELDS_KEY]?.newValue,
+          }),
+        );
+      }
+      resetFormDirtyStateIfClean('copy-summary-form');
     }
     if (changes[SCAN_PRESETS_KEY]) {
       renderPresetInputs(normalizeScanPresetsStorage(changes[SCAN_PRESETS_KEY].newValue));
@@ -604,7 +606,10 @@ function bindForms(): void {
       async () => {
         const nextConfig = readCopySummaryConfigFromForm();
         await storageSet({ [COPY_SUMMARY_CONFIG_KEY]: nextConfig });
-        await storageRemove(COPY_SUMMARY_FIELDS_KEY);
+        const existing = await storageGet([COPY_SUMMARY_FIELDS_KEY]);
+        if (existing[COPY_SUMMARY_FIELDS_KEY] != null) {
+          await storageRemove(COPY_SUMMARY_FIELDS_KEY);
+        }
         setCopySummaryConfigToForm(nextConfig);
       },
       {

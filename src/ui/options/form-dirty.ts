@@ -321,7 +321,11 @@ function restoreFormFromSnapshot(form: HTMLFormElement): void {
   if (!snap) {
     return;
   }
-  form.reset();
+  // copy-summary-form: native reset would rewind the preview-kind select
+  // (data-dirty-ignore) to HTML default; draft restore is the revert event.
+  if (id !== 'copy-summary-form') {
+    form.reset();
+  }
   snap.split('|').forEach((pair) => {
     const eq = pair.indexOf('=');
     if (eq < 0) {

@@ -27,13 +27,22 @@ export function vtToLegacyFields(data: PeerLookupData | unknown): Record<string,
 export function vtToLegacyErrorFields(row: {
   error?: string;
   errorKey?: string;
+  status?: string;
 }): Record<string, unknown> {
-  const fields: Record<string, unknown> = { vtUnavailable: true };
+  const fields: Record<string, unknown> = {};
   if (row.error) {
     fields.error = row.error;
   }
   if (row.errorKey) {
     fields.errorKey = row.errorKey;
+  }
+  // vtUnavailable = not configured / key missing — not timeout, 429, or generic error.
+  if (
+    row.status === 'disabled' ||
+    row.errorKey === 'errorVtNoKey' ||
+    row.errorKey === 'errorVtKeyExpired'
+  ) {
+    fields.vtUnavailable = true;
   }
   return fields;
 }

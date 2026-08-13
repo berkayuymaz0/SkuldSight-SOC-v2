@@ -41,4 +41,13 @@ describe('buildSummaryFacts', () => {
     });
     expect(bag.byIntegration.vt?.status).toBe('disabled');
   });
+
+  it('does not take Abuse permalink from stale flat bag while pending', () => {
+    const bag = buildSummaryFacts({
+      iocKind: 'ip',
+      peerSlots: { abuse: { status: 'pending' } },
+      abuseipdb: { ok: true, abuseLink: 'https://www.abuseipdb.com/check/1.2.3.4' },
+    });
+    expect(bag.core.links.some((l) => l.id === 'abuse')).toBe(false);
+  });
 });

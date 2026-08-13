@@ -7,33 +7,16 @@ import { cs } from '@/content/state';
 import { hideDomainPanel } from './mount';
 import { buildPanelSummaryLine } from './render';
 
-/** Metni panoya kopyalar; Clipboard API reject olursa textarea fallback dener. */
+/** Metni panoya kopyalar. Host sayfa DOM’una textarea basılmaz (IoC sızıntısı). */
 export function copyTextToClipboard(text: string): Promise<void> {
   const value = String(text || '');
   if (!value.trim()) {
     return Promise.reject(new Error('empty'));
   }
-  const fallbackCopy = (): Promise<void> =>
-    new Promise((resolve, reject) => {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = value;
-        ta.setAttribute('readonly', '');
-        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        ta.remove();
-        resolve();
-      } catch (err) {
-        reject(err);
-      }
-    });
-
-  if (navigator.clipboard?.writeText) {
-    return navigator.clipboard.writeText(value).catch(() => fallbackCopy());
+  if (!navigator.clipboard?.writeText) {
+    return Promise.reject(new Error('clipboard_unavailable'));
   }
-  return fallbackCopy();
+  return navigator.clipboard.writeText(value);
 }
 
 const BUTTON_FLASH_MS = 1400;

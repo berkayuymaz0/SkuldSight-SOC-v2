@@ -4,6 +4,7 @@ import {
   normalizeCopySummaryFields,
   type CopySummaryFields,
 } from '@/shared/copy-summary';
+import { copySummaryConfigSchema } from '@/core/schemas/copy-summary-config';
 import {
   buildDefaultCopySummaryConfig,
   buildDefaultProfileFlags,
@@ -13,13 +14,7 @@ import type { CopySummaryConfig, CopySummaryProfileId } from './types';
 import { STORAGE_KEYS } from '@/shared/storage-keys';
 
 function isV2Config(raw: unknown): raw is CopySummaryConfig {
-  return !!(
-    raw &&
-    typeof raw === 'object' &&
-    (raw as CopySummaryConfig).version === 2 &&
-    (raw as CopySummaryConfig).profiles &&
-    typeof (raw as CopySummaryConfig).profiles === 'object'
-  );
+  return copySummaryConfigSchema.safeParse(raw).success;
 }
 
 /** Eski matris → v2 section flags (best-effort). */

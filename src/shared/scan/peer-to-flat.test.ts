@@ -48,17 +48,20 @@ describe('vtToLegacyFields', () => {
 });
 
 describe('vtToLegacyErrorFields', () => {
-  it('always marks vtUnavailable and forwards error/errorKey when present', () => {
-    const fields = vtToLegacyErrorFields({ error: 'boom', errorKey: 'errorVtUnauthorized' });
-    expect(fields).toEqual({
-      vtUnavailable: true,
-      error: 'boom',
-      errorKey: 'errorVtUnauthorized',
-    });
+  it('marks vtUnavailable only for not-configured / expired key', () => {
+    expect(
+      vtToLegacyErrorFields({ errorKey: 'errorVtNoKey' }),
+    ).toEqual({ errorKey: 'errorVtNoKey', vtUnavailable: true });
+    expect(
+      vtToLegacyErrorFields({ status: 'disabled', errorKey: 'errorVtKeyExpired' }),
+    ).toMatchObject({ vtUnavailable: true, errorKey: 'errorVtKeyExpired' });
   });
 
-  it('omits error/errorKey when absent', () => {
-    expect(vtToLegacyErrorFields({})).toEqual({ vtUnavailable: true });
+  it('forwards timeout/rate-limit errors without vtUnavailable', () => {
+    expect(
+      vtToLegacyErrorFields({ error: 'boom', errorKey: 'errorVtRateLimit' }),
+    ).toEqual({ error: 'boom', errorKey: 'errorVtRateLimit' });
+    expect(vtToLegacyErrorFields({})).toEqual({});
   });
 });
 

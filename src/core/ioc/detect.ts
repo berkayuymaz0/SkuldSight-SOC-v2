@@ -9,7 +9,7 @@ import {
   isPublicRoutableIp,
   PrivateIpError,
 } from '@/core/ioc/validate/ip';
-import { isUrlToken } from '@/core/ioc/validate/url';
+import { isUrlToken, normalizeUrlCandidate } from '@/core/ioc/validate/url';
 
 export type IocKind = 'ip' | 'domain' | 'url' | 'file' | 'unknown';
 export type HashType = 'md5' | 'sha1' | 'sha256';
@@ -37,7 +37,7 @@ export function detectIoc(raw: unknown): DetectedIoc {
 
   if (/^https?:\/\//i.test(s)) {
     if (isUrlToken(s)) {
-      return { kind: 'url', value: s };
+      return { kind: 'url', value: normalizeUrlCandidate(s) };
     }
     return { kind: 'unknown', value: s, reason: 'invalid-url' };
   }

@@ -5,7 +5,7 @@ import {
   resolveVtStats,
   resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
-import { peerSlotStatus } from '@/shared/scan/peer-status';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import {
   formatDetailRowValue,
   formatReputationSummary,
@@ -97,11 +97,14 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
   if (status === 'disabled' || status === 'skipped') {
     return { status };
   }
-  if (payload.vtUnavailable) {
-    return { status: 'error', error: 'vt_unavailable' };
-  }
   if (status === 'error') {
     return { status: 'error', error: 'vt_error' };
+  }
+  if (status === 'pending' || isPeerPending(payload, 'vt')) {
+    return { status: 'pending' };
+  }
+  if (status !== 'ok' && payload.vtUnavailable) {
+    return { status: 'disabled' };
   }
   if (resolveVtUiField(payload, 'vtNotFound') === true) {
     return {
@@ -222,7 +225,10 @@ function renderSection(
   if (slice.status === 'disabled' || slice.status === 'skipped' || slice.status === 'error') {
     return [];
   }
-  const d = slice.data || {};
+  if (slice.status === 'pending' || !slice.data) {
+    return [];
+  }
+  const d = slice.data;
   const lines: string[] = [];
   const kind = String(payload.iocKind || '');
 

@@ -23,6 +23,10 @@ describe('detectIoc', () => {
       kind: 'url',
       value: 'HTTPS://EXAMPLE.COM',
     });
+    expect(detectIoc('https://alice:s3cret@evil.com/login')).toEqual({
+      kind: 'url',
+      value: 'https://evil.com/login',
+    });
   });
 
   it('returns invalid-url for malformed URL prefixes', () => {
