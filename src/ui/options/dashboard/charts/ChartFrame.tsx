@@ -1,5 +1,8 @@
 import type { ReactElement } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
 
+import { EmptyState } from '../components/EmptyState';
 import { cn } from '../lib/utils';
 import { useEcharts, type EChartsOption } from './echarts';
 
@@ -12,18 +15,26 @@ export function ChartFrame({
   option,
   deps,
   empty,
+  emptyIcon = BarChart3,
   className,
 }: {
   option: EChartsOption | null;
   deps: unknown[];
   empty?: string;
+  emptyIcon?: LucideIcon;
   className?: string;
 }): ReactElement {
   const ref = useEcharts(option, deps);
   return (
     <div className={cn('dash-chart', className)}>
       <div ref={ref} className="dash-chart-canvas" />
-      {option === null && empty ? <div className="dash-empty dash-chart-empty">{empty}</div> : null}
+      {option === null && empty ? (
+        <EmptyState
+          icon={emptyIcon}
+          message={empty}
+          className="dash-chart-empty"
+        />
+      ) : null}
     </div>
   );
 }

@@ -19,7 +19,9 @@ const t = (key: string, vars?: Record<string, string | number>) => {
 describe('RecentScansTable', () => {
   it('shows collecting empty state when no events exist', () => {
     render(<RecentScansTable events={[]} hasEvents={false} t={t} />);
-    expect(screen.getAllByText('optDashCollecting').length).toBeGreaterThan(0);
+    const status = screen.getByRole('status');
+    expect(status.textContent).toContain('optDashCollecting');
+    expect(screen.queryAllByText('optDashCollecting').length).toBe(1);
   });
 
   it('renders event rows', () => {

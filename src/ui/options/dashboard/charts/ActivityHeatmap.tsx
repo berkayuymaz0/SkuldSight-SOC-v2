@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 
 import type { HeatmapCell } from '../data/selectors';
+import { heatmapDayNames, useUiLang } from '../lib/ui-lang';
 import { useThemeColors } from '../lib/theme';
 import { ChartFrame } from './ChartFrame';
 import { baseChartTextStyle, type EChartsOption } from './echarts';
@@ -13,6 +14,8 @@ export function ActivityHeatmap({
   emptyLabel: string;
 }): ReactElement {
   const colors = useThemeColors();
+  const uiLang = useUiLang();
+  const dayNames = heatmapDayNames(uiLang);
   const hasData = cells.some((c) => c.count > 0);
   const end = cells[cells.length - 1]?.date;
   const start = cells[0]?.date;
@@ -57,7 +60,7 @@ export function ActivityHeatmap({
             splitLine: { show: false },
             yearLabel: { show: false },
             monthLabel: { color: colors.muted, fontSize: 11 },
-            dayLabel: { color: colors.muted, fontSize: 11, nameMap: 'en' },
+            dayLabel: { color: colors.muted, fontSize: 11, nameMap: dayNames },
           },
           series: [
             {
@@ -72,7 +75,7 @@ export function ActivityHeatmap({
   return (
     <ChartFrame
       option={option}
-      deps={[cells]}
+      deps={[cells, uiLang]}
       empty={emptyLabel}
       className="tw:min-h-52 tw:flex-1"
     />

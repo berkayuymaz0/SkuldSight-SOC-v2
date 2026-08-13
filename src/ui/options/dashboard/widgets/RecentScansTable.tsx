@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
+import { Search, TableProperties } from 'lucide-react';
 import {
   flexRender,
   getCoreRowModel,
@@ -17,6 +18,8 @@ import type {
 } from '@/shared/scan-events';
 import { Badge } from '../components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { EmptyState } from '../components/EmptyState';
+import { SortIndicator } from '../components/SortIndicator';
 import type { TranslateFn } from '../lib/i18n';
 
 const VERDICT_KEYS = {
@@ -58,12 +61,6 @@ function formatTs(ts: number): string {
   } catch {
     return String(ts);
   }
-}
-
-function sortIndicator(dir: false | 'asc' | 'desc'): string {
-  if (dir === 'asc') return ' ▲';
-  if (dir === 'desc') return ' ▼';
-  return '';
 }
 
 export function RecentScansTable({
@@ -162,48 +159,53 @@ export function RecentScansTable({
       <CardHeader>
         <CardTitle>{t('optDashRecentTitle')}</CardTitle>
         <CardDescription>
-          {hasEvents ? t('optDashRecentSub') : t('optDashCollecting')}
+          {hasEvents ? t('optDashRecentSub') : null}
         </CardDescription>
       </CardHeader>
       <CardContent className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col">
-        <div className="tw:mb-3 tw:flex tw:flex-wrap tw:gap-2">
-          <input
-            className="dash-input dash-focusable tw:min-w-[10rem] tw:flex-1"
-            placeholder={t('optDashSearch')}
-            aria-label={t('optDashSearch')}
-            value={globalFilter}
-            onChange={(e) => setGlobalFilter(e.target.value)}
-          />
-          <select
-            className="dash-select dash-focusable"
-            aria-label={t('optDashColKind')}
-            value={kindFilter}
-            onChange={(e) => setKindFilter(e.target.value as ScanEventKind | 'all')}
-          >
-            <option value="all">{t('optDashFilterAllKinds')}</option>
-            <option value="ip">{t('optDashKindIp')}</option>
-            <option value="domain">{t('optDashKindDomain')}</option>
-            <option value="url">{t('optDashKindUrl')}</option>
-            <option value="file">{t('optDashKindFile')}</option>
-          </select>
-          <select
-            className="dash-select dash-focusable"
-            aria-label={t('optDashColVerdict')}
-            value={verdictFilter}
-            onChange={(e) => setVerdictFilter(e.target.value as ScanEventVerdict | 'all')}
-          >
-            <option value="all">{t('optDashFilterAllVerdicts')}</option>
-            <option value="malicious">{t('optDashVerdictMalicious')}</option>
-            <option value="suspicious">{t('optDashVerdictSuspicious')}</option>
-            <option value="clean">{t('optDashVerdictClean')}</option>
-            <option value="error">{t('optDashVerdictError')}</option>
-            <option value="unknown">{t('optDashVerdictUnknown')}</option>
-          </select>
-        </div>
+        {hasEvents ? (
+          <div className="dash-toolbar tw:mb-3">
+            <div className="dash-search-wrap">
+              <Search className="dash-search-icon" aria-hidden="true" />
+              <input
+                className="dash-input dash-focusable dash-search-input"
+                placeholder={t('optDashSearch')}
+                aria-label={t('optDashSearch')}
+                value={globalFilter}
+                onChange={(e) => setGlobalFilter(e.target.value)}
+              />
+            </div>
+            <select
+              className="dash-select dash-focusable"
+              aria-label={t('optDashColKind')}
+              value={kindFilter}
+              onChange={(e) => setKindFilter(e.target.value as ScanEventKind | 'all')}
+            >
+              <option value="all">{t('optDashFilterAllKinds')}</option>
+              <option value="ip">{t('optDashKindIp')}</option>
+              <option value="domain">{t('optDashKindDomain')}</option>
+              <option value="url">{t('optDashKindUrl')}</option>
+              <option value="file">{t('optDashKindFile')}</option>
+            </select>
+            <select
+              className="dash-select dash-focusable"
+              aria-label={t('optDashColVerdict')}
+              value={verdictFilter}
+              onChange={(e) => setVerdictFilter(e.target.value as ScanEventVerdict | 'all')}
+            >
+              <option value="all">{t('optDashFilterAllVerdicts')}</option>
+              <option value="malicious">{t('optDashVerdictMalicious')}</option>
+              <option value="suspicious">{t('optDashVerdictSuspicious')}</option>
+              <option value="clean">{t('optDashVerdictClean')}</option>
+              <option value="error">{t('optDashVerdictError')}</option>
+              <option value="unknown">{t('optDashVerdictUnknown')}</option>
+            </select>
+          </div>
+        ) : null}
         {!hasEvents ? (
-          <div className="dash-empty">{t('optDashCollecting')}</div>
+          <EmptyState icon={TableProperties} message={t('optDashCollecting')} />
         ) : rows.length === 0 ? (
-          <div className="dash-empty">{t('optDashNoMatches')}</div>
+          <EmptyState icon={Search} message={t('optDashNoMatches')} />
         ) : (
           <div className="dash-scroll">
             <table className="dash-table">
@@ -223,7 +225,7 @@ export function RecentScansTable({
                         onClick={header.column.getToggleSortingHandler()}
                       >
                         {flexRender(header.column.columnDef.header, header.getContext())}
-                        {sortIndicator(header.column.getIsSorted())}
+                        <SortIndicator dir={header.column.getIsSorted()} />
                       </th>
                     ))}
                   </tr>

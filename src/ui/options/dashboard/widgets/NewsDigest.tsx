@@ -1,7 +1,9 @@
 import type { ReactElement } from 'react';
+import { Newspaper } from 'lucide-react';
 
 import { normalizeExternalHttpUrl } from '@/shared/safe-external-url';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { EmptyState } from '../components/EmptyState';
 import type { TranslateFn } from '../lib/i18n';
 
 export function NewsDigest({
@@ -19,17 +21,14 @@ export function NewsDigest({
       </CardHeader>
       <CardContent>
         {items.length === 0 ? (
-          <div className="dash-empty">{t('optDashNewsEmpty')}</div>
+          <EmptyState icon={Newspaper} message={t('optDashNewsEmpty')} />
         ) : (
-          <ul className="tw:space-y-2">
+          <ul>
             {items.map((item) => {
               const href = normalizeExternalHttpUrl(item.link);
               const safe = href !== '#';
               return (
-                <li
-                  key={item.link}
-                  className="tw:border-b tw:border-border/50 tw:pb-2 tw:last:border-0 tw:last:pb-0"
-                >
+                <li key={item.link} className="dash-news-item">
                   {safe ? (
                     <a
                       href={href}

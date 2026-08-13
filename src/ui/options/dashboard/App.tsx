@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { ActivityHeatmap } from './charts/ActivityHeatmap';
 import { KindDonut } from './charts/KindDonut';
 import { ThreatTrend } from './charts/ThreatTrend';
+import { LoadingShell } from './components/LoadingShell';
 import { Button } from './components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card';
 import { useDashboardData } from './data/use-dashboard-data';
@@ -52,7 +53,7 @@ export function App(): ReactElement {
       aria-labelledby="dash-title"
       aria-busy={loading}
     >
-      <header className="dash-head tw:flex tw:flex-wrap tw:items-end tw:justify-between tw:gap-3">
+      <header className="dash-head tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
         <div className="tw:min-w-0">
           <h1 id="dash-title" className="dash-title">
             {t('optDashTitle')}
@@ -87,7 +88,9 @@ export function App(): ReactElement {
         </div>
       </header>
 
-      <KpiRow kpi={selectors.kpi} t={t} />
+      <LoadingShell loading={loading}>
+        <KpiRow kpi={selectors.kpi} t={t} />
+      </LoadingShell>
 
       <div className="tw:grid tw:gap-4 tw:lg:grid-cols-3">
         <Card className="tw:lg:col-span-2">
@@ -96,11 +99,13 @@ export function App(): ReactElement {
             <CardDescription>{t('optDashThreatTrendSub')}</CardDescription>
           </CardHeader>
           <CardContent>
-            <ThreatTrend
-              points={selectors.threatTrend}
-              emptyLabel={t('optDashNoData')}
-              labels={verdictLabels}
-            />
+            <LoadingShell loading={loading}>
+              <ThreatTrend
+                points={selectors.threatTrend}
+                emptyLabel={t('optDashNoData')}
+                labels={verdictLabels}
+              />
+            </LoadingShell>
           </CardContent>
         </Card>
         <Card>
@@ -109,11 +114,13 @@ export function App(): ReactElement {
             <CardDescription>{t('optDashKindDonutSub')}</CardDescription>
           </CardHeader>
           <CardContent>
-            <KindDonut
-              slices={selectors.kindDonut}
-              emptyLabel={t('optDashNoData')}
-              labels={kindLabels}
-            />
+            <LoadingShell loading={loading}>
+              <KindDonut
+                slices={selectors.kindDonut}
+                emptyLabel={t('optDashNoData')}
+                labels={kindLabels}
+              />
+            </LoadingShell>
           </CardContent>
         </Card>
       </div>
@@ -146,7 +153,9 @@ export function App(): ReactElement {
               <CardDescription>{t('optDashHeatmapSub')}</CardDescription>
             </CardHeader>
             <CardContent className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col">
-              <ActivityHeatmap cells={selectors.heatmap} emptyLabel={t('optDashNoData')} />
+              <LoadingShell loading={loading} className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col">
+                <ActivityHeatmap cells={selectors.heatmap} emptyLabel={t('optDashNoData')} />
+              </LoadingShell>
             </CardContent>
           </Card>
         </div>
@@ -154,7 +163,7 @@ export function App(): ReactElement {
 
       <div className="tw:grid tw:gap-4 tw:lg:grid-cols-3">
         <div className="tw:min-w-0 tw:lg:col-span-2">
-          <BatchPanel batches={selectors.batches} labels={verdictLabels} t={t} />
+          <BatchPanel batches={selectors.batches} labels={verdictLabels} loading={loading} t={t} />
         </div>
         <div className="tw:min-w-0">
           <NewsDigest items={news} t={t} />

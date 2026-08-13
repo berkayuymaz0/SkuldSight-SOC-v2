@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactElement } from 'react';
+import { Activity } from 'lucide-react';
 
 import { sendMessage } from '@/messaging/protocol';
 import type { IntegrationPeerStats } from '../data/selectors';
-import { Badge } from '../components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { EmptyState } from '../components/EmptyState';
 import type { TranslateFn } from '../lib/i18n';
+import { cn } from '../lib/utils';
 
 interface KeyPresence {
   id: string;
@@ -16,6 +18,43 @@ interface VtQuota {
   label: string;
   used?: number;
   allowed?: number;
+}
+
+function keyStatusLabel(k: KeyPresence, t: TranslateFn): string {
+  if (k.expired) return t('optDashHealthExpired');
+  if (k.hasKey) return t('optDashHealthOk');
+  return t('optDashHealthMissing');
+}
+
+function keyChipClass(k: KeyPresence): string {
+  if (k.expired) return 'dash-health-chip-error';
+  if (k.hasKey) return 'dash-health-chip-ok';
+  return 'dash-health-chip-warn';
+}
+
+function QuotaRow({ quota }: { quota: VtQuota }): ReactElement | null {
+  if (quota.used == null || quota.allowed == null || quota.allowed <= 0) return null;
+  const pct = Math.min(100, Math.max(0, (quota.used / quota.allowed) * 100));
+  return (
+    <li className="dash-quota-row">
+      <div className="dash-quota-head">
+        <span>{quota.label}</span>
+        <span className="tw:tabular-nums tw:text-text">
+          {quota.used} / {quota.allowed}
+        </span>
+      </div>
+      <div
+        className="dash-quota-track"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={quota.allowed}
+        aria-valuenow={quota.used}
+        aria-label={quota.label}
+      >
+        <div className="dash-quota-fill" style={{ width: `${pct}%` }} />
+      </div>
+    </li>
+  );
 }
 
 export function IntegrationHealth({
@@ -82,6 +121,11 @@ export function IntegrationHealth({
     };
   }, [t]);
 
+  const keyChips: KeyPresence[] = [
+    ...keys,
+    { id: 'usom', hasKey: false, expired: false },
+  ];
+
   return (
     <Card>
       <CardHeader>
@@ -90,51 +134,41 @@ export function IntegrationHealth({
       </CardHeader>
       <CardContent className="tw:flex tw:flex-col tw:gap-3">
         <div className="tw:flex tw:flex-wrap tw:gap-2">
-          {keys.map((k) => (
-            <Badge
+          {keyChips.map((k) => (
+            <span
               key={k.id}
-              variant={k.expired ? 'error' : k.hasKey ? 'clean' : 'muted'}
+              className={cn(
+                'dash-health-chip',
+                k.id === 'usom' ? 'dash-health-chip-warn' : keyChipClass(k),
+              )}
             >
-              {k.id.toUpperCase()}:{' '}
-              {k.expired
-                ? t('optDashHealthExpired')
-                : k.hasKey
-                  ? t('optDashHealthOk')
-                  : t('optDashHealthMissing')}
-            </Badge>
+              <span className="dash-health-chip-id">{k.id.toUpperCase()}</span>
+              <span className="dash-health-chip-status">
+                {k.id === 'usom' ? t('optDashHealthNoKey') : keyStatusLabel(k, t)}
+              </span>
+            </span>
           ))}
-          <Badge variant="muted">USOM: {t('optDashHealthNoKey')}</Badge>
         </div>
 
         {quotas.length > 0 && (
           <div className="tw:text-xs tw:text-muted">
-            <div className="tw:mb-1 tw:font-medium tw:text-text">{t('optDashHealthQuotas')}</div>
-            <ul className="tw:space-y-1">
+            <div className="tw:mb-1.5 tw:font-medium tw:text-text">{t('optDashHealthQuotas')}</div>
+            <ul className="tw:space-y-2">
               {quotas.map((q) => (
-                <li key={q.label} className="tw:flex tw:justify-between tw:gap-2">
-                  <span>{q.label}</span>
-                  {q.used != null && q.allowed != null ? (
-                    <span className="tw:tabular-nums tw:text-text">
-                      {q.used} / {q.allowed}
-                    </span>
-                  ) : null}
-                </li>
+                <QuotaRow key={q.label} quota={q} />
               ))}
             </ul>
           </div>
         )}
 
         {peerStats.length === 0 ? (
-          <div className="dash-empty tw:min-h-16">{t('optDashCollecting')}</div>
+          <EmptyState icon={Activity} message={t('optDashCollecting')} compact />
         ) : (
-          <ul className="tw:space-y-2">
+          <ul className="tw:space-y-1.5">
             {peerStats.map((p) => (
-              <li
-                key={p.id}
-                className="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:rounded-md tw:border tw:border-border tw:px-2 tw:py-1.5 tw:text-sm"
-              >
-                <span className="tw:font-medium tw:uppercase">{p.id}</span>
-                <span className="tw:text-muted">
+              <li key={p.id} className="dash-peer-row">
+                <span className="dash-peer-id">{p.id}</span>
+                <span className="dash-peer-stats">
                   {t('optDashHealthSuccess', { n: p.successRate.toFixed(0) })}
                   {p.rateLimitHits > 0
                     ? ` · ${t('optDashHealthRateHits', { n: p.rateLimitHits })}`

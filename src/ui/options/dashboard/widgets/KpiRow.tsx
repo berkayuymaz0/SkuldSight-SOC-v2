@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactElement } from 'react';
+import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 
 import { Sparkline, type SparklineTone } from '../charts/Sparkline';
 import type { KpiView } from '../data/selectors';
@@ -13,6 +14,40 @@ function formatDelta(pct: number | null): string {
   if (pct == null) return '—';
   const sign = pct > 0 ? '+' : '';
   return `${sign}${pct.toFixed(0)}%`;
+}
+
+function DeltaChip({
+  delta,
+  tone,
+}: {
+  delta: number | null;
+  tone: DeltaTone;
+}): ReactElement {
+  const up = delta != null && delta > 0;
+  const down = delta != null && delta < 0;
+  const bad = tone === 'threat' && up;
+  const good = tone === 'threat' && down;
+
+  return (
+    <span
+      className={cn(
+        'dash-kpi-delta',
+        bad && 'dash-kpi-delta-bad',
+        good && 'dash-kpi-delta-good',
+        !bad && !good && 'dash-kpi-delta-neutral',
+      )}
+      aria-hidden={delta == null}
+    >
+      {up ? (
+        <TrendingUp className="dash-kpi-delta-icon" aria-hidden="true" />
+      ) : down ? (
+        <TrendingDown className="dash-kpi-delta-icon" aria-hidden="true" />
+      ) : (
+        <Minus className="dash-kpi-delta-icon" aria-hidden="true" />
+      )}
+      {formatDelta(delta)}
+    </span>
+  );
 }
 
 function KpiCard({
@@ -34,36 +69,20 @@ function KpiCard({
   tone: DeltaTone;
   format?: (n: number) => string;
 }): ReactElement {
-  const up = delta != null && delta > 0;
-  const down = delta != null && delta < 0;
-  const bad = tone === 'threat' && up;
-  const good = tone === 'threat' && down;
-
   return (
     <Card
       className="dash-card-kpi tw:min-w-0"
       style={{ '--dash-accent': accent } as CSSProperties}
     >
-      <CardContent className="tw:flex tw:flex-col tw:gap-2">
-        <span className="tw:truncate tw:text-xs tw:font-medium tw:uppercase tw:tracking-wide tw:text-muted">
+      <CardContent className="tw:flex tw:flex-col tw:gap-1.5">
+        <span className="tw:truncate tw:text-[0.68rem] tw:font-semibold tw:uppercase tw:tracking-wide tw:text-muted">
           {label}
         </span>
         <div className="tw:flex tw:items-end tw:justify-between tw:gap-2">
-          <strong className="tw:text-2xl tw:leading-none tw:font-semibold tw:text-text">
+          <strong className="tw:text-2xl tw:leading-none tw:font-semibold tw:tracking-tight tw:text-text">
             {format(value)}
           </strong>
-          <span
-            className={cn(
-              'tw:shrink-0 tw:text-xs tw:font-semibold tw:tabular-nums',
-              bad && 'tw:text-danger',
-              good && 'tw:text-accent',
-              !bad && !good && 'tw:text-muted',
-            )}
-            aria-hidden={delta == null}
-          >
-            {up ? '▲ ' : down ? '▼ ' : ''}
-            {formatDelta(delta)}
-          </span>
+          <DeltaChip delta={delta} tone={tone} />
         </div>
         <Sparkline values={sparkline} tone={spark} />
       </CardContent>

@@ -1,7 +1,9 @@
 import type { CSSProperties, ReactElement } from 'react';
+import { ListOrdered } from 'lucide-react';
 
 import type { TopListItem } from '../data/selectors';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { EmptyState } from '../components/EmptyState';
 import type { TranslateFn } from '../lib/i18n';
 
 const VERDICT_COLORS: Record<string, string> = {
@@ -34,7 +36,7 @@ function ListBlock({
     <div className="tw:min-w-0">
       <h3 className="dash-list-label tw:mb-2">{title}</h3>
       {items.length === 0 ? (
-        <div className="dash-empty tw:min-h-12">{empty}</div>
+        <EmptyState icon={ListOrdered} message={empty} compact />
       ) : (
         <ul className="tw:space-y-1.5">
           {items.map((item) => {
