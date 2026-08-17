@@ -36,7 +36,10 @@ export {
 export {
   feedItemSchema,
   newsFeedResponseSchema,
+  NEWS_SUMMARY_MAX_CHARS,
+  toNewsFeedResponse,
   type FeedItem,
+  type FeedPayload,
   type NewsFeedResponse,
 } from '@/core/schemas/feeds';
 export {

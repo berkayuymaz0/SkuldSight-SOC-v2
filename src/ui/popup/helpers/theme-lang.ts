@@ -5,6 +5,7 @@ import { normalizeApiKeyTtlDays } from '@/shared/core';
 import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 import { applyI18n } from '@/shared/summary';
+import { applyExtensionVersionLabels, getExtensionVersion } from '@/shared/extension-version';
 import { MASCOT_BUBBLES } from '@/ui/popup/mascot-bubbles';
 import { dom, popupState } from '@/ui/popup/state';
 import { refreshVtConnectionUi, loadVtApiKeyState, applyNoKeyHint } from './vt-status-cache';
@@ -165,6 +166,8 @@ export async function checkKeyAndHint(): Promise<void> {
 // Popup'taki tüm çeviri metinlerini ve erişilebilirlik etiketlerini yeniler.
 export async function applyPopupLang(): Promise<void> {
   applyI18n(document, t, { titleKey: 'popupTitle' });
+  const version = getExtensionVersion();
+  applyExtensionVersionLabels(document, version ? t('appVersion', { version }) : undefined);
   // data-i18n-title would overwrite long tips; re-apply tip titles after i18n.
   syncPresetButtons(getActiveScanPresetId());
   const kbdHint = document.querySelector('.kbd-hint[data-i18n="kbdScan"]');

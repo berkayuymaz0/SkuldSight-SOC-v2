@@ -1,14 +1,14 @@
 // RSS/Atom XML parse ve bağlantı normalizasyonu.
 
-import type { FeedItem } from '@/services/storage';
+import { NEWS_SUMMARY_MAX_CHARS, type FeedItem } from '@/core/schemas/feeds';
 
 import { feedSourceNameFromUrl } from '@/shared/news-sources';
 
 import { stripHtmlToPlainText, truncatePlainSummary } from './html-text';
 
+export { NEWS_SUMMARY_MAX_CHARS };
+
 export const NEWS_MAX_ITEMS_PER_FEED = 8;
-/** Kart özeti için düz metin üst sınırı. */
-export const NEWS_SUMMARY_MAX_CHARS = 280;
 /** Strip öncesi ham etiket içeriği üst sınırı (content:encoded vb.). */
 export const NEWS_SUMMARY_RAW_MAX_CHARS = 2000;
 

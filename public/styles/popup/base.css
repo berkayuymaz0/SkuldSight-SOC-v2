@@ -208,6 +208,14 @@ html[data-surface="sidepanel"] .brand-copy {
   min-width: 0;
 }
 
+html[data-surface="sidepanel"] .brand-meta {
+  gap: 0.24rem;
+}
+
+html[data-surface="sidepanel"] .brand-version {
+  font-size: 0.54rem;
+}
+
 html[data-surface="sidepanel"] .conn-status:not([hidden]) {
   flex-shrink: 0;
   font-size: 0.56rem;

@@ -23,6 +23,7 @@ const NEWS_SOURCE_TAG_HUES: Readonly<Record<string, number>> = {
   rapid7: 14,
   'sentinel-labs': 205,
   proofpoint: 330,
+  usom: 8,
 };
 
 function hashStringHue(input: string): number {

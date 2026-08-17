@@ -26,7 +26,10 @@ import {
   VT_API_KEY_SAVED_AT,
   VT_USER_HANDLE,
 } from '@/shared/storage-keys';
-import type { NewsSourceCategory } from '@/shared/news-sources';
+import type { FeedItem } from '@/core/schemas/feeds';
+import type { NewsSourcePrefs } from '@/shared/news-sources';
+
+export type { FeedItem } from '@/core/schemas/feeds';
 
 export {
   ABUSE_API_KEY,
@@ -52,15 +55,6 @@ export interface ContextScanResult {
   ioc: string;
   ts: number;
   payload: ContextScanPayload;
-}
-
-export interface FeedItem {
-  title: string;
-  link: string;
-  pubDate: string;
-  source: string;
-  summary?: string;
-  category?: NewsSourceCategory;
 }
 
 export interface UsomItem {
@@ -109,10 +103,10 @@ export interface StorageSchema {
   [STORAGE_KEYS.scanPresets]: unknown;
   [STORAGE_KEYS.copySummaryFields]: unknown;
   [STORAGE_KEYS.copySummaryConfig]: unknown;
-  [STORAGE_KEYS.newsReadMap]: Record<string, unknown>;
+  [STORAGE_KEYS.newsReadMap]: Record<string, boolean>;
   [STORAGE_KEYS.newsCache]: FeedItem[];
   [STORAGE_KEYS.newsFetchedAt]: number;
-  [STORAGE_KEYS.newsSourcePrefs]: { order: string[]; disabled: string[] };
+  [STORAGE_KEYS.newsSourcePrefs]: NewsSourcePrefs;
   [STORAGE_KEYS.popupActiveTab]: string;
   [STORAGE_KEYS.analytics]: Analytics;
   [STORAGE_KEYS.scanEvents]: ScanEvent[];

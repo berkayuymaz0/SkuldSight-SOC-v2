@@ -1,8 +1,8 @@
 // RSS haber feed'lerini çeker, parse eder ve önbelleğe yazar.
 
 import { t } from '@/i18n';
+import type { FeedItem, FeedPayload } from '@/core/schemas/feeds';
 import { localStorage } from '@/services/storage';
-import type { FeedItem } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/core';
 import { APP_NAME, showNotification } from '@/services/notifications';
 import { isNotifyNewsEnabled, ensureUiLangHydrated } from '@/services/settings/uimode';
@@ -50,14 +50,7 @@ export const NEWS_MAX_ITEMS = 120;
 /** Limit parallel RSS fetches to reduce connection pressure on slow hosts. */
 export const NEWS_FEED_FETCH_CONCURRENCY = 3;
 
-export interface FeedPayload {
-  ok: boolean;
-  items: FeedItem[];
-  fetchedAt: number;
-  cached: boolean;
-  stale?: boolean;
-  warning?: string;
-}
+export type { FeedItem, FeedPayload } from '@/core/schemas/feeds';
 
 export { uniqueNewsKey } from '@/shared/news-key';
 

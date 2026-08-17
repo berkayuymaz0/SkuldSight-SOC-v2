@@ -1,6 +1,7 @@
 // Onaylı haber kaynak kataloğu — UI ve background tarafından paylaşılır.
 
-export type NewsSourceCategory = 'general' | 'vendor' | 'research' | 'government';
+export const NEWS_SOURCE_CATEGORIES = ['general', 'vendor', 'research', 'government'] as const;
+export type NewsSourceCategory = (typeof NEWS_SOURCE_CATEGORIES)[number];
 export type NewsSourceKind = 'rss' | 'usom';
 
 export interface NewsSourceDefinition {

@@ -3,6 +3,7 @@
 import { t } from '@/i18n';
 import { newsSourceCategoryLabel } from '@/i18n/news-category';
 
+import type { FeedItem } from '@/core/schemas/feeds';
 import { uniqueNewsKey, type NewsKeyInput } from '@/shared/news-key';
 import { STORAGE_KEYS } from '@/shared/core';
 import {
@@ -107,12 +108,12 @@ export async function loadNewsSourceFilterPrefs(): Promise<void> {
   applyNewsSourceFilterPrefs(data[STORAGE_KEYS.newsSourcePrefs]);
 }
 
-function resolveItemCategory(item: Record<string, unknown>): NewsSourceCategory | '' {
-  const raw = String(item.category || '').trim();
+function resolveItemCategory(item: FeedItem): NewsSourceCategory | '' {
+  const raw = item.category;
   if (raw === 'general' || raw === 'vendor' || raw === 'research' || raw === 'government') {
     return raw;
   }
-  const fromCatalog = getCatalogSourceByName(String(item.source || ''));
+  const fromCatalog = getCatalogSourceByName(item.source);
   return fromCatalog?.category ?? '';
 }
 
@@ -257,19 +258,17 @@ export function renderNews(payload: FeedPayload | null): void {
     return;
   }
   popupState.lastNewsPayload = payload;
-  const allItems = (payload && Array.isArray(payload.items) ? payload.items : []) as Array<
-    Record<string, unknown>
-  >;
+  const allItems = payload?.items ?? [];
   syncNewsSourceFilterOptions();
   const enabledSet = new Set(enabledNewsSourceNames);
   const scopedItems =
     enabledNewsSourceNames.length > 0
-      ? allItems.filter((item) => enabledSet.has(String(item.source || '').trim()))
+      ? allItems.filter((item) => enabledSet.has(item.source.trim()))
       : [];
   const filterVal = dom.newsSourceFilter ? dom.newsSourceFilter.value : 'all';
   const categoryVal = popupState.newsCategoryValue || 'all';
   const searched = scopedItems.filter((item) => {
-    if (filterVal !== 'all' && String(item.source || '') !== filterVal) {
+    if (filterVal !== 'all' && item.source !== filterVal) {
       return false;
     }
     if (categoryVal !== 'all' && resolveItemCategory(item) !== categoryVal) {
@@ -282,8 +281,8 @@ export function renderNews(payload: FeedPayload | null): void {
     if (!q) {
       return true;
     }
-    const title = String(item.title || '').toLowerCase();
-    const summary = String(item.summary || '').toLowerCase();
+    const title = item.title.toLowerCase();
+    const summary = (item.summary || '').toLowerCase();
     return title.includes(q) || summary.includes(q);
   });
   const filtering = hasActiveNewsFilters();
@@ -308,7 +307,7 @@ export function renderNews(payload: FeedPayload | null): void {
 
       const link = document.createElement('a');
       link.className = 'news-item-link';
-      applySafeExternalLink(link, normalizeExternalHttpUrl(String(item.link || '')));
+      applySafeExternalLink(link, normalizeExternalHttpUrl(item.link));
       link.addEventListener('click', () => {
         markNewsItemRead(item);
         li.classList.add('is-read');
@@ -320,7 +319,7 @@ export function renderNews(payload: FeedPayload | null): void {
       topline.className = 'news-item-topline';
       const date = document.createElement('span');
       date.className = 'news-item-date';
-      date.textContent = formatNewsDateShort(item.pubDate || '');
+      date.textContent = formatNewsDateShort(item.pubDate);
       topline.appendChild(date);
       if (category) {
         const sep = document.createElement('span');
@@ -336,12 +335,12 @@ export function renderNews(payload: FeedPayload | null): void {
 
       const title = document.createElement('span');
       title.className = 'news-item-title';
-      title.textContent = String(item.title || '');
+      title.textContent = item.title;
 
       link.appendChild(topline);
       link.appendChild(title);
 
-      const summaryText = String(item.summary || '').trim();
+      const summaryText = (item.summary || '').trim();
       if (summaryText) {
         const summary = document.createElement('span');
         summary.className = 'news-item-summary';
@@ -358,7 +357,7 @@ export function renderNews(payload: FeedPayload | null): void {
         tags.appendChild(badge);
       }
       const source = document.createElement('span');
-      const sourceName = String(item.source || '').trim();
+      const sourceName = item.source.trim();
       applyNewsSourceTagStyle(source, sourceName);
       source.textContent = sourceName;
       tags.appendChild(source);
@@ -376,7 +375,9 @@ export function renderNews(payload: FeedPayload | null): void {
   } else {
     dom.newsUpdatedAt.textContent = '';
   }
-  if (payload?.warning) {
+  if (payload?.stale) {
+    setNewsStatus(t('newsUsingCache'), false);
+  } else if (payload?.warning) {
     setNewsStatus(payload.warning, false);
   } else {
     setNewsStatus('', false);
@@ -394,7 +395,7 @@ export async function loadNews(forceRefresh: boolean, autoRefresh = false): Prom
   }
   setNewsStatus(t('newsLoading'), false);
   try {
-    const res = await sendToBackground<Record<string, unknown>>(
+    const res = await sendToBackground<FeedPayload>(
       forceRefresh ? 'REFRESH_NEWS' : 'GET_NEWS',
       forceRefresh && autoRefresh ? { autoRefresh: true } : undefined,
     );
@@ -402,20 +403,16 @@ export async function loadNews(forceRefresh: boolean, autoRefresh = false): Prom
       setNewsStatus(t('newsErrorLoad'), true);
       return;
     }
-    if (
-      popupState.lastNewsPayload &&
-      Array.isArray(popupState.lastNewsPayload.items) &&
-      Array.isArray(res.items)
-    ) {
+    if (popupState.lastNewsPayload && Array.isArray(res.items)) {
       const prevKeys: Record<string, boolean> = {};
-      (popupState.lastNewsPayload.items as Array<Record<string, unknown>>).forEach((item) => {
+      popupState.lastNewsPayload.items.forEach((item) => {
         const key = uniqueNewsKey(item);
         if (key) {
           prevKeys[key] = true;
         }
       });
       Object.keys(popupState.newsNewKeys).forEach((k) => delete popupState.newsNewKeys[k]);
-      (res.items as Array<Record<string, unknown>>).forEach((item) => {
+      res.items.forEach((item) => {
         const key = uniqueNewsKey(item);
         if (key && !prevKeys[key]) {
           popupState.newsNewKeys[key] = true;

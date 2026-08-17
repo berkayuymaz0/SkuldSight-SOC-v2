@@ -38,6 +38,17 @@ describe('sanitizeFeedItems', () => {
     expect(items[0]?.title).toBe('OK');
     expect(items[0]?.category).toBe('research');
   });
+
+  it('drops items with empty title or link', () => {
+    const items = sanitizeFeedItems([
+      { title: '', link: 'https://example.com', pubDate: '', source: 'S' },
+      { title: 'OK', link: '', pubDate: '', source: 'S' },
+      { title: '  ', link: 'https://example.com', pubDate: '', source: 'S' },
+      { title: 'Kept', link: 'https://example.com/kept', pubDate: '', source: 'S' },
+    ]);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.title).toBe('Kept');
+  });
 });
 
 describe('readSanitizedNewsCache', () => {

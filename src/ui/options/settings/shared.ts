@@ -2,6 +2,7 @@
 
 import { t as i18nT, lang, setLang } from '@/i18n';
 import { applyI18n } from '@/shared/summary';
+import { applyExtensionVersionLabels, getExtensionVersion } from '@/shared/extension-version';
 import { showUiToast } from '@/shared/ui-toast';
 
 import { refreshApiKeyVisibilityToggles } from '../key-visibility';
@@ -20,6 +21,8 @@ export function applyOptionsLang(): void {
     titleKey: 'popupTitle',
     titleSuffixKey: 'optSettingsDocTitle',
   });
+  const version = getExtensionVersion();
+  applyExtensionVersionLabels(document, version ? t('appVersion', { version }) : undefined);
   updateAllRateLimitLabels();
   void refreshDataPanelCounts();
   // Show/Hide labels are set in JS (not data-i18n); refresh after lang apply.

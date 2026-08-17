@@ -1,9 +1,8 @@
 // Haber önbelleği storage yardımcıları.
 
-import { feedItemSchema } from '@/core/schemas/feeds';
-import { localStorage, type FeedItem } from '@/services/storage';
+import { feedItemSchema, type FeedItem } from '@/core/schemas/feeds';
+import { localStorage } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/core';
-import type { NewsSourceCategory } from '@/shared/news-sources';
 
 /** Haber önbelleğini temizler. */
 export async function clearNewsCache(): Promise<void> {
@@ -11,7 +10,7 @@ export async function clearNewsCache(): Promise<void> {
   await localStorage.setItem(STORAGE_KEYS.newsFetchedAt, 0);
 }
 
-/** Ham storage değerini `feedItemSchema` ile doğrular; geçersiz öğeleri atar. */
+/** Ham storage değerini `feedItemSchema` ile doğrular; boş title/link ve geçersiz öğeleri atar. */
 export function sanitizeFeedItems(raw: unknown): FeedItem[] {
   if (!Array.isArray(raw)) {
     return [];
@@ -22,20 +21,7 @@ export function sanitizeFeedItems(raw: unknown): FeedItem[] {
     if (!parsed.success) {
       continue;
     }
-    const d = parsed.data;
-    const row: FeedItem = {
-      title: String(d.title ?? ''),
-      link: String(d.link ?? ''),
-      pubDate: String(d.pubDate ?? ''),
-      source: String(d.source ?? ''),
-    };
-    if (d.summary != null) {
-      row.summary = String(d.summary);
-    }
-    if (d.category != null) {
-      row.category = d.category as NewsSourceCategory;
-    }
-    out.push(row);
+    out.push(parsed.data);
   }
   return out;
 }

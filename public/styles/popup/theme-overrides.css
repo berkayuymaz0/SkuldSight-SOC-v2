@@ -81,6 +81,10 @@ html[data-theme="light"] .title-badge {
   color: var(--soc-accent-2);
 }
 
+html[data-theme="light"] .brand-version {
+  color: var(--muted);
+}
+
 @keyframes titleBrandGlowLight {
   0%,
   100% {

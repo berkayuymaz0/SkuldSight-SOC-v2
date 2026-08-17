@@ -1294,6 +1294,20 @@ textarea.blacklist-input:focus {
   color: rgba(148, 163, 184, 0.95);
 }
 
+.options-about {
+  margin: 1.1rem 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.options-about-sep {
+  opacity: 0.55;
+}
+
 .data-actions {
   display: flex;
   flex-wrap: wrap;

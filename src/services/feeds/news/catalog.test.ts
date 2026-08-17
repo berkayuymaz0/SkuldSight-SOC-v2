@@ -49,6 +49,12 @@ describe('news catalog', () => {
     expect(new Set(hues).size).toBe(NEWS_SOURCE_CATALOG.length);
   });
 
+  it('uses an explicit hue for USOM', () => {
+    const usom = getCatalogSourceById('usom');
+    expect(usom).toBeDefined();
+    expect(newsSourceTagHueForCatalogEntry(usom!)).toBe(8);
+  });
+
   it('includes USOM as government non-rss catalog source', () => {
     const usom = getCatalogSourceById('usom');
     expect(usom?.kind).toBe('usom');

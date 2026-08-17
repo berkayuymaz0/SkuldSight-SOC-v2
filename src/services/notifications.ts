@@ -5,13 +5,15 @@ import { logBackgroundError } from '@/shared/log-background-error';
 export const APP_NAME = 'SkuldSight SOC';
 export const NOTIFY_MESSAGE_MAX = 250;
 
+export type NotificationKind = 'queue' | 'news' | 'context';
+
 // Aynı türdeki bildirimlerin üst üste binmemesi için benzersiz kimlik üretir.
-function uniqueNotificationId(kind: string): string {
-  return `skuldsight-${String(kind || 'alert')}-${String(Date.now())}`;
+function uniqueNotificationId(kind: NotificationKind): string {
+  return `skuldsight-${kind}-${String(Date.now())}`;
 }
 
 // chrome.notifications.create ile kısa başlık ve mesajlı sistem bildirimi gösterir.
-export function showNotification(kind: string, title: string, message: string): void {
+export function showNotification(kind: NotificationKind, title: string, message: string): void {
   try {
     let msg = String(message || '');
     if (msg.length > NOTIFY_MESSAGE_MAX) {

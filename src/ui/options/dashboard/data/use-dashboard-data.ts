@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { feedItemSchema } from '@/core/schemas/feeds';
 import { BATCH_HISTORY_KEY } from '@/shared/storage-keys';
 import { storageGet } from '@/shared/storage-gateway';
 import { normalizeExternalHttpUrl } from '@/shared/safe-external-url';
@@ -45,14 +46,24 @@ const EMPTY_SNAPSHOT: RawSnapshot = {
 function parseNews(raw: unknown): Array<{ title: string; link: string; pubDate: string; source: string }> {
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
-    .map((item) => ({
-      title: String(item.title ?? ''),
-      link: normalizeExternalHttpUrl(String(item.link ?? '')),
-      pubDate: String(item.pubDate ?? ''),
-      source: String(item.source ?? ''),
-    }))
-    .filter((item) => item.title && item.link && item.link !== '#')
+    .flatMap((item) => {
+      const parsed = feedItemSchema.safeParse(item);
+      if (!parsed.success) {
+        return [];
+      }
+      const link = normalizeExternalHttpUrl(parsed.data.link);
+      if (!link || link === '#') {
+        return [];
+      }
+      return [
+        {
+          title: parsed.data.title,
+          link,
+          pubDate: parsed.data.pubDate,
+          source: parsed.data.source,
+        },
+      ];
+    })
     .slice(0, 5);
 }
 

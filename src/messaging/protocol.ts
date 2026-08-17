@@ -102,7 +102,7 @@ export const getQueueResponseSchema = z.object({
   pending: z.number(),
 });
 
-export { newsFeedResponseSchema, feedItemSchema } from '@/core/schemas/feeds';
+export { newsFeedResponseSchema, feedItemSchema, toNewsFeedResponse } from '@/core/schemas/feeds';
 
 export const historyEntrySchema = z
   .object({

@@ -7,6 +7,7 @@ import { logBackgroundError } from '@/shared/log-background-error';
 import type { IntegrationId } from '@/services/rate-limiter';
 
 export { APP_NAME, showNotification } from '@/services/notifications';
+export type { NotificationKind } from '@/services/notifications';
 
 // VT oran sınırına takılan istekler için kullanıcıya kuyruk bildirimi gösterir.
 export function notifyQueued(): void {

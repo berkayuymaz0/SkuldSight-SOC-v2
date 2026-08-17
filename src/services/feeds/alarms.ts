@@ -3,6 +3,7 @@
 import { localStorage } from '@/services/storage';
 import { logBackgroundError } from '@/shared/log-background-error';
 
+import { sanitizeFeedItems } from './news/storage';
 import {
   countNewNewsItems,
   collectNewNewsSources,
@@ -24,7 +25,7 @@ export async function refreshNewsWithOptionalNotification(
     return getNewsPayload(true);
   }
 
-  const prevItems = (await localStorage.getItem(NEWS_CACHE_KEY)) ?? [];
+  const prevItems = sanitizeFeedItems((await localStorage.getItem(NEWS_CACHE_KEY)) ?? []);
   const fetchedAt = Number(await localStorage.getItem(NEWS_CACHE_AT_KEY)) || 0;
   const isFresh =
     prevItems.length > 0 && fetchedAt > 0 && Date.now() - fetchedAt < NEWS_CACHE_TTL_MS;

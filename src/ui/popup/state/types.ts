@@ -1,10 +1,12 @@
 // Popup ortak durumu — tarama sonuç tipleri, storage anahtarları ve DOM ref arayüzü.
 
 import type { ScanResultPayload } from '@/core/schemas/ui-scan-payload';
+import type { FeedPayload } from '@/core/schemas/feeds';
 import { STORAGE_KEYS } from '@/shared/core';
 import { SINGLE_SCAN_TIMEOUT_MS as SHARED_SINGLE_SCAN_TIMEOUT_MS } from '@/shared/scan/timeouts';
 
 export type { ScanResultPayload, RelationshipPreview } from '@/core/schemas/ui-scan-payload';
+export type { FeedPayload } from '@/core/schemas/feeds';
 
 /** Service worker yeniden başladıysa tek tarama zaman aşımına düşmeden önceki üst bekleme süresi. */
 export const SINGLE_SCAN_TIMEOUT_MS = SHARED_SINGLE_SCAN_TIMEOUT_MS;
@@ -85,14 +87,6 @@ export interface BatchHistoryEntry {
 export interface BatchLineEl extends HTMLLIElement {
   _lineTextEl?: HTMLSpanElement;
   _statusEl?: HTMLSpanElement;
-}
-
-export interface FeedPayload extends Record<string, unknown> {
-  items?: Array<Record<string, unknown>>;
-  fetchedAt?: number;
-  cached?: boolean;
-  stale?: boolean;
-  warning?: string;
 }
 
 /** Tekil tarama oturumu, sonuç ve preset durumu. */

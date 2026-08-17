@@ -36,7 +36,10 @@
         </span>
         <div class="brand-text">
           <span class="brand-title" data-i18n="popupTitle">SkuldSight SOC</span>
-          <span class="brand-sub" data-i18n="optSettingsDocTitle">Settings</span>
+          <span class="brand-meta">
+            <span class="brand-sub" data-i18n="optSettingsDocTitle">Settings</span>
+            <span class="brand-version" data-extension-version hidden></span>
+          </span>
         </div>
       </div>
       <div class="topbar-actions">
@@ -699,7 +702,7 @@
                     </svg>
                   </span>
                   <span class="pro-mode-copy">
-                    <span class="pro-mode-title" data-i18n="optNotifyNews">Show notification when new RSS items or USOM alerts arrive on automatic refresh</span>
+                    <span class="pro-mode-title" data-i18n="optNotifyNews">Show notification when new news feed items arrive on automatic refresh</span>
                   </span>
                   <span class="switch">
                     <input type="checkbox" id="notify-news" checked />
@@ -935,7 +938,7 @@
       <section class="section section-news-sources" aria-labelledby="title-news-sources">
         <div class="section-head">
           <h1 id="title-news-sources" class="section-title" data-i18n="optTabNewsSources">News sources</h1>
-          <p class="section-sub" data-i18n="optNewsSourcesSub">Enable or disable approved RSS feeds. Only catalog sources with manifest permissions are available.</p>
+          <p class="section-sub" data-i18n="optNewsSourcesSub">Enable or disable approved news sources (RSS feeds and USOM). Only catalog sources with manifest permissions are available.</p>
         </div>
 
         <section class="card glass card-news-sources" aria-labelledby="title-news-sources-list">
@@ -990,6 +993,11 @@
             </article>
           </div>
         </section>
+        <p class="options-about">
+          <span data-i18n="popupTitle">SkuldSight SOC</span>
+          <span class="options-about-sep" aria-hidden="true">·</span>
+          <span data-extension-version hidden></span>
+        </p>
       </section>
     </div>
   </main>
