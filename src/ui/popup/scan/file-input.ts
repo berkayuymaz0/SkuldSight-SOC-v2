@@ -1,10 +1,10 @@
-// Dosya yükleme/indirme düğmesi ve IoC listesi dosya girişi.
+// Dosya yükleme düğmesi ve IoC listesi dosya girişi (CSV indirme yalnız batch-wrap).
 
 import { t } from '@/i18n';
 
 import { MAX_BATCH_LINE_LEN, MAX_BATCH_LINES } from '@/messaging';
 
-import { createDownloadIcon, createFileUploadIcon } from '@/shared/ui-icons';
+import { createFileUploadIcon } from '@/shared/ui-icons';
 
 import { dom, popupState } from '@/ui/popup/state';
 
@@ -15,8 +15,6 @@ import {
   showError,
   updateScanQuotaHint,
 } from '@/ui/popup/helpers';
-
-import { downloadBatchCsv } from './batch-csv';
 
 const MAX_BATCH_FILE_BYTES = 1024 * 1024;
 
@@ -96,54 +94,40 @@ function parseFileToIocLines(text: string): string[] {
   return out;
 }
 
-export function fileActionMode(): 'load' | 'download' {
-  if (!dom.btnFileAction) {
-    return 'load';
-  }
-  return dom.btnFileAction.getAttribute('data-mode') === 'download' ? 'download' : 'load';
+/** @deprecated Input card is load-only; kept for call-site compatibility. */
+export function fileActionMode(): 'load' {
+  return 'load';
 }
-// Dosya düğmesini yükleme veya indirme moduna geçirir ve etiketlerini günceller.
 
-export function setFileActionMode(mode: 'load' | 'download'): void {
+/** Input kartı file btn her zaman load — download yalnız #btn-batch-download. */
+export function setFileActionMode(_mode?: 'load' | 'download'): void {
   if (!dom.btnFileAction) {
+    syncBatchDownloadButton();
     return;
   }
-  dom.btnFileAction.setAttribute('data-mode', mode === 'download' ? 'download' : 'load');
+  dom.btnFileAction.setAttribute('data-mode', 'load');
   syncFileActionButtonLabel();
   syncBatchDownloadButton();
 }
-// Dosya düğmesinin simgesini veya metnini aktif moda göre günceller.
 
 export function syncFileActionButtonLabel(): void {
   if (!dom.btnFileAction) {
     return;
   }
-  const isDownload = fileActionMode() === 'download';
   clearElement(dom.btnFileAction);
-  if (isDownload) {
-    dom.btnFileAction.classList.remove('is-icon-only');
-    dom.btnFileAction.appendChild(createDownloadIcon());
-    const label = document.createElement('span');
-    label.className = 'btn-file-action-label';
-    label.textContent = t('fileActionDownloadShort');
-    dom.btnFileAction.appendChild(label);
-    dom.btnFileAction.title = t('downloadResultsCsv');
-    dom.btnFileAction.setAttribute('aria-label', t('downloadResultsCsv'));
-    return;
-  }
   dom.btnFileAction.classList.add('is-icon-only');
+  dom.btnFileAction.setAttribute('data-mode', 'load');
   dom.btnFileAction.appendChild(createFileUploadIcon());
   dom.btnFileAction.title = t('loadFromFileTitle');
   dom.btnFileAction.setAttribute('aria-label', t('loadFromFile'));
 }
-// Toplu tarama sonuçları hazırsa ayrı indirme düğmesinin görünürlüğünü ayarlar.
 
+/** Batch wrap görünür ve CSV hazırsa indirme düğmesini göster. */
 export function syncBatchDownloadButton(): void {
   if (!dom.btnBatchDownload) {
     return;
   }
   const shouldShow =
-    fileActionMode() === 'download' &&
     !!dom.batchWrap &&
     dom.batchWrap.hidden === false &&
     popupState.lastBatchExportRows.length > 0;
@@ -155,10 +139,6 @@ export function wireScanFileInput(): void {
     return;
   }
   dom.btnFileAction.addEventListener('click', () => {
-    if (fileActionMode() === 'download') {
-      downloadBatchCsv();
-      return;
-    }
     dom.fileIocList!.click();
   });
   dom.fileIocList.addEventListener('change', () => {

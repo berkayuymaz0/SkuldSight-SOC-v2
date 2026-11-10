@@ -29,6 +29,7 @@ import {
   setScanInputExpanded,
   showCopyToast,
   showError,
+  syncScanResultOpenClass,
   wakeServiceWorkerThen,
 } from '@/ui/popup/helpers';
 import { storageSet } from '@/shared/storage-gateway';
@@ -133,6 +134,7 @@ function clearBatchScanUi(): void {
   if (dom.resultCard) {
     dom.resultCard.hidden = false;
   }
+  syncScanResultOpenClass();
   popupState.lastResultPayload = null;
   if (dom.input) {
     dom.input.value = '';
@@ -152,8 +154,8 @@ function isBatchScanUiActive(): boolean {
 function isSingleScanStopVisible(): boolean {
   return !!(
     dom.btnSingleStop &&
-    !dom.btnSingleStop.disabled &&
-    !dom.btnSingleStop.classList.contains('is-slot-reserved')
+    !dom.btnSingleStop.hidden &&
+    !dom.btnSingleStop.disabled
   );
 }
 
@@ -235,6 +237,7 @@ function finalizeBatchScanInterrupted(
   if (dom.resultWrap) {
     dom.resultWrap.hidden = false;
   }
+  syncScanResultOpenClass();
   if (dom.batchWrap) {
     dom.batchWrap.hidden = false;
   }
@@ -297,6 +300,7 @@ export function runBatchScan(lines: string[], session: number): void {
   if (dom.resultCard) {
     dom.resultCard.hidden = true;
   }
+  syncScanResultOpenClass();
   dom.batchWrap.hidden = false;
   if (dom.btnBatchDownload) {
     dom.btnBatchDownload.hidden = true;
@@ -463,7 +467,7 @@ export function runBatchScan(lines: string[], session: number): void {
             dom.resultCard.hidden = true;
           }
           if (popupState.lastBatchExportRows.length > 0) {
-            setFileActionMode('download');
+            syncBatchDownloadButton();
           }
           syncBatchDownloadButton();
         }
@@ -486,7 +490,7 @@ export function runBatchScan(lines: string[], session: number): void {
             dom.resultCard.hidden = true;
           }
           if (popupState.lastBatchExportRows.length > 0) {
-            setFileActionMode('download');
+            syncBatchDownloadButton();
           }
           syncBatchDownloadButton();
         }
@@ -515,6 +519,7 @@ export function runSingleScan(line: string, session: number): void {
   if (dom.resultCard) {
     dom.resultCard.hidden = false;
   }
+  syncScanResultOpenClass();
   if (dom.batchWrap) {
     dom.batchWrap.hidden = true;
   }

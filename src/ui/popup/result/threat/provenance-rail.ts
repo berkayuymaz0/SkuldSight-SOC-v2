@@ -1,143 +1,103 @@
-// Provenance rail — kaynak rozetleri + corroboration + peer’e jump.
+// Uyum satırı — zararlı / şüpheli / hata / bekleyen (temiz sayısı yok; all-clean cümlesi ayrı).
 
 import { t } from '@/i18n';
-import { catalogEntriesForResultCards } from '@/shared/integrations/catalog';
-import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
-import { resolveUsomDetail, resolveVtUiField } from '@/shared/scan/peer-slot-read';
+import { isPeerPending } from '@/shared/scan/peer-status';
+import { resolveVtUiField } from '@/shared/scan/peer-slot-read';
 import { clearElement } from '@/ui/popup/helpers';
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
 
-import { getPeerCardRenderer, getRegisteredPeerRenderers } from './peer-registry';
-import { getMountedPeerIds, openPeerSlot } from './peer-shell';
+import { getPeerCardRenderer } from './peer-registry';
+import { getMountedPeerIds, getPeerGridGroupsForPayload } from './peer-shell';
 import { normalizeUiThreatLevel, threatLabelFromLevel } from './render-context-shared';
 
 let lastRailSignature = '';
 
-function peerHasNoMatch(payload: ScanResultPayload, id: string): boolean {
-  if (id === 'vt') {
-    return resolveVtUiField(payload, 'vtNotFound') === true;
+function buildAgreementText(payload: ScanResultPayload): {
+  text: string;
+  sig: string;
+  corroborated: boolean;
+  allClean: boolean;
+} | null {
+  const mounted = getMountedPeerIds();
+  if (!mounted.length) {
+    return null;
   }
-  if (id === 'usom') {
-    const usom = resolveUsomDetail(payload) as { ok?: boolean; listed?: boolean } | undefined;
-    return usom?.ok === true && usom.listed !== true;
+  const groups = getPeerGridGroupsForPayload(payload);
+  const {
+    maliciousCount,
+    suspiciousCount,
+    errorCount,
+    pendingCount,
+    allClean,
+  } = groups;
+  const total = groups.visible.length;
+  if (total === 0) {
+    return null;
   }
-  return false;
-}
 
-function statusTone(
-  status: string | undefined,
-  pending: boolean,
-  noMatch: boolean,
-): 'ok' | 'error' | 'pending' | 'empty' {
-  if (status === 'error') return 'error';
-  if (status === 'pending' || pending) return 'pending';
-  if (noMatch) return 'empty';
-  return 'ok';
-}
+  const sig = `m${maliciousCount}|s${suspiciousCount}|e${errorCount}|p${pendingCount}|t${total}|ac${allClean ? 1 : 0}`;
+  const corroborated = maliciousCount + suspiciousCount >= 2;
 
-function statusLabel(tone: 'ok' | 'error' | 'pending' | 'empty'): string {
-  if (tone === 'error') return t('resultProvStatusError');
-  if (tone === 'pending') return t('resultProvStatusPending');
-  if (tone === 'empty') return t('resultProvStatusEmpty');
-  return t('resultProvStatusOk');
-}
+  // Hero CLEAN covers all-clean; hide agreement rail.
+  if (allClean) {
+    return null;
+  }
 
-function railChipSignature(
-  renderers: Array<{
-    id: string;
-    shortId: string;
-    chipLevel?: (p: ScanResultPayload) => string | undefined;
-    chipSummary: (p: ScanResultPayload) => string;
-    isHostile?: (p: ScanResultPayload) => boolean;
-  }>,
-  payload: ScanResultPayload,
-): { sig: string; corroborated: boolean } {
-  let hostile = 0;
   const parts: string[] = [];
-  for (const r of renderers) {
-    if (r.isHostile?.(payload)) {
-      hostile += 1;
-    }
-    const status = peerSlotStatus(payload, r.id);
-    const pending = isPeerPending(payload, r.id) && status !== 'disabled';
-    const tone = statusTone(status, pending, peerHasNoMatch(payload, r.id));
-    const level = normalizeUiThreatLevel(r.chipLevel?.(payload));
-    const summary = r.chipSummary(payload);
-    parts.push(`${r.id}:${tone}:${level}:${summary}`);
+  if (maliciousCount > 0) {
+    parts.push(t('resultAgreementMalicious', { n: maliciousCount }));
   }
-  return { sig: parts.join('|'), corroborated: hostile >= 2 };
+  if (suspiciousCount > 0) {
+    parts.push(t('resultAgreementSuspicious', { n: suspiciousCount }));
+  }
+  if (errorCount > 0) {
+    parts.push(t('resultAgreementError', { n: errorCount }));
+  }
+  if (pendingCount > 0) {
+    parts.push(t('resultAgreementPending', { n: pendingCount }));
+  }
+  if (!parts.length) {
+    return null;
+  }
+  return {
+    text: parts.join(' · '),
+    sig,
+    corroborated,
+    allClean: false,
+  };
 }
 
-/** Catalog + mounted peer'lar için provenance chip'lerini çizer. */
+/** Kaynak uyum cümlesini çizer. */
 export function renderProvenanceRail(payload: ScanResultPayload): void {
   const rail = dom.resultProvenanceRail;
   if (!rail) {
     return;
   }
-  const mounted = new Set(getMountedPeerIds());
-  if (mounted.size === 0) {
+  const agreement = buildAgreementText(payload);
+  if (!agreement) {
     clearProvenanceRail();
     return;
   }
 
-  const order = catalogEntriesForResultCards().map((e) => e.id);
-  const renderers = getRegisteredPeerRenderers().filter((r) => mounted.has(r.id));
-  renderers.sort((a, b) => {
-    const ai = order.indexOf(a.id);
-    const bi = order.indexOf(b.id);
-    return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
-  });
-
-  const { sig, corroborated } = railChipSignature(renderers, payload);
-  if (sig === lastRailSignature && !rail.hidden) {
-    rail.classList.toggle('is-corroborated', corroborated);
+  if (agreement.sig === lastRailSignature && !rail.hidden) {
+    rail.classList.toggle('is-corroborated', agreement.corroborated);
+    rail.classList.toggle('is-all-clean', agreement.allClean);
     return;
   }
-  lastRailSignature = sig;
+  lastRailSignature = agreement.sig;
 
   clearElement(rail);
   rail.hidden = false;
-  rail.classList.toggle('is-corroborated', corroborated);
+  rail.classList.toggle('is-corroborated', agreement.corroborated);
+  rail.classList.toggle('is-all-clean', agreement.allClean);
   rail.setAttribute('aria-label', t('resultProvenanceAria'));
+  rail.removeAttribute('role');
 
-  for (const r of renderers) {
-    const status = peerSlotStatus(payload, r.id);
-    const pending = isPeerPending(payload, r.id) && status !== 'disabled';
-    const tone = statusTone(status, pending, peerHasNoMatch(payload, r.id));
-    const level = normalizeUiThreatLevel(r.chipLevel?.(payload));
-    const summary = r.chipSummary(payload);
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `result-prov-chip is-${tone} is-sev-${level}`;
-    btn.setAttribute('role', 'listitem');
-    btn.dataset.peerId = r.id;
-    btn.setAttribute(
-      'aria-label',
-      t('resultProvChipAria', {
-        peer: r.shortId,
-        summary: summary || '—',
-        status: statusLabel(tone),
-      }),
-    );
-    btn.title = summary || r.shortId;
-
-    const dot = document.createElement('span');
-    dot.className = 'result-prov-dot';
-    dot.setAttribute('aria-hidden', 'true');
-
-    const idEl = document.createElement('span');
-    idEl.className = 'result-prov-id';
-    idEl.setAttribute('aria-hidden', 'true');
-    idEl.textContent = r.shortId;
-
-    // Rail = navigasyon; sinyal metni yalnızca aria/title’da (kapalı peer özeti inline).
-    btn.appendChild(dot);
-    btn.appendChild(idEl);
-    btn.addEventListener('click', () => openPeerSlot(r.id));
-    rail.appendChild(btn);
-  }
+  const line = document.createElement('p');
+  line.className = 'result-agreement-line';
+  line.textContent = agreement.text;
+  rail.appendChild(line);
 }
 
 export function clearProvenanceRail(): void {
@@ -147,37 +107,17 @@ export function clearProvenanceRail(): void {
   }
   clearElement(dom.resultProvenanceRail);
   dom.resultProvenanceRail.hidden = true;
-  dom.resultProvenanceRail.classList.remove('is-corroborated');
+  dom.resultProvenanceRail.classList.remove('is-corroborated', 'is-all-clean');
 }
 
-/**
- * L0 trust hint — yalnızca pending (uyum sinyali provenance rail’de).
- */
-export function renderTrustHint(payload: ScanResultPayload): void {
+/** L0 trust hint — kaldırıldı; uyum satırı kapsar. */
+export function renderTrustHint(_payload: ScanResultPayload): void {
   const el = dom.resultTrustHint;
   if (!el) {
     return;
   }
-  const mounted = getMountedPeerIds();
-  if (!mounted.length) {
-    el.hidden = true;
-    el.textContent = '';
-    return;
-  }
-  const pending: string[] = [];
-  for (const id of mounted) {
-    const r = getPeerCardRenderer(id);
-    if (isPeerPending(payload, id)) {
-      pending.push(r?.shortId || id.toUpperCase());
-    }
-  }
-  if (!pending.length) {
-    el.hidden = true;
-    el.textContent = '';
-    return;
-  }
-  el.hidden = false;
-  el.textContent = t('resultTrustPending', { source: pending.join(', ') });
+  el.hidden = true;
+  el.textContent = '';
 }
 
 /** L0 freshness (VT analysis age) + stale görünür uyarı. */

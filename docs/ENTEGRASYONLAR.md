@@ -74,8 +74,8 @@ Agent skill (kanonik checklist): [`.cursor/skills/skuldsight-add-integration/`](
 5. i18n EN/TR
 6. **Options** (`optionsTabId`): HTML panel + [`mount-bindings.ts`](../src/ui/options/mount-bindings.ts) enable/rate-save (+ key form) — load otomatik ≠ save otomatik
 7. **Popup result kartı:** `registerPeerUiKit` — [`threat/peer-ui-kit.ts`](../src/ui/popup/result/threat/peer-ui-kit.ts) (iç API: `registerPeerCardRenderer` / [`threat/peer-registry.ts`](../src/ui/popup/result/threat/peer-registry.ts) / [`threat/cards.ts`](../src/ui/popup/result/threat/cards.ts))  
-   - `chipSummary` / `chipLevel` / `isHostile` (provenance rail)
-   - `render(payload)` body (shell dinamik; HTML’e `<details>` eklenmez)
+   - `chipSummary` / `chipLevel` / `isHostile` (uyum satırı + ızgara hücresi; gruplama: [`threat/peer-grid-group.ts`](../src/ui/popup/result/threat/peer-grid-group.ts))
+   - `render(payload)` / `buildBody` — shell ızgara + tek detay paneli kurar ([`threat/peer-shell.ts`](../src/ui/popup/result/threat/peer-shell.ts)); HTML’e sabit peer kartı eklenmez
 8. **Copy summary contributor:** `registerSummaryContributor` — [`shared/summary/contributors/`](../src/shared/summary/contributors/) + [`register-all.ts`](../src/shared/summary/contributors/register-all.ts)  
    - `applies(kind)` + `sections[]` (`defaultOn` triage/report)  
    - `contribute(payload) → PeerFactSlice` (önemli sinyaller; `disabled`/`skipped` → satır yok; `error` → peer'in **açık ilk** section'ında tek `summaryPeerError` satırı; `pending` → contributor satırı yok; engine başa `summaryPeersPending` koyar)  

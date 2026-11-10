@@ -14,11 +14,14 @@ import {
 } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
 import {
+  clearScanHadResult,
   collapseScanInput,
+  ensureScanInputExpandedAndFocus,
   hideError,
   sendToBackground,
   setScanInputExpanded,
   showError,
+  syncScanResultOpenClass,
 } from '@/ui/popup/helpers';
 import { setSingleStopRunning } from '@/ui/popup/scan/scan-lifecycle';
 import { renderResult } from './render-card';
@@ -86,8 +89,9 @@ export function closeResult(): void {
   syncVtReanalyzeButton(null);
   clearVtReanalyzeStatus();
   popupState.vtReanalyzeStatusIocKey = '';
-  // Keyboard users leave the dismiss button when the card hides — restore to scan input.
-  dom.input?.focus();
+  syncScanResultOpenClass();
+  // Compact body is display:none — expand first so focus is not lost.
+  ensureScanInputExpandedAndFocus('input');
 }
 /** Sonuç görünümünü kapatır ve hata mesajını temizler. */
 export function dismissScanResultView(): void {
@@ -97,6 +101,7 @@ export function dismissScanResultView(): void {
 }
 /** Popup her açıldığında tarama girişini genişletir ve önceki sonuç/batch görünümünü temizler. */
 export function resetScanPanelOnOpen(): void {
+  clearScanHadResult();
   setScanInputExpanded(true);
   dismissScanResultView();
   if (dom.batchWrap) {

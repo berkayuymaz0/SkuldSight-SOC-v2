@@ -8,6 +8,7 @@ import { storageGet } from '@/shared/storage-gateway';
 import { dom, popupState } from '@/ui/popup/state';
 
 import { sendToBackground } from './messaging';
+import { clearVtQuotaHintParts, setVtQuotaHintParts } from './quota-hint-combine';
 
 export const VT_STATUS_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -51,22 +52,11 @@ export function syncScanButtonKeyGate(): void {
 }
 
 function applyVtQuotaToDom(quota: VtQuotaSnapshot | null): void {
-  if (!dom.vtQuotaHint) {
-    return;
-  }
   if (!quota || !quota.parts.length) {
-    dom.vtQuotaHint.hidden = true;
-    dom.vtQuotaHint.textContent = '';
+    clearVtQuotaHintParts();
     return;
   }
-  dom.vtQuotaHint.textContent = quota.parts.join(' · ');
-  dom.vtQuotaHint.hidden = false;
-  dom.vtQuotaHint.classList.toggle('is-quota-low', quota.lowDaily);
-  if (quota.lowDaily) {
-    dom.vtQuotaHint.title = t('vtQuotaLowWarning');
-  } else {
-    dom.vtQuotaHint.removeAttribute('title');
-  }
+  setVtQuotaHintParts(quota.parts, quota.lowDaily);
 }
 
 function applyConnStatusToDom(connOk: boolean | 'checking'): void {
@@ -199,13 +189,12 @@ function shouldReuseVtStatusCache(
 
 /** Kota ipucunu günceller; önbellek taze ise ağ çağrısı yapmaz. */
 export async function refreshVtQuotaHint(force = false): Promise<void> {
-  if (!dom.vtQuotaHint) {
+  if (!dom.scanQuotaHint) {
     return;
   }
   const { hasKey } = await loadVtApiKeyState();
   if (!hasKey) {
-    dom.vtQuotaHint.hidden = true;
-    dom.vtQuotaHint.textContent = '';
+    clearVtQuotaHintParts();
     return;
   }
   if (
@@ -238,8 +227,7 @@ export async function refreshVtQuotaHint(force = false): Promise<void> {
     }
   } catch (err) {
     console.error('[SkuldSight:popup:vtQuota]', err);
-    dom.vtQuotaHint.hidden = true;
-    dom.vtQuotaHint.textContent = '';
+    clearVtQuotaHintParts();
   }
 }
 
@@ -261,9 +249,7 @@ export async function refreshVtConnectionUi(force = false): Promise<void> {
     dom.connStatus.hidden = true;
     dom.connStatus.textContent = '';
     dom.connStatus.className = 'conn-status';
-    if (dom.vtQuotaHint) {
-      dom.vtQuotaHint.hidden = true;
-    }
+    clearVtQuotaHintParts();
     invalidateVtStatusCache();
     return;
   }
@@ -303,9 +289,6 @@ export async function refreshVtConnectionUi(force = false): Promise<void> {
   } catch (err) {
     console.error('[SkuldSight:popup:vtConn]', err);
     applyConnStatusToDom(false);
-    if (dom.vtQuotaHint) {
-      dom.vtQuotaHint.hidden = true;
-      dom.vtQuotaHint.textContent = '';
-    }
+    clearVtQuotaHintParts();
   }
 }

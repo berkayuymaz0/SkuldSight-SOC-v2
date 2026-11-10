@@ -1,5 +1,5 @@
-// Dinamik peer kart shell — catalog sırası; HTML’e sabit <details> yok.
-// Incremental mount: Phase B / reanalyze shell’i yıkmaz; open state korunur.
+// Dinamik peer ızgara shell — catalog + gruplama; HTML’e sabit peer kartı yok.
+// Incremental mount: Phase B / reanalyze gövdeyi yıkmaz; seçim korunur.
 
 import { t } from '@/i18n';
 import { catalogEntriesForResultCards } from '@/shared/integrations/catalog';
@@ -11,23 +11,47 @@ import { hydrateUiIcons } from '@/shared/ui-icons';
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
 
+import {
+  classifyPeerForGrid,
+  groupPeersForGrid,
+  type PeerGridBucket,
+  type PeerGridEntry,
+} from './peer-grid-group';
 import { getPeerCardRenderer, type PeerCardRenderer } from './peer-registry';
-import { applySevClassList } from './render-context-shared';
+import { applySevClassList, normalizeUiThreatLevel } from './render-context-shared';
+import { syncSelectedPeerReportLink } from '../peer-footer';
 
 type MountedPeerSlot = {
   id: string;
-  details: HTMLDetailsElement;
-  pill: HTMLElement;
-  inlineSummary: HTMLElement;
+  cell: HTMLButtonElement;
   body: HTMLElement;
+  nameEl: HTMLElement;
+  summaryEl: HTMLElement;
+  dotEl: HTMLElement;
+  bucket: PeerGridBucket;
+};
+
+type ShellChrome = {
+  primaryGrid: HTMLElement;
+  cleanGroup: HTMLDetailsElement;
+  cleanSummaryLabel: HTMLElement;
+  cleanGrid: HTMLElement;
+  detail: HTMLElement;
+  detailTitle: HTMLElement;
+  detailBodies: HTMLElement;
+  detailActions: HTMLElement;
+  detailReport: HTMLElement;
 };
 
 const mounted = new Map<string, MountedPeerSlot>();
 
-/** Kullanıcı peer açtı/kapattıysa open-policy bir daha zorlamaz. */
+/** Kullanıcı peer seçtiyse open-policy bir daha zorlamaz. */
 let userOpenTouched = false;
 let lastPolicyIocKey = '';
 let lastAppliedPolicySig = '';
+let selectedPeerId: string | null = null;
+let chrome: ShellChrome | null = null;
+let lastPayload: ScanResultPayload | null = null;
 
 function scanIocKey(payload: ScanResultPayload): string {
   return `${String(payload.iocKind || '')}|${String(payload.ioc || '')}`;
@@ -40,16 +64,259 @@ function buildGenericBody(body: HTMLElement, id: string): void {
   body.replaceChildren(root);
 }
 
-function logoLabel(id: string, shortId?: string): string {
-  if (shortId) return shortId.slice(0, 4).toUpperCase();
-  return id.slice(0, 3).toUpperCase();
-}
-
 function peerDisplayTitle(renderer: PeerCardRenderer): string {
   if (renderer.displayTitle) {
     return renderer.displayTitle();
   }
   return renderer.id;
+}
+
+function peerShellId(id: string): string {
+  if (id === 'vt') return 'result-vt-details';
+  if (id === 'abuse') return 'result-abuse-card';
+  if (id === 'usom') return 'result-usom-card';
+  return `result-peer-${id}`;
+}
+
+function ensureChrome(host: HTMLElement): ShellChrome {
+  if (chrome && chrome.primaryGrid.isConnected) {
+    return chrome;
+  }
+
+  clearElement(host);
+  host.classList.add('result-peer-slots--grid');
+
+  const primaryGrid = document.createElement('div');
+  primaryGrid.className = 'result-peer-grid';
+  primaryGrid.id = 'result-peer-grid';
+  primaryGrid.setAttribute('role', 'group');
+  primaryGrid.setAttribute('aria-label', t('resultPeerSourcesAria'));
+
+  const cleanGroup = document.createElement('details');
+  cleanGroup.className = 'result-peer-clean-group';
+  cleanGroup.id = 'result-peer-clean-group';
+  cleanGroup.hidden = true;
+
+  const cleanSummary = document.createElement('summary');
+  cleanSummary.className = 'result-peer-clean-summary';
+  const cleanSummaryLabel = document.createElement('span');
+  cleanSummaryLabel.className = 'result-peer-clean-summary-label';
+  cleanSummary.appendChild(cleanSummaryLabel);
+  cleanGroup.appendChild(cleanSummary);
+
+  const cleanGrid = document.createElement('div');
+  cleanGrid.className = 'result-peer-grid result-peer-clean-grid';
+  cleanGrid.setAttribute('role', 'group');
+  cleanGrid.setAttribute('aria-label', t('resultPeerCleanGroupAria'));
+  cleanGroup.appendChild(cleanGrid);
+
+  const detail = document.createElement('div');
+  detail.className = 'result-peer-detail';
+  detail.id = 'result-peer-detail';
+  detail.hidden = true;
+  // Selection changes are announced via cell aria-pressed / aria-label — avoid noisy live region.
+
+  const detailHead = document.createElement('div');
+  detailHead.className = 'result-peer-detail-head';
+  const detailTitle = document.createElement('p');
+  detailTitle.className = 'result-peer-detail-title';
+  detailTitle.id = 'result-peer-detail-title';
+  const detailClose = document.createElement('button');
+  detailClose.type = 'button';
+  detailClose.className = 'result-peer-detail-close';
+  detailClose.setAttribute('aria-label', t('resultPeerDetailClose'));
+  detailClose.textContent = t('resultPeerDetailClose');
+  detailClose.addEventListener('click', () => {
+    userOpenTouched = true;
+    setSelectedPeer(null);
+  });
+  detailHead.appendChild(detailTitle);
+  detailHead.appendChild(detailClose);
+
+  const detailBodies = document.createElement('div');
+  detailBodies.className = 'result-peer-detail-bodies';
+  detailBodies.id = 'result-peer-detail-bodies';
+
+  const detailActions = document.createElement('div');
+  detailActions.className = 'result-peer-detail-actions';
+  detailActions.id = 'result-peer-detail-actions';
+
+  const detailReport = document.createElement('div');
+  detailReport.className = 'result-peer-detail-report';
+  detailReport.id = 'result-peer-detail-report';
+  detailReport.hidden = true;
+
+  detailActions.appendChild(detailReport);
+
+  detail.appendChild(detailHead);
+  detail.appendChild(detailBodies);
+  detail.appendChild(detailActions);
+
+  host.appendChild(primaryGrid);
+  host.appendChild(cleanGroup);
+  host.appendChild(detail);
+
+  chrome = {
+    primaryGrid,
+    cleanGroup,
+    cleanSummaryLabel,
+    cleanGrid,
+    detail,
+    detailTitle,
+    detailBodies,
+    detailActions,
+    detailReport,
+  };
+  return chrome;
+}
+
+function createShell(renderer: PeerCardRenderer): MountedPeerSlot {
+  const id = renderer.id;
+
+  const cell = document.createElement('button');
+  cell.type = 'button';
+  cell.className = `result-peer-cell result-peer-cell--${id}`;
+  cell.dataset.peerId = id;
+  cell.id = `result-peer-cell-${id}`;
+
+  const dot = document.createElement('span');
+  dot.className = 'result-peer-cell-dot';
+  dot.setAttribute('aria-hidden', 'true');
+
+  const nameEl = document.createElement('span');
+  nameEl.className = 'result-peer-cell-name';
+  nameEl.textContent = renderer.shortId;
+
+  const summaryEl = document.createElement('span');
+  summaryEl.className = 'result-peer-cell-summary';
+  summaryEl.setAttribute('aria-live', 'polite');
+
+  cell.appendChild(dot);
+  cell.appendChild(nameEl);
+  cell.appendChild(summaryEl);
+  cell.setAttribute('aria-controls', 'result-peer-detail');
+
+  cell.addEventListener('click', () => {
+    openPeerSlot(id);
+  });
+
+  const body = document.createElement('div');
+  body.className = `result-peer-detail-body result-threat-card result-threat-card--${id}`;
+  body.dataset.peerId = id;
+  body.id = peerShellId(id);
+  body.hidden = true;
+
+  const bodyInner = document.createElement('div');
+  bodyInner.className = 'result-threat-collapsible-body';
+  if (renderer.buildBody) {
+    renderer.buildBody(bodyInner);
+  } else {
+    buildGenericBody(bodyInner, id);
+  }
+  body.appendChild(bodyInner);
+
+  return {
+    id,
+    cell,
+    body,
+    nameEl,
+    summaryEl,
+    dotEl: dot,
+    bucket: 'clean',
+  };
+}
+
+function ariaStatusFor(
+  bucket: PeerGridBucket,
+  level: string,
+): string {
+  if (bucket === 'error') return t('resultProvStatusError');
+  if (bucket === 'pending') return t('resultProvStatusPending');
+  if (bucket === 'hostile') {
+    return level === 'suspicious' ? t('threatSuspicious') : t('threatMalicious');
+  }
+  if (bucket === 'clean') return t('threatClean');
+  return t('resultProvStatusOk');
+}
+
+function applyCellTone(
+  slot: MountedPeerSlot,
+  payload: ScanResultPayload,
+  bucket: PeerGridBucket,
+  renderer: PeerCardRenderer,
+): void {
+  const level = normalizeUiThreatLevel(renderer.chipLevel?.(payload));
+  applySevClassList(slot.cell, bucket === 'error' || bucket === 'pending' ? 'neutral' : level);
+  slot.cell.classList.toggle('is-error', bucket === 'error');
+  slot.cell.classList.toggle('is-pending', bucket === 'pending');
+  slot.cell.classList.toggle('is-clean-bucket', bucket === 'clean');
+  slot.cell.classList.toggle('is-hostile-bucket', bucket === 'hostile');
+
+  slot.dotEl.textContent = bucket === 'error' ? '!' : '';
+  slot.dotEl.classList.toggle('is-error-mark', bucket === 'error');
+
+  const summary =
+    bucket === 'error'
+      ? t('resultProvStatusError')
+      : bucket === 'pending'
+        ? t('resultProvStatusPending')
+        : renderer.chipSummary(payload) || '—';
+  slot.summaryEl.textContent = summary;
+  slot.nameEl.textContent = renderer.shortId;
+  slot.cell.setAttribute(
+    'aria-label',
+    t('resultProvChipAria', {
+      peer: peerDisplayTitle(renderer),
+      summary,
+      status: ariaStatusFor(bucket, level),
+    }),
+  );
+  slot.bucket = bucket;
+}
+
+function setSelectedPeer(
+  peerId: string | null,
+  opts: { expandClean?: boolean; scroll?: boolean } = {},
+): void {
+  const wasHidden = !chrome || chrome.detail.hidden;
+  selectedPeerId = peerId;
+  for (const [id, slot] of mounted) {
+    const selected = id === peerId;
+    slot.cell.classList.toggle('is-selected', selected);
+    slot.cell.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    slot.body.hidden = !selected;
+  }
+  if (chrome) {
+    const hasSelection = !!peerId && mounted.has(peerId);
+    chrome.detail.hidden = !hasSelection;
+    chrome.detail.classList.toggle('is-open', hasSelection);
+    if (hasSelection) {
+      const slot = mounted.get(peerId!);
+      const renderer = getPeerCardRenderer(peerId!);
+      chrome.detailTitle.textContent = renderer
+        ? peerDisplayTitle(renderer)
+        : peerId || '';
+      if (slot?.bucket === 'clean' || opts.expandClean) {
+        chrome.cleanGroup.open = true;
+      }
+      if (opts.scroll !== false && wasHidden) {
+        chrome.detail.scrollIntoView({ block: 'nearest' });
+      }
+      if (lastPayload) {
+        syncSelectedPeerReportLink(lastPayload, peerId!, chrome.detailReport);
+      } else {
+        clearElement(chrome.detailReport);
+        chrome.detailReport.hidden = true;
+      }
+      // Yalnız rapor linki; yoksa boş action şeridi gösterme.
+      chrome.detailActions.hidden = chrome.detailReport.hidden;
+    } else {
+      chrome.detailTitle.textContent = '';
+      clearElement(chrome.detailReport);
+      chrome.detailReport.hidden = true;
+      chrome.detailActions.hidden = true;
+    }
+  }
 }
 
 function pickDominantPeerId(payload: ScanResultPayload): string | null {
@@ -66,120 +333,6 @@ function pickDominantPeerId(payload: ScanResultPayload): string | null {
   return bestId;
 }
 
-function closeOtherPeers(exceptId: string): void {
-  for (const [id, slot] of mounted) {
-    if (id !== exceptId) {
-      slot.details.open = false;
-    }
-  }
-}
-
-function wireAccordion(slot: MountedPeerSlot): void {
-  slot.details.addEventListener('toggle', () => {
-    if (!slot.details.open) {
-      return;
-    }
-    userOpenTouched = true;
-    closeOtherPeers(slot.id);
-  });
-}
-
-function createShell(renderer: PeerCardRenderer): MountedPeerSlot {
-  const id = renderer.id;
-  const details = document.createElement('details');
-  details.className = `result-threat-card result-threat-card--${id} result-threat-collapsible`;
-  details.dataset.peerId = id;
-  details.id =
-    id === 'vt'
-      ? 'result-vt-details'
-      : id === 'abuse'
-        ? 'result-abuse-card'
-        : id === 'usom'
-          ? 'result-usom-card'
-          : `result-peer-${id}`;
-
-  const summary = document.createElement('summary');
-  summary.className = 'result-threat-collapsible-summary';
-  summary.id = `result-${id}-heading`;
-
-  const main = document.createElement('span');
-  main.className = 'result-threat-summary-main';
-  const brand = document.createElement('span');
-  brand.className = 'result-provider-brand';
-  const logo = document.createElement('span');
-  logo.className = `result-provider-logo result-provider-logo--${id}`;
-  logo.setAttribute('aria-hidden', 'true');
-  logo.textContent = logoLabel(id, renderer.shortId);
-  const titleEl = document.createElement('span');
-  titleEl.className = 'result-provider-title';
-  titleEl.textContent = peerDisplayTitle(renderer);
-  brand.appendChild(logo);
-  brand.appendChild(titleEl);
-  const pill = document.createElement('span');
-  pill.className = 'result-provider-pill';
-  pill.id =
-    id === 'vt'
-      ? 'result-vt-pill'
-      : id === 'abuse'
-        ? 'result-abuse-pill'
-        : id === 'usom'
-          ? 'result-usom-pill'
-          : `result-${id}-pill`;
-  pill.hidden = true;
-  main.appendChild(brand);
-  main.appendChild(pill);
-
-  const actions = document.createElement('span');
-  actions.className = 'result-threat-summary-actions';
-  const inline = document.createElement('span');
-  inline.className = 'result-threat-inline-summary';
-  inline.id =
-    id === 'vt'
-      ? 'result-vt-inline-summary'
-      : id === 'abuse'
-        ? 'result-abuse-inline-summary'
-        : id === 'usom'
-          ? 'result-usom-inline-summary'
-          : `result-${id}-inline-summary`;
-  inline.setAttribute('aria-live', 'polite');
-  actions.appendChild(inline);
-
-  if (id === 'vt') {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'btn-vt-reanalyze';
-    btn.className = 'btn-icon btn-vt-reanalyze';
-    btn.hidden = true;
-    btn.title = t('vtReanalyzeTitle');
-    btn.setAttribute('aria-label', t('vtReanalyzeTitle'));
-    const icon = document.createElement('span');
-    icon.setAttribute('data-ui-icon', 'refresh');
-    icon.setAttribute('data-ui-icon-size', '14');
-    icon.setAttribute('data-ui-icon-stroke', '2');
-    icon.setAttribute('aria-hidden', 'true');
-    btn.appendChild(icon);
-    actions.appendChild(btn);
-  }
-
-  summary.appendChild(main);
-  summary.appendChild(actions);
-
-  const body = document.createElement('div');
-  body.className = 'result-threat-collapsible-body';
-  if (renderer.buildBody) {
-    renderer.buildBody(body);
-  } else {
-    buildGenericBody(body, id);
-  }
-
-  details.appendChild(summary);
-  details.appendChild(body);
-
-  const slot: MountedPeerSlot = { id, details, pill, inlineSummary: inline, body };
-  wireAccordion(slot);
-  return slot;
-}
-
 /** Peer DOM ref'lerini mount edilen shell'lerden yeniler. */
 export function bindPeerDomRefs(): void {
   const host = dom.resultPeerSlots;
@@ -187,9 +340,9 @@ export function bindPeerDomRefs(): void {
     return;
   }
   dom.resultThreatDashboard = host;
-  dom.resultVtDetails = host.querySelector('#result-vt-details') as HTMLDetailsElement | null;
-  dom.resultVtPill = host.querySelector('#result-vt-pill');
-  dom.resultVtInlineSummary = host.querySelector('#result-vt-inline-summary');
+  dom.resultVtDetails = host.querySelector('#result-vt-details') as HTMLElement | null;
+  dom.resultVtPill = null;
+  dom.resultVtInlineSummary = null;
   dom.btnVtReanalyze = host.querySelector('#btn-vt-reanalyze') as HTMLButtonElement | null;
   dom.vtReanalyzeStatus = host.querySelector('#result-vt-reanalyze-status');
   dom.resultVtFreshness = host.querySelector('#result-vt-freshness');
@@ -199,14 +352,14 @@ export function bindPeerDomRefs(): void {
   dom.resultChartLegend = host.querySelector('#result-chart-legend');
   dom.resultVtEmpty = host.querySelector('#result-vt-empty');
 
-  dom.resultAbuseCard = host.querySelector('#result-abuse-card') as HTMLDetailsElement | null;
-  dom.resultAbusePill = host.querySelector('#result-abuse-pill');
-  dom.resultAbuseInlineSummary = host.querySelector('#result-abuse-inline-summary');
+  dom.resultAbuseCard = host.querySelector('#result-abuse-card') as HTMLElement | null;
+  dom.resultAbusePill = null;
+  dom.resultAbuseInlineSummary = null;
   dom.resultAbuseBlock = host.querySelector('#result-abuse-block');
 
-  dom.resultUsomCard = host.querySelector('#result-usom-card') as HTMLDetailsElement | null;
-  dom.resultUsomPill = host.querySelector('#result-usom-pill');
-  dom.resultUsomInlineSummary = host.querySelector('#result-usom-inline-summary');
+  dom.resultUsomCard = host.querySelector('#result-usom-card') as HTMLElement | null;
+  dom.resultUsomPill = null;
+  dom.resultUsomInlineSummary = null;
   dom.resultUsomBlock = host.querySelector('#result-usom-block');
 }
 
@@ -247,9 +400,32 @@ function resolveWantedRenderers(payload: ScanResultPayload): PeerCardRenderer[] 
   return wanted;
 }
 
+function buildGridEntries(
+  wanted: PeerCardRenderer[],
+  payload: ScanResultPayload,
+): PeerGridEntry[] {
+  return wanted.map((renderer) => {
+    const status = peerSlotStatus(payload, renderer.id);
+    const pending = isPeerPending(payload, renderer.id) && status !== 'disabled';
+    const bucket = classifyPeerForGrid({
+      applies: true,
+      status,
+      pending,
+      isHostile: renderer.isHostile?.(payload) === true,
+    });
+    return {
+      id: renderer.id,
+      bucket,
+      order: renderer.order,
+      chipLevel: renderer.chipLevel?.(payload),
+    };
+  });
+}
+
 /**
- * En fazla bir peer otomatik açık (registry dominanceScore).
- * Kullanıcı açtıysa zorlamaz; yeni IoC veya yeni peer setinde yeniden uygular.
+ * En fazla bir peer otomatik seçilir (registry dominanceScore).
+ * Kullanıcı seçtiyse zorlamaz; yeni IoC veya yeni peer setinde yeniden uygular.
+ * All-clean: VT (yoksa ilk peer) açılır — rapor / reanalyze detayda kalsın diye.
  */
 export function applyDominantPeerOpenPolicy(payload: ScanResultPayload): void {
   const key = scanIocKey(payload);
@@ -261,27 +437,46 @@ export function applyDominantPeerOpenPolicy(payload: ScanResultPayload): void {
   if (userOpenTouched) {
     return;
   }
-  const winner = pickDominantPeerId(payload);
-  const sig = `${key}|${winner || ''}|${[...mounted.keys()].sort().join(',')}`;
+
+  const wanted = resolveWantedRenderers(payload);
+  const groups = groupPeersForGrid(buildGridEntries(wanted, payload));
+  let winner: string | null;
+  if (groups.allClean) {
+    winner = mounted.has('vt') ? 'vt' : ([...mounted.keys()][0] ?? null);
+  } else {
+    winner = pickDominantPeerId(payload);
+  }
+  const sig = `${key}|${winner || ''}|${[...mounted.keys()].sort().join(',')}|allClean:${groups.allClean}`;
   if (sig === lastAppliedPolicySig) {
     return;
   }
   lastAppliedPolicySig = sig;
-  for (const [id, slot] of mounted) {
-    slot.details.open = id === winner;
-  }
+  setSelectedPeer(winner, {
+    expandClean: !!winner && groups.cleanGroupIds.includes(winner),
+    scroll: false,
+  });
 }
 
 export function openPeerSlot(peerId: string): void {
   userOpenTouched = true;
-  for (const [id, slot] of mounted) {
-    slot.details.open = id === peerId;
+  if (selectedPeerId === peerId) {
+    setSelectedPeer(null);
+    return;
   }
-  mounted.get(peerId)?.details.scrollIntoView({ block: 'nearest' });
+  setSelectedPeer(peerId);
 }
 
 export function getMountedPeerIds(): string[] {
   return [...mounted.keys()];
+}
+
+export function getSelectedPeerId(): string | null {
+  return selectedPeerId;
+}
+
+export function getPeerGridGroupsForPayload(payload: ScanResultPayload) {
+  const wanted = resolveWantedRenderers(payload);
+  return groupPeersForGrid(buildGridEntries(wanted, payload));
 }
 
 /** Catalog + registry'ye göre peer shell'leri incremental mount eder. */
@@ -291,44 +486,85 @@ export function mountPeerSlots(payload: ScanResultPayload): void {
     return;
   }
 
+  lastPayload = payload;
   const key = scanIocKey(payload);
   if (key !== lastPolicyIocKey) {
     lastPolicyIocKey = key;
     userOpenTouched = false;
     lastAppliedPolicySig = '';
+    selectedPeerId = null;
   }
 
+  const shell = ensureChrome(host);
   const wanted = resolveWantedRenderers(payload);
   const wantedIds = new Set(wanted.map((r) => r.id));
+  const groups = groupPeersForGrid(buildGridEntries(wanted, payload));
   let structureChanged = false;
 
   for (const [id, slot] of [...mounted.entries()]) {
     if (!wantedIds.has(id)) {
-      slot.details.remove();
+      slot.cell.remove();
+      slot.body.remove();
       mounted.delete(id);
       structureChanged = true;
+      if (selectedPeerId === id) {
+        selectedPeerId = null;
+      }
     }
   }
 
-  wanted.forEach((renderer, index) => {
+  for (const renderer of wanted) {
     let slot = mounted.get(renderer.id);
     if (!slot) {
       slot = createShell(renderer);
       mounted.set(renderer.id, slot);
-      structureChanged = true;
-    } else {
-      const titleEl = slot.details.querySelector('.result-provider-title');
-      if (titleEl) {
-        titleEl.textContent = peerDisplayTitle(renderer);
-      }
-    }
-    applySevClassList(slot.details, renderer.chipLevel?.(payload) ?? 'neutral');
-    const before = host.children[index] ?? null;
-    if (slot.details !== before) {
-      host.insertBefore(slot.details, before);
+      shell.detailBodies.appendChild(slot.body);
       structureChanged = true;
     }
-  });
+  }
+
+  const placeCell = (id: string, parent: HTMLElement, index: number) => {
+    const slot = mounted.get(id);
+    if (!slot) return;
+    const before = parent.children[index] ?? null;
+    if (slot.cell !== before) {
+      parent.insertBefore(slot.cell, before);
+      structureChanged = true;
+    }
+  };
+
+  groups.flatGrid.forEach((id, index) => placeCell(id, shell.primaryGrid, index));
+  groups.cleanGroupIds.forEach((id, index) => placeCell(id, shell.cleanGrid, index));
+
+  for (const [id, slot] of mounted) {
+    if (!groups.visible.includes(id)) {
+      slot.cell.remove();
+    }
+  }
+
+  for (const renderer of wanted) {
+    const slot = mounted.get(renderer.id);
+    if (!slot) continue;
+    const entry = buildGridEntries([renderer], payload)[0];
+    if (!entry) continue;
+    applyCellTone(slot, payload, entry.bucket, renderer);
+  }
+
+  shell.primaryGrid.hidden = groups.flatGrid.length === 0;
+  if (groups.cleanGroupIds.length > 0) {
+    shell.cleanGroup.hidden = false;
+    shell.cleanSummaryLabel.textContent = t('resultPeerCleanGroup', {
+      n: groups.cleanGroupIds.length,
+    });
+  } else {
+    shell.cleanGroup.hidden = true;
+    shell.cleanGroup.open = false;
+  }
+
+  if (selectedPeerId && !mounted.has(selectedPeerId)) {
+    selectedPeerId = null;
+  }
+  setSelectedPeer(selectedPeerId, { scroll: false });
 
   host.hidden = wanted.length === 0;
   if (structureChanged) {
@@ -342,8 +578,12 @@ export function clearMountedPeers(): void {
   userOpenTouched = false;
   lastPolicyIocKey = '';
   lastAppliedPolicySig = '';
+  selectedPeerId = null;
+  chrome = null;
+  lastPayload = null;
   if (dom.resultPeerSlots) {
     clearElement(dom.resultPeerSlots);
     dom.resultPeerSlots.hidden = true;
+    dom.resultPeerSlots.classList.remove('result-peer-slots--grid');
   }
 }

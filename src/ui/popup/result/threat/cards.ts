@@ -51,6 +51,23 @@ function buildVtBody(body: HTMLElement): void {
   const head = el('div', { class: 'result-chart-head' });
   head.appendChild(el('p', { class: 'result-chart-caption' }, t('resultVtEnginesCaption')));
 
+  const reanalyzeBtn = el('button', {
+    type: 'button',
+    id: 'btn-vt-reanalyze',
+    class: 'btn-icon btn-vt-reanalyze',
+    title: t('vtReanalyzeTitle'),
+    'aria-label': t('vtReanalyzeTitle'),
+    hidden: 'true',
+  });
+  const icon = el('span', {
+    'data-ui-icon': 'refresh',
+    'data-ui-icon-size': '14',
+    'data-ui-icon-stroke': '2',
+    'aria-hidden': 'true',
+  });
+  reanalyzeBtn.appendChild(icon);
+  head.appendChild(reanalyzeBtn);
+
   const reanalyze = el('p', {
     id: 'result-vt-reanalyze-status',
     class: 'result-vt-reanalyze-status',
@@ -190,7 +207,7 @@ function usomChipSummary(payload: ScanResultPayload): string {
   }
   const signals = peerSignals(payload, 'usom');
   if (typeof signals?.listed === 'boolean' && status !== 'error') {
-    return signals.listed === true ? t('usomListedShort') : t('usomNotListedShort');
+    return signals.listed === true ? t('usomListedCell') : t('usomNotListedCell');
   }
   const usom = resolveUsomDetail(payload) as
     | { ok?: boolean; listed?: boolean; errorKey?: string; errorVars?: Record<string, string | number> }
@@ -206,7 +223,7 @@ function usomChipSummary(payload: ScanResultPayload): string {
     }
     return t('resultProvStatusError');
   }
-  return usom.listed === true ? t('usomListedShort') : t('usomNotListedShort');
+  return usom.listed === true ? t('usomListedCell') : t('usomNotListedCell');
 }
 
 const DOMINANCE_VT = 100;
@@ -290,7 +307,7 @@ export function ensurePeerCardRenderersRegistered(): void {
     {
       id: 'abuse',
       order: 20,
-      shortId: 'ABU',
+      shortId: 'Abuse',
       applies: shouldShowAbuseCard,
       chipSummary: abuseChipSummary,
       chipLevel: (p) => {

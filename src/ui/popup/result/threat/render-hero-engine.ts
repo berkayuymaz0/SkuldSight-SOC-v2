@@ -88,29 +88,36 @@ export function renderHeroFromPayload(payload: ScanResultPayload): void {
     clearElement(dom.resultHeroTags);
     if (tagChips.length) {
       dom.resultHeroTags.hidden = false;
-      appendFragment(
-        dom.resultHeroTags,
-        tagChips.map((c) => {
-          const el = document.createElement('span');
-          const tone = c?.tone ? String(c.tone) : 'neutral';
-          el.className = `result-hero-chip is-tag is-tag-${tone}`;
-          el.textContent = c?.value ? String(c.value) : '';
-          return el;
-        }),
-      );
+      const shown = tagChips.slice(0, 3);
+      const overflow = tagChips.length - shown.length;
+      const nodes = shown.map((c) => {
+        const el = document.createElement('span');
+        const tone = c?.tone ? String(c.tone) : 'neutral';
+        el.className = `result-hero-chip is-tag is-tag-${tone}`;
+        el.textContent = c?.value ? String(c.value) : '';
+        return el;
+      });
+      if (overflow > 0) {
+        const more = document.createElement('span');
+        more.className = 'result-hero-chip is-tag is-tag-neutral';
+        more.textContent = `+${overflow}`;
+        nodes.push(more);
+      }
+      appendFragment(dom.resultHeroTags, nodes);
     } else {
       dom.resultHeroTags.hidden = true;
     }
   }
   if (dom.resultHeroChips) {
     clearElement(dom.resultHeroChips);
-    const visible = chips.filter(
-      (c) =>
-        c &&
-        c.type !== 'reputation' &&
-        c.type !== 'tag' &&
-        (c.value || c.type === 'signature' || c.type === 'severity'),
-    );
+    const visible = chips
+      .filter(
+        (c) =>
+          c &&
+          (c.type === 'signature' || c.type === 'severity') &&
+          (c.value || c.type === 'signature' || c.type === 'severity'),
+      )
+      .slice(0, 2);
     if (visible.length) {
       dom.resultHeroChips.hidden = false;
       appendFragment(

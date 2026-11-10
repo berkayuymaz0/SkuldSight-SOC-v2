@@ -42,6 +42,7 @@
           </h1>
           <div class="brand-meta">
             <p id="conn-status" class="conn-status" hidden aria-live="polite"></p>
+            <span id="queue-badge" class="queue-badge" role="status" aria-live="polite" hidden></span>
             <span class="brand-version" data-extension-version hidden></span>
           </div>
         </div>
@@ -104,16 +105,26 @@
         <div class="scan-input-surface-head">
           <span class="scan-input-surface-icon" data-ui-icon="shield-check" data-ui-icon-size="18" data-ui-icon-stroke="1.85" aria-hidden="true"></span>
           <div class="scan-input-surface-copy">
-            <h2 class="scan-input-surface-label" id="scan-expanded-label" data-i18n="scanExpandedLabel">Scan</h2>
+            <h2 class="scan-input-surface-label" id="scan-expanded-label" data-i18n="scanExpandedLabel">New scan</h2>
             <span id="scan-expanded-hint" class="scan-input-surface-hint" data-i18n="scanExpandedHint">IP, hash, domain, or URL — one per line</span>
           </div>
+          <button
+            type="button"
+            id="btn-scan-input-collapse"
+            class="scan-input-collapse"
+            data-i18n-aria-label="scanCollapseInput"
+            data-i18n-title="scanCollapseInput"
+            aria-label="Collapse scan input"
+          >
+            <span class="scan-input-collapse-chevron" data-ui-icon="chevron-up" aria-hidden="true"></span>
+          </button>
         </div>
         <label class="sr-only" for="ioc-input" data-i18n="iocLabel">IoCs (one per line)</label>
         <textarea
           id="ioc-input"
           class="ioc-textarea"
           aria-busy="false"
-          aria-describedby="scan-expanded-hint scan-quota-hint scan-line-count"
+          aria-describedby="scan-expanded-hint"
           rows="4"
           data-i18n-placeholder="iocPlaceholder"
           placeholder="8.8.8.8  ·  example.com  ·  https://…"
@@ -149,8 +160,8 @@
               aria-pressed="false"
             >Analyst</button>
           </div>
+          <p id="scan-preset-tip" class="scan-preset-tip" hidden></p>
           <p id="scan-quota-hint" class="scan-quota-hint" hidden aria-live="polite"></p>
-          <p id="vt-quota-hint" class="scan-quota-hint vt-quota-hint" hidden aria-live="polite"></p>
         </div>
         <input
           type="file"
@@ -162,19 +173,19 @@
         />
 
         <div class="scan-actions">
-          <button type="button" id="btn-scan" class="btn btn-primary btn-scan-main" data-i18n="scan">Scan</button>
+          <button type="button" id="btn-scan" class="btn btn-primary btn-scan-main scan-primary-action" data-i18n="scan">Scan</button>
           <button
             type="button"
             id="btn-single-stop"
-            class="btn btn-danger btn-small single-stop-btn is-slot-reserved"
+            class="btn btn-danger btn-scan-main scan-primary-action single-stop-btn"
             data-i18n="singleStopScan"
+            hidden
             aria-hidden="true"
             disabled
           >
             Stop scan
           </button>
           <button type="button" id="btn-file-action" class="btn btn-secondary btn-small btn-file-action is-icon-only" data-mode="load" data-i18n-aria-label="loadFromFile" aria-label="Load from file"></button>
-          <span id="queue-badge" class="queue-badge" role="status" aria-live="polite" hidden></span>
         </div>
         <p id="error-msg" class="error" role="alert" hidden></p>
         <p id="no-key-hint" class="hint" hidden>
@@ -182,7 +193,6 @@
           <button type="button" id="btn-options-inline" class="linkish" data-i18n="openSettingsLink">Open settings</button>
         </p>
         <p id="file-import-status" class="file-import-status" hidden aria-live="polite"></p>
-        <p class="kbd-hint" data-i18n="kbdScan">Ctrl+Enter to scan</p>
         </div>
       </div>
     </section>
@@ -254,7 +264,6 @@
                 <span class="result-reputation" id="result-reputation" hidden></span>
                 <span id="result-freshness-l0" class="result-freshness-l0" hidden></span>
               </div>
-              <p id="result-trust-hint" class="result-trust-hint" hidden></p>
               <p id="result-hero-subline" class="result-hero-subline" hidden></p>
               <div class="result-hero-badges">
                 <div id="result-hero-tags" class="result-hero-tags" hidden></div>
@@ -264,7 +273,6 @@
                 id="result-provenance-rail"
                 class="result-provenance-rail"
                 hidden
-                role="list"
                 data-i18n-aria-label="resultProvenanceAria"
               ></div>
             </div>
@@ -275,7 +283,7 @@
           <div id="result-pivot" class="result-pivot-l1">
             <details id="result-rel-details" class="result-collapsible" hidden>
               <summary class="result-collapsible-summary">
-                <span data-i18n="relationshipPreviewHeading">Relationship preview</span>
+                <span data-i18n="relationshipPreviewHeading">VT relationships</span>
               </summary>
               <div id="result-rel-block" class="result-extra-block">
                 <p id="result-rel-caption" class="result-extra-summary"></p>
@@ -287,16 +295,16 @@
           <div id="result-deep" class="result-deep-l2">
             <details id="result-engine-details" class="result-collapsible" hidden>
               <summary class="result-collapsible-summary">
-                <span data-i18n="threatContextHeading">Threat context</span>
+                <span data-i18n="threatContextHeading">VT threat context</span>
               </summary>
               <div id="result-engine-block" class="result-extra-block">
                 <div id="result-engine-summary" class="result-engine-summary result-extra-summary"></div>
                 <ul id="result-engine-list" class="result-extra-list"></ul>
               </div>
             </details>
-            <details id="result-details-collapsible" class="result-collapsible" open hidden>
+            <details id="result-details-collapsible" class="result-collapsible" hidden>
               <summary class="result-collapsible-summary">
-                <span data-i18n="resultDetailsHeading">Details</span>
+                <span data-i18n="resultDetailsHeading">VT details</span>
               </summary>
               <div id="result-details-block" class="result-details-block">
                 <div id="result-details" class="result-details"></div>
@@ -322,24 +330,14 @@
             </details>
           </div>
         </div>
-        <div class="result-card-footer" id="result-action-bar">
-          <div class="result-actions" id="result-foot-links">
-            <a
-              id="result-link"
-              class="result-foot-link result-foot-link--primary"
-              href="#"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-i18n="openReportShort"
-              hidden
-              >VT report</a
-            >
+        <footer class="result-card-footer">
+          <div id="result-action-bar" class="result-actions">
             <button type="button" id="btn-copy-summary" class="result-foot-link result-foot-link--copy">
               <span class="result-foot-link-icon" data-ui-icon="copy" data-ui-icon-size="14" aria-hidden="true"></span>
               <span data-i18n="copySummary">Copy summary</span>
             </button>
           </div>
-        </div>
+        </footer>
       </article>
     </section>
 
@@ -351,16 +349,53 @@
         <button type="button" id="btn-clear-recent" class="btn btn-ghost btn-tiny" data-i18n-title="clearRecentTitle" data-i18n="clearRecent">Clear</button>
       </div>
       <div class="recent-tabs soc-segments" role="tablist" data-i18n-aria-label="recentViewsAria">
-        <button type="button" id="recent-tab-general" class="recent-tab soc-seg is-active" data-tab="general" data-i18n="recentTabGeneral">General</button>
-        <button type="button" id="recent-tab-batch" class="recent-tab soc-seg" data-tab="batch" data-i18n="recentTabFileScans">File scans</button>
+        <button
+          type="button"
+          id="recent-tab-general"
+          class="recent-tab soc-seg is-active"
+          role="tab"
+          data-tab="general"
+          aria-selected="true"
+          aria-controls="recent-panel-general"
+          tabindex="0"
+          data-i18n="recentTabGeneral"
+        >General</button>
+        <button
+          type="button"
+          id="recent-tab-batch"
+          class="recent-tab soc-seg"
+          role="tab"
+          data-tab="batch"
+          aria-selected="false"
+          aria-controls="recent-panel-batch"
+          tabindex="-1"
+          data-i18n="recentTabFileScans"
+        >File scans</button>
       </div>
-      <div id="recent-panel-general" class="recent-block">
+      <div
+        id="recent-panel-general"
+        class="recent-block"
+        role="tabpanel"
+        aria-labelledby="recent-tab-general"
+      >
         <ul id="recent-list" class="recent-list scroll-area"></ul>
         <p id="recent-empty" class="recent-empty" data-i18n="recentEmpty">No lookups yet.</p>
+        <button type="button" id="recent-empty-hint" class="recent-empty-hint" hidden data-i18n="recentEmptyHint">
+          Paste an IoC above to scan
+        </button>
       </div>
-      <div id="recent-panel-batch" class="recent-block recent-block-batch" hidden>
+      <div
+        id="recent-panel-batch"
+        class="recent-block recent-block-batch"
+        role="tabpanel"
+        aria-labelledby="recent-tab-batch"
+        hidden
+      >
         <ul id="batch-history-list" class="recent-list scroll-area"></ul>
         <p id="batch-history-empty" class="recent-empty" data-i18n="emptyFileScans">No file scans yet.</p>
+        <button type="button" id="batch-empty-hint" class="recent-empty-hint" hidden data-i18n="batchEmptyHint">
+          Import a file to scan
+        </button>
       </div>
     </section>
 

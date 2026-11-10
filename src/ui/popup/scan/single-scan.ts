@@ -19,11 +19,7 @@ function isBatchScanStopVisible(): boolean {
 }
 
 function isSingleScanStopVisible(): boolean {
-  return Boolean(
-    dom.btnSingleStop &&
-      !dom.btnSingleStop.disabled &&
-      !dom.btnSingleStop.classList.contains('is-slot-reserved'),
-  );
+  return Boolean(dom.btnSingleStop && !dom.btnSingleStop.hidden && !dom.btnSingleStop.disabled);
 }
 
 /** Cancel in-flight scan the same way Escape / expand does (Stop-aware). */

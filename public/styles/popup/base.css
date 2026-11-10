@@ -91,6 +91,7 @@ html[data-surface="sidepanel"] #panel-scan > .recent-section {
 }
 
 /* Sonuç / batch görünürken üst bloklar taşar; panel kaydırılabilir, Recent doğal yükseklikte kalır. */
+html[data-surface="sidepanel"] #panel-scan.is-result-open > .recent-section,
 html[data-surface="sidepanel"] #panel-scan:has(
     #result-wrap:not([hidden]),
     #error-msg:not([hidden])
@@ -100,6 +101,7 @@ html[data-surface="sidepanel"] #panel-scan:has(
   overflow: visible;
 }
 
+html[data-surface="sidepanel"] #panel-scan.is-result-open .recent-block:not([hidden]),
 html[data-surface="sidepanel"] #panel-scan:has(
     #result-wrap:not([hidden]),
     #error-msg:not([hidden])
@@ -108,6 +110,7 @@ html[data-surface="sidepanel"] #panel-scan:has(
   flex: 0 0 auto;
 }
 
+html[data-surface="sidepanel"] #panel-scan.is-result-open .recent-list,
 html[data-surface="sidepanel"] #panel-scan:has(
     #result-wrap:not([hidden]),
     #error-msg:not([hidden])

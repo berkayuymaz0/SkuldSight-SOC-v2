@@ -12,23 +12,7 @@ import { clearElement } from '@/ui/popup/helpers';
 import { shouldShowPeerCard } from '@/shared/scan/presentation';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { peerHasRenderableData, resolveAbuseDetail } from '@/shared/scan/peer-slot-read';
-import { normalizeUiThreatLevel } from './render-context-shared';
 import { peerErrorMessage } from './peer-error-message';
-
-export function setProviderPill(el: HTMLElement | null, text: string, levelClass: string): void {
-  if (!el) {
-    return;
-  }
-  if (!text) {
-    el.hidden = true;
-    el.textContent = '';
-    return;
-  }
-  el.hidden = false;
-  el.textContent = text;
-  const sev = normalizeUiThreatLevel(levelClass);
-  el.className = `result-provider-pill is-${sev}`;
-}
 
 export function isIpScanPayload(payload: ScanResultPayload | null): boolean {
   return !!(payload && payload.iocKind === 'ip');
@@ -64,16 +48,16 @@ export function syncAbuseCardVisibility(payload: ScanResultPayload | null): void
     }
   }
   if (dom.resultAbuseCard) {
-    dom.resultAbuseCard.hidden = !show;
-    if (show) {
-      dom.resultAbuseCard.removeAttribute('aria-hidden');
-    } else {
+    // Selection owns visible state when mounted; only force-hide when not shown.
+    if (!show) {
+      dom.resultAbuseCard.hidden = true;
       dom.resultAbuseCard.setAttribute('aria-hidden', 'true');
+    } else {
+      dom.resultAbuseCard.removeAttribute('aria-hidden');
     }
   }
   if (!show) {
     clearElement(dom.resultAbuseBlock);
-    setProviderPill(dom.resultAbusePill, '', '');
   }
 }
 

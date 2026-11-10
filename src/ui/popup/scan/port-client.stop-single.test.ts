@@ -86,7 +86,7 @@ describe('stopSingleScan', () => {
     dom.btnScan.setAttribute('aria-busy', 'true');
   });
 
-  it('no-ops when Stop is reserved/idle', () => {
+  it('no-ops when Stop is idle/hidden', () => {
     setSingleStopRunning(false);
     const disconnect = vi.fn();
     popupState.singleScanPort = { disconnect } as unknown as chrome.runtime.Port;
@@ -95,7 +95,7 @@ describe('stopSingleScan', () => {
     expect(popupState.scanSessionId).toBe(10);
   });
 
-  it('bumps session, disconnects port, reserves Stop, clears loading, toasts', () => {
+  it('bumps session, disconnects port, hides Stop, clears loading, toasts', () => {
     const disconnect = vi.fn();
     popupState.singleScanPort = { disconnect } as unknown as chrome.runtime.Port;
     popupState.singleScanTimer = window.setTimeout(() => undefined, 60_000);
@@ -105,7 +105,7 @@ describe('stopSingleScan', () => {
     expect(popupState.scanSessionId).toBe(11);
     expect(popupState.singleScanPort).toBeNull();
     expect(disconnect).toHaveBeenCalledTimes(1);
-    expect(dom.btnSingleStop?.classList.contains('is-slot-reserved')).toBe(true);
+    expect(dom.btnSingleStop?.hidden).toBe(true);
     expect(setLoading).toHaveBeenCalledWith(false);
     expect(popupState.singleScanTimer).toBeNull();
     expect(popupState.singleUserCancelled).toBe(false);

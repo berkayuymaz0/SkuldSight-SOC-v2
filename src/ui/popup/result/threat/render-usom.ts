@@ -10,7 +10,6 @@ import { shouldShowPeerCard } from '@/shared/scan/presentation';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { peerHasRenderableData, resolveUsomDetail } from '@/shared/scan/peer-slot-read';
 
-import { setProviderPill } from './render-abuse';
 import { peerErrorMessage } from './peer-error-message';
 
 const USOM_APPLICABLE_KINDS = new Set(['ip', 'domain', 'url']);
@@ -49,16 +48,16 @@ export function usomErrorMessage(usom: Record<string, unknown> | undefined): str
 export function syncUsomCardVisibility(payload: ScanResultPayload | null): void {
   const show = shouldShowUsomCard(payload);
   if (dom.resultUsomCard) {
-    dom.resultUsomCard.hidden = !show;
-    if (show) {
-      dom.resultUsomCard.removeAttribute('aria-hidden');
-    } else {
+    // Selection owns visible state when mounted; only force-hide when not shown.
+    if (!show) {
+      dom.resultUsomCard.hidden = true;
       dom.resultUsomCard.setAttribute('aria-hidden', 'true');
+    } else {
+      dom.resultUsomCard.removeAttribute('aria-hidden');
     }
   }
   if (!show) {
     clearElement(dom.resultUsomBlock);
-    setProviderPill(dom.resultUsomPill, '', '');
     if (dom.resultUsomInlineSummary) {
       dom.resultUsomInlineSummary.textContent = '';
       setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, '');
@@ -127,9 +126,6 @@ export function renderUsomBlock(payload: ScanResultPayload): void {
     syncUsomCardVisibility(payload);
     return;
   }
-
-  // Kapalı özet inline’da; pill tekrarı yok.
-  setProviderPill(dom.resultUsomPill, '', '');
 
   if (isPeerPending(payload, 'usom')) {
     const loading = document.createElement('div');

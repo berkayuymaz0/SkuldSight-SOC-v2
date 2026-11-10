@@ -12,9 +12,12 @@ import {
   clearElement,
   collapseScanInput,
   hideError,
+  markScanHadResult,
   sendToBackground,
+  syncScanResultOpenClass,
 } from '@/ui/popup/helpers';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
+import { mergePreservedPeersAfterVtReanalyze } from '@/shared/scan/merge-reanalyze-peers';
 import { resolveVtDetails, resolveVtUiField } from '@/shared/scan/peer-slot-read';
 import { syncResultFooterLinks } from './peer-footer';
 import {
@@ -174,7 +177,12 @@ export async function handleVtReanalyzeClick(): Promise<void> {
       return;
     }
     if (res?.ok && res.scan?.ok) {
-      renderResult(res.scan);
+      // Reanalyze sync-only — USOM/Abuse gibi önceki async peer’leri koru.
+      const merged = mergePreservedPeersAfterVtReanalyze(
+        popupState.lastResultPayload as Record<string, unknown> | null,
+        res.scan as Record<string, unknown>,
+      ) as ScanResultPayload;
+      renderResult(merged);
       showVtReanalyzeStatus(t('vtReanalyzeComplete'), 'success');
       return;
     }
@@ -224,9 +232,11 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
   if (dom.resultCard) {
     dom.resultCard.hidden = false;
   }
+  syncScanResultOpenClass();
   if (payload.ioc && dom.input) {
     dom.input.value = payload.ioc;
   }
+  markScanHadResult();
   collapseScanInput();
   dom.resultCard?.setAttribute('data-level', normalizeUiThreatLevel(payload.threatLevel));
   if (dom.resultKind) {

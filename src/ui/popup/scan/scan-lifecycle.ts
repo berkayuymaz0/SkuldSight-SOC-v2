@@ -60,15 +60,27 @@ function syncBatchStopButtonHidden(): void {
   dom.btnBatchStop.disabled = true;
 }
 
-/** Tekil Stop: layout yerini korur (visibility); running=false iken slot rezervli. */
+/** Tekil Stop: idle’da gizli; çalışırken Scan yerine primary Stop. */
 export function setSingleStopRunning(running: boolean): void {
   if (!dom.btnSingleStop) {
     return;
   }
-  dom.btnSingleStop.hidden = false;
-  dom.btnSingleStop.classList.toggle('is-slot-reserved', !running);
+  const scanHadFocus = !!dom.btnScan && document.activeElement === dom.btnScan;
+  const stopHadFocus = document.activeElement === dom.btnSingleStop;
+  dom.btnSingleStop.hidden = !running;
   dom.btnSingleStop.disabled = !running;
+  dom.btnSingleStop.classList.remove('is-slot-reserved');
   dom.btnSingleStop.setAttribute('aria-hidden', running ? 'false' : 'true');
+  if (dom.btnScan) {
+    // Running: Stop owns the primary slot; idle: Scan returns (key-gate/loading separate).
+    dom.btnScan.hidden = running;
+  }
+  // Scan gizlenince focus kaybolmasın.
+  if (running && scanHadFocus) {
+    dom.btnSingleStop.focus();
+  } else if (!running && stopHadFocus) {
+    dom.btnScan?.focus();
+  }
 }
 
 function syncSingleStopButtonHidden(): void {

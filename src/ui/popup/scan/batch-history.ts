@@ -35,6 +35,11 @@ import { resolveAbuseDetail } from '@/shared/scan/peer-slot-read';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
 import type { ScanPresentationView } from '@/shared/scan/presentation';
 
+import { recentPeerPresence, recentSeverityLevel } from './recent-row';
+import { formatRecentDate, formatRecentRelative } from './recent-time';
+
+export { formatRecentDate, formatRecentRelative } from './recent-time';
+
 export async function saveBatchSummary(rows: BatchSummaryRow[], exportRows: BatchExportRow[]): Promise<void> {
   if (!rows.length) {
     return;
@@ -49,15 +54,6 @@ export async function saveBatchSummary(rows: BatchSummaryRow[], exportRows: Batc
   await loadBatchHistoryList();
 }
 
-// Zaman damgasını kullanıcının yerel tarih-saat biçiminde gösterilecek metne çevirir.
-
-export function formatRecentDate(ts: unknown): string {
-  const n = Number(ts);
-  if (!Number.isFinite(n) || n <= 0) {
-    return '';
-  }
-  return new Date(n).toLocaleString();
-}
 // Geçmiş kaydındaki alanları tekrar gösterilebilir tarama sonucu nesnesine dönüştürür.
 
 export function payloadFromRecentEntry(e: Record<string, unknown>): ScanResultPayload | null {
@@ -138,86 +134,162 @@ function slotFromFlatPeer(bag: Record<string, unknown>): NonNullable<ScanResultP
       : {}),
   };
 }
-// Son tek IoC taramalarını background'dan alıp geçmiş listesinde tıklanabilir öğeler olarak çizer.
 
-function setRecentStatus(message: string, visible: boolean): void {
-  if (!dom.recentEmpty) {
+type RecentStatusKind = 'empty' | 'loading' | 'error' | 'hidden';
+
+function setListStatus(
+  emptyEl: HTMLElement | null,
+  hintEl: HTMLElement | null,
+  kind: RecentStatusKind,
+  message: string,
+): void {
+  if (!emptyEl) {
     return;
   }
-  dom.recentEmpty.hidden = !visible;
-  dom.recentEmpty.textContent = message;
+  if (kind === 'hidden') {
+    emptyEl.hidden = true;
+    emptyEl.classList.remove('is-loading', 'is-error');
+    emptyEl.removeAttribute('role');
+    if (hintEl) hintEl.hidden = true;
+    return;
+  }
+  emptyEl.hidden = false;
+  emptyEl.textContent = message;
+  emptyEl.classList.toggle('is-loading', kind === 'loading');
+  emptyEl.classList.toggle('is-error', kind === 'error');
+  if (kind === 'loading' || kind === 'error') {
+    emptyEl.setAttribute('role', 'status');
+  } else {
+    emptyEl.removeAttribute('role');
+  }
+  if (hintEl) {
+    hintEl.hidden = kind !== 'empty';
+  }
 }
 
-function setBatchHistoryStatus(message: string, visible: boolean): void {
-  if (!dom.batchHistoryEmpty) {
-    return;
+function setRecentStatus(kind: RecentStatusKind, message: string): void {
+  setListStatus(dom.recentEmpty, dom.recentEmptyHint, kind, message);
+}
+
+function setBatchHistoryStatus(kind: RecentStatusKind, message: string): void {
+  setListStatus(dom.batchHistoryEmpty, dom.batchEmptyHint, kind, message);
+}
+
+function buildGeneralRecentItem(e: Record<string, unknown>): HTMLLIElement {
+  const li = document.createElement('li');
+  li.className = 'recent-item-wrap';
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'recent-item';
+
+  const iocText = String(e.ioc || '');
+  const level = recentSeverityLevel(e.threatLevel);
+  const levelLabel = threatLabelFromLevel(level);
+  btn.setAttribute('aria-label', t('recentOpenSavedAria', { ioc: iocText || '—', level: levelLabel }));
+  btn.title = t('recentOpenSavedTitle');
+
+  const ioc = document.createElement('span');
+  ioc.className = 'recent-item-ioc';
+  ioc.textContent = iocText;
+  if (iocText) {
+    ioc.title = iocText;
   }
-  dom.batchHistoryEmpty.hidden = !visible;
-  dom.batchHistoryEmpty.textContent = message;
+
+  const threatContext = e.threatContext as { suggestedLabel?: string } | undefined;
+  const labelHint = threatContext?.suggestedLabel
+    ? String(threatContext.suggestedLabel).slice(0, 48)
+    : '';
+  if (labelHint) {
+    const labelChip = document.createElement('span');
+    labelChip.className = 'recent-item-label';
+    labelChip.textContent = labelHint;
+    labelChip.title = labelHint;
+    btn.appendChild(ioc);
+    btn.appendChild(labelChip);
+  } else {
+    btn.appendChild(ioc);
+  }
+
+  const meta = document.createElement('span');
+  meta.className = 'recent-item-meta';
+
+  const sev = document.createElement('span');
+  sev.className = `recent-sev is-${level}`;
+  sev.textContent = levelLabel;
+
+  const kind = document.createElement('span');
+  kind.className = 'recent-item-kind';
+  kind.textContent = String(e.kind || '').toUpperCase();
+
+  const when = document.createElement('span');
+  when.className = 'recent-item-when';
+  when.textContent = formatRecentRelative(e.ts);
+  const abs = formatRecentDate(e.ts);
+  if (abs) {
+    when.title = abs;
+  }
+
+  meta.appendChild(sev);
+  meta.appendChild(kind);
+  meta.appendChild(when);
+
+  if (e.vtUnavailable === true) {
+    const stub = document.createElement('span');
+    stub.className = 'recent-item-stub';
+    stub.textContent = t('recentVtUnavailable');
+    meta.appendChild(stub);
+  }
+
+  const peers = recentPeerPresence(e);
+  if (peers.vt || peers.abuse || peers.usom) {
+    const strip = document.createElement('span');
+    strip.className = 'recent-peer-strip';
+    strip.setAttribute('aria-hidden', 'true');
+    (['vt', 'abuse', 'usom'] as const).forEach((id) => {
+      if (!peers[id]) return;
+      const dot = document.createElement('span');
+      dot.className = `recent-peer-dot is-${id}`;
+      dot.dataset.peer = id;
+      strip.appendChild(dot);
+    });
+    meta.appendChild(strip);
+  }
+
+  btn.appendChild(meta);
+  btn.addEventListener('click', () => openRecentEntry(e));
+  li.appendChild(btn);
+  return li;
 }
 
 export async function loadRecentList(): Promise<void> {
   clearElement(dom.recentList);
-  setRecentStatus(t('recentLoading'), true);
+  setRecentStatus('loading', t('recentLoading'));
   try {
     const res = await sendToBackground<{ entries?: Array<Record<string, unknown>>; ok?: boolean }>(
       'GET_RECENT_HISTORY',
     );
     if (!res?.entries) {
-      setRecentStatus(t('recentLoadError'), true);
+      setRecentStatus('error', t('recentLoadError'));
       return;
     }
     const entries = res.entries.filter((e) => e && e.type !== 'batch-summary');
     clearElement(dom.recentList);
     if (entries.length === 0) {
-      setRecentStatus(t('recentEmpty'), true);
+      setRecentStatus('empty', t('recentEmpty'));
       return;
     }
-    setRecentStatus(t('recentEmpty'), false);
+    setRecentStatus('hidden', '');
     appendFragment(
       dom.recentList,
-      entries.map((e) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'recent-item';
-        const tl = String(e.threatLevel || 'clean');
-        let badgeClass = 'l-clean';
-        if (tl === 'malicious') badgeClass = 'l-mal';
-        else if (tl === 'suspicious') badgeClass = 'l-susp';
-        const s = (e.stats as Record<string, number>) || {};
-        const tlText = threatLabelFromLevel(tl);
-        const threatContext = e.threatContext as { suggestedLabel?: string } | undefined;
-        const labelHint = threatContext?.suggestedLabel ? String(threatContext.suggestedLabel).slice(0, 48) : '';
-        const ioc = document.createElement('span');
-        ioc.className = 'recent-item-ioc';
-        ioc.textContent = `${e.ioc || ''}${labelHint ? ` · ${labelHint}` : ''}`;
-        const meta = document.createElement('span');
-        meta.className = 'recent-item-meta';
-        const badge = document.createElement('span');
-        badge.className = `recent-badge ${badgeClass}`;
-        badge.textContent = tlText;
-        const kind = document.createElement('span');
-        kind.textContent = String(e.kind || '').toUpperCase();
-        const stats = document.createElement('span');
-        stats.textContent = `${t('domainBadgeMalShort').charAt(0)}${s.malicious || 0} ${t('domainBadgeSuspShort').charAt(0)}${s.suspicious || 0}`;
-        const when = document.createElement('span');
-        when.className = 'recent-item-when';
-        when.textContent = formatRecentDate(e.ts);
-        meta.appendChild(badge);
-        meta.appendChild(kind);
-        meta.appendChild(stats);
-        meta.appendChild(when);
-        btn.appendChild(ioc);
-        btn.appendChild(meta);
-        btn.addEventListener('click', () => openRecentEntry(e));
-        return btn;
-      }),
+      entries.map((e) => buildGeneralRecentItem(e)),
     );
   } catch {
     clearElement(dom.recentList);
-    setRecentStatus(t('recentLoadError'), true);
+    setRecentStatus('error', t('recentLoadError'));
   }
 }
+
 // Seçilen geçmiş kaydını giriş alanına yükler, gerekirse AbuseIPDB ile zenginleştirip sonucu gösterir.
 
 export async function openRecentEntry(e: Record<string, unknown>): Promise<void> {
@@ -275,6 +347,7 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
   }
   finish();
 }
+
 // Kayıtlı toplu tarama özetlerini geçmiş panelinde liste halinde render eder.
 
 export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
@@ -283,21 +356,18 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
   }
   clearElement(dom.batchHistoryList);
   if (!entries.length) {
-    setBatchHistoryStatus(t('emptyFileScans'), true);
+    setBatchHistoryStatus('empty', t('emptyFileScans'));
     return;
   }
-  setBatchHistoryStatus(t('emptyFileScans'), false);
+  setBatchHistoryStatus('hidden', '');
   appendFragment(
     dom.batchHistoryList,
     entries.map((entry) => {
       const li = document.createElement('li');
-      li.className = 'batch-history-item';
+      li.className = 'batch-history-item is-download-only';
       const counts = entry.counts || {};
       const name = entry.fileName ? String(entry.fileName) : t('batchSummaryUnknownFile');
       const total = Math.max(0, Number(entry.total) || 0);
-      const riskyCount = (Number(counts.malicious) || 0) + (Number(counts.suspicious) || 0);
-      const cleanCount = Number(counts.clean) || 0;
-      const errorCount = (Number(counts.error) || 0) + (Number(counts.empty) || 0);
       const meta =
         t('batchSummaryMeta', {
           total,
@@ -305,28 +375,24 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
           susp: Number(counts.suspicious) || 0,
           clean: Number(counts.clean) || 0,
           err: (Number(counts.error) || 0) + (Number(counts.empty) || 0),
-        }) + (entry.ts ? ` · ${formatRecentDate(entry.ts)}` : '');
-      const top = Array.isArray(entry.topRiskItems) ? entry.topRiskItems.slice(0, 3) : [];
+        }) + (entry.ts ? ` · ${formatRecentRelative(entry.ts)}` : '');
+      const top = Array.isArray(entry.topRiskItems) ? entry.topRiskItems.slice(0, 2) : [];
       const titleEl = document.createElement('div');
       titleEl.className = 'batch-history-title';
       titleEl.textContent = name;
       const metaEl = document.createElement('div');
       metaEl.className = 'batch-history-meta';
-      metaEl.textContent = meta + (errorCount > 0 ? ` · ${t('batchErrorCount', { n: errorCount })}` : '');
-      const countsEl = document.createElement('div');
-      countsEl.className = 'batch-history-counts';
-      const riskEl = document.createElement('span');
-      riskEl.className = 'batch-count-pill batch-count-risk';
-      riskEl.textContent = t('batchRiskCount', { n: riskyCount });
-      const cleanEl = document.createElement('span');
-      cleanEl.className = 'batch-count-pill batch-count-clean';
-      cleanEl.textContent = t('batchCleanCount', { n: cleanCount });
-      countsEl.appendChild(riskEl);
-      countsEl.appendChild(cleanEl);
+      metaEl.textContent = meta;
+      const abs = formatRecentDate(entry.ts);
+      if (abs) {
+        metaEl.title = abs;
+      }
       const topEl = document.createElement('div');
       topEl.className = 'batch-history-top';
       topEl.textContent = top.length
-        ? top.map((it) => `[${it.threatLevel || 'clean'}] ${it.ioc || ''}`).join(' | ')
+        ? top
+            .map((it) => `${threatLabelFromLevel(it.threatLevel || 'clean')} ${it.ioc || ''}`.trim())
+            .join(' · ')
         : t('batchSummaryNoRiskItems');
       const actionsEl = document.createElement('div');
       actionsEl.className = 'batch-history-actions';
@@ -343,13 +409,13 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
       actionsEl.appendChild(btnDownload);
       li.appendChild(titleEl);
       li.appendChild(metaEl);
-      li.appendChild(countsEl);
       li.appendChild(topEl);
       li.appendChild(actionsEl);
       return li;
     }),
   );
 }
+
 // Geçmişte saklanan toplu tarama CSV içeriğini dosya olarak indirir.
 
 export function downloadBatchHistoryCsv(entry: BatchHistoryEntry): void {
@@ -366,31 +432,36 @@ export function downloadBatchHistoryCsv(entry: BatchHistoryEntry): void {
     `vt-batch-history-${new Date(entry.ts || Date.now()).toISOString().replace(/[:.]/g, '-')}.csv`;
   downloadCsvBlob(`\ufeff${csv}`, filename);
 }
+
 // Toplu tarama geçmişini background'dan çekip geçmiş paneline yansıtır.
 
 export async function loadBatchHistoryList(): Promise<void> {
   clearElement(dom.batchHistoryList);
-  setBatchHistoryStatus(t('batchHistoryLoading'), true);
+  setBatchHistoryStatus('loading', t('batchHistoryLoading'));
   try {
     const res = await sendToBackground<{ entries?: BatchHistoryEntry[] }>('GET_BATCH_HISTORY');
     if (!res?.entries) {
-      setBatchHistoryStatus(t('batchHistoryLoadError'), true);
+      setBatchHistoryStatus('error', t('batchHistoryLoadError'));
       return;
     }
     renderBatchHistory(res.entries);
   } catch {
     clearElement(dom.batchHistoryList);
-    setBatchHistoryStatus(t('batchHistoryLoadError'), true);
+    setBatchHistoryStatus('error', t('batchHistoryLoadError'));
   }
 }
+
 // Geçmiş bölümünde genel ve toplu tarama sekmeleri arasında geçiş yapar.
 
 export function setActiveRecentTab(next: 'general' | 'batch'): void {
   popupState.activeRecentTab = next === 'batch' ? 'batch' : 'general';
-  dom.recentTabGeneral?.classList.toggle('is-active', popupState.activeRecentTab === 'general');
-  dom.recentTabGeneral?.setAttribute('aria-pressed', popupState.activeRecentTab === 'general' ? 'true' : 'false');
-  dom.recentTabBatch?.classList.toggle('is-active', popupState.activeRecentTab === 'batch');
-  dom.recentTabBatch?.setAttribute('aria-pressed', popupState.activeRecentTab === 'batch' ? 'true' : 'false');
-  if (dom.recentPanelGeneral) dom.recentPanelGeneral.hidden = popupState.activeRecentTab !== 'general';
-  if (dom.recentPanelBatch) dom.recentPanelBatch.hidden = popupState.activeRecentTab !== 'batch';
+  const isGeneral = popupState.activeRecentTab === 'general';
+  dom.recentTabGeneral?.classList.toggle('is-active', isGeneral);
+  dom.recentTabGeneral?.setAttribute('aria-selected', isGeneral ? 'true' : 'false');
+  dom.recentTabGeneral?.setAttribute('tabindex', isGeneral ? '0' : '-1');
+  dom.recentTabBatch?.classList.toggle('is-active', !isGeneral);
+  dom.recentTabBatch?.setAttribute('aria-selected', !isGeneral ? 'true' : 'false');
+  dom.recentTabBatch?.setAttribute('tabindex', !isGeneral ? '0' : '-1');
+  if (dom.recentPanelGeneral) dom.recentPanelGeneral.hidden = !isGeneral;
+  if (dom.recentPanelBatch) dom.recentPanelBatch.hidden = isGeneral;
 }

@@ -14,6 +14,7 @@ export type UiIconName =
   | 'moon'
   | 'file-upload'
   | 'chevron-down'
+  | 'chevron-up'
   | 'chart';
 
 export function createSvgIcon(
@@ -83,6 +84,7 @@ const ICON_PATHS: Record<UiIconName, string[]> = {
     'M9 14l3 3 3-3',
   ],
   'chevron-down': ['M6 9l6 6 6-6'],
+  'chevron-up': ['M18 15l-6-6-6 6'],
   chart: ['M4 19V5', 'M4 19h16', 'M8 17V11', 'M12 17V7', 'M16 17v-4'],
 };
 

@@ -60,7 +60,9 @@ import {
   applyPresetMap,
   applyScanPreset,
   checkKeyAndHint,
+  collapseScanInput,
   copyToClipboard,
+  ensureScanInputExpandedAndFocus,
   hideError,
   openOptions,
   refreshMascotBubbleText,
@@ -154,6 +156,7 @@ function wireEventListeners(): void {
   });
 
   dom.btnScanInputExpand?.addEventListener('click', expandScanInput);
+  dom.btnScanInputCollapse?.addEventListener('click', () => collapseScanInput());
   dom.btnScan?.addEventListener('click', runScan);
   dom.btnBatchStop?.addEventListener('click', stopBatchScan);
   dom.btnSingleStop?.addEventListener('click', stopSingleScan);
@@ -177,17 +180,18 @@ function wireEventListeners(): void {
     expandScanInput();
   });
   dom.btnLangToggle?.addEventListener('click', () => void setUiLang(lang() === 'tr' ? 'en' : 'tr', true));
-  // Peer shell her render'da yeniden kurulur — reanalyze için delegation.
+  // Peer shell her render'da yeniden kurulur — reanalyze delegation.
   dom.resultPeerSlots?.addEventListener('click', (e) => {
     const target = e.target as Element | null;
-    const btn = target?.closest?.('#btn-vt-reanalyze') as HTMLButtonElement | null;
-    if (!btn || btn.hidden || btn.disabled) {
+    const reanalyze = target?.closest?.('#btn-vt-reanalyze') as HTMLButtonElement | null;
+    if (!reanalyze || reanalyze.hidden || reanalyze.disabled) {
       return;
     }
     e.preventDefault();
     e.stopPropagation();
     void handleVtReanalyzeClick();
   });
+  // Kart footer — global özet; peer detayındaki rapor linkinden ayrı.
   dom.btnCopySummary?.addEventListener('click', () => {
     if (!popupState.lastResultPayload?.ioc) {
       showCopyToast(t('copySummaryFailed'));
@@ -211,8 +215,16 @@ function wireEventListeners(): void {
       });
   });
   dom.btnClearRecent?.addEventListener('click', () => {
-    void sendToBackground('CLEAR_HISTORY_SECTION', { section: popupState.activeRecentTab })
-      .then(() => (popupState.activeRecentTab === 'batch' ? loadBatchHistoryList() : loadRecentList()))
+    const section = popupState.activeRecentTab;
+    const title =
+      section === 'batch' ? t('recentConfirmClearBatchTitle') : t('recentConfirmClearGeneralTitle');
+    const body =
+      section === 'batch' ? t('recentConfirmClearBatchBody') : t('recentConfirmClearGeneralBody');
+    if (!window.confirm(`${title}\n\n${body}`)) {
+      return;
+    }
+    void sendToBackground('CLEAR_HISTORY_SECTION', { section })
+      .then(() => (section === 'batch' ? loadBatchHistoryList() : loadRecentList()))
       .catch((err) => {
         console.error('[SkuldSight:popup:clearHistory]', err);
         showCopyToast(t('toastErrHistoryClear'));
@@ -232,6 +244,33 @@ function wireEventListeners(): void {
   });
   dom.recentTabGeneral?.addEventListener('click', () => setActiveRecentTab('general'));
   dom.recentTabBatch?.addEventListener('click', () => setActiveRecentTab('batch'));
+  const recentTablist = dom.recentTabGeneral?.closest('[role="tablist"]');
+  recentTablist?.addEventListener('keydown', (e) => {
+    const key = (e as KeyboardEvent).key;
+    if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') {
+      return;
+    }
+    e.preventDefault();
+    const tabs = [dom.recentTabGeneral, dom.recentTabBatch].filter(Boolean) as HTMLButtonElement[];
+    if (!tabs.length) {
+      return;
+    }
+    const currentIdx = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+    let nextIdx = currentIdx < 0 ? 0 : currentIdx;
+    if (key === 'ArrowRight') nextIdx = (currentIdx + 1) % tabs.length;
+    else if (key === 'ArrowLeft') nextIdx = (currentIdx - 1 + tabs.length) % tabs.length;
+    else if (key === 'Home') nextIdx = 0;
+    else if (key === 'End') nextIdx = tabs.length - 1;
+    const next = tabs[nextIdx]?.dataset.tab === 'batch' ? 'batch' : 'general';
+    setActiveRecentTab(next);
+    tabs[nextIdx]?.focus();
+  });
+  dom.recentEmptyHint?.addEventListener('click', () => {
+    ensureScanInputExpandedAndFocus('input');
+  });
+  dom.batchEmptyHint?.addEventListener('click', () => {
+    ensureScanInputExpandedAndFocus('file');
+  });
   dom.btnNewsRefresh?.addEventListener('click', () => void loadNews(true));
 
   wireNewsSearch();
@@ -361,5 +400,5 @@ export async function mountPopup(): Promise<void> {
   await loadRecentList();
   await loadBatchHistoryList();
   setActiveRecentTab('general');
-  dom.input?.focus();
+  ensureScanInputExpandedAndFocus('input');
 }

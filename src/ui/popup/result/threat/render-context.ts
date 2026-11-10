@@ -5,7 +5,6 @@ import { t } from '@/i18n';
 import { vtThreatFromStats } from '@/shared/threat-level';
 import {
   getPeerSlot,
-  resolveAbuseDetail,
   resolveVtStats,
   resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
@@ -17,7 +16,6 @@ import { appendFragment, clearElement } from '@/ui/popup/helpers';
 
 import { renderPeerThreatCards, ensurePeerCardRenderersRegistered } from './cards';
 import {
-  setProviderPill,
   shouldShowAbuseCard,
   updateAbuseInlineSummary,
 } from './render-abuse';
@@ -56,47 +54,7 @@ function updateHybridVerdict(payload: ScanResultPayload): void {
   }
   const combined = normalizeUiThreatLevel(payload.threatLevel);
   dom.resultVerdict.className = `result-verdict is-${combined}`;
-  if (payload.iocKind === 'ip') {
-    dom.resultVerdict.textContent = threatLabelFromLevel(combined);
-    const abuse = resolveAbuseDetail(payload);
-    const vtStatus = peerSlotStatus(payload, 'vt');
-    const vtPending =
-      vtStatus === 'pending' ||
-      isPeerPending(payload, 'vt') ||
-      (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('vt'));
-    if (payload.vtUnavailable || vtStatus === 'error' || vtStatus === 'disabled') {
-      setProviderPill(
-        dom.resultVtPill,
-        payload.vtUnavailable ? t('vtNotConfiguredShort') : t('resultVtNoStats'),
-        'neutral',
-      );
-    } else if (vtPending) {
-      setProviderPill(dom.resultVtPill, '…', 'neutral');
-    } else if (resolveVtUiField(payload, 'vtNotFound') === true) {
-      setProviderPill(dom.resultVtPill, t('resultVtNotFoundShort'), 'neutral');
-    } else {
-      const vtLevel = normalizeUiThreatLevel(
-        resolveVtUiField<string>(payload, 'threatLevelVt') ||
-          payload.threatLevelVt ||
-          vtThreatFromStats(resolveVtStats(payload)),
-      );
-      setProviderPill(dom.resultVtPill, threatLabelFromLevel(vtLevel), vtLevel);
-    }
-    if (abuse && abuse.ok === true && abuse.score != null && Number.isFinite(Number(abuse.score))) {
-      // Kapalı özet inline’da; pill tekrarı yok.
-      setProviderPill(dom.resultAbusePill, '', '');
-    } else if (abuse && abuse.error === 'not_configured') {
-      setProviderPill(dom.resultAbusePill, t('abuseNotConfiguredShort'), 'neutral');
-    } else if (abuse && abuse.ok !== true) {
-      setProviderPill(dom.resultAbusePill, t('abuseLookupFailed'), 'neutral');
-    } else {
-      setProviderPill(dom.resultAbusePill, '', '');
-    }
-    return;
-  }
   dom.resultVerdict.textContent = threatLabelFromLevel(combined);
-  setProviderPill(dom.resultVtPill, '', '');
-  setProviderPill(dom.resultAbusePill, '', '');
 }
 
 function renderAnalysisFreshness(payload: ScanResultPayload): void {

@@ -14,7 +14,14 @@ import {
 } from '@/shared/presets';
 import type { ScanPresetsMap } from '@/shared/presets';
 import { SCAN_PRESET_KEY, SCAN_PRESETS_KEY, dom, isSidepanel, popupState } from '@/ui/popup/state';
+import {
+  clearScanEstimateHint,
+  setScanEstimateHint,
+  syncIocDescribedBy,
+} from './quota-hint-combine';
 import { refreshVtQuotaHint, syncScanButtonKeyGate } from './vt-status-cache';
+
+export { syncIocDescribedBy } from './quota-hint-combine';
 
 function nonemptyInputLines(): string[] {
   const raw = dom.input?.value || '';
@@ -38,6 +45,27 @@ export function applyPresetMap(rawMap: unknown): void {
   popupState.scanPresets = normalizeScanPresetsStorage(rawMap) as ScanPresetsMap;
 }
 
+function syncPresetTip(activePreset: string): void {
+  const tipEl = dom.scanPresetTip;
+  const tipKeys: Record<string, string> = {
+    quick: 'scanPresetQuickTip',
+    detailed: 'scanPresetDetailedTip',
+    analyst: 'scanPresetAnalystTip',
+  };
+  const tipKey = tipKeys[activePreset];
+  const tip = tipKey ? t(tipKey) : '';
+  if (!tipEl) {
+    return;
+  }
+  if (!tip || tip === tipKey) {
+    tipEl.hidden = true;
+    tipEl.textContent = '';
+    return;
+  }
+  tipEl.textContent = tip;
+  tipEl.hidden = false;
+}
+
 // Aktif preset'e göre hızlı/detaylı/analist düğmelerinin görünümünü günceller.
 export function syncPresetButtons(activePreset: string): void {
   const tipKeys: Record<string, string> = {
@@ -45,6 +73,8 @@ export function syncPresetButtons(activePreset: string): void {
     detailed: 'scanPresetDetailedTip',
     analyst: 'scanPresetAnalystTip',
   };
+  syncPresetTip(activePreset);
+  const tipVisible = !!(dom.scanPresetTip && !dom.scanPresetTip.hidden);
   [dom.presetQuick, dom.presetDetailed, dom.presetAnalyst].forEach((btn) => {
     if (!btn) {
       return;
@@ -60,6 +90,12 @@ export function syncPresetButtons(activePreset: string): void {
         btn.title = tip;
       }
     }
+    // Yalnız aktif preset tip’i duyurur (ortak #scan-preset-tip).
+    if (isActive && tipVisible) {
+      btn.setAttribute('aria-describedby', 'scan-preset-tip');
+    } else {
+      btn.removeAttribute('aria-describedby');
+    }
   });
 }
 
@@ -73,11 +109,13 @@ export function updateScanLineCount(): void {
     dom.scanLineCount.hidden = true;
     dom.scanLineCount.textContent = '';
     dom.scanLineCount.classList.remove('is-over');
+    syncIocDescribedBy();
     return;
   }
   dom.scanLineCount.textContent = t('scanLineCount', { n, max: MAX_BATCH_LINES });
   dom.scanLineCount.classList.toggle('is-over', n > MAX_BATCH_LINES);
   dom.scanLineCount.hidden = false;
+  syncIocDescribedBy();
 }
 
 /** Dosya import durum satırını gösterir veya gizler. */
@@ -102,9 +140,7 @@ export async function updateScanQuotaHint(presetId?: string): Promise<void> {
   }
   const lines = nonemptyInputLines();
   if (lines.length === 0) {
-    dom.scanQuotaHint.hidden = true;
-    dom.scanQuotaHint.textContent = '';
-    dom.scanQuotaHint.removeAttribute('title');
+    clearScanEstimateHint();
     await refreshVtQuotaHint();
     return;
   }
@@ -140,13 +176,7 @@ export async function updateScanQuotaHint(presetId?: string): Promise<void> {
     fullHint = t('scanQuotaHint', { n });
     shortHint = t('scanQuotaHintShort', { n });
   }
-  dom.scanQuotaHint.textContent = isSidepanel() ? shortHint : fullHint;
-  if (isSidepanel()) {
-    dom.scanQuotaHint.title = fullHint;
-  } else {
-    dom.scanQuotaHint.removeAttribute('title');
-  }
-  dom.scanQuotaHint.hidden = false;
+  setScanEstimateHint(fullHint, shortHint);
   await refreshVtQuotaHint();
 }
 
@@ -179,7 +209,13 @@ export function updateScanCompactPreview(): void {
     dom.scanCompactPreview.classList.remove('is-empty');
     return;
   }
-  dom.scanCompactPreview.textContent = t('scanCompactPreviewEmpty');
+  const afterResult = !!(
+    popupState.lastResultPayload ||
+    dom.inputSurfaceCard?.getAttribute('data-had-result') === 'true'
+  );
+  dom.scanCompactPreview.textContent = afterResult
+    ? t('scanCompactPreviewEmpty')
+    : t('scanCompactPreviewEmptyFresh');
   dom.scanCompactPreview.classList.add('is-empty');
 }
 
@@ -196,8 +232,11 @@ export function setScanInputExpanded(expanded: boolean): void {
     dom.btnScanInputExpand.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
     dom.btnScanInputExpand.setAttribute('aria-label', t('scanInputCompactHint'));
   }
+  if (dom.btnScanInputCollapse) {
+    dom.btnScanInputCollapse.hidden = !isExpanded;
+  }
   if (dom.input) {
-    dom.input.rows = 4;
+    dom.input.rows = isSidepanel() ? 3 : 4;
     dom.input.removeAttribute('aria-expanded');
   }
   if (!isExpanded) {
@@ -210,6 +249,29 @@ export function collapseScanInput(): void {
   setScanInputExpanded(false);
 }
 
+/** Sonuç gösterildikten sonra compact empty metnini “another IoC” yap. */
+export function markScanHadResult(): void {
+  dom.inputSurfaceCard?.setAttribute('data-had-result', 'true');
+}
+
+export function clearScanHadResult(): void {
+  dom.inputSurfaceCard?.removeAttribute('data-had-result');
+}
+
+/**
+ * Compact iken gizli textarea/file’a focus atılmaz — önce expand, sonra görünür hedef.
+ */
+export function ensureScanInputExpandedAndFocus(target: 'input' | 'file' = 'input'): void {
+  if (dom.inputSurfaceCard?.classList.contains('is-compact')) {
+    setScanInputExpanded(true);
+  }
+  if (target === 'file') {
+    dom.btnFileAction?.focus();
+    return;
+  }
+  dom.input?.focus();
+}
+
 // Hata mesajı alanını gizler ve içeriğini temizler.
 export function hideError(): void {
   if (dom.errorMsg) {
@@ -220,6 +282,12 @@ export function hideError(): void {
     dom.input.removeAttribute('aria-invalid');
     dom.input.removeAttribute('aria-errormessage');
   }
+}
+
+/** Sonuç kartı açık/kapalı → Recent yoğunluk sınıfı (#panel-scan.is-result-open). */
+export function syncScanResultOpenClass(): void {
+  const open = !!(dom.resultWrap && !dom.resultWrap.hidden);
+  dom.panelScan?.classList.toggle('is-result-open', open);
 }
 
 // Hata metnini gösterir ve sonuç panelini gizler.
@@ -237,6 +305,7 @@ export function showError(text: unknown): void {
   if (dom.resultWrap) {
     dom.resultWrap.hidden = true;
   }
+  syncScanResultOpenClass();
 }
 
 /** Tarama sırasında Scan düğmesinin busy olup olmadığını döndürür. */

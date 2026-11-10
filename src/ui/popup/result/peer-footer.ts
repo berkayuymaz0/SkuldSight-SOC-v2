@@ -1,4 +1,4 @@
-// Footer peer report linkleri (VT / Abuse / USOM) — dinamik action bar.
+// Peer rapor linkleri — footer yalnız Copy; seçili peer detayında rapor.
 
 import { t } from '@/i18n';
 import {
@@ -11,16 +11,31 @@ import {
   resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
 import { ABUSE_DOMINANT_PEER_SCORE } from '@/shared/threat-level';
-import { applySafeExternalLink } from '@/ui/popup/helpers';
+import { applySafeExternalLink, clearElement } from '@/ui/popup/helpers';
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
-import { sanitizeVtPermalink } from './threat';
+
+function sanitizeVtPermalink(rawUrl: string): string {
+  const href = String(rawUrl || '').trim();
+  if (!href) {
+    return '#';
+  }
+  try {
+    const parsed = new URL(href);
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'www.virustotal.com') {
+      return '#';
+    }
+    return parsed.href;
+  } catch {
+    return '#';
+  }
+}
 
 function resolveVtPermalinkHref(payload: ScanResultPayload): string {
   return sanitizeVtPermalink(resolveVtUiField<string>(payload, 'permalink') || '');
 }
 
-type FootLink = {
+export type FootLink = {
   id: string;
   peer: 'vt' | 'abuse' | 'usom';
   href: string;
@@ -61,14 +76,6 @@ function sanitizeUsomUrl(url: string): string {
   }
 }
 
-function makeSep(): HTMLSpanElement {
-  const sep = document.createElement('span');
-  sep.className = 'result-actions-sep';
-  sep.setAttribute('aria-hidden', 'true');
-  sep.textContent = '·';
-  return sep;
-}
-
 function makeFootLink(link: FootLink, primary: boolean): HTMLAnchorElement {
   const a = document.createElement('a');
   a.id = link.id;
@@ -99,17 +106,19 @@ function dominantPeerForFooter(
   return null;
 }
 
-/** Pure link list for footer + unit tests (presentation/peerSlots dual-read). */
+/** Pure link list (presentation/peerSlots dual-read). */
 export function collectFootLinks(payload: ScanResultPayload): FootLink[] {
   const out: FootLink[] = [];
 
   const vtHref = resolveVtPermalinkHref(payload);
+  const reportLabel = t('resultOpenReport');
+
   if (vtHref && vtHref !== '#') {
     out.push({
       id: 'result-link',
       peer: 'vt',
       href: vtHref,
-      label: t('openReportShort'),
+      label: reportLabel,
     });
   }
 
@@ -121,7 +130,7 @@ export function collectFootLinks(payload: ScanResultPayload): FootLink[] {
       id: 'result-link-abuse',
       peer: 'abuse',
       href: abuseHref,
-      label: t('panelAbuseOpenShort'),
+      label: reportLabel,
     });
   }
 
@@ -136,7 +145,7 @@ export function collectFootLinks(payload: ScanResultPayload): FootLink[] {
         id: 'result-link-usom',
         peer: 'usom',
         href: usomHref,
-        label: t('usomOpenShort'),
+        label: reportLabel,
       });
     }
   }
@@ -152,39 +161,23 @@ export function collectFootLinks(payload: ScanResultPayload): FootLink[] {
   return out;
 }
 
-/** VT + varsa Abuse/USOM footer linklerini yeniden kurar; ayraçları koşullu basar. */
-export function syncResultFooterLinks(payload: ScanResultPayload): void {
-  const host = dom.resultFootLinks;
-  const copyBtn = dom.btnCopySummary;
-  if (!host || !copyBtn) {
+/** Kart footer yalnız global Copy summary tutar; peer rapor linki detay panelinde. */
+export function syncResultFooterLinks(_payload: ScanResultPayload): void {
+  dom.resultLink = null;
+}
+
+/** Seçili peer için detay paneli rapor linki. */
+export function syncSelectedPeerReportLink(
+  payload: ScanResultPayload,
+  peerId: string,
+  host: HTMLElement,
+): void {
+  clearElement(host);
+  const link = collectFootLinks(payload).find((l) => l.peer === peerId);
+  if (!link) {
+    host.hidden = true;
     return;
   }
-
-  for (const el of [...host.children]) {
-    if (el !== copyBtn) {
-      el.remove();
-    }
-  }
-
-  // Eski static #result-link DOM ref'ini temizle; yeniden oluşturulacak.
-  if (dom.resultLink && !host.contains(dom.resultLink)) {
-    dom.resultLink = null;
-  }
-
-  const links = collectFootLinks(payload);
-  const frag = document.createDocumentFragment();
-  links.forEach((link, index) => {
-    if (index > 0) {
-      frag.appendChild(makeSep());
-    }
-    const a = makeFootLink(link, index === 0);
-    if (link.id === 'result-link') {
-      dom.resultLink = a;
-    }
-    frag.appendChild(a);
-  });
-  if (links.length > 0) {
-    frag.appendChild(makeSep());
-  }
-  host.insertBefore(frag, copyBtn);
+  host.hidden = false;
+  host.appendChild(makeFootLink(link, true));
 }

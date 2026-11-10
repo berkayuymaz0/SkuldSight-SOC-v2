@@ -170,16 +170,21 @@ export async function applyPopupLang(): Promise<void> {
   applyExtensionVersionLabels(document, version ? t('appVersion', { version }) : undefined);
   // data-i18n-title would overwrite long tips; re-apply tip titles after i18n.
   syncPresetButtons(getActiveScanPresetId());
-  const kbdHint = document.querySelector('.kbd-hint[data-i18n="kbdScan"]');
-  if (kbdHint) {
-    const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
-    const isMac =
-      /Mac|iPhone|iPad|iPod/i.test(navigator.platform || '') ||
-      nav.userAgentData?.platform === 'macOS';
-    kbdHint.textContent = t(isMac ? 'kbdScanMac' : 'kbdScan');
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const isMac =
+    /Mac|iPhone|iPad|iPod/i.test(navigator.platform || '') ||
+    nav.userAgentData?.platform === 'macOS';
+  const kbdLabel = t(isMac ? 'kbdScanMac' : 'kbdScan');
+  if (dom.input) {
+    dom.input.title = kbdLabel;
+    dom.input.setAttribute('aria-keyshortcuts', isMac ? 'Meta+Enter' : 'Control+Enter');
   }
   if (dom.btnScanInputExpand) {
     dom.btnScanInputExpand.setAttribute('aria-label', t('scanInputCompactHint'));
+  }
+  if (dom.btnScanInputCollapse) {
+    dom.btnScanInputCollapse.setAttribute('aria-label', t('scanCollapseInput'));
+    dom.btnScanInputCollapse.title = t('scanCollapseInput');
   }
   if (dom.inputSurfaceCard?.classList.contains('is-compact')) {
     updateScanCompactPreview();

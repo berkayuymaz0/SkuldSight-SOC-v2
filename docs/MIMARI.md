@@ -159,8 +159,9 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/background/handlers/history-message-handlers.ts` | Geçmiş mesaj handler'ları |
 | `src/background/handlers/ports.ts` | `onConnect` port dinleyicisi (vt-single, vt-batch) |
 | `src/services/scan/with-side-effects.ts` | Kaynak bazlı kuyruk + persist (partial fire-and-forget; final history) |
-| `src/ui/popup/result/threat/peer-shell.ts` | Peer kart kabuğu (details/summary, pending/error durumları) |
-| `src/ui/popup/result/threat/provenance-rail.ts` | Kaynak güven / pending peer şeridi |
+| `src/ui/popup/result/threat/peer-shell.ts` | Peer ızgara kabuğu + tek detay paneli |
+| `src/ui/popup/result/threat/peer-grid-group.ts` | Peer bucket gruplama (hostile/error/pending/clean) |
+| `src/ui/popup/result/threat/provenance-rail.ts` | Kaynak uyum satırı |
 | `src/services/scan/` | Peer fan-out orchestrator, compose, presets, cache, Heimdall stub |
 | `src/services/feeds/` | RSS haberleri, News cache (USOM incident dahil), auto-refresh alarm'ları |
 | `src/services/storage.ts` | Typed storage, API key okuma/TTL, content settings |

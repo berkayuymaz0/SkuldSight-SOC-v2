@@ -150,6 +150,7 @@ export interface PopupDom {
   input: HTMLTextAreaElement | null;
   inputSurfaceCard: HTMLElement | null;
   btnScanInputExpand: HTMLButtonElement | null;
+  btnScanInputCollapse: HTMLButtonElement | null;
   scanCompactPreview: HTMLElement | null;
   presetQuick: HTMLButtonElement | null;
   presetDetailed: HTMLButtonElement | null;
@@ -191,13 +192,13 @@ export interface PopupDom {
   resultVtFreshness: HTMLElement | null;
   resultVtPill: HTMLElement | null;
   resultVtInlineSummary: HTMLElement | null;
-  resultVtDetails: HTMLDetailsElement | null;
+  resultVtDetails: HTMLElement | null;
   btnVtReanalyze: HTMLButtonElement | null;
   vtReanalyzeStatus: HTMLElement | null;
-  resultAbuseCard: HTMLDetailsElement | null;
+  resultAbuseCard: HTMLElement | null;
   resultAbusePill: HTMLElement | null;
   resultAbuseInlineSummary: HTMLElement | null;
-  resultUsomCard: HTMLDetailsElement | null;
+  resultUsomCard: HTMLElement | null;
   resultUsomPill: HTMLElement | null;
   resultUsomInlineSummary: HTMLElement | null;
   resultEngineBlock: HTMLElement | null;
@@ -226,6 +227,7 @@ export interface PopupDom {
   resultHeroChips: HTMLElement | null;
   resultReputation: HTMLElement | null;
   scanQuotaHint: HTMLElement | null;
+  scanPresetTip: HTMLElement | null;
   scanLineCount: HTMLElement | null;
   fileImportStatus: HTMLElement | null;
   vtQuotaHint: HTMLElement | null;
@@ -238,6 +240,8 @@ export interface PopupDom {
   queueBadge: HTMLElement | null;
   recentList: HTMLUListElement | null;
   recentEmpty: HTMLElement | null;
+  recentEmptyHint: HTMLButtonElement | null;
+  batchEmptyHint: HTMLButtonElement | null;
   recentTabGeneral: HTMLButtonElement | null;
   recentTabBatch: HTMLButtonElement | null;
   recentPanelGeneral: HTMLElement | null;

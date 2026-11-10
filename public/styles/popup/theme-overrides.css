@@ -381,34 +381,6 @@ html[data-theme="light"] .result-threat-card--usom {
   border-color: rgba(194, 65, 12, 0.22);
 }
 
-html[data-theme="light"] .result-provider-pill {
-  background: rgba(255, 255, 255, 0.85);
-}
-
-html[data-theme="light"] .result-provider-pill.is-malicious {
-  color: #b91c1c;
-  background: var(--malicious-bg);
-  border-color: color-mix(in srgb, var(--sev-malicious) 30%, transparent);
-}
-
-html[data-theme="light"] .result-provider-pill.is-suspicious {
-  color: #b45309;
-  background: var(--suspicious-bg);
-  border-color: color-mix(in srgb, var(--sev-suspicious) 30%, transparent);
-}
-
-html[data-theme="light"] .result-provider-pill.is-clean {
-  color: #047857;
-  background: var(--clean-bg);
-  border-color: color-mix(in srgb, var(--sev-clean) 30%, transparent);
-}
-
-html[data-theme="light"] .result-provider-pill.is-neutral {
-  color: var(--muted);
-  background: var(--neutral-bg);
-  border-color: color-mix(in srgb, var(--sev-neutral) 25%, transparent);
-}
-
 html[data-theme="light"] .result-hero-chip.is-severity.is-sev-malicious {
   color: #b91c1c;
   background: var(--malicious-bg);

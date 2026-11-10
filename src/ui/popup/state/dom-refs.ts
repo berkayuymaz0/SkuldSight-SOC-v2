@@ -4,6 +4,7 @@ export const dom: PopupDom = {
   input: null,
   inputSurfaceCard: null,
   btnScanInputExpand: null,
+  btnScanInputCollapse: null,
   scanCompactPreview: null,
   presetQuick: null,
   presetDetailed: null,
@@ -80,6 +81,7 @@ export const dom: PopupDom = {
   resultHeroChips: null,
   resultReputation: null,
   scanQuotaHint: null,
+  scanPresetTip: null,
   scanLineCount: null,
   fileImportStatus: null,
   vtQuotaHint: null,
@@ -92,6 +94,8 @@ export const dom: PopupDom = {
   queueBadge: null,
   recentList: null,
   recentEmpty: null,
+  recentEmptyHint: null,
+  batchEmptyHint: null,
   recentTabGeneral: null,
   recentTabBatch: null,
   recentPanelGeneral: null,
@@ -138,6 +142,7 @@ export function bindDomRefs(): void {
   dom.input = document.getElementById('ioc-input') as HTMLTextAreaElement | null;
   dom.inputSurfaceCard = document.getElementById('input-surface-card');
   dom.btnScanInputExpand = document.getElementById('btn-scan-input-expand') as HTMLButtonElement | null;
+  dom.btnScanInputCollapse = document.getElementById('btn-scan-input-collapse') as HTMLButtonElement | null;
   dom.scanCompactPreview = document.getElementById('scan-compact-preview');
   dom.presetQuick = document.getElementById('preset-quick') as HTMLButtonElement | null;
   dom.presetDetailed = document.getElementById('preset-detailed') as HTMLButtonElement | null;
@@ -168,9 +173,9 @@ export function bindDomRefs(): void {
   dom.resultPeerSlots = document.getElementById('result-peer-slots');
   dom.resultThreatDashboard = dom.resultPeerSlots;
   dom.resultProvenanceRail = document.getElementById('result-provenance-rail');
-  dom.resultTrustHint = document.getElementById('result-trust-hint');
+  dom.resultTrustHint = null;
   dom.resultFreshnessL0 = document.getElementById('result-freshness-l0');
-  dom.resultFootLinks = document.getElementById('result-foot-links');
+  dom.resultFootLinks = null;
   dom.resultChart = document.getElementById('result-chart');
   dom.resultChartRatio = document.getElementById('result-chart-ratio');
   dom.resultChartBar = document.getElementById('result-chart-bar');
@@ -179,13 +184,13 @@ export function bindDomRefs(): void {
   dom.resultVtFreshness = document.getElementById('result-vt-freshness');
   dom.resultVtPill = document.getElementById('result-vt-pill');
   dom.resultVtInlineSummary = document.getElementById('result-vt-inline-summary');
-  dom.resultVtDetails = document.getElementById('result-vt-details') as HTMLDetailsElement | null;
+  dom.resultVtDetails = document.getElementById('result-vt-details');
   dom.btnVtReanalyze = document.getElementById('btn-vt-reanalyze') as HTMLButtonElement | null;
   dom.vtReanalyzeStatus = document.getElementById('result-vt-reanalyze-status');
-  dom.resultAbuseCard = document.getElementById('result-abuse-card') as HTMLDetailsElement | null;
+  dom.resultAbuseCard = document.getElementById('result-abuse-card');
   dom.resultAbusePill = document.getElementById('result-abuse-pill');
   dom.resultAbuseInlineSummary = document.getElementById('result-abuse-inline-summary');
-  dom.resultUsomCard = document.getElementById('result-usom-card') as HTMLDetailsElement | null;
+  dom.resultUsomCard = document.getElementById('result-usom-card');
   dom.resultUsomPill = document.getElementById('result-usom-pill');
   dom.resultUsomInlineSummary = document.getElementById('result-usom-inline-summary');
   dom.resultEngineBlock = document.getElementById('result-engine-block');
@@ -214,9 +219,10 @@ export function bindDomRefs(): void {
   dom.resultHeroChips = document.getElementById('result-hero-chips');
   dom.resultReputation = document.getElementById('result-reputation');
   dom.scanQuotaHint = document.getElementById('scan-quota-hint');
+  dom.scanPresetTip = document.getElementById('scan-preset-tip');
   dom.scanLineCount = document.getElementById('scan-line-count');
   dom.fileImportStatus = document.getElementById('file-import-status');
-  dom.vtQuotaHint = document.getElementById('vt-quota-hint');
+  dom.vtQuotaHint = null;
   dom.copyToast = document.getElementById('copy-toast');
   dom.resultLink = document.getElementById('result-link') as HTMLAnchorElement | null;
   dom.resultAbuseBlock = document.getElementById('result-abuse-block');
@@ -226,6 +232,8 @@ export function bindDomRefs(): void {
   dom.queueBadge = document.getElementById('queue-badge');
   dom.recentList = document.getElementById('recent-list') as HTMLUListElement | null;
   dom.recentEmpty = document.getElementById('recent-empty');
+  dom.recentEmptyHint = document.getElementById('recent-empty-hint') as HTMLButtonElement | null;
+  dom.batchEmptyHint = document.getElementById('batch-empty-hint') as HTMLButtonElement | null;
   dom.recentTabGeneral = document.getElementById('recent-tab-general') as HTMLButtonElement | null;
   dom.recentTabBatch = document.getElementById('recent-tab-batch') as HTMLButtonElement | null;
   dom.recentPanelGeneral = document.getElementById('recent-panel-general');

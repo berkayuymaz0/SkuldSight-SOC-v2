@@ -91,7 +91,7 @@ describe('expandScanInput', () => {
     expect(stopBatchScan).not.toHaveBeenCalled();
     expect(cancelInFlightScans).not.toHaveBeenCalled();
     expect(dismissScanResultView).toHaveBeenCalled();
-    expect(dom.btnSingleStop?.classList.contains('is-slot-reserved')).toBe(true);
+    expect(dom.btnSingleStop?.hidden).toBe(true);
   });
 
   it('cancels in-flight work when both Stop buttons are idle', () => {
