@@ -46,6 +46,7 @@ export const MESSAGE_CONTEXT_MATRIX: Record<string, SenderContext[]> = {
   CLEAR_API_KEY: ['options'],
   HAS_API_KEY: ['popup', 'options'],
   RUN_INTEGRATION_LOOKUP: ['popup', 'options'],
+  GET_URLSCAN_SCREENSHOT: ['popup'],
   APPLY_UI_MODE: ['popup', 'options'],
   CLEAR_SCAN_CACHE: ['options'],
   OPEN_UI: ['content'],

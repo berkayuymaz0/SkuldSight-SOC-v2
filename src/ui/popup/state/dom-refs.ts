@@ -52,6 +52,7 @@ export const dom: PopupDom = {
   resultAbuseCard: null,
   resultAbusePill: null,
   resultAbuseInlineSummary: null,
+  resultUrlscanCard: null,
   resultUsomCard: null,
   resultUsomPill: null,
   resultUsomInlineSummary: null,
@@ -88,6 +89,7 @@ export const dom: PopupDom = {
   copyToast: null,
   resultLink: null,
   resultAbuseBlock: null,
+  resultUrlscanBlock: null,
   resultUsomBlock: null,
   errorMsg: null,
   noKeyHint: null,
@@ -190,6 +192,7 @@ export function bindDomRefs(): void {
   dom.resultAbuseCard = document.getElementById('result-abuse-card');
   dom.resultAbusePill = document.getElementById('result-abuse-pill');
   dom.resultAbuseInlineSummary = document.getElementById('result-abuse-inline-summary');
+  dom.resultUrlscanCard = document.getElementById('result-urlscan-card');
   dom.resultUsomCard = document.getElementById('result-usom-card');
   dom.resultUsomPill = document.getElementById('result-usom-pill');
   dom.resultUsomInlineSummary = document.getElementById('result-usom-inline-summary');
@@ -226,6 +229,7 @@ export function bindDomRefs(): void {
   dom.copyToast = document.getElementById('copy-toast');
   dom.resultLink = document.getElementById('result-link') as HTMLAnchorElement | null;
   dom.resultAbuseBlock = document.getElementById('result-abuse-block');
+  dom.resultUrlscanBlock = document.getElementById('result-urlscan-block');
   dom.resultUsomBlock = document.getElementById('result-usom-block');
   dom.errorMsg = document.getElementById('error-msg');
   dom.noKeyHint = document.getElementById('no-key-hint');

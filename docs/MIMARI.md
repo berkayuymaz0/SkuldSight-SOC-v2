@@ -138,7 +138,7 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/services/` | Tarama orchestrator, feed'ler, storage, rate limiter, entegrasyonlar |
 | `src/services/scan/` | Orchestrator, preset runtime, reanalyze, peer fan-out |
 | `src/services/feeds/` | RSS haberleri, News cache, auto-refresh alarm'ları (USOM incident = `kind: usom` kaynağı) |
-| `src/services/integrations/` | VT, AbuseIPDB, USOM zararlı bağlantı lookup |
+| `src/services/integrations/` | VT, AbuseIPDB, URLScan.io, USOM zararlı bağlantı lookup |
 | `src/services/integrations/vt/parse/` | VT yanıt ayrıştırma (stats, threat, relationships, …) |
 | `src/messaging/` | Typed protocol, sender guards, content-settings broadcast |
 | `src/shared/` | Preset, analytics, summary, UI yardımcıları (`ui-icons.ts`, `ui-toast.ts`), normalize |
@@ -249,6 +249,7 @@ VT/Abuse `threatLevel` değerleri korunur. **Heimdall** birleşik verdict katman
 |-------------|------------|----------|
 | `vt` | enabled, 16s interval | VirusTotal throttle (public ~4/min) |
 | `abuse` | disabled, 5s interval | AbuseIPDB (etkinleştirilince) |
+| `urlscan` | enabled, 2s interval | URLScan.io historical search |
 | `usom` | enabled, 3s interval | SGB/USOM (~20/dk pratik) |
 
 Yapılandırma: Options → Integrations → ilgili peer sekmesi (rate limit kartı). Storage anahtarı: `integrationRateLimits`.

@@ -62,10 +62,12 @@ function extractCore(payload: SummaryPayloadLike): CoreFactBag {
     peerSignals(payload, 'vt')?.threatLevel;
   const abuseLevel =
     payload.threatLevelAbuse || peerSignals(payload, 'abuse')?.threatLevel;
+  const urlscanLevel = peerSignals(payload, 'urlscan')?.threatLevel;
   const usomLevel =
     payload.threatLevelUsom || peerSignals(payload, 'usom')?.threatLevel;
   if (vtLevel) peerLevels.vt = String(vtLevel);
   if (abuseLevel) peerLevels.abuse = String(abuseLevel);
+  if (urlscanLevel) peerLevels.urlscan = String(urlscanLevel);
   if (usomLevel) peerLevels.usom = String(usomLevel);
 
   let scannedAt: string | null = null;

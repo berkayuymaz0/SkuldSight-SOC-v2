@@ -25,6 +25,8 @@ import {
   VT_API_KEY,
   VT_API_KEY_SAVED_AT,
   VT_USER_HANDLE,
+  URLSCAN_API_KEY,
+  URLSCAN_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
 import type { FeedItem } from '@/core/schemas/feeds';
 import type { NewsSourcePrefs } from '@/shared/news-sources';
@@ -76,6 +78,7 @@ export interface ApiKeyState {
 export interface ApiKeys {
   vt: ApiKeyState;
   abuse: ApiKeyState;
+  urlscan: ApiKeyState;
 }
 
 export interface ContentSettings {
@@ -124,6 +127,8 @@ export interface StorageSchema {
   [VT_USER_HANDLE]: string;
   [ABUSE_API_KEY]: string;
   [ABUSE_API_KEY_SAVED_AT]: number;
+  [URLSCAN_API_KEY]: string;
+  [URLSCAN_API_KEY_SAVED_AT]: number;
   [RECENT_HISTORY_KEY]: unknown[];
   [BATCH_HISTORY_KEY]: unknown[];
   [NOTIFY_QUEUED_KEY]: boolean;
@@ -198,6 +203,7 @@ export async function clearStoredKey(keyName: string, savedAtName: string): Prom
 const API_KEY_STORAGE = {
   vt: { key: VT_API_KEY, savedAt: VT_API_KEY_SAVED_AT },
   abuse: { key: ABUSE_API_KEY, savedAt: ABUSE_API_KEY_SAVED_AT },
+  urlscan: { key: URLSCAN_API_KEY, savedAt: URLSCAN_API_KEY_SAVED_AT },
 } as const satisfies Record<string, { key: string; savedAt: string }>;
 
 type VaultStorageId = keyof typeof API_KEY_STORAGE;
@@ -293,11 +299,12 @@ export async function getContentSettings(): Promise<ContentSettings> {
   return settings;
 }
 
-// VT ve Abuse API anahtarlarını okur; süresi dolanları storage'dan temizleyip expired bayrağı döner.
+// Provider API anahtarlarını okur; süresi dolanları storage'dan temizleyip expired bayrağı döner.
 export async function getApiKeys(): Promise<ApiKeys> {
-  const [vt, abuse] = await Promise.all([
+  const [vt, abuse, urlscan] = await Promise.all([
     getStoredApiKeyState('vt'),
     getStoredApiKeyState('abuse'),
+    getStoredApiKeyState('urlscan'),
   ]);
-  return { vt, abuse };
+  return { vt, abuse, urlscan };
 }

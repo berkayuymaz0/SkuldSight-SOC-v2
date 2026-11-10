@@ -130,12 +130,21 @@ describe('usomToLegacyFields', () => {
 });
 
 describe('PEER_TO_FLAT / hasPeerToFlat / applyPeerDetailToFlat', () => {
-  it('maps exactly the known vt/abuse/usom peer ids', () => {
-    expect(Object.keys(PEER_TO_FLAT).sort()).toEqual(['abuse', 'usom', 'vt']);
+  it('maps exactly the known peer ids', () => {
+    expect(Object.keys(PEER_TO_FLAT).sort()).toEqual(['abuse', 'urlscan', 'usom', 'vt']);
     expect(hasPeerToFlat('vt')).toBe(true);
     expect(hasPeerToFlat('abuse')).toBe(true);
     expect(hasPeerToFlat('usom')).toBe(true);
+    expect(hasPeerToFlat('urlscan')).toBe(true);
     expect(hasPeerToFlat('unknown-peer')).toBe(false);
+  });
+
+  it('does not create legacy flat URLScan.io fields', () => {
+    const payload: Record<string, unknown> = { ioc: 'example.com' };
+    applyPeerDetailToFlat(payload, 'urlscan', {
+      detail: { urlscan: { ok: true, found: true } },
+    });
+    expect(payload).toEqual({ ioc: 'example.com' });
   });
 
   it('applies known peer detail onto the payload in place', () => {

@@ -35,6 +35,8 @@ UI katmanı `@/services/storage` import etmemelidir ([MODUL_SINIRLARI.md](./MODU
 | `vtApiKeySavedAt` | VT key kayıt zamanı (Unix ms) |
 | `abuseipdbApiKey` | AbuseIPDB API key |
 | `abuseipdbApiKeySavedAt` | Abuse key kayıt zamanı |
+| `urlscanApiKey` | URLScan.io API key |
+| `urlscanApiKeySavedAt` | URLScan key kayıt zamanı |
 
 ### TTL (Time To Live)
 
@@ -76,8 +78,8 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 ### Copy summary (v2)
 
 - **Profiller:** `triage` (kısa not) ve `report` (daha dolu); `activeProfile` popup/content kopyasında kullanılır.
-- **Bölümler:** core (`identity`, `verdict`, `timestamps`, `links`) + peer contributor section id'leri (`vt.detections`, `abuse.score`, `usom.link`, …).
-- **Link modeli:** VT/Abuse permalink'leri core `links` bölümünde; USOM `usom.link` contributor bölümünde.
+- **Bölümler:** core (`identity`, `verdict`, `timestamps`, `links`) + peer contributor section id'leri (`vt.detections`, `abuse.score`, `urlscan.status` / `urlscan.latest` / `urlscan.hosting` / `urlscan.link`, `usom.link`, …).
+- **Link modeli:** VT/Abuse permalink'leri core `links` bölümünde; URLScan `urlscan.link`, USOM `usom.link` contributor bölümünde.
 - **Legacy:** `vtCopySummaryFields` yalnızca okuma/migrate; Options kaydı yalnızca `vtCopySummaryConfig` yazar.
 - **Pending:** Progressive kopyada bekleyen peer varsa ilk satır `summaryPeersPending`; contributor satırı yok.
 
@@ -100,7 +102,7 @@ API key içermez; content script'e gönderilmez.
 | Anahtar | Açıklama |
 |---------|----------|
 | `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `general` / `copy-summary` / `page-badges` / `news-sources` / `data`) |
-| `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse` / `usom`) |
+| `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse` / `urlscan` / `usom`) |
 | `vtOptionsSetupDismissed` | Kurulum checklist banner'ı kapatıldı mı |
 | `vtOptionsSetupPresetsVisited` | Kurulum checklist — tarama şablonları adımı ziyaret edildi mi |
 
@@ -134,9 +136,10 @@ Defaults: `defaultRateLimitsFromCatalog()` (`src/shared/integrations/catalog.ts`
 
 ```typescript
 {
-  vt:   { enabled: true,  intervalMs: 16000, intervalCap: 1 },
-  abuse:{ enabled: false, intervalMs: 5000,  intervalCap: 1 },
-  usom: { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
+  vt:     { enabled: true,  intervalMs: 16000, intervalCap: 1 },
+  abuse:  { enabled: false, intervalMs: 5000,  intervalCap: 1 },
+  urlscan:{ enabled: true,  intervalMs: 2000,  intervalCap: 1 },
+  usom:   { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
 }
 ```
 
@@ -170,7 +173,7 @@ Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden yönetilir
 
 | Veri | Anahtar / konum | TTL / limit | Temizleyen |
 |------|-----------------|-------------|------------|
-| VT / Abuse API key | `vtApiKey` + `*SavedAt`, `abuseipdbApiKey` + `*SavedAt` | Kullanıcı `vtApiKeyTtlDays` (7–90; varsayılan **14**); TTL wipe secret’ı siler, `savedAt` marker bırakır | `getStoredApiKeyState` / `getApiKeys` (TTL); `clearStoredKey` (explicit clear) |
+| VT / Abuse / URLScan API key | `vtApiKey` + `*SavedAt`, `abuseipdbApiKey` + `*SavedAt`, `urlscanApiKey` + `*SavedAt` | Kullanıcı `vtApiKeyTtlDays` (7–90; varsayılan **14**); TTL wipe secret’ı siler, `savedAt` marker bırakır | `getStoredApiKeyState` / `getApiKeys` (TTL); `clearStoredKey` (explicit clear) |
 | News RSS+USOM cache | `vtNewsCache` / `vtNewsFetchedAt` | **10 dk** (`NEWS_CACHE_TTL_MS`) | `services/feeds/rss` (stale → refetch) |
 | News okundu map | `vtNewsReadMap` | TTL yok; **max 500** (insertion order) | Popup `pruneNewsReadMap` (load + save) |
 | Scan sonucu cache | in-memory `scan-cache` | **5 dk** (`SCAN_CACHE_TTL_MS`) | `services/scan/scan-cache` |

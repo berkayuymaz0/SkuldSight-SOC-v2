@@ -396,6 +396,73 @@ function asRecord(v: unknown): Record<string, unknown> | undefined {
   return undefined;
 }
 
+function trimUrlscanForHistory(value: unknown): Record<string, unknown> | null {
+  const detail = asRecord(value);
+  if (!detail) return null;
+  if (detail.ok !== true) {
+    return {
+      ok: false,
+      error: String(detail.error || 'failed').slice(0, 120),
+      ...(detail.errorKey ? { errorKey: String(detail.errorKey).slice(0, 80) } : {}),
+    };
+  }
+  const latest = asRecord(detail.latest);
+  return {
+    ok: true,
+    found: detail.found === true,
+    total: Number.isFinite(Number(detail.total)) ? Math.max(0, Number(detail.total)) : 0,
+    classification: String(detail.classification || 'unknown').slice(0, 20),
+    searchDateLimitDays:
+      detail.searchDateLimitDays == null ? null : Number(detail.searchDateLimitDays),
+    latest: latest
+      ? {
+          uuid: String(latest.uuid || '').slice(0, 64),
+          scannedAt: String(latest.scannedAt || '').slice(0, 40),
+          submittedUrl: String(latest.submittedUrl || '').slice(0, 2048),
+          pageUrl: String(latest.pageUrl || '').slice(0, 2048),
+          source: String(latest.source || '').slice(0, 80),
+          method: String(latest.method || '').slice(0, 40),
+          tags: Array.isArray(latest.tags)
+            ? latest.tags.slice(0, 12).map((item) => String(item).slice(0, 80))
+            : [],
+          domain: String(latest.domain || '').slice(0, 253),
+          ip: String(latest.ip || '').slice(0, 64),
+          title: String(latest.title || '').slice(0, 240),
+          country: String(latest.country || '').slice(0, 8),
+          server: String(latest.server || '').slice(0, 120),
+          redirected: String(latest.redirected || '').slice(0, 40),
+          httpStatus: String(latest.httpStatus || '').slice(0, 16),
+          domainAgeDays:
+            typeof latest.domainAgeDays === 'number' ? latest.domainAgeDays : null,
+          asn: String(latest.asn || '').slice(0, 40),
+          asnName: String(latest.asnName || '').slice(0, 160),
+          ptr: String(latest.ptr || '').slice(0, 253),
+          requestCount:
+            typeof latest.requestCount === 'number' ? latest.requestCount : null,
+          uniqueIpCount:
+            typeof latest.uniqueIpCount === 'number' ? latest.uniqueIpCount : null,
+          uniqueCountryCount:
+            typeof latest.uniqueCountryCount === 'number' ? latest.uniqueCountryCount : null,
+          dataLength: typeof latest.dataLength === 'number' ? latest.dataLength : null,
+          tlsIssuer: String(latest.tlsIssuer || '').slice(0, 180),
+          tlsValidDays:
+            typeof latest.tlsValidDays === 'number' ? latest.tlsValidDays : null,
+          tlsAgeDays: typeof latest.tlsAgeDays === 'number' ? latest.tlsAgeDays : null,
+          tlsValidFrom: String(latest.tlsValidFrom || '').slice(0, 40),
+          score: typeof latest.score === 'number' ? latest.score : null,
+          malicious: typeof latest.malicious === 'boolean' ? latest.malicious : null,
+          categories: Array.isArray(latest.categories)
+            ? latest.categories.slice(0, 12).map((item) => String(item).slice(0, 80))
+            : [],
+          brands: Array.isArray(latest.brands)
+            ? latest.brands.slice(0, 8).map((item) => String(item).slice(0, 120))
+            : [],
+          resultUrl: String(latest.resultUrl || '').slice(0, 512),
+        }
+      : null,
+  };
+}
+
 const MAX_HISTORY_ERROR_VARS = 8;
 const MAX_HISTORY_ERROR_VAR_STR = 200;
 const MAX_HISTORY_ERROR_VAR_KEY = 40;
@@ -465,6 +532,13 @@ export function trimPresentationForHistory(
       }
     } else if (card.id === 'vt') {
       out.detail = trimVtDetailForHistory(asRecord(card.detail));
+    } else if (card.id === 'urlscan') {
+      const detail = asRecord(card.detail);
+      const urlscanRaw = detail?.urlscan ?? detail;
+      const urlscanHist = trimUrlscanForHistory(urlscanRaw);
+      if (urlscanHist) {
+        out.detail = { urlscan: urlscanHist };
+      }
     }
     return out;
   });

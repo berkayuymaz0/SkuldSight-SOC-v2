@@ -6,6 +6,7 @@ import type { VaultIntegrationId } from '@/shared/integrations/catalog';
 import { dom } from '../state';
 import {
   finalizeAbuseTestResult,
+  finalizeUrlscanTestResult,
   finalizeVtTestResult,
 } from '../integration-status';
 import { notifySetupChecklistRefresh } from '../onboarding';
@@ -18,9 +19,10 @@ import { setButtonBusy, showToast, t } from './shared';
  */
 export async function loadStoredApiKeys(opts?: { preserveDraft?: boolean }): Promise<void> {
   const preserveDraft = opts?.preserveDraft === true;
-  const [vt, abuse] = await Promise.all([
+  const [vt, abuse, urlscan] = await Promise.all([
     sendMessage('HAS_API_KEY', { integrationId: 'vt' }),
     sendMessage('HAS_API_KEY', { integrationId: 'abuse' }),
+    sendMessage('HAS_API_KEY', { integrationId: 'urlscan' }),
   ]);
   if (dom.apiKey) {
     if (!preserveDraft || !dom.apiKey.value.trim()) {
@@ -37,6 +39,14 @@ export async function loadStoredApiKeys(opts?: { preserveDraft?: boolean }): Pro
     dom.abuseApiKey.placeholder = abuse?.hasKey
       ? t('optAbuseApiKeySavedPlaceholder')
       : t('optAbuseApiKeyPlaceholder');
+  }
+  if (dom.urlscanApiKey) {
+    if (!preserveDraft || !dom.urlscanApiKey.value.trim()) {
+      dom.urlscanApiKey.value = '';
+    }
+    dom.urlscanApiKey.placeholder = urlscan?.hasKey
+      ? t('optUrlscanApiKeySavedPlaceholder')
+      : t('optUrlscanApiKeyPlaceholder');
   }
   refreshApiKeyVisibilityToggles();
 }
@@ -142,5 +152,30 @@ export async function testAbuseConnection(apiKey: string): Promise<void> {
     finalizeAbuseTestResult(null);
   } finally {
     setButtonBusy(dom.btnTestAbuseApi, false);
+  }
+}
+
+/** URLScan.io API anahtarını küçük bir tarihsel arama ile doğrular. */
+export async function testUrlscanConnection(apiKey: string): Promise<void> {
+  setButtonBusy(dom.btnTestUrlscanApi, true);
+  try {
+    const override = String(apiKey || '').trim();
+    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', {
+      integrationId: 'urlscan',
+      ...(override ? { apiKey: override } : {}),
+    });
+    if (!res?.ok) {
+      const detail = res?.detail ? `: ${String(res.detail).slice(0, 140)}` : '';
+      showToast(`${t('toastUrlscanTestFail')}${detail}`);
+      finalizeUrlscanTestResult(res);
+      return;
+    }
+    showToast(t('toastUrlscanTestOk'));
+    finalizeUrlscanTestResult(res);
+  } catch (error) {
+    showToast(`${t('toastUrlscanTestFail')}: ${String(error)}`);
+    finalizeUrlscanTestResult(null);
+  } finally {
+    setButtonBusy(dom.btnTestUrlscanApi, false);
   }
 }

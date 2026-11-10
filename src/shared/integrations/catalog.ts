@@ -78,6 +78,26 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     enabledByDefault: true,
   },
   {
+    id: 'urlscan',
+    displayNameKey: 'optTabUrlscan',
+    origins: ['https://urlscan.io'],
+    hostPermissions: ['https://urlscan.io/*'],
+    capabilities: {
+      iocKinds: ['ip', 'domain', 'url'],
+      requiresApiKey: true,
+      timing: 'sync',
+    },
+    rateLimit: {
+      // Search quota is account-specific; 2 s keeps the default at or below 30 requests/minute.
+      default: { enabled: true, intervalMs: 2_000, intervalCap: 1 },
+    },
+    retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 10_000 },
+    httpTimeoutMs: 12_000,
+    optionsTabId: 'urlscan',
+    resultCardOrder: 25,
+    enabledByDefault: true,
+  },
+  {
     id: 'usom',
     displayNameKey: 'optTabUsom',
     origins: ['https://siberguvenlik.gov.tr'],

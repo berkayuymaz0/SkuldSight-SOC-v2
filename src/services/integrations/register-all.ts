@@ -3,16 +3,19 @@
 import { abuseSummaryContributor } from '@/shared/summary/contributors/abuse';
 import { usomSummaryContributor } from '@/shared/summary/contributors/usom';
 import { vtSummaryContributor } from '@/shared/summary/contributors/vt';
+import { urlscanSummaryContributor } from '@/shared/summary/contributors/urlscan';
 
 import { abusePlugin } from './abuse/plugin';
 import { usomPlugin } from './usom/plugin';
 import { vtPlugin } from './vt/plugin';
+import { urlscanPlugin } from './urlscan/plugin';
 import { getPlugins } from './registry';
 import { registerIntegrationKit } from './register-kit';
 
 const ALL_KITS = [
   { plugin: vtPlugin, summary: vtSummaryContributor },
   { plugin: abusePlugin, summary: abuseSummaryContributor },
+  { plugin: urlscanPlugin, summary: urlscanSummaryContributor },
   { plugin: usomPlugin, summary: usomSummaryContributor },
 ] as const;
 

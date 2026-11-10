@@ -5,6 +5,7 @@ import { abuseSummaryContributor } from './abuse';
 import { registerSummaryContributor, getRegisteredSummaryContributors } from './registry';
 import { usomSummaryContributor } from './usom';
 import { vtSummaryContributor } from './vt';
+import { urlscanSummaryContributor } from './urlscan';
 
 let registered = false;
 
@@ -15,6 +16,7 @@ export function ensureSummaryContributorsRegistered(): void {
   registered = true;
   registerSummaryContributor(vtSummaryContributor);
   registerSummaryContributor(abuseSummaryContributor);
+  registerSummaryContributor(urlscanSummaryContributor);
   registerSummaryContributor(usomSummaryContributor);
 }
 

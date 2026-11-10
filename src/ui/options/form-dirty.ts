@@ -12,8 +12,10 @@ const DIRTY_SAVE_POLL_MS = 40;
 const TRACKED_FORM_IDS = [
   'key-form',
   'abuse-key-form',
+  'urlscan-key-form',
   'vt-integration-form',
   'abuse-integration-form',
+  'urlscan-integration-form',
   'usom-integration-form',
   'general-form',
   'vt-presets-form',

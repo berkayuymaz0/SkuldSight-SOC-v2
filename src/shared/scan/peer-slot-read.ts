@@ -204,6 +204,36 @@ export function resolveUsomDetail(
   return asRecord(payload?.usom);
 }
 
+/** Canonical-only peer detail reader with slot error propagation. */
+export function resolvePeerDetail(
+  payload: PeerReadPayload,
+  id: string,
+  nestedKey = id,
+): Record<string, unknown> | undefined {
+  if (isPeerPending(payload, id)) {
+    return undefined;
+  }
+  const slot = getPeerSlot(payload, id);
+  const status = slot?.status ?? peerSlotStatus(payload, id);
+  const detail = asRecord(slot?.detail);
+  const nested = asRecord(detail?.[nestedKey]);
+  if (nested) {
+    return mergeSlotErrorFields(nested, slot);
+  }
+  if (detail) {
+    return mergeSlotErrorFields(detail, slot);
+  }
+  if (slot && (status === 'error' || slot.error || slot.errorKey)) {
+    return {
+      ok: false,
+      error: slot.error || 'failed',
+      ...(slot.errorKey ? { errorKey: slot.errorKey } : {}),
+      ...(slot.errorVars ? { errorVars: slot.errorVars } : {}),
+    };
+  }
+  return undefined;
+}
+
 /** VT peer detail bag — peerSlots/presentation first (ADR-010 dual-read). */
 export function resolveVtDetail(payload: PeerReadPayload): Record<string, unknown> | undefined {
   return asRecord(getPeerSlot(payload, 'vt')?.detail);

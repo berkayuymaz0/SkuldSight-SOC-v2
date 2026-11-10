@@ -62,6 +62,7 @@ export function bindApiKeyVisibilityToggles(): void {
   pairs.length = 0;
   bindToggle(dom.btnToggleVtKey, dom.apiKey);
   bindToggle(dom.btnToggleAbuseKey, dom.abuseApiKey);
+  bindToggle(dom.btnToggleUrlscanKey, dom.urlscanApiKey);
 }
 
 /** Dil / vault hydrate sonrası etiket ve disabled durumunu yeniler. */

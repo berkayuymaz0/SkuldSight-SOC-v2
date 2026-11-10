@@ -12,6 +12,7 @@ import {
 import { vtSummaryContributor } from './vt';
 import { abuseSummaryContributor } from './abuse';
 import { usomSummaryContributor } from './usom';
+import { urlscanSummaryContributor } from './urlscan';
 
 const ctx = { profile: 'triage' as const };
 const t = (key: string, vars?: Record<string, unknown>) =>
@@ -139,6 +140,147 @@ describe('summary contributors', () => {
     expect(
       usomSummaryContributor.renderSection('usom.status', disabled, t, { iocKind: 'domain' }, ctx),
     ).toEqual([]);
+  });
+
+  it('URLScan.io contributes canonical status and a safe result link', () => {
+    const uuid = '0196d976-07f6-7aae-8a57-aa019145f31c';
+    const slice = urlscanSummaryContributor.contribute(
+      {
+        iocKind: 'domain',
+        peerSlots: {
+          urlscan: {
+            status: 'ok',
+            signals: { threatLevel: 'malicious' },
+            detail: {
+              urlscan: {
+                ok: true,
+                found: true,
+                total: 2,
+                classification: 'malicious',
+                latest: {
+                  score: 80,
+                  brands: ['PayPal'],
+                  scannedAt: '2026-11-01T10:00:00.000Z',
+                  title: 'Sign in',
+                  domain: 'example.com',
+                  pageUrl: 'https://example.com/a',
+                  submittedUrl: 'https://example.com/',
+                  redirected: 'yes',
+                  httpStatus: '200',
+                  categories: ['phishing'],
+                  tags: ['login'],
+                  ip: '1.2.3.4',
+                  country: 'US',
+                  asn: 'AS1',
+                  asnName: 'Example',
+                  server: 'nginx',
+                  domainAgeDays: 10,
+                  resultUrl: `https://urlscan.io/result/${uuid}/`,
+                },
+              },
+            },
+          },
+        },
+      },
+      { kind: 'domain' },
+    );
+    expect(slice.status).toBe('ok');
+    const triageStatus = urlscanSummaryContributor.renderSection(
+      'urlscan.status',
+      slice,
+      t,
+      { iocKind: 'domain' },
+      ctx,
+    );
+    expect(triageStatus[0]).toContain('summaryUrlscanFound');
+    expect(triageStatus.some((line) => line.includes('urlscanFieldScore'))).toBe(true);
+    expect(triageStatus.some((line) => line.includes('summaryPeerThreatLevel'))).toBe(true);
+
+    const reportLatest = urlscanSummaryContributor.renderSection(
+      'urlscan.latest',
+      slice,
+      t,
+      { iocKind: 'domain' },
+      { profile: 'report' },
+    );
+    expect(reportLatest.some((line) => line.includes('urlscanFieldBrands'))).toBe(true);
+    expect(reportLatest.some((line) => line.includes('urlscanFieldPageUrl'))).toBe(true);
+
+    const reportHosting = urlscanSummaryContributor.renderSection(
+      'urlscan.hosting',
+      slice,
+      t,
+      { iocKind: 'domain' },
+      { profile: 'report' },
+    );
+    expect(reportHosting.some((line) => line.includes('urlscanFieldIp'))).toBe(true);
+    expect(reportHosting.some((line) => line.includes('urlscanFieldHosting'))).toBe(true);
+
+    expect(
+      urlscanSummaryContributor.renderSection(
+        'urlscan.link',
+        slice,
+        t,
+        { iocKind: 'domain' },
+        ctx,
+      )[0],
+    ).toContain('urlscan.io/result');
+
+    const badLinkSlice = urlscanSummaryContributor.contribute(
+      {
+        iocKind: 'domain',
+        peerSlots: {
+          urlscan: {
+            status: 'ok',
+            detail: {
+              urlscan: {
+                ok: true,
+                found: true,
+                total: 1,
+                classification: 'unknown',
+                latest: { resultUrl: 'https://evil.example/result/x/' },
+              },
+            },
+          },
+        },
+      },
+      { kind: 'domain' },
+    );
+    expect(
+      urlscanSummaryContributor.renderSection(
+        'urlscan.link',
+        badLinkSlice,
+        t,
+        { iocKind: 'domain' },
+        ctx,
+      ),
+    ).toEqual([]);
+  });
+
+  it('URLScan empty status uses search window days', () => {
+    const slice = urlscanSummaryContributor.contribute(
+      {
+        iocKind: 'ip',
+        peerSlots: {
+          urlscan: {
+            status: 'ok',
+            detail: {
+              urlscan: { ok: true, found: false, total: 0, searchDateLimitDays: 180 },
+            },
+          },
+        },
+      },
+      { kind: 'ip' },
+    );
+    const lines = urlscanSummaryContributor.renderSection(
+      'urlscan.status',
+      slice,
+      t,
+      { iocKind: 'ip' },
+      ctx,
+    );
+    expect(lines[0]).toContain('summaryUrlscanNoDataWindow');
+    expect(lines[0]).toContain('180');
   });
 
   it('VT whois/engines sections emit when data present', () => {

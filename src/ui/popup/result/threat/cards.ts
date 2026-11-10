@@ -1,4 +1,4 @@
-// Peer kart registry kayıtları — VT / Abuse / USOM.
+// Peer kart registry kayıtları — VT / Abuse / URLScan / USOM.
 
 import { t } from '@/i18n';
 import { abuseThreatFromScore, ABUSE_DOMINANT_PEER_SCORE, vtThreatFromStats } from '@/shared/threat-level';
@@ -8,6 +8,7 @@ import {
   peerSignals,
   getPeerSlot,
   resolveAbuseDetail,
+  resolvePeerDetail,
   resolveUsomDetail,
   resolveVtStats,
   resolveVtUiField,
@@ -22,6 +23,12 @@ import {
   syncAbuseCardVisibility,
 } from './render-abuse';
 import { engineTotals, normalizeUiThreatLevel } from './render-context-shared';
+import {
+  renderUrlscanBlock,
+  shouldShowUrlscanCard,
+  syncUrlscanCardVisibility,
+  urlscanChipSummary,
+} from './render-urlscan';
 import {
   renderUsomBlock,
   shouldShowUsomCard,
@@ -117,6 +124,12 @@ function buildVtBody(body: HTMLElement): void {
 function buildAbuseBody(body: HTMLElement): void {
   const wrap = el('div', { id: 'result-abuse-wrap', class: 'result-abuse-inner' });
   wrap.appendChild(el('div', { id: 'result-abuse-block', class: 'result-abuse-block' }));
+  body.replaceChildren(wrap);
+}
+
+function buildUrlscanBody(body: HTMLElement): void {
+  const wrap = el('div', { id: 'result-urlscan-wrap', class: 'result-usom-inner' });
+  wrap.appendChild(el('div', { id: 'result-urlscan-block', class: 'result-usom-block' }));
   body.replaceChildren(wrap);
 }
 
@@ -228,6 +241,7 @@ function usomChipSummary(payload: ScanResultPayload): string {
 
 const DOMINANCE_VT = 100;
 const DOMINANCE_ABUSE = 200;
+const DOMINANCE_URLSCAN = 250;
 const DOMINANCE_USOM = 300;
 
 let registered = false;
@@ -376,6 +390,33 @@ export function ensurePeerCardRenderersRegistered(): void {
       },
       syncVisibility: syncAbuseCardVisibility,
       render: renderAbuseBlock,
+    },
+    {
+      id: 'urlscan',
+      order: 25,
+      shortId: 'URL',
+      applies: shouldShowUrlscanCard,
+      chipSummary: urlscanChipSummary,
+      chipLevel: (payload) => {
+        const status = peerSlotStatus(payload, 'urlscan');
+        if (status === 'error' || status === 'disabled' || status === 'pending') return 'neutral';
+        const level = peerSignals(payload, 'urlscan')?.threatLevel;
+        return level ? normalizeUiThreatLevel(level) : 'neutral';
+      },
+      isHostile: (payload) => {
+        if (peerSlotStatus(payload, 'urlscan') !== 'ok') return false;
+        const detail = resolvePeerDetail(payload, 'urlscan');
+        return detail?.classification === 'malicious';
+      },
+      hasData: (payload) => peerHasRenderableData(payload, 'urlscan'),
+      buildBody: buildUrlscanBody,
+      displayTitle: () => t('urlscanBlockTitle'),
+      dominanceScore: (payload) => {
+        const detail = resolvePeerDetail(payload, 'urlscan');
+        return detail?.classification === 'malicious' ? DOMINANCE_URLSCAN : null;
+      },
+      syncVisibility: syncUrlscanCardVisibility,
+      render: renderUrlscanBlock,
     },
     {
       id: 'usom',

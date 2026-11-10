@@ -60,6 +60,7 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `VT_REANALYZE` | popup, options | `{ iocKind, ioc, vtObjectId?, waitForCompletion? }` | VtReanalyzeResponse | VT yeniden analiz |
 | `GET_VT_QUOTAS` | popup, options | `{ apiKey? }` | Quota bilgisi | VT API kota sorgusu |
 | `TEST_INTEGRATION_CONNECTION` | popup, options | `{ integrationId, apiKey? }` | `{ ok, error? }` | Peer bağlantı testi |
+| `GET_URLSCAN_SCREENSHOT` | popup | `{ uuid }` | `{ ok, dataUrl, mimeType }` / `{ ok:false, errorKey }` | URLScan result screenshot (boyut/mime guard) |
 | `SAVE_API_KEY` | **options only** | `{ integrationId, apiKey }` | `{ ok }` | SW vault'a API key yaz (ADR-012) |
 | `CLEAR_API_KEY` | **options only** | `{ integrationId }` | `{ ok }` | SW vault'tan API key sil |
 | `HAS_API_KEY` | popup, options | `{ integrationId }` | `{ ok, hasKey, expired? }` | Presence-only (raw key yok); `expired` = TTL wipe sonrası UI uyarısı |

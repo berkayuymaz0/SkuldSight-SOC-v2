@@ -5,8 +5,10 @@ import {
   USOM_ADDRESS_PORTAL_URL,
   usomAddressDetailUrl,
 } from '@/shared/feeds/usom-address';
+import { sanitizeUrlscanResultUrl } from '@/shared/integrations/urlscan';
 import {
   resolveAbuseDetail,
+  resolvePeerDetail,
   resolveUsomDetail,
   resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
@@ -14,6 +16,8 @@ import { ABUSE_DOMINANT_PEER_SCORE } from '@/shared/threat-level';
 import { applySafeExternalLink, clearElement } from '@/ui/popup/helpers';
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
+
+export { sanitizeUrlscanResultUrl } from '@/shared/integrations/urlscan';
 
 function sanitizeVtPermalink(rawUrl: string): string {
   const href = String(rawUrl || '').trim();
@@ -37,7 +41,7 @@ function resolveVtPermalinkHref(payload: ScanResultPayload): string {
 
 export type FootLink = {
   id: string;
-  peer: 'vt' | 'abuse' | 'usom';
+  peer: 'vt' | 'abuse' | 'urlscan' | 'usom';
   href: string;
   label: string;
 };
@@ -87,14 +91,18 @@ function makeFootLink(link: FootLink, primary: boolean): HTMLAnchorElement {
   return a;
 }
 
-/** Open-policy sırası ile aynı: USOM listed → Abuse≥25 → VT. */
+/** Open-policy sırası ile aynı: USOM listed → URLScan malicious → Abuse≥25 → VT. */
 function dominantPeerForFooter(
   usom: ReturnType<typeof resolveUsomDetail>,
+  urlscan: ReturnType<typeof resolvePeerDetail>,
   abuse: ReturnType<typeof resolveAbuseDetail>,
   vtHref: string,
-): 'vt' | 'abuse' | 'usom' | null {
+): 'vt' | 'abuse' | 'urlscan' | 'usom' | null {
   if (usom?.ok === true && usom.listed === true) {
     return 'usom';
+  }
+  if (urlscan?.ok === true && urlscan.classification === 'malicious') {
+    return 'urlscan';
   }
   const score = abuse?.ok === true && abuse.score != null ? Number(abuse.score) : NaN;
   if (Number.isFinite(score) && score >= ABUSE_DOMINANT_PEER_SCORE) {
@@ -150,7 +158,23 @@ export function collectFootLinks(payload: ScanResultPayload): FootLink[] {
     }
   }
 
-  const dominant = dominantPeerForFooter(usom, abuse, vtHref);
+  const urlscan = resolvePeerDetail(payload, 'urlscan');
+  const latest =
+    urlscan?.latest && typeof urlscan.latest === 'object'
+      ? (urlscan.latest as Record<string, unknown>)
+      : undefined;
+  const urlscanHref =
+    urlscan?.ok === true ? sanitizeUrlscanResultUrl(latest?.resultUrl) : '';
+  if (urlscanHref) {
+    out.push({
+      id: 'result-link-urlscan',
+      peer: 'urlscan',
+      href: urlscanHref,
+      label: reportLabel,
+    });
+  }
+
+  const dominant = dominantPeerForFooter(usom, urlscan, abuse, vtHref);
   if (dominant) {
     out.sort((a, b) => {
       if (a.peer === dominant) return -1;

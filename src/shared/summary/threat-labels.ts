@@ -29,6 +29,7 @@ export function localizedThreatLevel(level: unknown, t: TranslateFn): string {
 const PEER_DISPLAY_NAMES: Record<string, string> = {
   vt: 'VirusTotal',
   abuse: 'AbuseIPDB',
+  urlscan: 'URLScan.io',
   usom: 'USOM',
 };
 

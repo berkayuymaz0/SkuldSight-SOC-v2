@@ -28,7 +28,17 @@ describe('messaging protocol', () => {
     expect(schemaKeys).toContain('APPLY_UI_MODE');
     expect(schemaKeys).toContain('TEST_INTEGRATION_CONNECTION');
     expect(schemaKeys).toContain('RUN_INTEGRATION_LOOKUP');
+    expect(schemaKeys).toContain('GET_URLSCAN_SCREENSHOT');
     expect(schemaKeys).toContain('OPEN_UI');
+  });
+
+  it('validates URLScan screenshot UUID payloads', () => {
+    expect(
+      parseMessagePayload('GET_URLSCAN_SCREENSHOT', {
+        uuid: '0196d976-07f6-7aae-8a57-aa019145f31c',
+      }),
+    ).toBeTruthy();
+    expect(() => parseMessagePayload('GET_URLSCAN_SCREENSHOT', { uuid: '../bad' })).toThrow();
   });
 
   it('parses OPEN_UI empty payload', () => {

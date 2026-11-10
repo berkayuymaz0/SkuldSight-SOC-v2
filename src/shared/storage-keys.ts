@@ -6,6 +6,8 @@ export const VT_API_KEY_SAVED_AT = 'vtApiKeySavedAt';
 export const VT_USER_HANDLE = 'vtUserHandle';
 export const ABUSE_API_KEY = 'abuseipdbApiKey';
 export const ABUSE_API_KEY_SAVED_AT = 'abuseipdbApiKeySavedAt';
+export const URLSCAN_API_KEY = 'urlscanApiKey';
+export const URLSCAN_API_KEY_SAVED_AT = 'urlscanApiKeySavedAt';
 export const RECENT_HISTORY_KEY = 'vtRecentHistory';
 export const BATCH_HISTORY_KEY = 'vtBatchHistory';
 

@@ -276,6 +276,49 @@ describe('trimPresentationForHistory', () => {
       (abuse?.detail as { abuseipdb?: { score?: number } })?.abuseipdb?.score,
     ).toBe(0);
   });
+
+  it('preserves bounded URLScan result detail for history reopen', () => {
+    const resultUrl = 'https://urlscan.io/result/0196d976-07f6-7aae-8a57-aa019145f31c/';
+    const trimmed = trimPresentationForHistory({
+      ioc: 'example.com',
+      iocKind: 'domain',
+      ok: true,
+      cards: [
+        {
+          id: 'urlscan',
+          status: 'ok',
+          detail: {
+            urlscan: {
+              ok: true,
+              found: true,
+              total: 2,
+              classification: 'malicious',
+              latest: {
+                uuid: '0196d976-07f6-7aae-8a57-aa019145f31c',
+                scannedAt: '2026-01-01T00:00:00.000Z',
+                pageUrl: 'https://example.com/',
+                source: 'openphish',
+                categories: ['phishing'],
+                brands: ['Example Brand'],
+                resultUrl,
+              },
+            },
+          },
+        },
+      ],
+    });
+
+    const detail = trimmed?.cards[0]?.detail as {
+      urlscan?: {
+        classification?: string;
+        latest?: { resultUrl?: string; source?: string; brands?: string[] };
+      };
+    };
+    expect(detail.urlscan?.classification).toBe('malicious');
+    expect(detail.urlscan?.latest?.resultUrl).toBe(resultUrl);
+    expect(detail.urlscan?.latest?.source).toBe('openphish');
+    expect(detail.urlscan?.latest?.brands).toEqual(['Example Brand']);
+  });
 });
 
 describe('ADR-010 sparse wire → Recent reopen', () => {

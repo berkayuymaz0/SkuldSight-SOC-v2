@@ -198,6 +198,7 @@ export interface PopupDom {
   resultAbuseCard: HTMLElement | null;
   resultAbusePill: HTMLElement | null;
   resultAbuseInlineSummary: HTMLElement | null;
+  resultUrlscanCard: HTMLElement | null;
   resultUsomCard: HTMLElement | null;
   resultUsomPill: HTMLElement | null;
   resultUsomInlineSummary: HTMLElement | null;
@@ -234,6 +235,7 @@ export interface PopupDom {
   copyToast: HTMLElement | null;
   resultLink: HTMLAnchorElement | null;
   resultAbuseBlock: HTMLElement | null;
+  resultUrlscanBlock: HTMLElement | null;
   resultUsomBlock: HTMLElement | null;
   errorMsg: HTMLElement | null;
   noKeyHint: HTMLElement | null;

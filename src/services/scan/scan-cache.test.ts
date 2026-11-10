@@ -91,4 +91,34 @@ describe('scan cache', () => {
     clearScanCache();
     expect(getCachedScanResult(key)).toBeNull();
   });
+
+  it('keeps URLScan.io peer data inside the existing whole-scan cache', () => {
+    const detected = { kind: 'domain' as const, value: 'example.com' };
+    const key = buildScanCacheKey(detected, null, {}, { urlscan: true });
+    setCachedScanResult(key, {
+      ok: true,
+      ioc: detected.value,
+      iocKind: detected.kind,
+      byIntegration: {
+        urlscan: {
+          integrationId: 'urlscan',
+          status: 'ok',
+          data: {
+            detail: {
+              urlscan: {
+                ok: true,
+                found: true,
+                total: 1,
+                classification: 'unknown',
+                latest: null,
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(
+      getCachedScanResult(key)?.byIntegration.urlscan?.data?.detail,
+    ).toMatchObject({ urlscan: { found: true, total: 1 } });
+  });
 });

@@ -347,9 +347,78 @@
 }
 
 .result-threat-card--abuse,
+.result-threat-card--urlscan,
 .result-threat-card--usom {
   border-color: transparent;
   background: transparent;
+}
+
+.result-urlscan-screenshot {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.result-urlscan-screenshot-button {
+  justify-self: start;
+}
+
+.result-urlscan-screenshot-title,
+.result-urlscan-screenshot-status {
+  margin: 0;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.result-urlscan-screenshot-title {
+  font-weight: 650;
+  color: var(--text);
+}
+
+.result-urlscan-screenshot-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.result-urlscan-section {
+  margin-top: 0.45rem;
+}
+
+.result-urlscan-section-title {
+  margin: 0 0 0.2rem;
+  font-size: 0.68rem;
+  font-weight: 650;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+
+.result-urlscan-section .usom-detail-grid {
+  margin-top: 0.2rem;
+}
+
+.result-urlscan-more {
+  margin-top: 0.45rem;
+  font-size: 0.72rem;
+}
+
+.result-urlscan-more > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 600;
+  list-style: none;
+}
+
+.result-urlscan-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.result-urlscan-more[open] > summary {
+  margin-bottom: 0.25rem;
+  color: var(--text);
 }
 
 .usom-detail-grid {
@@ -371,6 +440,18 @@
 
 .usom-detail-value {
   word-break: break-word;
+  min-width: 0;
+}
+
+.usom-detail-value.is-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usom-detail-value.is-emphasis {
+  font-weight: 650;
+  color: var(--text);
 }
 
 .result-usom-note,

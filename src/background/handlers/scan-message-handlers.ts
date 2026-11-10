@@ -7,6 +7,7 @@ import '@/services/integrations/register-all';
 import { getPlugin } from '@/services/integrations/registry';
 import { detectIoc } from '@/core/ioc/detect';
 import { fetchVtQuotas } from '@/services/integrations/vt';
+import { fetchUrlscanScreenshot } from '@/services/integrations/urlscan';
 import { readEnabledMap, requestVtReanalysis, clearScanCache, type VtReanalyzeMessage } from '@/services/scan';
 import { broadcastScanCacheCleared } from '@/messaging/broadcast';
 import { applyUiMode, openSkuldSightUi } from '@/services/settings/uimode';
@@ -181,6 +182,12 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     } finally {
       clearTimeout(timer);
     }
+  });
+
+  register('GET_URLSCAN_SCREENSHOT', async (data) => {
+    return fetchUrlscanScreenshot(String(data.uuid)) as Promise<
+      GetReturnType<ProtocolMap['GET_URLSCAN_SCREENSHOT']>
+    >;
   });
 
   register('APPLY_UI_MODE', async (data) => {

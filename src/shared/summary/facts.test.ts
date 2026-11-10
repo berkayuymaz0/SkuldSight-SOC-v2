@@ -50,4 +50,17 @@ describe('buildSummaryFacts', () => {
     });
     expect(bag.core.links.some((l) => l.id === 'abuse')).toBe(false);
   });
+
+  it('includes urlscan peer level from slot signals', () => {
+    const bag = buildSummaryFacts({
+      iocKind: 'domain',
+      peerSlots: {
+        urlscan: {
+          status: 'ok',
+          signals: { threatLevel: 'malicious' },
+        },
+      },
+    });
+    expect(bag.core.peerLevels.urlscan).toBe('malicious');
+  });
 });

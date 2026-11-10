@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { collectFootLinks, syncSelectedPeerReportLink } from './peer-footer';
+import { collectFootLinks, sanitizeUrlscanResultUrl, syncSelectedPeerReportLink } from './peer-footer';
 
 describe('collectFootLinks', () => {
   it('resolves VT permalink from peerSlots.detail when flat permalink absent', () => {
@@ -63,6 +63,33 @@ describe('collectFootLinks', () => {
       peerSlots: { vt: { status: 'ok', detail: { stats: { malicious: 0 } } } },
     });
     expect(links.some((l) => l.peer === 'vt')).toBe(false);
+  });
+
+  it('accepts only canonical URLScan.io result links', () => {
+    const uuid = '0196d976-07f6-7aae-8a57-aa019145f31c';
+    const links = collectFootLinks({
+      ok: true,
+      ioc: 'example.com',
+      iocKind: 'domain',
+      peerSlots: {
+        urlscan: {
+          status: 'ok',
+          detail: {
+            urlscan: {
+              ok: true,
+              found: true,
+              classification: 'unknown',
+              latest: { resultUrl: `https://urlscan.io/result/${uuid}/` },
+            },
+          },
+        },
+      },
+    });
+    const urlscanLink = links.find((link) => link.peer === 'urlscan');
+    expect(urlscanLink?.href).toBe(`https://urlscan.io/result/${uuid}/`);
+    expect(urlscanLink?.label).toBe('Open report');
+    expect(sanitizeUrlscanResultUrl(`https://evil.example/result/${uuid}/`)).toBe('');
+    expect(sanitizeUrlscanResultUrl('javascript:alert(1)')).toBe('');
   });
 });
 

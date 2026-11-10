@@ -12,6 +12,8 @@ import {
   API_KEY_TTL_DAYS_KEY,
   VT_API_KEY,
   VT_API_KEY_SAVED_AT,
+  URLSCAN_API_KEY,
+  URLSCAN_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
 
 describe('storage (fake-browser)', () => {
@@ -60,11 +62,22 @@ describe('storage (fake-browser)', () => {
 
     expect(keys.vt).toEqual({ key: 'vt-active', expired: false });
     expect(keys.abuse).toEqual({ key: '', expired: true });
+    expect(keys.urlscan).toEqual({ key: '', expired: false });
 
     const stored = await fakeBrowser.storage.local.get([ABUSE_API_KEY, ABUSE_API_KEY_SAVED_AT]);
     expect(stored[ABUSE_API_KEY]).toBe('');
     // savedAt kept as durable expired marker for HAS_API_KEY UX
     expect(stored[ABUSE_API_KEY_SAVED_AT]).toBe(now - API_KEY_TTL_MS - 1);
+  });
+
+  it('reads an active URLScan.io key through the shared vault', async () => {
+    const now = Date.now();
+    await storageSet({
+      [URLSCAN_API_KEY]: 'urlscan-active',
+      [URLSCAN_API_KEY_SAVED_AT]: now,
+    });
+    const keys = await getApiKeys();
+    expect(keys.urlscan).toEqual({ key: 'urlscan-active', expired: false });
   });
 
   it('keeps expired=true on repeated HAS_API_KEY-style reads after wipe', async () => {

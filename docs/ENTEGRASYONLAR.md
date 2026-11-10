@@ -8,6 +8,7 @@ SkuldSight **peer entegrasyon** mimarisi kullanır: her sağlayıcı bağımsız
 |----|-------|--------|------------|
 | `vt` | `integrations/vt/` | sync | enabled, 16s |
 | `abuse` | `integrations/abuse/` | sync (IP) | disabled, 5s |
+| `urlscan` | `integrations/urlscan/` | sync (ip/domain/url) | enabled, 2s |
 | `usom` | `integrations/usom/` | async | enabled, 3s (keyless) |
 
 Meta (origins, capabilities, defaults): [`src/shared/integrations/catalog.ts`](../src/shared/integrations/catalog.ts).
@@ -62,6 +63,7 @@ src/services/integrations/<id>/
 | `SAVE_API_KEY` / `CLEAR_API_KEY` | SW-only secret vault (**options only** — ADR-012 / MESAJLASMA) |
 | `HAS_API_KEY` | Presence-only DTO (options + popup; raw key yok) |
 | `RUN_INTEGRATION_LOOKUP` | Tek peer one-off; cevap `{ status, data: PeerLookupData }` — tarama Phase B değil |
+| `GET_URLSCAN_SCREENSHOT` | Popup-only; `{ uuid }` → güvenli boyut/mime kontrolüyle data URL (URLScan result screenshot) |
 
 ## Yeni entegrasyon ekleme
 
@@ -91,7 +93,11 @@ Storage: `integrationEnabled` (`INTEGRATION_ENABLED_KEY`; legacy `vtIntegrationE
 
 ## Rate limiter
 
-Defaults catalog `rateLimit.default`. Storage: `integrationRateLimits`. Options → her entegrasyon sekmesinde rate-limit kartı (VT / Abuse / USOM).
+Defaults catalog `rateLimit.default`. Storage: `integrationRateLimits`. Options → her entegrasyon sekmesinde rate-limit kartı (VT / Abuse / URLScan / USOM).
+
+## URLScan notu
+
+URLScan **historical search only** — yeni tarama submit edilmez. `timing: sync`; IoC: ip/domain/url. Canonical-only (`PEER_TO_FLAT` boş). Popup detay paneli isteğe bağlı screenshot için `GET_URLSCAN_SCREENSHOT` kullanır.
 
 ## USOM notu
 

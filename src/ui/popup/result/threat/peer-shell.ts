@@ -74,6 +74,7 @@ function peerDisplayTitle(renderer: PeerCardRenderer): string {
 function peerShellId(id: string): string {
   if (id === 'vt') return 'result-vt-details';
   if (id === 'abuse') return 'result-abuse-card';
+  if (id === 'urlscan') return 'result-urlscan-card';
   if (id === 'usom') return 'result-usom-card';
   return `result-peer-${id}`;
 }
@@ -356,6 +357,9 @@ export function bindPeerDomRefs(): void {
   dom.resultAbusePill = null;
   dom.resultAbuseInlineSummary = null;
   dom.resultAbuseBlock = host.querySelector('#result-abuse-block');
+
+  dom.resultUrlscanCard = host.querySelector('#result-urlscan-card') as HTMLElement | null;
+  dom.resultUrlscanBlock = host.querySelector('#result-urlscan-block');
 
   dom.resultUsomCard = host.querySelector('#result-usom-card') as HTMLElement | null;
   dom.resultUsomPill = null;

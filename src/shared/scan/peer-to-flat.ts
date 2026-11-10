@@ -89,6 +89,11 @@ export function usomToLegacyFields(data: PeerLookupData | unknown): Record<strin
   return fields;
 }
 
+/** URLScan.io is canonical-only; do not add another legacy flat truth model. */
+export function urlscanToLegacyFields(_data: PeerLookupData | unknown): Record<string, unknown> {
+  return {};
+}
+
 /** Bilinen peer id → legacy flat alan dönüştürücü (tek kaynak). */
 export const PEER_TO_FLAT: Record<
   string,
@@ -96,6 +101,7 @@ export const PEER_TO_FLAT: Record<
 > = {
   vt: vtToLegacyFields,
   abuse: abuseToLegacyFields,
+  urlscan: urlscanToLegacyFields,
   usom: usomToLegacyFields,
 };
 

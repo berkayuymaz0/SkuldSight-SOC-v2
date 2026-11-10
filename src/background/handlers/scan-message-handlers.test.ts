@@ -31,6 +31,9 @@ vi.mock('@/core/integrations/provider-error', () => ({
 vi.mock('@/services/integrations/vt', () => ({
   fetchVtQuotas: vi.fn(),
 }));
+vi.mock('@/services/integrations/urlscan', () => ({
+  fetchUrlscanScreenshot: vi.fn(),
+}));
 vi.mock('@/services/settings/uimode', () => ({
   applyUiMode: vi.fn(),
   openSkuldSightUi: vi.fn(),

@@ -10,7 +10,14 @@ export {
   setCopySummaryConfigToForm,
   setEditingCopySummaryProfile,
 } from './copy-summary';
-export { loadStoredApiKeys, saveApiKeyViaSw, clearApiKeyViaSw, testAbuseConnection, testVtConnection } from './api-keys';
+export {
+  loadStoredApiKeys,
+  saveApiKeyViaSw,
+  clearApiKeyViaSw,
+  testAbuseConnection,
+  testUrlscanConnection,
+  testVtConnection,
+} from './api-keys';
 export {
   kindLabel,
   readPresetInputs,

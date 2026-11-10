@@ -15,6 +15,7 @@ interface IntegrationSnapshot {
 
 let vtSnapshot: IntegrationSnapshot = { health: 'not_configured' };
 let abuseSnapshot: IntegrationSnapshot = { health: 'not_configured' };
+let urlscanSnapshot: IntegrationSnapshot = { health: 'not_configured' };
 
 function applyStatusEl(
   el: HTMLElement | null,
@@ -72,7 +73,9 @@ export function updateIntegrationTabBadge(): void {
     vtSnapshot.health === 'bad';
   const abuseNeeds =
     abuseSnapshot.health === 'expired' || abuseSnapshot.health === 'bad';
-  btn.classList.toggle('has-tab-alert', vtNeeds || abuseNeeds);
+  const urlscanNeeds =
+    urlscanSnapshot.health === 'expired' || urlscanSnapshot.health === 'bad';
+  btn.classList.toggle('has-tab-alert', vtNeeds || abuseNeeds || urlscanNeeds);
 }
 
 export function getVtIntegrationHealth(): IntegrationHealth {
@@ -81,6 +84,10 @@ export function getVtIntegrationHealth(): IntegrationHealth {
 
 export function getAbuseIntegrationHealth(): IntegrationHealth {
   return abuseSnapshot.health;
+}
+
+export function getUrlscanIntegrationHealth(): IntegrationHealth {
+  return urlscanSnapshot.health;
 }
 
 export function isVtConnectionOk(): boolean {
@@ -252,7 +259,67 @@ export function finalizeAbuseTestResult(
   updateIntegrationTabBadge();
 }
 
-/** Sayfa yüklenince VT + Abuse durumunu paralel yeniler. */
+/** URLScan.io durumunu presence-only yeniler; yalnız override/explicit test API çağrısı yapar. */
+export async function refreshUrlscanIntegrationStatus(apiKeyOverride?: string): Promise<void> {
+  const override = String(apiKeyOverride || dom.urlscanApiKey?.value || '').trim();
+  if (!override) {
+    const presence = await sendMessage('HAS_API_KEY', { integrationId: 'urlscan' });
+    if (!presence?.hasKey) {
+      if (presence?.expired) {
+        urlscanSnapshot = { health: 'expired' };
+        applyStatusEl(dom.urlscanIntegrationStatus, 'expired', t('optStatusKeyExpired'));
+      } else {
+        urlscanSnapshot = { health: 'not_configured' };
+        applyStatusEl(
+          dom.urlscanIntegrationStatus,
+          'not_configured',
+          t('optStatusUrlscanOptional'),
+        );
+      }
+      updateIntegrationTabBadge();
+      return;
+    }
+    urlscanSnapshot = { health: 'ok' };
+    applyStatusEl(dom.urlscanIntegrationStatus, 'ok', t('optStatusConfiguredTestOnDemand'));
+    updateIntegrationTabBadge();
+    return;
+  }
+
+  urlscanSnapshot = { health: 'checking' };
+  applyStatusEl(dom.urlscanIntegrationStatus, 'checking', t('popupConnChecking'));
+  try {
+    const result = await sendMessage('TEST_INTEGRATION_CONNECTION', {
+      integrationId: 'urlscan',
+      apiKey: override,
+    });
+    finalizeUrlscanTestResult(result);
+  } catch {
+    finalizeUrlscanTestResult(null);
+  }
+}
+
+export function finalizeUrlscanTestResult(
+  result: { ok?: boolean; detail?: string } | null,
+): void {
+  if (!result?.ok) {
+    urlscanSnapshot = { health: 'bad', detail: result?.detail };
+    const message = result?.detail
+      ? String(result.detail).slice(0, 120)
+      : t('toastUrlscanTestFail');
+    applyStatusEl(dom.urlscanIntegrationStatus, 'bad', message);
+    updateIntegrationTabBadge();
+    return;
+  }
+  urlscanSnapshot = { health: 'ok' };
+  applyStatusEl(dom.urlscanIntegrationStatus, 'ok', t('toastUrlscanTestOk'));
+  updateIntegrationTabBadge();
+}
+
+/** Sayfa yüklenince key durumlarını paralel yeniler. */
 export async function refreshAllIntegrationStatuses(): Promise<void> {
-  await Promise.all([refreshVtIntegrationStatus(), refreshAbuseIntegrationStatus()]);
+  await Promise.all([
+    refreshVtIntegrationStatus(),
+    refreshAbuseIntegrationStatus(),
+    refreshUrlscanIntegrationStatus(),
+  ]);
 }

@@ -24,6 +24,7 @@ export interface OptionsDom {
   langForm: HTMLFormElement | null;
   vtIntegrationForm: HTMLFormElement | null;
   abuseIntegrationForm: HTMLFormElement | null;
+  urlscanIntegrationForm: HTMLFormElement | null;
   usomIntegrationForm: HTMLFormElement | null;
   generalForm: HTMLFormElement | null;
   vtPresetsForm: HTMLFormElement | null;
@@ -60,11 +61,16 @@ export interface OptionsDom {
   abuseApiKey: HTMLInputElement | null;
   btnTestAbuseApi: HTMLButtonElement | null;
   btnClearAbuseKey: HTMLButtonElement | null;
+  urlscanKeyForm: HTMLFormElement | null;
+  urlscanApiKey: HTMLInputElement | null;
+  btnTestUrlscanApi: HTMLButtonElement | null;
+  btnClearUrlscanKey: HTMLButtonElement | null;
   toast: HTMLElement | null;
   toastText: HTMLElement | null;
   tabIntegrations: HTMLButtonElement | null;
   vtIntegrationStatus: HTMLElement | null;
   abuseIntegrationStatus: HTMLElement | null;
+  urlscanIntegrationStatus: HTMLElement | null;
   vtQuotaHint: HTMLElement | null;
   setupChecklist: HTMLElement | null;
   setupChecklistDismiss: HTMLButtonElement | null;
@@ -73,6 +79,7 @@ export interface OptionsDom {
   themeIconMoon: HTMLElement | null;
   btnToggleVtKey: HTMLButtonElement | null;
   btnToggleAbuseKey: HTMLButtonElement | null;
+  btnToggleUrlscanKey: HTMLButtonElement | null;
   unsavedBar: HTMLElement | null;
   unsavedSave: HTMLButtonElement | null;
   unsavedRevert: HTMLButtonElement | null;
@@ -94,6 +101,7 @@ export const dom: OptionsDom = {
   langForm: document.getElementById('lang-form') as HTMLFormElement | null,
   vtIntegrationForm: document.getElementById('vt-integration-form') as HTMLFormElement | null,
   abuseIntegrationForm: document.getElementById('abuse-integration-form') as HTMLFormElement | null,
+  urlscanIntegrationForm: document.getElementById('urlscan-integration-form') as HTMLFormElement | null,
   usomIntegrationForm: document.getElementById('usom-integration-form') as HTMLFormElement | null,
   generalForm: document.getElementById('general-form') as HTMLFormElement | null,
   vtPresetsForm: document.getElementById('vt-presets-form') as HTMLFormElement | null,
@@ -132,11 +140,16 @@ export const dom: OptionsDom = {
   abuseApiKey: document.getElementById('abuse-api-key') as HTMLInputElement | null,
   btnTestAbuseApi: document.getElementById('btn-test-abuse-api') as HTMLButtonElement | null,
   btnClearAbuseKey: document.getElementById('btn-clear-abuse-key') as HTMLButtonElement | null,
+  urlscanKeyForm: document.getElementById('urlscan-key-form') as HTMLFormElement | null,
+  urlscanApiKey: document.getElementById('urlscan-api-key') as HTMLInputElement | null,
+  btnTestUrlscanApi: document.getElementById('btn-test-urlscan-api') as HTMLButtonElement | null,
+  btnClearUrlscanKey: document.getElementById('btn-clear-urlscan-key') as HTMLButtonElement | null,
   toast: document.getElementById('toast'),
   toastText: document.getElementById('toast-text'),
   tabIntegrations: document.getElementById('tab-integrations') as HTMLButtonElement | null,
   vtIntegrationStatus: document.getElementById('vt-integration-status'),
   abuseIntegrationStatus: document.getElementById('abuse-integration-status'),
+  urlscanIntegrationStatus: document.getElementById('urlscan-integration-status'),
   vtQuotaHint: document.getElementById('vt-quota-hint'),
   setupChecklist: document.getElementById('setup-checklist'),
   setupChecklistDismiss: document.getElementById('btn-setup-checklist-dismiss') as HTMLButtonElement | null,
@@ -145,6 +158,7 @@ export const dom: OptionsDom = {
   themeIconMoon: document.querySelector('.options-theme-icon-moon'),
   btnToggleVtKey: document.getElementById('btn-toggle-vt-key') as HTMLButtonElement | null,
   btnToggleAbuseKey: document.getElementById('btn-toggle-abuse-key') as HTMLButtonElement | null,
+  btnToggleUrlscanKey: document.getElementById('btn-toggle-urlscan-key') as HTMLButtonElement | null,
   unsavedBar: document.getElementById('unsaved-bar'),
   unsavedSave: document.getElementById('btn-unsaved-save') as HTMLButtonElement | null,
   unsavedRevert: document.getElementById('btn-unsaved-revert') as HTMLButtonElement | null,
