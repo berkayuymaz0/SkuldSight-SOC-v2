@@ -145,6 +145,8 @@ Mevcut test dosyaları:
 | `src/services/scan/orchestrator.test.ts` | Scan orchestrator (mock VT/Abuse) |
 | `src/services/integrations/vt/parse/stats.test.ts` | VT stats ayrıştırma |
 | `src/services/integrations/vt/parse/relationships.test.ts` | VT relationship preview |
+| `src/services/integrations/urlscan/*.test.ts` | URLScan lookup / parse / screenshot |
+| `src/ui/popup/result/threat/render-urlscan.test.ts` | URLScan sonuç kartı görünürlük |
 
 PR öncesi minimum doğrulama:
 

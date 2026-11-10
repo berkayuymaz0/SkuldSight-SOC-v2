@@ -21,7 +21,7 @@ Yeni gelen geliştirici için önerilen okuma sırası:
 | [MIMARI.md](./MIMARI.md) | Sistem mimarisi, veri akışı, modül rehberi |
 | [MESAJLASMA.md](./MESAJLASMA.md) | `ProtocolMap`, sender guards, port tarama |
 | [DEPOLAMA.md](./DEPOLAMA.md) | Storage şeması, API key TTL, rate limit |
-| [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md) | VT/Abuse plugin deseni, yeni provider ekleme |
+| [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md) | VT/Abuse/URLScan/USOM peer deseni, yeni provider ekleme |
 | [GUVENLIK.md](./GUVENLIK.md) | CSP, trust boundary, smoke test checklist |
 | [KATKI.md](./KATKI.md) | PR öncesi kontrol listesi, kod kuralları |
 | [MODUL_SINIRLARI.md](./MODUL_SINIRLARI.md) | Import kuralları, modül sahipliği, fitness (`npm run fitness`) |

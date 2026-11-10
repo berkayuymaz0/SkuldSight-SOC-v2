@@ -48,7 +48,7 @@ UI katmanı `@/services/storage` import etmemelidir ([MODUL_SINIRLARI.md](./MODU
 - **`clearStoredKey`:** yalnızca `CLEAR_API_KEY` / boş `SAVE_API_KEY` (explicit clear → `savedAt = 0`)
 - **Legacy:** key var, `savedAt` yok/≤0 → one-time `savedAt = Date.now()`
 - UI (popup/options) süresi dolmuş anahtarı forma yazmaz; popup `errorVtKeyExpired`, Options `optStatusKeyExpired`
-- VT/Abuse istemcileri TTL wipe için `getStoredApiKeyState` / `getApiKeys()` çağırır (yerel wipe yok)
+- VT/Abuse/URLScan istemcileri TTL wipe için `getStoredApiKeyState` / `getApiKeys()` çağırır (yerel wipe yok)
 
 **Güvenlik:** API key'ler content script'e gönderilmez. Content yalnızca `getContentSettings()` ile UI tercihlerini alır. HTTP header'lara ekleme yalnızca service worker'da yapılır. **SW-only vault (ADR-012 Accepted):** trusted UI raw `storageGet(vtApiKey|…)` yapmaz; persist/presence `SAVE_API_KEY` / `CLEAR_API_KEY` / `HAS_API_KEY` mesajları ile SW üzerinden yapılır. Ayrıntı: [ADR-012](./adr/012-sw-only-secrets.md), [GUVENLIK.md](./GUVENLIK.md).
 
@@ -155,7 +155,7 @@ Kullanıcı aralığı clamp: `clampIntervalMs()` → **1–60 saniye** (peer ba
 
 Her yazımda liste `slice(0, MAX_*)` ile kırpılır. Recent/batch: aynı `id`/`ioc` varsa önce dedupe edilir (bkz. `appendBatchHistoryAndRecent`, `persistSingleScanSuccess`). Scan events: aynı `id` overwrite (IoC dedupe yok); newest-first + age/cap.
 
-**Recent History v2 (ADR-010):** Kayıt hem flat liste alanlarını hem `presentation.cards` tutar. Zengin VT alanları (hero/details/engineBreakdown/ilişki vb.) **yalnız flat**'te saklanır; presentation VT `detail` hafif stub (stats / threatLevel / permalink) — `chrome.storage.local` kota için çift yazım yok. Wire sparse ise flat, **ham** VT presentation detail'den seed edilir (`seedPayloadFromVtPresentation`); saklanan presentation VT detail sonra stub'lanır. Abuse/USOM detail özet + hata `errorKey`/`errorVars`. Eski stub kayıtlar Recent'ten açılınca eksik kalır — IoC'yi yeniden tara.
+**Recent History v2 (ADR-010):** Kayıt hem flat liste alanlarını hem `presentation.cards` tutar. Zengin VT alanları (hero/details/engineBreakdown/ilişki vb.) **yalnız flat**'te saklanır; presentation VT `detail` hafif stub (stats / threatLevel / permalink) — `chrome.storage.local` kota için çift yazım yok. Wire sparse ise flat, **ham** VT presentation detail'den seed edilir (`seedPayloadFromVtPresentation`); saklanan presentation VT detail sonra stub'lanır. Abuse/URLScan/USOM detail özet + hata `errorKey`/`errorVars` (URLScan canonical-only; screenshot data URL history'ye yazılmaz). Eski stub kayıtlar Recent'ten açılınca eksik kalır — IoC'yi yeniden tara.
 
 Temizleme: `CLEAR_HISTORY_SECTION` mesajı (`section: 'batch' | 'general'`).
 

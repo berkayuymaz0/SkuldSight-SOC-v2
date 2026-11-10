@@ -10,6 +10,7 @@ flowchart LR
   Popup[popup_options] -->|sendMessage_port| BG
   BG -->|API_key_in_SW| VT[VirusTotal]
   BG -->|API_key_in_SW| Abuse[AbuseIPDB]
+  BG -->|API_key_in_SW| URLScan[URLScan_io]
   Content -.->|NO_api_key| X[blocked]
 ```
 
@@ -27,7 +28,7 @@ Extension sayfaları için CSP [`wxt.config.ts`](../wxt.config.ts) içinde tanı
 | `default-src` | `'self'` |
 | `script-src` | `'self'` |
 | `style-src` | `'self'` |
-| `connect-src` | `'self'` + whitelist host'lar (VT, Abuse, RSS, USOM) |
+| `connect-src` | `'self'` + whitelist host'lar (VT, Abuse, URLScan, RSS, USOM) |
 | `object-src` | `'none'` |
 | `form-action` | `'none'` |
 | `frame-src` | `'none'` |
@@ -37,6 +38,7 @@ Extension sayfaları için CSP [`wxt.config.ts`](../wxt.config.ts) içinde tanı
 
 - `https://www.virustotal.com`
 - `https://api.abuseipdb.com`
+- `https://urlscan.io` (catalog `origins` → CSP / `host_permissions`)
 - RSS feed host'ları: katalogdan otomatik (`newsSourceAllowedOrigins()` → `wxt.config.ts`). Tam liste: [NEWS_SOURCES.md](./NEWS_SOURCES.md).
 - `https://siberguvenlik.gov.tr`
 
@@ -97,7 +99,7 @@ Detay: [MESAJLASMA.md](./MESAJLASMA.md)
 
 ## Private IP guard
 
-Outbound VT/Abuse çağrılarından önce `assertPublicRoutableIp()` çalışır:
+Outbound VT/Abuse/URLScan IP çağrılarından önce `assertPublicRoutableIp()` çalışır:
 
 - RFC1918 private range'ler (10.x, 172.16–31.x, 192.168.x)
 - Loopback, link-local, reserved range'ler
@@ -148,11 +150,12 @@ Release öncesi veya güvenlik değişikliği sonrası:
 
 - [ ] VT API key kaydetme ve `TEST_INTEGRATION_CONNECTION` (`integrationId: vt`)
 - [ ] Abuse API key kaydetme ve `TEST_INTEGRATION_CONNECTION` (`integrationId: abuse`)
+- [ ] URLScan API key kaydetme ve `TEST_INTEGRATION_CONNECTION` (`integrationId: urlscan`); sonuç kartında historical search + isteğe bağlı screenshot
 - [ ] USOM (keyless, `#integrations/usom`): enable/disable ve rate-limit kaydı; sonuç kartında zenginleştirme görünüyor
 - [ ] On-page IOC: kinds / density / chip / list mode kaydı (`#page-badges`)
 - [ ] Master toggle kapalıyken appearance/lists disabled
 - [ ] Whitelist + boş liste kaydı engelleniyor
-- [ ] Rate limit yapılandırması kaydediliyor (Integrations → VT/Abuse/USOM rate-limit kartı)
+- [ ] Rate limit yapılandırması kaydediliyor (Integrations → VT/Abuse/URLScan/USOM rate-limit kartı)
 - [ ] Sekme geçişi ve hash deep link (`#integrations/vt`, `#copy-summary`, `#page-badges`, `#general`) çalışıyor
 - [ ] Popup ayarlar düğmesi options sayfasını açıyor
 - [ ] Dil değişikliği (EN/TR) popup'a yansıyor

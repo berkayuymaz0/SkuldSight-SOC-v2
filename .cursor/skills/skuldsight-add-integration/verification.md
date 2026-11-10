@@ -89,7 +89,7 @@ Beklenen:
 
 - [ ] `fan-out.ts` / `compose.ts` değişmedi (veya generic + gerekçe)
 - [ ] Keyless: protocol vault şemaları değişmedi; key’li: vault enum/storage genişlemesi **beklenen**
-- [ ] Mevcut VT/Abuse/USOM drift + lookup testleri yeşil
+- [ ] Mevcut VT/Abuse/URLScan/USOM drift + lookup testleri yeşil
 
 ## Rapor şablonu (bitiş mesajı)
 

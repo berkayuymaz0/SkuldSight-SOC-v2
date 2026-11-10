@@ -562,7 +562,7 @@ export const en = {
     optBehaviorTitle: "Behavior",
     optBehaviorSub: "Notifications and API key retention are saved together and applied by the background service worker.",
     optApiKeyTtlTitle: "API key retention",
-    optApiKeyTtlSub: "Stored VirusTotal and AbuseIPDB keys are cleared automatically after this period. Changing the period applies on the next key read.",
+    optApiKeyTtlSub: "Stored VirusTotal, AbuseIPDB, and URLScan.io keys are cleared automatically after this period. Changing the period applies on the next key read.",
     optApiKeyTtlLabel: "Keep API keys for",
     optApiKeyTtlDays7: "7 days",
     optApiKeyTtlDays14: "14 days",

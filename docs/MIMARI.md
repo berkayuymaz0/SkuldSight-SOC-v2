@@ -28,6 +28,7 @@ flowchart TB
   subgraph ext [Dis Servisler]
     VT[VirusTotal]
     Abuse[AbuseIPDB]
+    URLScan[URLScan_io]
     RSS[RSS_Feeds]
     USOM[USOM_API]
   end
@@ -44,8 +45,10 @@ flowchart TB
   Scan --> Integrations
   RL --> VT
   RL --> Abuse
+  RL --> URLScan
   Integrations --> VT
   Integrations --> Abuse
+  Integrations --> URLScan
   Integrations --> USOM
   Feeds --> RSS
   Feeds --> USOM
@@ -115,9 +118,9 @@ src/entrypoints/sidepanel.html
 ```
 src/entrypoints/options/index.html + main.ts
   └─ ui/options/mount.ts (+ mount-bindings.ts, mount-load-settings.ts)
-       ├─ ui/options/tabs.ts              (Dashboard / Integrations / General / Copy summary / On-page IOC / News / Data; VT/Abuse/USOM alt sekmeleri; hash deep link)
+       ├─ ui/options/tabs.ts              (Dashboard / Integrations / General / Copy summary / On-page IOC / News / Data; VT/Abuse/URLScan/USOM alt sekmeleri; hash deep link)
        ├─ ui/options/dashboard/           (React island: KPI, ECharts, event log, entegrasyon sağlığı)
-       ├─ ui/options/integration-status.ts (VT/Abuse bağlantı şeridi, kota, sekme uyarı rozeti)
+       ├─ ui/options/integration-status.ts (VT/Abuse/URLScan bağlantı şeridi, kota, sekme uyarı rozeti)
        ├─ ui/options/onboarding.ts        (kurulum checklist; vtOptionsSetupDismissed)
        ├─ ui/options/form-dirty.ts        (kaydedilmemiş değişiklik takibi, sticky bar)
        ├─ ui/options/confirm-dialog.ts    (geçmiş temizleme onayı)

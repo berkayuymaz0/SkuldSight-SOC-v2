@@ -565,7 +565,7 @@ export const tr = {
     optBehaviorTitle: "Davranış",
     optBehaviorSub: "Bildirimler ve API anahtarı saklama süresi birlikte kaydedilir; arka plan hizmeti uygular.",
     optApiKeyTtlTitle: "API anahtarı saklama süresi",
-    optApiKeyTtlSub: "Kayıtlı VirusTotal ve AbuseIPDB anahtarları bu sürenin sonunda otomatik silinir. Süre değişikliği bir sonraki anahtar okumasında uygulanır.",
+    optApiKeyTtlSub: "Kayıtlı VirusTotal, AbuseIPDB ve URLScan.io anahtarları bu sürenin sonunda otomatik silinir. Süre değişikliği bir sonraki anahtar okumasında uygulanır.",
     optApiKeyTtlLabel: "API anahtarlarını sakla",
     optApiKeyTtlDays7: "7 gün",
     optApiKeyTtlDays14: "14 gün",

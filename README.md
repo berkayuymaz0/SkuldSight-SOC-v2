@@ -4,12 +4,13 @@
 
 **Threat intel, analyst-grade — right in your browser.**
 
-Scan IPs, domains, URLs and file hashes via VirusTotal and AbuseIPDB, run batch triage, get on-page IOC highlights, follow security news (including USOM). Built for SOC workflows.
+Scan IPs, domains, URLs and file hashes via VirusTotal, AbuseIPDB, and URLScan.io, run batch triage, get on-page IOC highlights, follow security news (including USOM). Built for SOC workflows.
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/mjdpoecgbpenpkadhnkkogifbmmfkjnn?style=for-the-badge&logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store&color=4285F4)](https://chromewebstore.google.com/detail/skuldsight-soc/mjdpoecgbpenpkadhnkkogifbmmfkjnn)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-1f6feb?style=for-the-badge&logo=googlechrome&logoColor=white)
 ![VirusTotal](https://img.shields.io/badge/VirusTotal-API%20v3-394EFF?style=for-the-badge&logo=virustotal&logoColor=white)
 ![AbuseIPDB](https://img.shields.io/badge/AbuseIPDB-enrichment-FF5252?style=for-the-badge)
+![URLScan.io](https://img.shields.io/badge/URLScan.io-historical%20search-1B5E20?style=for-the-badge)
 ![WXT](https://img.shields.io/badge/WXT-0.20-646cff?style=for-the-badge)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![i18n](https://img.shields.io/badge/i18n-EN%20%7C%20TR-2ea043?style=for-the-badge)
@@ -26,10 +27,10 @@ Scan IPs, domains, URLs and file hashes via VirusTotal and AbuseIPDB, run batch 
 
 ## Why SkuldSight
 
-> SOC analysts validate dozens of indicators a day — copy a hash, open a tab, paste, repeat. SkuldSight collapses that loop into one place: lookups from the toolbar popup, side panel, or context menu; batch triage; on-page IOC highlights; and a local analytics dashboard, with VirusTotal engine results and optional AbuseIPDB enrichment, all without leaving the page you're investigating.
+> SOC analysts validate dozens of indicators a day — copy a hash, open a tab, paste, repeat. SkuldSight collapses that loop into one place: lookups from the toolbar popup, side panel, or context menu; batch triage; on-page IOC highlights; and a local analytics dashboard, with VirusTotal engine results plus optional AbuseIPDB and URLScan.io enrichment, all without leaving the page you're investigating.
 
 - **One-click IoC lookup** from the popup, side panel, or context menu.
-- **Direct-to-source** — scans go straight to VirusTotal / AbuseIPDB; API keys live in your browser only.
+- **Direct-to-source** — scans go straight to VirusTotal / AbuseIPDB / URLScan.io; API keys live in your browser only.
 - **SOC-tuned** — Quick / Detailed / Analyst presets, reanalyze, scan history, security feeds, and a local analytics dashboard.
 
 ---
@@ -43,14 +44,15 @@ Look up any **IP, domain, URL, or file hash** from the popup or side panel and g
 - **Progressive (streaming) scan** — sync peers paint first; async peers (e.g. USOM address) update the card when ready.
 - **VirusTotal API v3** engine breakdown — malicious / suspicious / undetected / clean.
 - **AbuseIPDB enrichment** for IPs — confidence score, report counts, last-reported time.
+- **URLScan.io historical search** for IPs, domains, and URLs — verdict, brands/categories, hosting, optional result screenshot (search only; no new scan submit).
 - **USOM malicious-address** peer on the same result card (async phase).
 - **Heimdall** composite verdict — SkuldSight's scoring layer on top of peer threat levels.
-- **Reanalyze** straight from the card to force a fresh VirusTotal run.
-- One-click **Copy summary** — peer contributor sections (VT / Abuse / USOM) with triage & report profiles in Options.
+- **Reanalyze** straight from the card to force a fresh VirusTotal run (prior peer cards preserved).
+- One-click **Copy summary** — peer contributor sections (VT / Abuse / URLScan / USOM) with triage & report profiles in Options.
 
 ### Triage a whole batch at once
 
-Paste **hundreds of indicators** — one per line — and watch them resolve live. The queue is **rate-limit aware**, so you stay within VirusTotal / AbuseIPDB quotas while every line gets a clear **malicious / suspicious / clean** label.
+Paste **hundreds of indicators** — one per line — and watch them resolve live. The queue is **rate-limit aware**, so you stay within VirusTotal / AbuseIPDB / URLScan quotas while every line gets a clear **malicious / suspicious / clean** label.
 
 - Mixed IPs, domains, URLs, and hashes in the same batch.
 - Live progress counter and per-row status (`PENDING` → verdict).
@@ -136,6 +138,7 @@ Open **Settings** and add your API keys:
 |-----|----------|--------|
 | VirusTotal API | Yes | All scans |
 | AbuseIPDB API | No | IP enrichment only |
+| URLScan.io API | No | Historical search for IP / domain / URL |
 
 > [!IMPORTANT]
 > API keys live in a **service-worker-only vault** (ADR-012): Options shows presence only; content scripts never see secrets. Keys stay in `chrome.storage.local` (configurable TTL in Options → General; default 14 days, choices 7/14/30/60/90) and are sent only to the matching provider. Private/reserved IPs are blocked before any outbound request. Rotate keys periodically — expired keys are cleared automatically.
@@ -154,7 +157,7 @@ src/
   background/      # Service worker wiring (init + handlers/)
   core/            # Chrome-free: ioc (detect + extract + validate), scoring, schemas
   services/
-    integrations/  # vt/, abuse/, usom/ (malicious address), _template/
+    integrations/  # vt/, abuse/, urlscan/, usom/ (malicious address), _template/
     rate-limiter/  # Per-integration throttle + global scan queue
     scan/          # Orchestrator, fan-out, compose, result, presets-runtime, reanalyze
     feeds/         # RSS, news/ (USOM incident), alarms, cache

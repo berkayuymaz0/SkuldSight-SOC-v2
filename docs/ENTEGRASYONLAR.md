@@ -1,6 +1,6 @@
 # Entegrasyonlar (Threat Intel)
 
-SkuldSight **peer entegrasyon** mimarisi kullanır: her sağlayıcı bağımsız `lookup` çalıştırır; orchestrator fan-out + merge yapar. VT zorunlu ana motor değildir — Abuse-only / USOM-only / VT-only birinci sınıftır.
+SkuldSight **peer entegrasyon** mimarisi kullanır: her sağlayıcı bağımsız `lookup` çalıştırır; orchestrator fan-out + merge yapar. VT zorunlu ana motor değildir — Abuse-only / URLScan-only / USOM-only / VT-only birinci sınıftır.
 
 ## Mevcut entegrasyonlar
 
