@@ -22,6 +22,8 @@ const STORAGE_REFRESH_DEBOUNCE_MS = 200;
 
 export interface DashboardDataState {
   loading: boolean;
+  /** True after the first successful (or failed) initial fetch finishes. */
+  hasLoaded: boolean;
   selectors: DashboardSelectors;
   news: Array<{ title: string; link: string; pubDate: string; source: string }>;
   refresh: () => void;
@@ -79,6 +81,7 @@ async function fetchDashboardSnapshot(): Promise<RawSnapshot> {
 
 export function useDashboardData(): DashboardDataState {
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [rangeId, setRangeId] = useState<TimeRangeId>('7d');
   const [snapshot, setSnapshot] = useState<RawSnapshot>(EMPTY_SNAPSHOT);
 
@@ -93,6 +96,7 @@ export function useDashboardData(): DashboardDataState {
       })
       .finally(() => {
         setLoading(false);
+        setHasLoaded(true);
       });
   }, []);
 
@@ -114,7 +118,10 @@ export function useDashboardData(): DashboardDataState {
           console.error('[SkuldSight:dashboard:load]', err);
         })
         .finally(() => {
-          if (!cancelled && id === requestId && opts?.showLoading) setLoading(false);
+          if (!cancelled && id === requestId && opts?.showLoading) {
+            setLoading(false);
+            setHasLoaded(true);
+          }
         });
     };
 
@@ -162,6 +169,7 @@ export function useDashboardData(): DashboardDataState {
 
   return {
     loading,
+    hasLoaded,
     selectors,
     news,
     refresh,

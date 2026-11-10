@@ -30,7 +30,8 @@ const RANGE_KEYS = {
 
 export function App(): ReactElement {
   const t = useT();
-  const { loading, selectors, news, refresh, rangeId, setRangeId } = useDashboardData();
+  const { loading, hasLoaded, selectors, news, refresh, rangeId, setRangeId } =
+    useDashboardData();
 
   const kindLabels = {
     ip: t('optDashKindIp'),
@@ -88,7 +89,7 @@ export function App(): ReactElement {
         </div>
       </header>
 
-      <LoadingShell loading={loading}>
+      <LoadingShell loading={loading} hasLoaded={hasLoaded} variant="kpi">
         <KpiRow kpi={selectors.kpi} t={t} />
       </LoadingShell>
 
@@ -99,11 +100,12 @@ export function App(): ReactElement {
             <CardDescription>{t('optDashThreatTrendSub')}</CardDescription>
           </CardHeader>
           <CardContent>
-            <LoadingShell loading={loading}>
+            <LoadingShell loading={loading} hasLoaded={hasLoaded} variant="chart">
               <ThreatTrend
                 points={selectors.threatTrend}
                 emptyLabel={t('optDashNoData')}
                 labels={verdictLabels}
+                rangeId={rangeId}
               />
             </LoadingShell>
           </CardContent>
@@ -114,11 +116,12 @@ export function App(): ReactElement {
             <CardDescription>{t('optDashKindDonutSub')}</CardDescription>
           </CardHeader>
           <CardContent>
-            <LoadingShell loading={loading}>
+            <LoadingShell loading={loading} hasLoaded={hasLoaded} variant="chart">
               <KindDonut
                 slices={selectors.kindDonut}
                 emptyLabel={t('optDashNoData')}
                 labels={kindLabels}
+                totalLabel={t('optDashKpiTotal')}
               />
             </LoadingShell>
           </CardContent>
@@ -153,7 +156,12 @@ export function App(): ReactElement {
               <CardDescription>{t('optDashHeatmapSub')}</CardDescription>
             </CardHeader>
             <CardContent className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col">
-              <LoadingShell loading={loading} className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col">
+              <LoadingShell
+                loading={loading}
+                hasLoaded={hasLoaded}
+                variant="chart"
+                className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col"
+              >
                 <ActivityHeatmap cells={selectors.heatmap} emptyLabel={t('optDashNoData')} />
               </LoadingShell>
             </CardContent>
@@ -163,7 +171,13 @@ export function App(): ReactElement {
 
       <div className="tw:grid tw:gap-4 tw:lg:grid-cols-3">
         <div className="tw:min-w-0 tw:lg:col-span-2">
-          <BatchPanel batches={selectors.batches} labels={verdictLabels} loading={loading} t={t} />
+          <BatchPanel
+            batches={selectors.batches}
+            labels={verdictLabels}
+            loading={loading}
+            hasLoaded={hasLoaded}
+            t={t}
+          />
         </div>
         <div className="tw:min-w-0">
           <NewsDigest items={news} t={t} />

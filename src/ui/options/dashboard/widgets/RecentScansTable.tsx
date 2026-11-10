@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactElement } from 'react';
+import { useMemo, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { Search, TableProperties } from 'lucide-react';
 import {
   flexRender,
@@ -21,6 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { EmptyState } from '../components/EmptyState';
 import { SortIndicator } from '../components/SortIndicator';
 import type { TranslateFn } from '../lib/i18n';
+import { cn } from '../lib/utils';
 
 const VERDICT_KEYS = {
   malicious: 'optDashVerdictMalicious',
@@ -212,30 +213,47 @@ export function RecentScansTable({
               <thead>
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id}>
-                    {hg.headers.map((header) => (
-                      <th
-                        key={header.id}
-                        aria-sort={
-                          header.column.getIsSorted() === 'asc'
-                            ? 'ascending'
-                            : header.column.getIsSorted() === 'desc'
-                              ? 'descending'
-                              : 'none'
-                        }
-                        onClick={header.column.getToggleSortingHandler()}
-                      >
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                        <SortIndicator dir={header.column.getIsSorted()} />
-                      </th>
-                    ))}
+                    {hg.headers.map((header, index) => {
+                      const toggle = header.column.getToggleSortingHandler();
+                      const onSortKeyDown = (e: KeyboardEvent<HTMLTableCellElement>) => {
+                        if (e.key !== 'Enter' && e.key !== ' ') return;
+                        e.preventDefault();
+                        toggle?.(e);
+                      };
+                      return (
+                        <th
+                          key={header.id}
+                          className={cn(
+                            'dash-focusable',
+                            index === 0 && 'dash-th-sticky',
+                          )}
+                          tabIndex={0}
+                          aria-sort={
+                            header.column.getIsSorted() === 'asc'
+                              ? 'ascending'
+                              : header.column.getIsSorted() === 'desc'
+                                ? 'descending'
+                                : 'none'
+                          }
+                          onClick={toggle}
+                          onKeyDown={onSortKeyDown}
+                        >
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                          <SortIndicator dir={header.column.getIsSorted()} />
+                        </th>
+                      );
+                    })}
                   </tr>
                 ))}
               </thead>
               <tbody>
                 {rows.slice(0, 100).map((row) => (
                   <tr key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
-                      <td key={cell.id}>
+                    {row.getVisibleCells().map((cell, index) => (
+                      <td
+                        key={cell.id}
+                        className={cn(index === 0 && 'dash-td-sticky')}
+                      >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
                     ))}

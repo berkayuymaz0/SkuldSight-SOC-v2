@@ -38,14 +38,17 @@ function ListBlock({
       {items.length === 0 ? (
         <EmptyState icon={ListOrdered} message={empty} compact />
       ) : (
-        <ul className="tw:space-y-1.5">
-          {items.map((item) => {
+        <ul className="tw:space-y-0.5">
+          {items.map((item, index) => {
             const verdictLabel = item.verdict ? t(VERDICT_KEYS[item.verdict]) : '';
             return (
               <li
                 key={`${item.kind}-${item.ioc}`}
-                className="tw:flex tw:items-center tw:gap-2 tw:text-sm"
+                className="dash-top-row"
               >
+                <span className="dash-top-rank" aria-hidden="true">
+                  {index + 1}
+                </span>
                 <span
                   className="dash-dot"
                   style={
@@ -62,9 +65,7 @@ function ListBlock({
                 >
                   {item.ioc}
                 </span>
-                <span className="tw:shrink-0 tw:text-xs tw:tabular-nums tw:text-muted">
-                  ×{item.count}
-                </span>
+                <span className="dash-top-count">×{item.count}</span>
               </li>
             );
           })}

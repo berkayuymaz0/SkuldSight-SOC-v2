@@ -19,6 +19,8 @@ export function ActivityHeatmap({
   const hasData = cells.some((c) => c.count > 0);
   const end = cells[cells.length - 1]?.date;
   const start = cells[0]?.date;
+  const emptyCell = colors.theme === 'light' ? '#e8edf4' : '#152033';
+  const midCell = colors.theme === 'light' ? '#9fd9c0' : '#2f6b58';
 
   const option: EChartsOption | null =
     hasData && start && end
@@ -36,10 +38,7 @@ export function ActivityHeatmap({
             min: 0,
             max: Math.max(1, ...cells.map((c) => c.count)),
             inRange: {
-              color: [
-                colors.theme === 'light' ? '#eef2f7' : '#1b2537',
-                colors.accent,
-              ],
+              color: [emptyCell, midCell, colors.accent],
             },
           },
           calendar: {
@@ -53,9 +52,9 @@ export function ActivityHeatmap({
             cellSize: [28, 28],
             range: [start, end],
             itemStyle: {
-              borderWidth: 3,
+              borderWidth: 2,
               borderColor: colors.surface,
-              borderRadius: 3,
+              borderRadius: 4,
             },
             splitLine: { show: false },
             yearLabel: { show: false },

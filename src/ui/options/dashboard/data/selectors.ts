@@ -10,6 +10,9 @@ import {
 } from '@/shared/scan-events';
 import { inRange, type TimeRangeWindow } from './time-range';
 
+/** Visible heatmap window — kept narrower than SCAN_EVENTS_DAYS_KEEP so square cells fit the narrow column. */
+export const HEATMAP_VISIBLE_DAYS = 60;
+
 export interface KpiDelta {
   value: number;
   prev: number;
@@ -90,14 +93,46 @@ export interface DashboardSelectors {
   hasEvents: boolean;
 }
 
+const MS_HOUR = 60 * 60 * 1000;
+
 function dayKey(ts: number): string {
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function hourKey(ts: number): string {
+  const d = new Date(ts);
+  return `${dayKey(ts)}T${String(d.getHours()).padStart(2, '0')}`;
+}
+
 function shortLabel(ts: number): string {
   const d = new Date(ts);
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function hourLabel(ts: number): string {
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, '0')}:00`;
+}
+
+function emptyThreatPoint(key: string, label: string): ThreatTrendPoint {
+  return {
+    key,
+    label,
+    malicious: 0,
+    suspicious: 0,
+    clean: 0,
+    unknown: 0,
+    error: 0,
+  };
+}
+
+function bumpThreatPoint(point: ThreatTrendPoint, verdict: ScanEvent['verdict']): void {
+  if (verdict === 'malicious') point.malicious += 1;
+  else if (verdict === 'suspicious') point.suspicious += 1;
+  else if (verdict === 'error') point.error += 1;
+  else if (verdict === 'unknown') point.unknown += 1;
+  else if (verdict === 'clean') point.clean += 1;
 }
 
 function delta(value: number, prev: number, canCompare: boolean): KpiDelta {
@@ -160,7 +195,27 @@ function normalizeBatches(raw: unknown): BatchSummaryView[] {
 }
 
 function buildThreatTrend(events: ScanEvent[], range: TimeRangeWindow, now: number): ThreatTrendPoint[] {
-  const days = range.id === '24h' ? 1 : range.id === '7d' ? 7 : range.id === '30d' ? 30 : 14;
+  // 24h uses hourly columns so a single-day line chart does not look empty.
+  if (range.id === '24h') {
+    const points: ThreatTrendPoint[] = [];
+    const byKey = new Map<string, ThreatTrendPoint>();
+    const hourStart = new Date(now);
+    hourStart.setMinutes(0, 0, 0);
+    for (let i = 23; i >= 0; i--) {
+      const ts = hourStart.getTime() - i * MS_HOUR;
+      const key = hourKey(ts);
+      const point = emptyThreatPoint(key, hourLabel(ts));
+      points.push(point);
+      byKey.set(key, point);
+    }
+    for (const e of events) {
+      const p = byKey.get(hourKey(e.ts));
+      if (p) bumpThreatPoint(p, e.verdict);
+    }
+    return points;
+  }
+
+  const days = range.id === '7d' ? 7 : range.id === '30d' ? 30 : SCAN_EVENTS_DAYS_KEEP;
   const points: ThreatTrendPoint[] = [];
   const byKey = new Map<string, ThreatTrendPoint>();
   const start = new Date(now);
@@ -169,26 +224,13 @@ function buildThreatTrend(events: ScanEvent[], range: TimeRangeWindow, now: numb
     const d = new Date(start);
     d.setDate(start.getDate() - i);
     const key = dayKey(d.getTime());
-    const point: ThreatTrendPoint = {
-      key,
-      label: shortLabel(d.getTime()),
-      malicious: 0,
-      suspicious: 0,
-      clean: 0,
-      unknown: 0,
-      error: 0,
-    };
+    const point = emptyThreatPoint(key, shortLabel(d.getTime()));
     points.push(point);
     byKey.set(key, point);
   }
   for (const e of events) {
     const p = byKey.get(dayKey(e.ts));
-    if (!p) continue;
-    if (e.verdict === 'malicious') p.malicious += 1;
-    else if (e.verdict === 'suspicious') p.suspicious += 1;
-    else if (e.verdict === 'error') p.error += 1;
-    else if (e.verdict === 'unknown') p.unknown += 1;
-    else if (e.verdict === 'clean') p.clean += 1;
+    if (p) bumpThreatPoint(p, e.verdict);
   }
   return points;
 }
@@ -202,7 +244,7 @@ function buildHeatmap(events: ScanEvent[], analytics: Analytics, now: number): H
     const k = dayKey(e.ts);
     byDayFromEvents.set(k, (byDayFromEvents.get(k) ?? 0) + 1);
   }
-  for (let i = SCAN_EVENTS_DAYS_KEEP - 1; i >= 0; i--) {
+  for (let i = HEATMAP_VISIBLE_DAYS - 1; i >= 0; i--) {
     const d = new Date(start);
     d.setDate(start.getDate() - i);
     const key = dayKey(d.getTime());
@@ -296,7 +338,7 @@ export function buildDashboardSelectors(input: {
   now?: number;
 }): DashboardSelectors {
   const now = input.now ?? Date.now();
-  const events = normalizeScanEvents(input.eventsRaw);
+  const events = normalizeScanEvents(input.eventsRaw, { now });
   const analytics = normalizeAnalytics(input.analyticsRaw);
   const batches = normalizeBatches(input.batchesRaw);
   const canCompare = input.range.prevSinceMs != null;

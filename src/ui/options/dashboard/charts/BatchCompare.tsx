@@ -21,10 +21,12 @@ export function BatchCompare({
   const hasData = batches.length > 0;
   const ordered = hasData ? batches.slice().reverse() : [];
   const rotateLabels = batches.length > 3;
+  const errorColor = colors.theme === 'light' ? '#e11d48' : '#fb7185';
 
   const option: EChartsOption | null = hasData
     ? {
-        color: [colors.danger, colors.warn, colors.clean, colors.muted, colors.border],
+        // Match ThreatTrend ladder: malicious / suspicious / clean / error / empty.
+        color: [colors.danger, colors.warn, colors.clean, errorColor, colors.muted],
         textStyle: baseChartTextStyle(colors),
         tooltip: { trigger: 'axis' },
         legend: {
@@ -52,7 +54,14 @@ export function BatchCompare({
           type: 'value',
           minInterval: 1,
           axisLabel: { color: colors.muted },
-          splitLine: { lineStyle: { color: colors.border, opacity: 0.4 } },
+          splitLine: {
+            lineStyle: {
+              color: colors.border,
+              opacity: 0.28,
+              width: 1,
+              type: 'dashed',
+            },
+          },
         },
         series: [
           {
@@ -95,7 +104,7 @@ export function BatchCompare({
       option={option}
       deps={[batches, labels]}
       empty={emptyLabel}
-      className="tw:h-52"
+      className="dash-chart-h"
     />
   );
 }

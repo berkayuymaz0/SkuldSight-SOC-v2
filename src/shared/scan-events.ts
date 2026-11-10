@@ -4,9 +4,9 @@
 import { STORAGE_KEYS } from '@/shared/storage-keys';
 
 export const SCAN_EVENTS_KEY = STORAGE_KEYS.scanEvents;
-/** Cap kept modest vs chrome.storage.local 10MB (events + history share quota). */
-export const MAX_SCAN_EVENTS = 1000;
-export const SCAN_EVENTS_DAYS_KEEP = 60;
+/** Cap vs chrome.storage.local 10MB (events + recent/batch history share quota; ~2–5MB at 5k). */
+export const MAX_SCAN_EVENTS = 5000;
+export const SCAN_EVENTS_DAYS_KEEP = 180;
 
 export type ScanEventSource = 'popup' | 'content' | 'context' | 'batch' | 'sidepanel';
 

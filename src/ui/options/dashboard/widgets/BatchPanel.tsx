@@ -11,11 +11,13 @@ export function BatchPanel({
   batches,
   labels,
   loading = false,
+  hasLoaded = false,
   t,
 }: {
   batches: BatchSummaryView[];
   labels: VerdictLabels;
   loading?: boolean;
+  hasLoaded?: boolean;
   t: TranslateFn;
 }): ReactElement {
   return (
@@ -25,7 +27,7 @@ export function BatchPanel({
         <CardDescription>{t('optDashBatchSub')}</CardDescription>
       </CardHeader>
       <CardContent>
-        <LoadingShell loading={loading}>
+        <LoadingShell loading={loading} hasLoaded={hasLoaded} variant="chart">
           <BatchCompare
             batches={batches}
             emptyLabel={t('optDashBatchEmpty')}

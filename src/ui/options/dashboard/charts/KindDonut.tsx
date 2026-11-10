@@ -1,25 +1,21 @@
 import type { ReactElement } from 'react';
 
 import type { KindDonutSlice } from '../data/selectors';
-import { useThemeColors } from '../lib/theme';
+import { kindChartColor, useThemeColors } from '../lib/theme';
 import { ChartFrame } from './ChartFrame';
 import { baseChartTextStyle, type EChartsOption } from './echarts';
-
-const KIND_COLORS: Record<string, string> = {
-  ip: '#38bdf8',
-  domain: '#a78bfa',
-  url: '#34d399',
-  file: '#fbbf24',
-};
 
 export function KindDonut({
   slices,
   emptyLabel,
   labels,
+  totalLabel,
 }: {
   slices: KindDonutSlice[];
   emptyLabel: string;
   labels: Record<string, string>;
+  /** Center subtitle under the total count (e.g. optDashKpiTotal). */
+  totalLabel: string;
 }): ReactElement {
   const colors = useThemeColors();
   const hasData = slices.some((s) => s.value > 0);
@@ -37,18 +33,34 @@ export function KindDonut({
           textStyle: { color: colors.muted },
         },
         // Center readout replaces the per-slice labels we suppress below.
-        graphic: {
-          type: 'text',
-          left: 'center',
-          top: '40%',
-          style: {
-            text: String(total),
-            fill: colors.text,
-            fontSize: 22,
-            fontWeight: 600,
-            align: 'center',
+        graphic: [
+          {
+            type: 'text',
+            left: 'center',
+            top: '36%',
+            style: {
+              text: String(total),
+              fill: colors.text,
+              fontSize: 22,
+              fontWeight: 650,
+              align: 'center',
+              verticalAlign: 'middle',
+            },
           },
-        },
+          {
+            type: 'text',
+            left: 'center',
+            top: '48%',
+            style: {
+              text: totalLabel,
+              fill: colors.muted,
+              fontSize: 11,
+              fontWeight: 500,
+              align: 'center',
+              verticalAlign: 'middle',
+            },
+          },
+        ],
         series: [
           {
             type: 'pie',
@@ -61,7 +73,9 @@ export function KindDonut({
             data: slices.map((s) => ({
               name: labels[s.kind] ?? s.kind,
               value: s.value,
-              itemStyle: { color: KIND_COLORS[s.kind] ?? colors.accent },
+              itemStyle: {
+                color: kindChartColor(colors, s.kind) || colors.accent,
+              },
             })),
           },
         ],
@@ -71,9 +85,9 @@ export function KindDonut({
   return (
     <ChartFrame
       option={option}
-      deps={[slices, labels]}
+      deps={[slices, labels, totalLabel]}
       empty={emptyLabel}
-      className="tw:h-56"
+      className="dash-chart-h"
     />
   );
 }

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildDashboardSelectors } from '@/ui/options/dashboard/data/selectors';
+import {
+  buildDashboardSelectors,
+  HEATMAP_VISIBLE_DAYS,
+} from '@/ui/options/dashboard/data/selectors';
 import { resolveTimeRange } from '@/ui/options/dashboard/data/time-range';
-import type { ScanEvent } from '@/shared/scan-events';
+import { SCAN_EVENTS_DAYS_KEEP, type ScanEvent } from '@/shared/scan-events';
 
 const NOW = Date.parse('2026-08-03T12:00:00Z');
 
@@ -44,6 +47,8 @@ describe('dashboard selectors', () => {
     expect(view.kpi.malicious.value).toBe(1);
     expect(view.kpi.suspicious.value).toBe(1);
     expect(view.kpi.total.pct).not.toBeNull();
+    expect(view.threatTrend).toHaveLength(24);
+    expect(view.threatTrend.reduce((n, p) => n + p.malicious + p.suspicious, 0)).toBe(2);
   });
 
   it('builds top lists and peer stats from events', () => {
@@ -102,5 +107,26 @@ describe('dashboard selectors', () => {
     expect(view.hasEvents).toBe(false);
     expect(view.kpi.total.value).toBe(42);
     expect(view.kindDonut.find((s) => s.kind === 'domain')?.value).toBe(20);
+  });
+
+  it('keeps heatmap at visible window and all-range threat trend at retention days', () => {
+    const view = buildDashboardSelectors({
+      eventsRaw: [
+        evt({ ioc: 'a.com', kind: 'domain', ts: NOW, verdict: 'clean' }),
+        evt({
+          ioc: 'old.com',
+          kind: 'domain',
+          ts: NOW - 100 * 24 * 60 * 60 * 1000,
+          verdict: 'malicious',
+        }),
+      ],
+      analyticsRaw: null,
+      batchesRaw: [],
+      range: resolveTimeRange('all', NOW),
+      now: NOW,
+    });
+    expect(view.heatmap).toHaveLength(HEATMAP_VISIBLE_DAYS);
+    expect(view.threatTrend).toHaveLength(SCAN_EVENTS_DAYS_KEEP);
+    expect(view.threatTrend.some((p) => p.malicious > 0)).toBe(true);
   });
 });

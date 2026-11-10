@@ -19,7 +19,9 @@ export function EmptyState({
       className={cn('dash-empty-state', compact && 'dash-empty-state-compact', className)}
       role="status"
     >
-      <Icon className="dash-empty-icon" aria-hidden="true" />
+      <span className="dash-empty-icon-wrap" aria-hidden="true">
+        <Icon className="dash-empty-icon" />
+      </span>
       <p className="dash-empty-text">{message}</p>
     </div>
   );

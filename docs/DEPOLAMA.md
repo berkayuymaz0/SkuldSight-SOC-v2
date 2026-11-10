@@ -151,7 +151,7 @@ Kullanıcı aralığı clamp: `clampIntervalMs()` → **1–60 saniye** (peer ba
 |---------|--------|--------------|
 | `vtRecentHistory` | Tekil tarama kayıtları (IoC, timestamp, payload özeti) | **max 100** (`MAX_RECENT_ENTRIES`, `services/analytics.ts`) — insertion order, en yeni önce |
 | `vtBatchHistory` | Batch özet kayıtları (`batchSummarySchema`) | **max 10** (`MAX_BATCH_HISTORY_ENTRIES`, `services/analytics.ts`); batch `csv` max **100_000** karakter, `csvFileName` max **240** (`MAX_BATCH_HISTORY_CSV_CHARS` / `normalizeBatchSummary`) |
-| `vtScanEvents` | Per-scan event log (IoC, verdict, kaynak, süre, peer özeti; başarılı + hatalı) | **max 1000** (`MAX_SCAN_EVENTS`) + **60 gün** yaş budaması (`SCAN_EVENTS_DAYS_KEEP`, `shared/scan-events.ts`) — chronolojik, IoC dedupe yok |
+| `vtScanEvents` | Per-scan event log (IoC, verdict, kaynak, süre, peer özeti; başarılı + hatalı) | **max 5000** (`MAX_SCAN_EVENTS`) + **180 gün** yaş budaması (`SCAN_EVENTS_DAYS_KEEP`, `shared/scan-events.ts`) — chronolojik, IoC dedupe yok |
 
 Her yazımda liste `slice(0, MAX_*)` ile kırpılır. Recent/batch: aynı `id`/`ioc` varsa önce dedupe edilir (bkz. `appendBatchHistoryAndRecent`, `persistSingleScanSuccess`). Scan events: aynı `id` overwrite (IoC dedupe yok); newest-first + age/cap.
 
@@ -180,7 +180,7 @@ Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden yönetilir
 | Popup VT status cache | in-memory `vt-status-cache` | **5 dk** (`VT_STATUS_CACHE_TTL_MS`) | Popup invalidate / TTL |
 | Context scan sonucu | `vtContextScanResult` | Live overwrite; mount + onChanged consume; abort/`!ok` terminalize pending | Popup mount / side panel onChanged |
 | History | `vtRecentHistory` / `vtBatchHistory` | max **100** / max **10** (+ CSV **100_000**); ayrıca kullanıcı silme | analytics slice + `CLEAR_HISTORY_SECTION` |
-| Scan events | `vtScanEvents` | max **1000** + **60 gün**; `CLEAR_HISTORY_SECTION` (`general` tümü; `batch` yalnız `source:'batch'`) | `services/scan-events` + history clear |
+| Scan events | `vtScanEvents` | max **5000** + **180 gün**; `CLEAR_HISTORY_SECTION` (`general` tümü; `batch` yalnız `source:'batch'`) | `services/scan-events` + history clear |
 
 ## Storage access level
 

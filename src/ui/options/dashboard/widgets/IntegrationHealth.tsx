@@ -171,17 +171,33 @@ export function IntegrationHealth({
           <EmptyState icon={Activity} message={t('optDashCollecting')} compact />
         ) : (
           <ul className="tw:space-y-1.5">
-            {peerStats.map((p) => (
-              <li key={p.id} className="dash-peer-row">
-                <span className="dash-peer-id">{p.id}</span>
-                <span className="dash-peer-stats">
-                  {t('optDashHealthSuccess', { n: p.successRate.toFixed(0) })}
-                  {p.rateLimitHits > 0
-                    ? ` · ${t('optDashHealthRateHits', { n: p.rateLimitHits })}`
-                    : ''}
-                </span>
-              </li>
-            ))}
+            {peerStats.map((p) => {
+              const tone =
+                p.error > 0 && p.successRate < 50
+                  ? 'error'
+                  : p.rateLimitHits > 0 || (p.error > 0 && p.successRate < 90)
+                    ? 'warn'
+                    : 'ok';
+              return (
+                <li
+                  key={p.id}
+                  className={cn(
+                    'dash-peer-row',
+                    tone === 'ok' && 'dash-peer-row-ok',
+                    tone === 'warn' && 'dash-peer-row-warn',
+                    tone === 'error' && 'dash-peer-row-error',
+                  )}
+                >
+                  <span className="dash-peer-id">{p.id}</span>
+                  <span className="dash-peer-stats">
+                    {t('optDashHealthSuccess', { n: p.successRate.toFixed(0) })}
+                    {p.rateLimitHits > 0
+                      ? ` · ${t('optDashHealthRateHits', { n: p.rateLimitHits })}`
+                      : ''}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </CardContent>

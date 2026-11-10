@@ -4,10 +4,14 @@ import {
   appendScanEventToList,
   appendScanEventsToList,
   createScanEventId,
+  MAX_SCAN_EVENTS,
   normalizeScanEvent,
   normalizeScanEvents,
+  SCAN_EVENTS_DAYS_KEEP,
   type ScanEvent,
 } from '@/shared/scan-events';
+
+const MS_DAY = 24 * 60 * 60 * 1000;
 
 function makeEvent(partial: Partial<ScanEvent> & Pick<ScanEvent, 'ioc' | 'kind'>): ScanEvent {
   return {
@@ -45,7 +49,7 @@ describe('scan-events', () => {
       id: 'old',
       ioc: 'b.com',
       kind: 'domain',
-      ts: now - 90 * 24 * 60 * 60 * 1000,
+      ts: now - 90 * MS_DAY,
     });
     const pruned = normalizeScanEvents([fresh, old], { daysKeep: 60, now });
     expect(pruned.map((e) => e.id)).toEqual(['fresh']);
@@ -55,6 +59,32 @@ describe('scan-events', () => {
     );
     const capped = normalizeScanEvents(many, { max: 5, now });
     expect(capped).toHaveLength(5);
+  });
+
+  it('uses default retention: keeps within window, drops beyond, caps at MAX_SCAN_EVENTS', () => {
+    expect(MAX_SCAN_EVENTS).toBe(5000);
+    expect(SCAN_EVENTS_DAYS_KEEP).toBe(180);
+
+    const now = Date.now();
+    const keep = makeEvent({
+      id: 'keep',
+      ioc: 'keep.com',
+      kind: 'domain',
+      ts: now - 179 * MS_DAY,
+    });
+    const drop = makeEvent({
+      id: 'drop',
+      ioc: 'drop.com',
+      kind: 'domain',
+      ts: now - 181 * MS_DAY,
+    });
+    const pruned = normalizeScanEvents([keep, drop], { now });
+    expect(pruned.map((e) => e.id)).toEqual(['keep']);
+
+    const overCap = Array.from({ length: MAX_SCAN_EVENTS + 3 }, (_, i) =>
+      makeEvent({ id: `c${i}`, ioc: `c${i}.com`, kind: 'domain', ts: now - i }),
+    );
+    expect(normalizeScanEvents(overCap, { now })).toHaveLength(MAX_SCAN_EVENTS);
   });
 
   it('prepends new events and dedupes by id', () => {

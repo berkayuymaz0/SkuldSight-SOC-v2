@@ -79,7 +79,7 @@ function KpiCard({
           {label}
         </span>
         <div className="tw:flex tw:items-end tw:justify-between tw:gap-2">
-          <strong className="tw:text-2xl tw:leading-none tw:font-semibold tw:tracking-tight tw:text-text">
+          <strong className="tw:text-2xl tw:leading-none tw:font-semibold tw:tracking-tighter tw:tabular-nums tw:text-text">
             {format(value)}
           </strong>
           <DeltaChip delta={delta} tone={tone} />
@@ -98,7 +98,7 @@ export function KpiRow({
   t: TranslateFn;
 }): ReactElement {
   return (
-    <div className="tw:grid tw:grid-cols-2 tw:gap-3 tw:sm:grid-cols-3 tw:lg:grid-cols-5">
+    <div className="tw:grid tw:grid-cols-2 tw:gap-4 tw:sm:grid-cols-3 tw:lg:grid-cols-5">
       <KpiCard
         label={t('optDashKpiTotal')}
         value={kpi.total.value}

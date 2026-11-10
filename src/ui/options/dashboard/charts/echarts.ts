@@ -5,6 +5,7 @@ import * as echarts from 'echarts/core';
 import { BarChart, HeatmapChart, LineChart, PieChart } from 'echarts/charts';
 import {
   CalendarComponent,
+  GraphicComponent,
   GridComponent,
   LegendComponent,
   TooltipComponent,
@@ -21,6 +22,7 @@ echarts.use([
   LineChart,
   PieChart,
   CalendarComponent,
+  GraphicComponent,
   GridComponent,
   LegendComponent,
   TooltipComponent,
