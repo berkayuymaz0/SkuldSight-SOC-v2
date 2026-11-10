@@ -9,7 +9,7 @@ export function getExtensionVersion(): string {
   }
 }
 
-/** Kısa gösterim (`v2.2.3`). */
+/** Kısa gösterim (`v2.3.0`). */
 export function formatExtensionVersion(version = getExtensionVersion()): string {
   if (!version) {
     return '';
