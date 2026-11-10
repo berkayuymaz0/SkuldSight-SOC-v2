@@ -7,7 +7,11 @@ import '@/services/integrations/register-all';
 import { getPlugin } from '@/services/integrations/registry';
 import { detectIoc } from '@/core/ioc/detect';
 import { fetchVtQuotas } from '@/services/integrations/vt';
-import { fetchUrlscanScreenshot } from '@/services/integrations/urlscan';
+import {
+  fetchUrlscanScreenshot,
+  getUrlscanScanResult,
+  submitUrlscanScan,
+} from '@/services/integrations/urlscan';
 import { readEnabledMap, requestVtReanalysis, clearScanCache, type VtReanalyzeMessage } from '@/services/scan';
 import { broadcastScanCacheCleared } from '@/messaging/broadcast';
 import { applyUiMode, openSkuldSightUi } from '@/services/settings/uimode';
@@ -188,6 +192,20 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     return fetchUrlscanScreenshot(String(data.uuid)) as Promise<
       GetReturnType<ProtocolMap['GET_URLSCAN_SCREENSHOT']>
     >;
+  });
+
+  register('SUBMIT_URLSCAN_SCAN', async (data) => {
+    return submitUrlscanScan(String(data.ioc), data.iocKind) as Promise<
+      GetReturnType<ProtocolMap['SUBMIT_URLSCAN_SCAN']>
+    >;
+  });
+
+  register('GET_URLSCAN_SCAN_RESULT', async (data) => {
+    const result = await getUrlscanScanResult(String(data.uuid));
+    if (result.ok && result.status === 'complete') {
+      clearScanCache();
+    }
+    return result as GetReturnType<ProtocolMap['GET_URLSCAN_SCAN_RESULT']>;
   });
 
   register('APPLY_UI_MODE', async (data) => {

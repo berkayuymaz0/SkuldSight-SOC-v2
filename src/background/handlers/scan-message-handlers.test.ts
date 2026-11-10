@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const getPlugin = vi.fn();
 const readEnabledMap = vi.fn();
 const detectIoc = vi.fn();
+const clearScanCache = vi.fn();
+const submitUrlscanScan = vi.fn();
+const getUrlscanScanResult = vi.fn();
 const toLookupError = vi.fn((err: unknown) => {
   const e = err as { message?: string; name?: string };
   if (e?.name === 'TimeoutError' || /timed out/i.test(String(e?.message || ''))) {
@@ -20,7 +23,7 @@ vi.mock('@/services/integrations/registry', () => ({
 vi.mock('@/services/scan', () => ({
   readEnabledMap: (...args: unknown[]) => readEnabledMap(...args),
   requestVtReanalysis: vi.fn(),
-  clearScanCache: vi.fn(),
+  clearScanCache: (...args: unknown[]) => clearScanCache(...args),
 }));
 vi.mock('@/core/ioc/detect', () => ({
   detectIoc: (...args: unknown[]) => detectIoc(...args),
@@ -33,6 +36,8 @@ vi.mock('@/services/integrations/vt', () => ({
 }));
 vi.mock('@/services/integrations/urlscan', () => ({
   fetchUrlscanScreenshot: vi.fn(),
+  submitUrlscanScan: (...args: unknown[]) => submitUrlscanScan(...args),
+  getUrlscanScanResult: (...args: unknown[]) => getUrlscanScanResult(...args),
 }));
 vi.mock('@/services/settings/uimode', () => ({
   applyUiMode: vi.fn(),
@@ -130,5 +135,33 @@ describe('RUN_INTEGRATION_LOOKUP', () => {
     expect(
       await handlers.get('RUN_INTEGRATION_LOOKUP')!({ integrationId: 'abuse', ioc: '1.1.1.1' }),
     ).toMatchObject({ ok: false, status: 'disabled' });
+  });
+
+  it('routes URLScan submissions and clears scan cache after completion', async () => {
+    submitUrlscanScan.mockResolvedValue({
+      ok: true,
+      uuid: '0196d976-07f6-7aae-8a57-aa019145f31c',
+      resultUrl: 'https://urlscan.io/result/0196d976-07f6-7aae-8a57-aa019145f31c/',
+      submittedUrl: 'https://example.com/',
+      visibility: 'unlisted',
+      reused: false,
+    });
+    getUrlscanScanResult.mockResolvedValue({
+      ok: true,
+      status: 'complete',
+      result: { ok: true, found: true },
+    });
+
+    await expect(
+      handlers.get('SUBMIT_URLSCAN_SCAN')!({ ioc: 'example.com', iocKind: 'domain' }),
+    ).resolves.toMatchObject({ ok: true, visibility: 'unlisted' });
+    expect(submitUrlscanScan).toHaveBeenCalledWith('example.com', 'domain');
+
+    await expect(
+      handlers.get('GET_URLSCAN_SCAN_RESULT')!({
+        uuid: '0196d976-07f6-7aae-8a57-aa019145f31c',
+      }),
+    ).resolves.toMatchObject({ ok: true, status: 'complete' });
+    expect(clearScanCache).toHaveBeenCalledTimes(1);
   });
 });

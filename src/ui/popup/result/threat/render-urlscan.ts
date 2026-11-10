@@ -1,11 +1,16 @@
 // URLScan.io tehdit paneli — bölümülü özet + isteğe bağlı screenshot.
 
 import { t } from '@/i18n';
-import type { GetUrlscanScreenshotResponse } from '@/messaging/protocol';
+import type {
+  GetUrlscanScanResultResponse,
+  GetUrlscanScreenshotResponse,
+  SubmitUrlscanScanResponse,
+} from '@/messaging/protocol';
+import { sanitizeUrlscanResultUrl } from '@/shared/integrations/urlscan';
 import { getPeerSlot, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
 import { shouldShowPeerCard } from '@/shared/scan/presentation';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
-import { clearElement, sendToBackground } from '@/ui/popup/helpers';
+import { applySafeExternalLink, clearElement, sendToBackground } from '@/ui/popup/helpers';
 import { dom, type ScanResultPayload } from '@/ui/popup/state';
 
 import { peerErrorMessage } from './peer-error-message';
@@ -13,12 +18,129 @@ import { peerErrorMessage } from './peer-error-message';
 const URLSCAN_KINDS = new Set(['ip', 'domain', 'url']);
 const SCREENSHOT_UI_CACHE_MAX = 3;
 const DEFAULT_SEARCH_WINDOW_DAYS = 365;
+const URLSCAN_INITIAL_POLL_MS = 30_000;
+const URLSCAN_POLL_INTERVAL_MS = 10_000;
+const URLSCAN_MAX_POLL_ATTEMPTS = 6;
+const URLSCAN_SUBMISSION_STATE_MAX = 10;
 const screenshotUiCache = new Map<string, string>();
+
+type UrlscanSubmissionPhase =
+  | 'submitting'
+  | 'pending'
+  | 'checking'
+  | 'slow'
+  | 'error'
+  | 'complete';
+
+type UrlscanSubmissionUiState = {
+  phase: UrlscanSubmissionPhase;
+  uuid?: string;
+  resultUrl?: string;
+  visibility?: 'public' | 'unlisted' | 'private';
+  reused?: boolean;
+  attempts: number;
+  timer?: number;
+  errorKey?: string;
+  errorVars?: Record<string, string | number>;
+  result?: Record<string, unknown>;
+};
+
+const submissionUiState = new Map<string, UrlscanSubmissionUiState>();
+let activeSubmissionKey = '';
 
 type DetailRowOptions = {
   isUrl?: boolean;
   emphasis?: boolean;
 };
+
+function submissionKey(payload: ScanResultPayload): string {
+  const kind = String(payload.iocKind || '');
+  const ioc = String(payload.ioc || '').trim();
+  return (kind === 'domain' || kind === 'url') && ioc ? `${kind}:${ioc}` : '';
+}
+
+function putSubmissionState(key: string, value: UrlscanSubmissionUiState): void {
+  submissionUiState.delete(key);
+  submissionUiState.set(key, value);
+  while (submissionUiState.size > URLSCAN_SUBMISSION_STATE_MAX) {
+    const oldest = submissionUiState.keys().next().value as string | undefined;
+    if (!oldest) break;
+    const removed = submissionUiState.get(oldest);
+    if (removed?.timer != null) window.clearTimeout(removed.timer);
+    submissionUiState.delete(oldest);
+  }
+}
+
+function renderActiveSubmission(key: string, payload: ScanResultPayload): void {
+  if (activeSubmissionKey === key && dom.resultUrlscanBlock) {
+    renderUrlscanBlock(payload);
+  }
+}
+
+function scheduleSubmittedScanPoll(
+  key: string,
+  payload: ScanResultPayload,
+  delayMs: number,
+): void {
+  const current = submissionUiState.get(key);
+  if (!current?.uuid || current.timer != null || current.phase === 'complete') return;
+  current.timer = window.setTimeout(() => {
+    const state = submissionUiState.get(key);
+    if (!state?.uuid) return;
+    state.timer = undefined;
+    state.phase = 'checking';
+    putSubmissionState(key, state);
+    renderActiveSubmission(key, payload);
+
+    void sendToBackground<GetUrlscanScanResultResponse>('GET_URLSCAN_SCAN_RESULT', {
+      uuid: state.uuid,
+    })
+      .then((response) => {
+        const latest = submissionUiState.get(key);
+        if (!latest) return;
+        if (!response.ok) {
+          putSubmissionState(key, {
+            ...latest,
+            phase: 'error',
+            errorKey: response.errorKey,
+            errorVars: response.errorVars,
+          });
+          renderActiveSubmission(key, payload);
+          return;
+        }
+        if (response.status === 'complete') {
+          putSubmissionState(key, {
+            ...latest,
+            phase: 'complete',
+            result: response.result,
+          });
+          renderActiveSubmission(key, payload);
+          return;
+        }
+
+        const attempts = latest.attempts + 1;
+        const slow = attempts >= URLSCAN_MAX_POLL_ATTEMPTS;
+        putSubmissionState(key, {
+          ...latest,
+          attempts,
+          phase: slow ? 'slow' : 'pending',
+        });
+        renderActiveSubmission(key, payload);
+        if (!slow) scheduleSubmittedScanPoll(key, payload, URLSCAN_POLL_INTERVAL_MS);
+      })
+      .catch(() => {
+        const latest = submissionUiState.get(key);
+        if (!latest) return;
+        putSubmissionState(key, {
+          ...latest,
+          phase: 'error',
+          errorKey: 'errorUrlscanUnavailable',
+        });
+        renderActiveSubmission(key, payload);
+      });
+  }, delayMs);
+  putSubmissionState(key, current);
+}
 
 export function shouldShowUrlscanCard(payload: ScanResultPayload | null): boolean {
   if (!payload || !URLSCAN_KINDS.has(String(payload.iocKind || ''))) return false;
@@ -249,9 +371,153 @@ function appendScreenshotControl(
   parent.appendChild(container);
 }
 
+function submissionStatusText(state: UrlscanSubmissionUiState): string {
+  if (state.phase === 'submitting') return t('urlscanScanSubmitting');
+  if (state.phase === 'checking') return t('urlscanScanChecking');
+  if (state.phase === 'slow') return t('urlscanScanSlow');
+  if (state.phase === 'error') {
+    return state.errorKey
+      ? t(state.errorKey, state.errorVars)
+      : t('errorUrlscanGeneric');
+  }
+  if (state.phase === 'pending') {
+    const visibility =
+      state.visibility === 'public'
+        ? t('urlscanScanVisibilityPublic')
+        : state.visibility === 'private'
+          ? t('urlscanScanVisibilityPrivate')
+          : t('urlscanScanVisibilityUnlisted');
+    const vars = { visibility };
+    return state.reused
+      ? t('urlscanScanQueuedReused', vars)
+      : t('urlscanScanQueued', vars);
+  }
+  return '';
+}
+
+function appendSubmissionControl(
+  parent: HTMLElement,
+  payload: ScanResultPayload,
+  key: string,
+  state: UrlscanSubmissionUiState | undefined,
+): void {
+  const kind = String(payload.iocKind || '');
+  const ioc = String(payload.ioc || '').trim();
+  if (!key || (kind !== 'domain' && kind !== 'url') || !ioc) return;
+
+  const container = document.createElement('div');
+  container.className = 'result-urlscan-submit';
+
+  const offer = document.createElement('p');
+  offer.className = 'result-urlscan-submit-offer';
+  offer.textContent = t('urlscanScanOffer');
+  const privacy = document.createElement('p');
+  privacy.className = 'result-urlscan-submit-privacy';
+  privacy.textContent = t('urlscanScanPrivacy');
+  container.append(offer, privacy);
+
+  const status = document.createElement('p');
+  status.className = 'result-urlscan-submit-status';
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  if (state) {
+    status.textContent = submissionStatusText(state);
+    status.hidden = !status.textContent;
+  } else {
+    status.hidden = true;
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'result-urlscan-submit-actions';
+
+  const startScan = (): void => {
+    if (!window.confirm(t('urlscanScanConfirm', { target: ioc }))) return;
+    const next: UrlscanSubmissionUiState = { phase: 'submitting', attempts: 0 };
+    putSubmissionState(key, next);
+    renderActiveSubmission(key, payload);
+
+    void sendToBackground<SubmitUrlscanScanResponse>('SUBMIT_URLSCAN_SCAN', {
+      ioc,
+      iocKind: kind,
+    })
+      .then((response) => {
+        if (!response.ok) {
+          putSubmissionState(key, {
+            phase: 'error',
+            attempts: 0,
+            errorKey: response.errorKey,
+            errorVars: response.errorVars,
+          });
+          renderActiveSubmission(key, payload);
+          return;
+        }
+        const pending: UrlscanSubmissionUiState = {
+          phase: 'pending',
+          attempts: 0,
+          uuid: response.uuid,
+          resultUrl: response.resultUrl,
+          visibility: response.visibility,
+          reused: response.reused,
+        };
+        putSubmissionState(key, pending);
+        renderActiveSubmission(key, payload);
+        scheduleSubmittedScanPoll(key, payload, URLSCAN_INITIAL_POLL_MS);
+      })
+      .catch(() => {
+        putSubmissionState(key, {
+          phase: 'error',
+          attempts: 0,
+          errorKey: 'errorUrlscanUnavailable',
+        });
+        renderActiveSubmission(key, payload);
+      });
+  };
+
+  if (!state || state.phase === 'error') {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-secondary result-urlscan-submit-button';
+    button.textContent = t('urlscanScanStart');
+    button.addEventListener('click', startScan);
+    actions.appendChild(button);
+  }
+
+  if (state?.phase === 'slow' && state.uuid) {
+    const checkButton = document.createElement('button');
+    checkButton.type = 'button';
+    checkButton.className = 'btn btn-secondary result-urlscan-submit-button';
+    checkButton.textContent = t('urlscanScanCheckAgain');
+    checkButton.addEventListener('click', () => {
+      const latest = submissionUiState.get(key);
+      if (!latest) return;
+      latest.phase = 'pending';
+      latest.attempts = 0;
+      putSubmissionState(key, latest);
+      scheduleSubmittedScanPoll(key, payload, 0);
+      renderActiveSubmission(key, payload);
+    });
+    actions.appendChild(checkButton);
+  }
+
+  const safeResultUrl = sanitizeUrlscanResultUrl(state?.resultUrl);
+  if (safeResultUrl) {
+    const link = document.createElement('a');
+    link.className = 'btn btn-secondary result-urlscan-submit-link';
+    link.textContent = t('urlscanScanOpen');
+    applySafeExternalLink(link, safeResultUrl);
+    actions.appendChild(link);
+  }
+
+  if (actions.childElementCount > 0) container.appendChild(actions);
+  container.appendChild(status);
+  parent.appendChild(container);
+}
+
 export function renderUrlscanBlock(payload: ScanResultPayload): void {
   const host = dom.resultUrlscanBlock;
   if (!host) return;
+  const currentSubmissionKey = submissionKey(payload);
+  activeSubmissionKey = currentSubmissionKey;
   clearElement(host);
   if (!shouldShowUrlscanCard(payload)) {
     syncUrlscanCardVisibility(payload);
@@ -272,7 +538,19 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
     return;
   }
 
-  const detail = resolvePeerDetail(payload, 'urlscan');
+  const baseDetail = resolvePeerDetail(payload, 'urlscan');
+  let submission = currentSubmissionKey
+    ? submissionUiState.get(currentSubmissionKey)
+    : undefined;
+  if (baseDetail?.found === true && submission) {
+    if (submission.timer != null) window.clearTimeout(submission.timer);
+    submissionUiState.delete(currentSubmissionKey);
+    submission = undefined;
+  }
+  const detail =
+    submission?.phase === 'complete' && submission.result
+      ? submission.result
+      : baseDetail;
   if (!detail) return;
   if (detail.ok !== true) {
     const error = document.createElement('p');
@@ -288,6 +566,7 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
     empty.setAttribute('role', 'status');
     empty.textContent = t('urlscanNoDataWindow', { days: urlscanSearchWindowDays(detail) });
     host.appendChild(empty);
+    appendSubmissionControl(host, payload, currentSubmissionKey, submission);
     return;
   }
 
@@ -405,4 +684,25 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
   }
 
   appendScreenshotControl(host, latest);
+  if (submission?.phase === 'complete') {
+    const safeResultUrl = sanitizeUrlscanResultUrl(submission.resultUrl);
+    if (safeResultUrl) {
+      const actions = document.createElement('div');
+      actions.className = 'result-urlscan-submit-actions';
+      const link = document.createElement('a');
+      link.className = 'btn btn-secondary result-urlscan-submit-link';
+      link.textContent = t('urlscanScanOpen');
+      applySafeExternalLink(link, safeResultUrl);
+      actions.appendChild(link);
+      host.appendChild(actions);
+    }
+  }
+}
+
+export function resetUrlscanSubmissionUiForTests(): void {
+  for (const state of submissionUiState.values()) {
+    if (state.timer != null) window.clearTimeout(state.timer);
+  }
+  submissionUiState.clear();
+  activeSubmissionKey = '';
 }

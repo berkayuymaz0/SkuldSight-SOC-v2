@@ -61,6 +61,8 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `GET_VT_QUOTAS` | popup, options | `{ apiKey? }` | Quota bilgisi | VT API kota sorgusu |
 | `TEST_INTEGRATION_CONNECTION` | popup, options | `{ integrationId, apiKey? }` | `{ ok, error? }` | Peer bağlantı testi |
 | `GET_URLSCAN_SCREENSHOT` | popup | `{ uuid }` | `{ ok, dataUrl, mimeType }` / `{ ok:false, errorKey }` | URLScan result screenshot (boyut/mime guard) |
+| `SUBMIT_URLSCAN_SCAN` | popup | `{ ioc, iocKind: domain\|url }` | `{ ok, uuid, resultUrl, visibility, reused }` / hata | Kullanıcı onaylı `unlisted` URLScan taraması |
+| `GET_URLSCAN_SCAN_RESULT` | popup | `{ uuid }` | `pending` / `complete + result` / hata | Gönderilen taramayı UUID ile poll eder |
 | `SAVE_API_KEY` | **options only** | `{ integrationId, apiKey }` | `{ ok }` | SW vault'a API key yaz (ADR-012) |
 | `CLEAR_API_KEY` | **options only** | `{ integrationId }` | `{ ok }` | SW vault'tan API key sil |
 | `HAS_API_KEY` | popup, options | `{ integrationId }` | `{ ok, hasKey, expired? }` | Presence-only (raw key yok); `expired` = TTL wipe sonrası UI uyarısı |

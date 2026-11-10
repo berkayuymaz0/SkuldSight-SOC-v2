@@ -44,6 +44,8 @@ Extension sayfaları için CSP [`wxt.config.ts`](../wxt.config.ts) içinde tanı
 
 News kaynak yönetimi yalnızca onaylı katalog (`src/shared/news-sources.ts`) üzerinden çalışır; kullanıcı serbest URL ekleyemez. RSS host izinleri katalogdan otomatik türetilir (`newsSourceAllowedOrigins`). Detay: [NEWS_SOURCES.md](./NEWS_SOURCES.md).
 
+URLScan Scan API otomatik tetiklenmez: yalnız popup/sidepanel içindeki açık kullanıcı onayıyla domain veya URL gönderilir ve görünürlük `unlisted` istenir. UI, tam URL'nin üçüncü tarafa gönderileceğini ve hassas query parametrelerinin kaldırılması gerektiğini bildirir. URL userinfo/credentials normalize aşamasında temizlenir; özel/rezerve IP host'ları ve IP/hash submit türleri reddedilir. Non-idempotent submit POST'u otomatik retry edilmez; başarılı UUID ve hedef en fazla 10 dakika `chrome.storage.session` dedupe kaydında tutulur, API anahtarı bu kayda yazılmaz.
+
 Yeni HTTP endpoint eklerken **hem CSP hem host_permissions** güncellenmelidir.
 
 ### Dev modu (`npm run dev`)
@@ -150,7 +152,7 @@ Release öncesi veya güvenlik değişikliği sonrası:
 
 - [ ] VT API key kaydetme ve `TEST_INTEGRATION_CONNECTION` (`integrationId: vt`)
 - [ ] Abuse API key kaydetme ve `TEST_INTEGRATION_CONNECTION` (`integrationId: abuse`)
-- [ ] URLScan API key kaydetme ve `TEST_INTEGRATION_CONNECTION` (`integrationId: urlscan`); sonuç kartında historical search + isteğe bağlı screenshot
+- [ ] URLScan API key kaydetme ve `TEST_INTEGRATION_CONNECTION` (`integrationId: urlscan`); historical search, domain/URL için kullanıcı onaylı `unlisted` submit/poll ve isteğe bağlı screenshot
 - [ ] USOM (keyless, `#integrations/usom`): enable/disable ve rate-limit kaydı; sonuç kartında zenginleştirme görünüyor
 - [ ] On-page IOC: kinds / density / chip / list mode kaydı (`#page-badges`)
 - [ ] Master toggle kapalıyken appearance/lists disabled

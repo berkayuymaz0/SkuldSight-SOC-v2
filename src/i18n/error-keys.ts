@@ -36,6 +36,7 @@ export const ERROR_MESSAGE_KEYS = [
   'errorUrlscanMalformed',
   'errorUrlscanNoKey',
   'errorUrlscanRateLimit',
+  'errorUrlscanScanExpired',
   'errorUrlscanScreenshotInvalid',
   'errorUrlscanScreenshotTooLarge',
   'errorUrlscanScreenshotUnavailable',

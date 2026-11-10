@@ -86,6 +86,15 @@ export const getUrlscanScreenshotPayloadSchema = z.object({
   uuid: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
 });
 
+export const submitUrlscanScanPayloadSchema = z.object({
+  ioc: z.string().trim().min(1).max(2_048),
+  iocKind: z.enum(['domain', 'url']),
+});
+
+export const getUrlscanScanResultPayloadSchema = z.object({
+  uuid: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
+});
+
 export const applyUiModePayloadSchema = z.object({
   mode: z.enum(['popup', 'sidepanel']),
 });
@@ -223,6 +232,34 @@ export const getUrlscanScreenshotResponseSchema = z.union([
   }),
 ]);
 
+const urlscanActionErrorResponseSchema = z.object({
+  ok: z.literal(false),
+  errorKey: z.string().min(1).max(100),
+  errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+});
+
+export const submitUrlscanScanResponseSchema = z.union([
+  z.object({
+    ok: z.literal(true),
+    uuid: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
+    resultUrl: z.string().url().max(512),
+    submittedUrl: z.string().url().max(2_048),
+    visibility: z.enum(['public', 'unlisted', 'private']),
+    reused: z.boolean(),
+  }),
+  urlscanActionErrorResponseSchema,
+]);
+
+export const getUrlscanScanResultResponseSchema = z.union([
+  z.object({ ok: z.literal(true), status: z.literal('pending') }),
+  z.object({
+    ok: z.literal(true),
+    status: z.literal('complete'),
+    result: z.record(z.string(), z.unknown()),
+  }),
+  urlscanActionErrorResponseSchema,
+]);
+
 export const applyUiModeResponseSchema = z.object({
   ok: z.literal(true),
   mode: z.enum(['popup', 'sidepanel']),
@@ -257,6 +294,8 @@ export type ClearApiKeyPayload = z.infer<typeof clearApiKeyPayloadSchema>;
 export type HasApiKeyPayload = z.infer<typeof hasApiKeyPayloadSchema>;
 export type RunIntegrationLookupPayload = z.infer<typeof runIntegrationLookupPayloadSchema>;
 export type GetUrlscanScreenshotPayload = z.infer<typeof getUrlscanScreenshotPayloadSchema>;
+export type SubmitUrlscanScanPayload = z.infer<typeof submitUrlscanScanPayloadSchema>;
+export type GetUrlscanScanResultPayload = z.infer<typeof getUrlscanScanResultPayloadSchema>;
 export type ApplyUiModePayload = z.infer<typeof applyUiModePayloadSchema>;
 
 export type ContentSettings = z.infer<typeof contentSettingsSchema>;
@@ -271,6 +310,8 @@ export type TestConnectionResponse = z.infer<typeof testConnectionResponseSchema
 export type HasApiKeyResponse = z.infer<typeof hasApiKeyResponseSchema>;
 export type RunIntegrationLookupResponse = z.infer<typeof runIntegrationLookupResponseSchema>;
 export type GetUrlscanScreenshotResponse = z.infer<typeof getUrlscanScreenshotResponseSchema>;
+export type SubmitUrlscanScanResponse = z.infer<typeof submitUrlscanScanResponseSchema>;
+export type GetUrlscanScanResultResponse = z.infer<typeof getUrlscanScanResultResponseSchema>;
 export type ApplyUiModeResponse = z.infer<typeof applyUiModeResponseSchema>;
 export type OpenUiResponse = z.infer<typeof openUiResponseSchema>;
 export type UnauthorizedResponse = z.infer<typeof unauthorizedResponseSchema>;
@@ -297,6 +338,8 @@ export interface ProtocolMap {
   HAS_API_KEY(data: HasApiKeyPayload): HasApiKeyResponse;
   RUN_INTEGRATION_LOOKUP(data: RunIntegrationLookupPayload): RunIntegrationLookupResponse;
   GET_URLSCAN_SCREENSHOT(data: GetUrlscanScreenshotPayload): GetUrlscanScreenshotResponse;
+  SUBMIT_URLSCAN_SCAN(data: SubmitUrlscanScanPayload): SubmitUrlscanScanResponse;
+  GET_URLSCAN_SCAN_RESULT(data: GetUrlscanScanResultPayload): GetUrlscanScanResultResponse;
   APPLY_UI_MODE(data: ApplyUiModePayload): ApplyUiModeResponse;
   CLEAR_SCAN_CACHE(): OkResponse;
   OPEN_UI(): OpenUiResponse;
@@ -322,6 +365,8 @@ export const payloadSchemas = {
   HAS_API_KEY: hasApiKeyPayloadSchema,
   RUN_INTEGRATION_LOOKUP: runIntegrationLookupPayloadSchema,
   GET_URLSCAN_SCREENSHOT: getUrlscanScreenshotPayloadSchema,
+  SUBMIT_URLSCAN_SCAN: submitUrlscanScanPayloadSchema,
+  GET_URLSCAN_SCAN_RESULT: getUrlscanScanResultPayloadSchema,
   APPLY_UI_MODE: applyUiModePayloadSchema,
   CLEAR_SCAN_CACHE: clearScanCachePayloadSchema,
   OPEN_UI: openUiPayloadSchema,

@@ -3,18 +3,31 @@
  */
 // URLScan kart görünürlük, chip ve bölümlü detay.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const sendToBackground = vi.hoisted(() => vi.fn());
+
+vi.mock('@/ui/popup/helpers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/ui/popup/helpers')>();
+  return { ...actual, sendToBackground };
+});
 
 import { dom } from '@/ui/popup/state';
 
 import {
   renderUrlscanBlock,
+  resetUrlscanSubmissionUiForTests,
   shouldShowUrlscanCard,
   urlscanChipSummary,
   urlscanSearchWindowDays,
 } from './render-urlscan';
 
 afterEach(() => {
+  resetUrlscanSubmissionUiForTests();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
   dom.resultUrlscanBlock = null;
 });
 
@@ -261,5 +274,109 @@ describe('renderUrlscanBlock', () => {
     expect(
       host.querySelector('.result-urlscan-screenshot-status')?.getAttribute('aria-live'),
     ).toBe('polite');
+  });
+
+  it('offers an explicit unlisted scan only for empty domain and URL results', () => {
+    const host = document.createElement('div');
+    dom.resultUrlscanBlock = host;
+
+    renderUrlscanBlock({
+      ok: true,
+      ioc: 'example.com',
+      iocKind: 'domain',
+      peerSlots: {
+        urlscan: {
+          status: 'ok',
+          detail: { urlscan: { ok: true, found: false, searchDateLimitDays: 90 } },
+        },
+      },
+    });
+
+    expect(host.querySelector('.result-urlscan-submit-button')).toBeTruthy();
+    expect(host.textContent).toContain('unlisted');
+    expect(host.textContent).toContain('sensitive query parameters');
+
+    renderUrlscanBlock({
+      ok: true,
+      ioc: '1.1.1.1',
+      iocKind: 'ip',
+      peerSlots: {
+        urlscan: {
+          status: 'ok',
+          detail: { urlscan: { ok: true, found: false } },
+        },
+      },
+    });
+    expect(host.querySelector('.result-urlscan-submit-button')).toBeNull();
+  });
+
+  it('submits after confirmation and renders the completed polled result', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    sendToBackground
+      .mockResolvedValueOnce({
+        ok: true,
+        uuid: '0196d976-07f6-7aae-8a57-aa019145f31c',
+        resultUrl: 'https://urlscan.io/result/0196d976-07f6-7aae-8a57-aa019145f31c/',
+        submittedUrl: 'https://example.com/',
+        visibility: 'unlisted',
+        reused: false,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 'complete',
+        result: {
+          ok: true,
+          found: true,
+          total: 1,
+          classification: 'malicious',
+          searchDateLimitDays: null,
+          latest: {
+            uuid: '0196d976-07f6-7aae-8a57-aa019145f31c',
+            score: 95,
+            domain: 'example.com',
+            resultUrl: 'https://urlscan.io/result/0196d976-07f6-7aae-8a57-aa019145f31c/',
+          },
+        },
+      });
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    dom.resultUrlscanBlock = host;
+    const payload = {
+      ok: true,
+      ioc: 'example.com',
+      iocKind: 'domain',
+      peerSlots: {
+        urlscan: {
+          status: 'ok',
+          detail: { urlscan: { ok: true, found: false } },
+        },
+      },
+    } as const;
+
+    renderUrlscanBlock(payload);
+    (host.querySelector('.result-urlscan-submit-button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(sendToBackground).toHaveBeenNthCalledWith(1, 'SUBMIT_URLSCAN_SCAN', {
+      ioc: 'example.com',
+      iocKind: 'domain',
+    });
+    expect(host.textContent).toContain('processing');
+    expect(host.querySelector('.result-urlscan-submit-link')?.getAttribute('rel')).toContain(
+      'noopener',
+    );
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    await Promise.resolve();
+
+    expect(sendToBackground).toHaveBeenNthCalledWith(2, 'GET_URLSCAN_SCAN_RESULT', {
+      uuid: '0196d976-07f6-7aae-8a57-aa019145f31c',
+    });
+    expect(host.textContent).toContain('Malicious');
+    expect(host.textContent).toContain('95');
+    host.remove();
   });
 });

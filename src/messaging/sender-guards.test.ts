@@ -87,6 +87,8 @@ describe('sender-guards', () => {
       expect(isMessageAllowedForSender('GET_NEWS', popup)).toBe(true);
       expect(isMessageAllowedForSender('TEST_INTEGRATION_CONNECTION', popup)).toBe(true);
       expect(isMessageAllowedForSender('GET_URLSCAN_SCREENSHOT', popup)).toBe(true);
+      expect(isMessageAllowedForSender('SUBMIT_URLSCAN_SCAN', popup)).toBe(true);
+      expect(isMessageAllowedForSender('GET_URLSCAN_SCAN_RESULT', popup)).toBe(true);
     });
 
     it('allows options for API test messages', () => {
@@ -94,6 +96,7 @@ describe('sender-guards', () => {
       expect(isMessageAllowedForSender('TEST_INTEGRATION_CONNECTION', options)).toBe(true);
       expect(isMessageAllowedForSender('GET_CONTENT_SETTINGS', options)).toBe(true);
       expect(isMessageAllowedForSender('GET_URLSCAN_SCREENSHOT', options)).toBe(false);
+      expect(isMessageAllowedForSender('SUBMIT_URLSCAN_SCAN', options)).toBe(false);
     });
 
     it('allows content script for settings, queue, and OPEN_UI', () => {

@@ -10,6 +10,7 @@ export {
 export {
   classifyUrlscanVerdict,
   emptyUrlscanResult,
+  parseUrlscanResultResponse,
   parseUrlscanResultVerdict,
   parseUrlscanSearchResponse,
   withUrlscanVerdict,
@@ -24,3 +25,12 @@ export {
   resetUrlscanScreenshotCacheForTests,
   type UrlscanScreenshotResult,
 } from './screenshot';
+export {
+  getUrlscanScanResult,
+  normalizeUrlscanScanTarget,
+  resetUrlscanSubmissionCacheForTests,
+  submitUrlscanScan,
+  type UrlscanScanResult,
+  type UrlscanScanVisibility,
+  type UrlscanSubmissionResult,
+} from './submission';

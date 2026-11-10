@@ -384,6 +384,47 @@
   background: var(--surface-2);
 }
 
+.result-urlscan-submit {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+
+.result-urlscan-submit-offer,
+.result-urlscan-submit-privacy,
+.result-urlscan-submit-status {
+  margin: 0;
+}
+
+.result-urlscan-submit-offer {
+  font-size: 0.7rem;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.result-urlscan-submit-privacy,
+.result-urlscan-submit-status {
+  font-size: 0.64rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.result-urlscan-submit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.result-urlscan-submit-button,
+.result-urlscan-submit-link {
+  min-height: 1.85rem;
+  font-size: 0.66rem;
+}
+
 .result-urlscan-section {
   margin-top: 0.45rem;
 }

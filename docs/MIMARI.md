@@ -252,7 +252,7 @@ VT/Abuse `threatLevel` değerleri korunur. **Heimdall** birleşik verdict katman
 |-------------|------------|----------|
 | `vt` | enabled, 16s interval | VirusTotal throttle (public ~4/min) |
 | `abuse` | disabled, 5s interval | AbuseIPDB (etkinleştirilince) |
-| `urlscan` | enabled, 2s interval | URLScan.io historical search |
+| `urlscan` | enabled, 2s interval | URLScan.io historical search + kullanıcı onaylı unlisted submit/poll |
 | `usom` | enabled, 3s interval | SGB/USOM (~20/dk pratik) |
 
 Yapılandırma: Options → Integrations → ilgili peer sekmesi (rate limit kartı). Storage anahtarı: `integrationRateLimits`.

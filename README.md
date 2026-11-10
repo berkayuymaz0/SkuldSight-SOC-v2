@@ -10,7 +10,7 @@ Scan IPs, domains, URLs and file hashes via VirusTotal, AbuseIPDB, and URLScan.i
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-1f6feb?style=for-the-badge&logo=googlechrome&logoColor=white)
 ![VirusTotal](https://img.shields.io/badge/VirusTotal-API%20v3-394EFF?style=for-the-badge&logo=virustotal&logoColor=white)
 ![AbuseIPDB](https://img.shields.io/badge/AbuseIPDB-enrichment-FF5252?style=for-the-badge)
-![URLScan.io](https://img.shields.io/badge/URLScan.io-historical%20search-1B5E20?style=for-the-badge)
+![URLScan.io](https://img.shields.io/badge/URLScan.io-search%20%2B%20on--demand%20scan-1B5E20?style=for-the-badge)
 ![WXT](https://img.shields.io/badge/WXT-0.20-646cff?style=for-the-badge)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![i18n](https://img.shields.io/badge/i18n-EN%20%7C%20TR-2ea043?style=for-the-badge)
@@ -44,7 +44,7 @@ Look up any **IP, domain, URL, or file hash** from the popup or side panel and g
 - **Progressive (streaming) scan** — sync peers paint first; async peers (e.g. USOM address) update the card when ready.
 - **VirusTotal API v3** engine breakdown — malicious / suspicious / undetected / clean.
 - **AbuseIPDB enrichment** for IPs — confidence score, report counts, last-reported time.
-- **URLScan.io historical search** for IPs, domains, and URLs — verdict, brands/categories, hosting, optional result screenshot (search only; no new scan submit).
+- **URLScan.io search and on-demand scanning** — historical enrichment for IPs/domains/URLs; empty domain/URL results can be submitted explicitly as unlisted scans, then polled for verdict, infrastructure, and screenshot data.
 - **USOM malicious-address** peer on the same result card (async phase).
 - **Heimdall** composite verdict — SkuldSight's scoring layer on top of peer threat levels.
 - **Reanalyze** straight from the card to force a fresh VirusTotal run (prior peer cards preserved).
@@ -138,7 +138,7 @@ Open **Settings** and add your API keys:
 |-----|----------|--------|
 | VirusTotal API | Yes | All scans |
 | AbuseIPDB API | No | IP enrichment only |
-| URLScan.io API | No | Historical search for IP / domain / URL |
+| URLScan.io API | No | Historical search for IP/domain/URL; explicit unlisted scan submission for empty domain/URL results |
 
 > [!IMPORTANT]
 > API keys live in a **service-worker-only vault** (ADR-012): Options shows presence only; content scripts never see secrets. Keys stay in `chrome.storage.local` (configurable TTL in Options → General; default 14 days, choices 7/14/30/60/90) and are sent only to the matching provider. Private/reserved IPs are blocked before any outbound request. Rotate keys periodically — expired keys are cleared automatically.

@@ -261,6 +261,23 @@ export function parseUrlscanResultVerdict(value: unknown): UrlscanVerdict {
   };
 }
 
+/** Result API yanıtını Search API ile aynı kart modeline dönüştürür. */
+export function parseUrlscanResultResponse(value: unknown): UrlscanSearchResult {
+  const parsed = searchResultSchema.parse(value);
+  const latest = normalizeLatest(parsed);
+  if (!latest.uuid) {
+    throw new Error('URLScan.io result UUID is missing');
+  }
+  return {
+    ok: true,
+    found: true,
+    total: 1,
+    classification: classifyUrlscanVerdict(latest.malicious, latest.score),
+    searchDateLimitDays: null,
+    latest,
+  };
+}
+
 export function withUrlscanVerdict(
   result: UrlscanSearchResult,
   verdict: UrlscanVerdict,

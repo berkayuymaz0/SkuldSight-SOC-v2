@@ -29,6 +29,8 @@ describe('messaging protocol', () => {
     expect(schemaKeys).toContain('TEST_INTEGRATION_CONNECTION');
     expect(schemaKeys).toContain('RUN_INTEGRATION_LOOKUP');
     expect(schemaKeys).toContain('GET_URLSCAN_SCREENSHOT');
+    expect(schemaKeys).toContain('SUBMIT_URLSCAN_SCAN');
+    expect(schemaKeys).toContain('GET_URLSCAN_SCAN_RESULT');
     expect(schemaKeys).toContain('OPEN_UI');
   });
 
@@ -39,6 +41,26 @@ describe('messaging protocol', () => {
       }),
     ).toBeTruthy();
     expect(() => parseMessagePayload('GET_URLSCAN_SCREENSHOT', { uuid: '../bad' })).toThrow();
+  });
+
+  it('validates URLScan scan submission and result payloads', () => {
+    expect(
+      parseMessagePayload('SUBMIT_URLSCAN_SCAN', {
+        ioc: 'example.com',
+        iocKind: 'domain',
+      }),
+    ).toEqual({ ioc: 'example.com', iocKind: 'domain' });
+    expect(() =>
+      parseMessagePayload('SUBMIT_URLSCAN_SCAN', {
+        ioc: '1.1.1.1',
+        iocKind: 'ip',
+      }),
+    ).toThrow();
+    expect(
+      parseMessagePayload('GET_URLSCAN_SCAN_RESULT', {
+        uuid: '0196d976-07f6-7aae-8a57-aa019145f31c',
+      }),
+    ).toBeTruthy();
   });
 
   it('parses OPEN_UI empty payload', () => {
