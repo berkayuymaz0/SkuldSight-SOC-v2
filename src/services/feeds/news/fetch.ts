@@ -1,6 +1,7 @@
 // Katalog onaylı RSS feed çekimi — yalnızca tanımlı kaynak URL'leri.
 
 import { fetchTextWithTimeout, NEWS_FETCH_TIMEOUT_MS } from '../cache';
+import { getExtensionVersion } from '@/shared/extension-version';
 import { getCatalogSourceByUrl, newsSourceKind } from '@/shared/news-sources';
 import type { NewsSourceDefinition } from '@/shared/news-sources';
 
@@ -13,6 +14,12 @@ export function assertCatalogFeedUrl(url: string): NewsSourceDefinition {
   return source;
 }
 
+/** Manifest sürümüyle hizalı RSS User-Agent. */
+export function rssReaderUserAgent(): string {
+  const version = getExtensionVersion() || '2.3.0';
+  return `SkuldSight-SOC/${version} (RSS reader)`;
+}
+
 /** Onaylı katalog kaynağından RSS/Atom metnini çeker. */
 export async function fetchCatalogFeedText(source: NewsSourceDefinition): Promise<string> {
   if (newsSourceKind(source) !== 'rss') {
@@ -22,7 +29,7 @@ export async function fetchCatalogFeedText(source: NewsSourceDefinition): Promis
   return fetchTextWithTimeout(source.url, NEWS_FETCH_TIMEOUT_MS, {
     headers: {
       Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
-      'User-Agent': 'SkuldSight-SOC/2.0 (RSS reader)',
+      'User-Agent': rssReaderUserAgent(),
     },
   });
 }
