@@ -22,6 +22,8 @@ import {
   normalizeContentIocDensity,
   normalizeContentIocKinds,
 } from '@/shared/page-ioc/prefs';
+import { normalizeContentPanelScale } from '@/shared/content-panel-scale';
+import { applyPanelScale } from '@/content/panel/scale';
 
 export {
   parsePageListRules,
@@ -131,6 +133,10 @@ export function applyContentSettings(data?: ContentSettings | null): void {
   Object.assign(cs.contentIocKinds, normalizeContentIocKinds(settings.vtContentIocKinds));
   cs.contentIocDensity = normalizeContentIocDensity(settings.vtContentIocDensity);
   cs.contentIocChip = normalizeContentIocChipMode(settings.vtContentIocChip);
+  cs.contentPanelScale = normalizeContentPanelScale(settings.vtContentPanelScale);
+  if (cs.domainPanel) {
+    applyPanelScale(cs.domainPanel, cs.contentPanelScale);
+  }
   if (document.documentElement) {
     document.documentElement.dataset.vtIocDensity = cs.contentIocDensity;
   }

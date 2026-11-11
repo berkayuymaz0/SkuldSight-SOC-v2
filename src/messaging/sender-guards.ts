@@ -50,6 +50,7 @@ export const MESSAGE_CONTEXT_MATRIX: Record<string, SenderContext[]> = {
   SUBMIT_URLSCAN_SCAN: ['popup'],
   GET_URLSCAN_SCAN_RESULT: ['popup'],
   APPLY_UI_MODE: ['popup', 'options'],
+  SET_CONTENT_PANEL_SCALE: ['content'],
   CLEAR_SCAN_CACHE: ['options'],
   OPEN_UI: ['content'],
 };

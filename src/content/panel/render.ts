@@ -74,7 +74,15 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 export function clearPanel(panel: HTMLElement): void {
-  panel.replaceChildren();
+  for (const child of Array.from(panel.childNodes)) {
+    if (
+      child instanceof Element &&
+      child.matches('[data-vt-panel-resize="1"]')
+    ) {
+      continue;
+    }
+    child.remove();
+  }
 }
 
 function createCloseButton(): HTMLButtonElement {

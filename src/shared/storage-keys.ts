@@ -16,6 +16,7 @@ export const NOTIFY_NEWS_KEY = 'vtNotifyNews';
 export const NOTIFY_CONTEXT_KEY = 'vtNotifyContext';
 /** API key retention period in days (7|14|30|60|90); default 14. */
 export const API_KEY_TTL_DAYS_KEY = 'vtApiKeyTtlDays';
+export const CONTENT_PANEL_SCALE_KEY = 'vtContentPanelScale';
 
 /** GET_CONTENT_SETTINGS ve content broadcast ile paylaşılan storage anahtarları. */
 export const CONTENT_SETTINGS_KEYS = [
@@ -28,6 +29,7 @@ export const CONTENT_SETTINGS_KEYS = [
   'vtContentIocKinds',
   'vtContentIocDensity',
   'vtContentIocChip',
+  CONTENT_PANEL_SCALE_KEY,
   'vtCopySummaryFields',
   'vtCopySummaryConfig',
 ] as const;
@@ -57,6 +59,7 @@ export const STORAGE_KEYS = {
   optionsIntegrationTab: 'vtOptionsIntegrationTab',
   optionsSetupDismissed: 'vtOptionsSetupDismissed',
   optionsSetupPresetsVisited: 'vtOptionsSetupPresetsVisited',
+  contentPanelScale: CONTENT_PANEL_SCALE_KEY,
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

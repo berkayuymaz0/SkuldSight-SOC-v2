@@ -42,6 +42,7 @@ export const en = {
     openReport: "Open full VirusTotal report",
     closeResult: "Close result",
     panelClose: "Close",
+    panelResize: "Resize scorecard",
     popupSections: "Popup sections",
     recentViewsAria: "Recent views",
     newsSearchAria: "Search news",

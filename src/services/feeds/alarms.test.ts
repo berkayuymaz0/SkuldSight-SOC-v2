@@ -1,6 +1,6 @@
 // Alarm yenilemesi TTL içindeyse network atlar.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store: Record<string, unknown> = {};
 const getNewsPayload = vi.fn();
@@ -28,6 +28,10 @@ describe('refreshNewsWithOptionalNotification', () => {
     for (const key of Object.keys(store)) {
       delete store[key];
     }
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('skips network when autoRefresh and cache is still fresh', async () => {
@@ -60,5 +64,22 @@ describe('refreshNewsWithOptionalNotification', () => {
     const { refreshNewsWithOptionalNotification } = await import('./alarms');
     await refreshNewsWithOptionalNotification(false);
     expect(getNewsPayload).toHaveBeenCalledWith(true);
+  });
+
+  it('schedules automatic news refreshes once per hour', async () => {
+    const create = vi.fn();
+    vi.stubGlobal('chrome', { alarms: { create } });
+
+    const {
+      ensureNewsAutoRefreshAlarm,
+      NEWS_AUTO_REFRESH_ALARM,
+      NEWS_AUTO_REFRESH_INTERVAL_MINUTES,
+    } = await import('./alarms');
+    ensureNewsAutoRefreshAlarm();
+
+    expect(NEWS_AUTO_REFRESH_INTERVAL_MINUTES).toBe(60);
+    expect(create).toHaveBeenCalledWith(NEWS_AUTO_REFRESH_ALARM, {
+      periodInMinutes: 60,
+    });
   });
 });

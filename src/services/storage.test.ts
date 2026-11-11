@@ -25,6 +25,7 @@ describe('storage (fake-browser)', () => {
     await storageSet({
       vtUiLang: 'tr',
       vtContentIocBadges: true,
+      vtContentPanelScale: 1.35,
       vtPopupTheme: 'dark',
     });
 
@@ -33,6 +34,7 @@ describe('storage (fake-browser)', () => {
     expect(settings).toEqual({
       vtUiLang: 'tr',
       vtContentIocBadges: true,
+      vtContentPanelScale: 1.35,
       vtPopupTheme: 'dark',
     });
   });

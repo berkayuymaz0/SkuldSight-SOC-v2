@@ -10,6 +10,7 @@ import {
   historyResponseSchema,
   parseMessagePayload,
   payloadSchemas,
+  setContentPanelScalePayloadSchema,
   vtReanalyzePayloadSchema,
 } from '@/messaging/protocol';
 
@@ -31,6 +32,7 @@ describe('messaging protocol', () => {
     expect(schemaKeys).toContain('GET_URLSCAN_SCREENSHOT');
     expect(schemaKeys).toContain('SUBMIT_URLSCAN_SCAN');
     expect(schemaKeys).toContain('GET_URLSCAN_SCAN_RESULT');
+    expect(schemaKeys).toContain('SET_CONTENT_PANEL_SCALE');
     expect(schemaKeys).toContain('OPEN_UI');
   });
 
@@ -65,6 +67,13 @@ describe('messaging protocol', () => {
 
   it('parses OPEN_UI empty payload', () => {
     expect(parseMessagePayload('OPEN_UI', undefined)).toBeUndefined();
+  });
+
+  it('accepts only bounded scorecard scales', () => {
+    expect(parseMessagePayload('SET_CONTENT_PANEL_SCALE', { scale: 1.4 })).toEqual({ scale: 1.4 });
+    expect(setContentPanelScalePayloadSchema.safeParse({ scale: 0.74 }).success).toBe(false);
+    expect(setContentPanelScalePayloadSchema.safeParse({ scale: 2.01 }).success).toBe(false);
+    expect(setContentPanelScalePayloadSchema.safeParse({ scale: '1.2' }).success).toBe(false);
   });
 
   it('parses VT_REANALYZE payloads via parseMessagePayload', () => {

@@ -31,7 +31,7 @@ describe('classifyPeerForGrid', () => {
 });
 
 describe('groupPeersForGrid', () => {
-  it('orders primary hostile then error then pending; clean separate', () => {
+  it('orders every provider individually: hostile, error, pending, then clean', () => {
     const entries: PeerGridEntry[] = [
       { id: 'vt', bucket: 'pending', order: 10 },
       { id: 'abuse', bucket: 'hostile', order: 20, chipLevel: 'malicious' },
@@ -42,8 +42,8 @@ describe('groupPeersForGrid', () => {
     const g = groupPeersForGrid(entries);
     expect(g.primary).toEqual(['abuse', 'x', 'vt']);
     expect(g.clean).toEqual(['usom']);
-    expect(g.flatGrid).toEqual(['abuse', 'x', 'vt']);
-    expect(g.cleanGroupIds).toEqual(['usom']);
+    expect(g.flatGrid).toEqual(['abuse', 'x', 'vt', 'usom']);
+    expect(g.cleanGroupIds).toEqual([]);
     expect(g.visible).toEqual(['abuse', 'x', 'vt', 'usom']);
     expect(g.hostileCount).toBe(1);
     expect(g.maliciousCount).toBe(1);
@@ -78,5 +78,20 @@ describe('groupPeersForGrid', () => {
     expect(g.clean).toEqual(['vt', 'usom']);
     expect(g.flatGrid).toEqual(['vt', 'usom']);
     expect(g.cleanGroupIds).toEqual([]);
+  });
+
+  it('never collapses multiple clean providers into an aggregate clean row', () => {
+    const entries: PeerGridEntry[] = [
+      { id: 'vt', bucket: 'hostile', order: 10, chipLevel: 'malicious' },
+      { id: 'abuse', bucket: 'clean', order: 20 },
+      { id: 'urlscan', bucket: 'clean', order: 30 },
+      { id: 'usom', bucket: 'clean', order: 40 },
+    ];
+
+    const g = groupPeersForGrid(entries);
+
+    expect(g.flatGrid).toEqual(['vt', 'abuse', 'urlscan', 'usom']);
+    expect(g.cleanGroupIds).toEqual([]);
+    expect(g.cleanCount).toBe(3);
   });
 });

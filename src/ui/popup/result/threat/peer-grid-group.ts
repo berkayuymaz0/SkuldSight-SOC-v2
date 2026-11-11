@@ -23,9 +23,9 @@ export type PeerGridGroups = {
   clean: string[];
   /** Visible peers only (excludes hidden). */
   visible: string[];
-  /** IDs for the always-visible grid (primary, or all when allClean). */
+  /** IDs for the always-visible grid; every provider is shown individually. */
   flatGrid: string[];
-  /** IDs for the clean <details> group (empty when allClean). */
+  /** Legacy clean group remains empty; clean providers are never collapsed. */
   cleanGroupIds: string[];
   hostileCount: number;
   maliciousCount: number;
@@ -81,7 +81,7 @@ function hostileTone(level: string | null | undefined): 'malicious' | 'suspiciou
   return 'malicious';
 }
 
-/** Görünür peer’ları primary (hostile→error→pending) ve clean gruplarına ayırır. */
+/** Görünür peer’ları durumlarına göre sıralar; tüm provider'ları tek grid'de tutar. */
 export function groupPeersForGrid(entries: PeerGridEntry[]): PeerGridGroups {
   const visibleEntries = entries.filter((e) => e.bucket !== 'hidden');
   const sorted = sortVisible(visibleEntries);
@@ -118,8 +118,8 @@ export function groupPeersForGrid(entries: PeerGridEntry[]): PeerGridGroups {
 
   const visible = [...primary, ...clean];
   const allClean = visible.length > 0 && hostileCount === 0 && errorCount === 0 && pendingCount === 0;
-  const flatGrid = allClean ? visible : primary;
-  const cleanGroupIds = allClean ? [] : clean;
+  const flatGrid = visible;
+  const cleanGroupIds: string[] = [];
 
   return {
     primary,

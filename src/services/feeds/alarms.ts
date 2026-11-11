@@ -16,6 +16,7 @@ import {
 } from './rss';
 
 export const NEWS_AUTO_REFRESH_ALARM = 'vtNewsAutoRefresh';
+export const NEWS_AUTO_REFRESH_INTERVAL_MINUTES = 60;
 
 // Haber feed'ini yeniler; alarm tetiklemesinde yeni öğe varsa bildirim gönderir.
 export async function refreshNewsWithOptionalNotification(
@@ -43,11 +44,11 @@ export async function refreshNewsWithOptionalNotification(
   return payload;
 }
 
-// 10 dakikada bir haber feed'ini otomatik yenilemek için chrome alarm'ı kaydeder.
+// Saatte bir haber feed'ini otomatik yenilemek için chrome alarm'ı kaydeder.
 export function ensureNewsAutoRefreshAlarm(): void {
   try {
     const created = chrome.alarms.create(NEWS_AUTO_REFRESH_ALARM, {
-      periodInMinutes: NEWS_CACHE_TTL_MS / 60_000,
+      periodInMinutes: NEWS_AUTO_REFRESH_INTERVAL_MINUTES,
     });
     if (created && typeof (created as Promise<void>).then === 'function') {
       void (created as Promise<void>).catch((err) =>

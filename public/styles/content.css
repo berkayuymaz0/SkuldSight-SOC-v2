@@ -135,6 +135,8 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
 }
 
 .vt-domain-panel {
+  --vt-panel-scale: 1;
+
   position: fixed;
   z-index: 2147483647;
   min-width: 236px;
@@ -152,6 +154,51 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.05) inset,
     0 10px 28px rgba(0, 0, 0, 0.36);
+  transform: scale(var(--vt-panel-scale));
+  transform-origin: top left;
+}
+
+.vt-domain-panel-resize {
+  position: absolute;
+  z-index: 1;
+  right: -5px;
+  bottom: -5px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 8px;
+  background: transparent;
+  color: var(--vt-muted);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.vt-domain-panel-resize::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  opacity: 0.72;
+}
+
+.vt-domain-panel-resize:hover,
+.vt-domain-panel-resize:focus-visible,
+.vt-domain-panel[data-vt-resizing='1'] .vt-domain-panel-resize {
+  color: var(--vt-accent-secondary-soft);
+}
+
+.vt-domain-panel-resize:focus {
+  outline: none;
+}
+
+.vt-domain-panel-resize:focus-visible {
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
 }
 
 .vt-domain-panel-head {

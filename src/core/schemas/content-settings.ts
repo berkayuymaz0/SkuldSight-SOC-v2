@@ -2,6 +2,11 @@
 
 import { z } from 'zod';
 
+import {
+  CONTENT_PANEL_SCALE_MAX,
+  CONTENT_PANEL_SCALE_MIN,
+} from '@/shared/content-panel-scale';
+
 export const contentIocKindsSchema = z
   .object({
     ip: z.boolean(),
@@ -22,6 +27,12 @@ export const contentSettingsSchema = z.object({
   vtContentIocKinds: contentIocKindsSchema,
   vtContentIocDensity: z.enum(['subtle', 'normal', 'strong']).optional(),
   vtContentIocChip: z.enum(['hover', 'off']).optional(),
+  vtContentPanelScale: z
+    .number()
+    .finite()
+    .min(CONTENT_PANEL_SCALE_MIN)
+    .max(CONTENT_PANEL_SCALE_MAX)
+    .optional(),
   vtCopySummaryFields: z.unknown().optional(),
   vtCopySummaryConfig: z.unknown().optional(),
 });

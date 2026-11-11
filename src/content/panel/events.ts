@@ -6,6 +6,7 @@ import { cs } from '@/content/state';
 
 import { hideDomainPanel } from './mount';
 import { buildPanelSummaryLine } from './render';
+import { ensurePanelResizeHandle } from './resize';
 
 /** Metni panoya kopyalar. Host sayfa DOM’una textarea basılmaz (IoC sızıntısı). */
 export function copyTextToClipboard(text: string): Promise<void> {
@@ -33,6 +34,7 @@ export function attachPanelHandlers(domain: string): void {
   if (!cs.domainPanel) {
     return;
   }
+  ensurePanelResizeHandle(cs.domainPanel, ct('panelResize'));
   const closeBtn = cs.domainPanel.querySelector('[data-vt-close="1"]');
   if (closeBtn && !closeBtn.hasAttribute('data-vt-bound')) {
     closeBtn.setAttribute('data-vt-bound', '1');

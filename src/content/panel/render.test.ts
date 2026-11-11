@@ -36,6 +36,17 @@ describe('content panel render', () => {
     expect(panel.querySelectorAll('.vt-panel-skeleton-line')).toHaveLength(3);
   });
 
+  it('keeps the resize handle mounted while scan content rerenders', () => {
+    const handle = document.createElement('button');
+    handle.setAttribute('data-vt-panel-resize', '1');
+    panel.appendChild(handle);
+
+    renderPanelLoading(panel, 'evil.example');
+
+    expect(panel.querySelector('[data-vt-panel-resize="1"]')).toBe(handle);
+    expect(handle.isConnected).toBe(true);
+  });
+
   it('renderPanelResult shows a unified hero with malicious verdict', () => {
     renderPanelResult(panel, 'evil.example', baseResult(), 'domain');
     const hero = panel.querySelector('.vt-panel-hero.vt-panel-verdict');

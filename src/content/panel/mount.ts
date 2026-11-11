@@ -14,6 +14,7 @@ import { disposeHighlights } from '@/content/highlight/registry';
 import { disposeHoverChip, hideHoverChip } from '@/content/highlight/hover-chip';
 
 import { computePanelPosition } from './position';
+import { applyPanelScale } from './scale';
 
 /** Generation for which the user dismissed the panel — ignore late scan results. */
 let panelDismissedForGeneration = -1;
@@ -60,6 +61,7 @@ export function ensureDomainPanel(): HTMLDivElement {
   cs.domainPanel.setAttribute('data-vt-domain-panel', '1');
   cs.domainPanel.className = 'vt-domain-panel';
   cs.domainPanel.setAttribute('data-vt-theme', cs.contentTheme);
+  applyPanelScale(cs.domainPanel, cs.contentPanelScale);
   cs.domainPanel.hidden = true;
   document.documentElement.appendChild(cs.domainPanel);
   return cs.domainPanel;
@@ -120,8 +122,10 @@ function applyPanelPositionFromRect(rect: DOMRect): void {
   const panel = ensureDomainPanel();
   panel.hidden = false;
   const panelRect = panel.getBoundingClientRect();
-  const width = panelRect.width > 0 ? panelRect.width : PANEL_FALLBACK_WIDTH_PX;
-  const height = panelRect.height > 0 ? panelRect.height : PANEL_FALLBACK_HEIGHT_PX;
+  const width =
+    panelRect.width > 0 ? panelRect.width : PANEL_FALLBACK_WIDTH_PX * cs.contentPanelScale;
+  const height =
+    panelRect.height > 0 ? panelRect.height : PANEL_FALLBACK_HEIGHT_PX * cs.contentPanelScale;
   const { left, top } = computePanelPosition({
     anchor: {
       left: rect.left,

@@ -10,7 +10,9 @@ Onaylı RSS haber kaynakları `src/shared/news-sources.ts` içinde tanımlıdır
 - RSS yanıt boyutu `NEWS_MAX_RESPONSE_BYTES` (2 MB, `cache.ts`) ile sınırlıdır.
 - Fetch timeout: `NEWS_FETCH_TIMEOUT_MS` (12 s).
 - Parse limit: `NEWS_MAX_ITEMS_PER_FEED` (8) → merge `NEWS_MAX_ITEMS_PER_SOURCE` (8), toplam `NEWS_MAX_ITEMS` (120).
-- Auto-refresh alarm süresi `NEWS_CACHE_TTL_MS` (10 dk) ile hizalıdır.
+- Chrome haber bildirimlerini tetikleyen auto-refresh alarmı saatte bir çalışır
+  (`NEWS_AUTO_REFRESH_INTERVAL_MINUTES = 60`). Haber önbelleğinin 10 dakikalık TTL'i
+  manuel yenileme ve popup yükleme davranışı için ayrı tutulur.
 
 ## Varsayılan etkin kaynaklar
 

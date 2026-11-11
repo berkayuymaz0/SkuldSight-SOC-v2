@@ -11,6 +11,10 @@ import {
   newsFeedResponseSchema,
 } from '@/core/schemas';
 import { scanPortResultBodySchema } from '@/core/schemas/scan-port-wire';
+import {
+  CONTENT_PANEL_SCALE_MAX,
+  CONTENT_PANEL_SCALE_MIN,
+} from '@/shared/content-panel-scale';
 import { INTEGRATION_IDS, VAULT_INTEGRATION_IDS } from '@/shared/integrations/catalog';
 
 export {
@@ -97,6 +101,10 @@ export const getUrlscanScanResultPayloadSchema = z.object({
 
 export const applyUiModePayloadSchema = z.object({
   mode: z.enum(['popup', 'sidepanel']),
+});
+
+export const setContentPanelScalePayloadSchema = z.object({
+  scale: z.number().finite().min(CONTENT_PANEL_SCALE_MIN).max(CONTENT_PANEL_SCALE_MAX),
 });
 
 export const clearScanCachePayloadSchema = z.undefined().optional();
@@ -297,6 +305,7 @@ export type GetUrlscanScreenshotPayload = z.infer<typeof getUrlscanScreenshotPay
 export type SubmitUrlscanScanPayload = z.infer<typeof submitUrlscanScanPayloadSchema>;
 export type GetUrlscanScanResultPayload = z.infer<typeof getUrlscanScanResultPayloadSchema>;
 export type ApplyUiModePayload = z.infer<typeof applyUiModePayloadSchema>;
+export type SetContentPanelScalePayload = z.infer<typeof setContentPanelScalePayloadSchema>;
 
 export type ContentSettings = z.infer<typeof contentSettingsSchema>;
 export type GetContentSettingsResponse = z.infer<typeof getContentSettingsResponseSchema>;
@@ -341,6 +350,7 @@ export interface ProtocolMap {
   SUBMIT_URLSCAN_SCAN(data: SubmitUrlscanScanPayload): SubmitUrlscanScanResponse;
   GET_URLSCAN_SCAN_RESULT(data: GetUrlscanScanResultPayload): GetUrlscanScanResultResponse;
   APPLY_UI_MODE(data: ApplyUiModePayload): ApplyUiModeResponse;
+  SET_CONTENT_PANEL_SCALE(data: SetContentPanelScalePayload): OkResponse;
   CLEAR_SCAN_CACHE(): OkResponse;
   OPEN_UI(): OpenUiResponse;
 }
@@ -368,6 +378,7 @@ export const payloadSchemas = {
   SUBMIT_URLSCAN_SCAN: submitUrlscanScanPayloadSchema,
   GET_URLSCAN_SCAN_RESULT: getUrlscanScanResultPayloadSchema,
   APPLY_UI_MODE: applyUiModePayloadSchema,
+  SET_CONTENT_PANEL_SCALE: setContentPanelScalePayloadSchema,
   CLEAR_SCAN_CACHE: clearScanCachePayloadSchema,
   OPEN_UI: openUiPayloadSchema,
 } as const satisfies Record<BackgroundMessageType, z.ZodTypeAny>;

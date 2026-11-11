@@ -44,6 +44,7 @@ export const tr = {
     openReport: "Tam VirusTotal raporunu aç",
     closeResult: "Sonucu kapat",
     panelClose: "Kapat",
+    panelResize: "Skor kartını yeniden boyutlandır",
     popupSections: "Popup bölümleri",
     recentViewsAria: "Son görünümler",
     newsSearchAria: "Haberde ara",

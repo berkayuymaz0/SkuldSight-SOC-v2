@@ -99,10 +99,11 @@ describe('sender-guards', () => {
       expect(isMessageAllowedForSender('SUBMIT_URLSCAN_SCAN', options)).toBe(false);
     });
 
-    it('allows content script for settings, queue, and OPEN_UI', () => {
+    it('allows content script for settings, queue, scorecard scale, and OPEN_UI', () => {
       const content = sender({ tab: { url: 'https://example.com/' } });
       expect(isMessageAllowedForSender('GET_CONTENT_SETTINGS', content)).toBe(true);
       expect(isMessageAllowedForSender('GET_QUEUE', content)).toBe(true);
+      expect(isMessageAllowedForSender('SET_CONTENT_PANEL_SCALE', content)).toBe(true);
       expect(isMessageAllowedForSender('OPEN_UI', content)).toBe(true);
       expect(isMessageAllowedForSender('GET_NEWS', content)).toBe(false);
     });

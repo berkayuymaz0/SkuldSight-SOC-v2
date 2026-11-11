@@ -121,6 +121,7 @@ Content script ve popup tarafından paylaşılan UI ayarları. **API key içerme
 | `vtContentIocKinds` | object | `{ ip, domain, url, file }` — sayfa içi tür filtreleri |
 | `vtContentIocDensity` | string | `subtle` / `normal` / `strong` highlight yoğunluğu |
 | `vtContentIocChip` | string | `hover` veya `off` — hover tarama chip’i |
+| `vtContentPanelScale` | number | İkonla açılan sayfa içi skor kartının kalıcı ölçeği (`0.75`–`2`) |
 | `vtPopupTheme` | string | Popup tema |
 | `vtContentIocBadges` | boolean | Sayfa içi IoC highlight etkin mi |
 | `vtCopySummaryConfig` | unknown | Özet panosu profil/section config (v2) |
@@ -167,7 +168,9 @@ Temizleme: `CLEAR_HISTORY_SECTION` mesajı (`section: 'batch' | 'general'`).
 | `vtNewsReadMap` | Popup okundu/yeni rozet durumu; **max 500** giriş (`pruneNewsReadMap`) |
 | `vtNewsSourcePrefs` | Aktif/devre dışı haber kaynak tercihleri |
 
-Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden yönetilir (`NEWS_AUTO_REFRESH_ALARM`).
+Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden saatte bir çalışacak şekilde
+yönetilir (`NEWS_AUTO_REFRESH_ALARM`, `NEWS_AUTO_REFRESH_INTERVAL_MINUTES = 60`). Haber cache TTL'i
+10 dakika olarak ayrı kalır.
 
 ## TTL matrisi
 

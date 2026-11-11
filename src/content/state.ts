@@ -111,6 +111,7 @@ export const cs = {
   } as { ip: boolean; domain: boolean; url: boolean; file: boolean },
   contentIocDensity: 'normal' as 'subtle' | 'normal' | 'strong',
   contentIocChip: 'hover' as 'hover' | 'off',
+  contentPanelScale: 1,
   domainScanDebounceTimer: null as number | null,
   domainScanIdleId: null as number | null,
   scrollScanDebounceTimer: null as number | null,

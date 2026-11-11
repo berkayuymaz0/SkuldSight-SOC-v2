@@ -208,12 +208,17 @@ Aşımda `errorContentScanRateLimit` döner.
 - `vtContentIocKinds`
 - `vtContentIocDensity`
 - `vtContentIocChip`
+- `vtContentPanelScale`
 - `vtPopupTheme`
 - `vtContentIocBadges`
 - `vtCopySummaryConfig`
 - `vtCopySummaryFields` (legacy dual-read)
 
 Kayıt: `registerContentSettingsBroadcast()` in `messaging/broadcast.ts`.
+
+Kartın sağ-alt tutamacı bırakıldığında content script `SET_CONTENT_PANEL_SCALE` mesajını gönderir.
+Mesaj yalnız güvenilir content sender için açıktır; Zod ile `0.75`–`2` aralığında doğrulanır ve
+background tarafından `chrome.storage.local` içine yazılır.
 
 ## Yeni mesaj tipi ekleme checklist
 

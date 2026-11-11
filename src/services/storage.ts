@@ -96,6 +96,7 @@ export interface ContentSettings {
   };
   vtContentIocDensity?: 'subtle' | 'normal' | 'strong';
   vtContentIocChip?: 'hover' | 'off';
+  vtContentPanelScale?: number;
   vtCopySummaryFields?: unknown;
   vtCopySummaryConfig?: unknown;
 }
@@ -148,6 +149,7 @@ export interface StorageSchema {
   };
   vtContentIocDensity: 'subtle' | 'normal' | 'strong';
   vtContentIocChip: 'hover' | 'off';
+  [STORAGE_KEYS.contentPanelScale]: number;
 }
 
 export const localStorage = defineExtensionStorage<StorageSchema>(chrome.storage.local);

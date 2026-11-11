@@ -23,3 +23,5 @@ export {
   renderPanelLoading,
   renderPanelResult,
 } from './render';
+export { ensurePanelResizeHandle } from './resize';
+export { applyPanelScale, panelScaleFromPointer } from './scale';
