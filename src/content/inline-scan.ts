@@ -11,6 +11,7 @@ import {
   disconnectInlineScanPort,
   ensureDomainPanel,
   inlineScanCacheSet,
+  inlineScanCacheGet,
   isPanelDismissedForCurrentScan,
   panelDisplayLabel,
   positionPanelNearMark,
@@ -26,9 +27,8 @@ import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
 import { INLINE_SCAN_TIMEOUT_MS, PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
 
 function wakeServiceWorkerThen(callback: () => void): void {
-  void sendToBackground('GET_QUEUE').finally(() => {
-    callback();
-  });
+  // Wake is best-effort; port setup below owns the visible connection error.
+  void sendToBackground('GET_QUEUE').then(callback, callback);
 }
 
 function refreshChipAfterVerdict(kind: IocMark['kind'], value: string): void {
@@ -43,8 +43,11 @@ export function showCachedOrScanPanel(mark: IocMark): void {
   const iocKind = mark.kind;
   const value = mark.value;
   const cacheKey = inlineCacheKey(iocKind, value);
-  const cached = cs.inlineScanCache.get(cacheKey);
+  const cached = inlineScanCacheGet(cacheKey);
   if (cached?.ok) {
+    // Cached navigation also supersedes a live scan (including its delayed SW wake).
+    cs.inlineScanGeneration += 1;
+    disconnectInlineScanPort();
     cs.panelLastScanResult = cached;
     const panel = ensureDomainPanel();
     const label = panelDisplayLabel(iocKind, value);

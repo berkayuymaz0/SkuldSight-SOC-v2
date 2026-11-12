@@ -6,7 +6,7 @@ import {
 } from '@/services/rate-limiter';
 import { resolveErrorMessage, setLang, t } from '@/i18n';
 import { APP_NAME, showNotification } from '@/services/notifications';
-import { trimErrorVars, trimPayloadForHistory } from '@/shared/scan/history-trim';
+import { trimErrorVars, trimPayloadForHistory, trimPresentationForHistory } from '@/shared/scan/history-trim';
 import type { ScanPayload, VtStats } from '@/shared/scan/legacy-payload';
 import { resolveVtStats } from '@/shared/scan/peer-slot-read';
 import {
@@ -282,6 +282,10 @@ export async function persistContextScanResult(
               );
               return {
                 ok: false as const,
+                ioc: String(payload.ioc || '').slice(0, 2048),
+                iocKind: payload.iocKind,
+                // A failed peer can coexist with still-pending peers during streaming.
+                presentation: trimPresentationForHistory(payload.presentation) ?? undefined,
                 error: payload.error
                   ? String(payload.error).slice(0, 500)
                   : 'Scan failed',

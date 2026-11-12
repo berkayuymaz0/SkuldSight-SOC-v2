@@ -37,10 +37,31 @@ import {
 export type ScanSource = 'popup' | 'content' | 'context' | 'batch';
 
 export interface ScanSideEffectOptions extends ScanOptions {
+  /** Internal ownership of the shared popup/side-panel result slot. */
+  contextRunId?: number;
   skipRecent?: boolean;
   skipAnalytics?: boolean;
   /** Persist/analytics atlanır (port streaming persist'i kendisi yönetir). */
   skipPersist?: boolean;
+}
+
+let latestContextRunId = 0;
+let contextWriteChain: Promise<void> = Promise.resolve();
+
+function ownContextRun(source: ScanSource, opts: ScanSideEffectOptions): ScanSideEffectOptions {
+  return source === 'batch' || opts.skipPersist
+    ? opts
+    : { ...opts, contextRunId: ++latestContextRunId };
+}
+
+/** Serialize shared-slot writes and discard updates from a superseded scan. */
+function publishContextResult(result: ScanRunResult, ioc: string, contextRunId?: number): Promise<void> {
+  const write = contextWriteChain.then(async () => {
+    if (contextRunId !== undefined && contextRunId !== latestContextRunId) return;
+    await persistContextScanResult(result, ioc);
+  });
+  contextWriteChain = write.catch(() => {});
+  return write;
 }
 
 async function recordScanEventSafe(
@@ -96,7 +117,7 @@ async function persistScanOutcome(
   }
 
   if (isExternalScanPersistSource(source)) {
-    await persistContextScanResult(result, detectedValue);
+    await publishContextResult(result, detectedValue, scanOpts.contextRunId);
   }
   if (isContextMenuScanSource(source)) {
     await notifyContextMenuScanOutcome(result);
@@ -111,7 +132,7 @@ async function persistScanOutcome(
 export async function persistFinalScanResult(
   result: ScanRunResult,
   source: ScanSource,
-  opts: Pick<ScanSideEffectOptions, 'signal' | 'skipRecent' | 'skipAnalytics'> & {
+  opts: Pick<ScanSideEffectOptions, 'signal' | 'skipRecent' | 'skipAnalytics' | 'contextRunId'> & {
     startedAt?: number;
   } = {},
 ): Promise<void> {
@@ -132,7 +153,10 @@ export async function persistFinalScanResult(
       void recordScanEventSafe(result, source, opts.startedAt);
     }
     if ((isExternalScanPersistSource(source) || source === 'popup') && ioc) {
-      await persistContextScanResult(result, ioc);
+      await publishContextResult(result, ioc, opts.contextRunId);
+    }
+    if (!opts.signal?.aborted && isContextMenuScanSource(source)) {
+      await notifyContextMenuScanOutcome(result);
     }
     return;
   }
@@ -146,10 +170,10 @@ export async function persistFinalScanResult(
     if (shouldRecordEvent) {
       void recordScanEventSafe(result, source, opts.startedAt);
     }
-    if ((isExternalScanPersistSource(source) || source === 'popup') && ioc) {
-      await persistContextScanResult(result, ioc);
+    if (!opts.signal?.aborted && (isExternalScanPersistSource(source) || source === 'popup') && ioc) {
+      await publishContextResult(result, ioc, opts.contextRunId);
     }
-    if (isContextMenuScanSource(source)) {
+    if (!opts.signal?.aborted && isContextMenuScanSource(source)) {
       await notifyContextMenuScanOutcome(result);
     }
   }
@@ -159,7 +183,7 @@ export async function persistFinalScanResult(
 export async function persistPartialScanResult(
   result: ScanRunResult,
   source: ScanSource,
-  opts: Pick<ScanSideEffectOptions, 'signal'> = {},
+  opts: Pick<ScanSideEffectOptions, 'signal' | 'contextRunId'> = {},
 ): Promise<void> {
   if (opts.signal?.aborted) {
     return;
@@ -171,7 +195,7 @@ export async function persistPartialScanResult(
   if (!ioc && !result.ok) {
     return;
   }
-  await persistContextScanResult(result, ioc || String(result.ioc ?? ''));
+  await publishContextResult(result, ioc || String(result.ioc ?? ''), opts.contextRunId);
 }
 
 export async function runScanWithSideEffects(
@@ -179,17 +203,20 @@ export async function runScanWithSideEffects(
   source: ScanSource,
   scanOpts: ScanSideEffectOptions = {},
 ): Promise<ScanRunResult> {
+  scanOpts = ownContextRun(source, scanOpts);
   const startedAt = Date.now();
   const detected = detectIoc(prepared);
   if (detected.kind === 'unknown') {
     const errPayload: ScanRunResult = {
       ok: false,
+      ioc: prepared,
       errorKey: 'errorEmptyIoc',
       error: 'Could not classify IoC. Enter a valid IP, domain, URL, or file hash.',
     };
+    if (scanOpts.skipPersist || scanOpts.signal?.aborted) return errPayload;
     try {
       if (isExternalScanPersistSource(source)) {
-        await persistContextScanResult(errPayload, prepared);
+        await publishContextResult(errPayload, prepared, scanOpts.contextRunId);
       }
       if (isContextMenuScanSource(source)) {
         await notifyContextMenuScanOutcome(errPayload);
@@ -239,14 +266,23 @@ export async function handleScanInputStreaming(
   opts: ScanSideEffectOptions = {},
   onProgress?: (progress: ScanStreamProgress) => void | Promise<void>,
 ): Promise<ScanRunResult> {
+  opts = ownContextRun(source, opts);
   const prepared = opts.stripNoise ? normalizeIocInput(raw) : String(raw ?? '').trim();
   const detected = detectIoc(prepared);
   if (detected.kind === 'unknown') {
     const errPayload: ScanRunResult = {
       ok: false,
+      ioc: prepared,
       errorKey: 'errorEmptyIoc',
       error: 'Could not classify IoC. Enter a valid IP, domain, URL, or file hash.',
     };
+    if (!opts.skipPersist) {
+      try {
+        await persistFinalScanResult(errPayload, source, opts);
+      } catch (err) {
+        logBackgroundError('scan:persistFinal', err);
+      }
+    }
     if (onProgress) {
       await onProgress({ result: errPayload, phase: 'final', pendingPeers: [] });
     }
@@ -297,7 +333,7 @@ export async function handleScanInputStreaming(
         const terminal = finalizePendingOnUserCancel(partial);
         const ioc = String(terminal.ioc ?? prepared).trim();
         if (ioc) {
-          await persistContextScanResult(terminal, ioc);
+          await publishContextResult(terminal, ioc, opts.contextRunId);
         }
       } catch (err) {
         logBackgroundError('scan:abortFinalize', err);
@@ -351,6 +387,13 @@ export async function handleScanInputStreaming(
       await finalizeContextOnAbort(lastPartialForAbort);
       throw err;
     }
+    // Unexpected failures must also clear pending state through the same owner/queue.
+    await persistFinalBeforeEmit({
+      ...scanErrorResult(err),
+      ioc: detected.value,
+      iocKind: detected.kind,
+    });
+    void clearScanSessionIntent();
     throw err;
   }
 

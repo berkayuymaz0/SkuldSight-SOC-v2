@@ -58,6 +58,7 @@ export const MAX_MUTATION_ROOTS_PER_FLUSH = 60;
 // (guards against unbounded growth on pages that dump many nodes between flushes).
 export const MAX_PENDING_MUTATION_ROOTS = 500;
 export const INLINE_SCAN_CACHE_MAX = 50;
+export const INLINE_SCAN_CACHE_TTL_MS = 5 * 60 * 1000;
 // Debounce for mutation-driven domain scans.
 export const DOMAIN_SCAN_DEBOUNCE_MS = 120;
 // Debounce for scroll-triggered rescan scheduling.
@@ -83,7 +84,7 @@ export interface IocMark {
 
 /** Mutable state shared across content modules. */
 export const cs = {
-  inlineScanCache: new Map<string, ContentScanResult>(),
+  inlineScanCache: new Map<string, { result: ContentScanResult; expiresAt: number }>(),
   /** Bumps on each inline scan so stale port results cannot overwrite the panel. */
   inlineScanGeneration: 0,
   inlineScanPort: null as chrome.runtime.Port | null,

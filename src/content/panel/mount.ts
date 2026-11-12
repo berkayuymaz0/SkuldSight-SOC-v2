@@ -4,6 +4,7 @@ import { isRectInViewport } from '@/content/badge-visibility';
 import { shortenHash } from '@/content/content-utils';
 import {
   INLINE_SCAN_CACHE_MAX,
+  INLINE_SCAN_CACHE_TTL_MS,
   cs,
   type ContentIocKind,
   type ContentScanResult,
@@ -198,7 +199,7 @@ export function inlineScanCacheSet(key: string, value: ContentScanResult): void 
   if (cs.inlineScanCache.has(key)) {
     cs.inlineScanCache.delete(key);
   }
-  cs.inlineScanCache.set(key, value);
+  cs.inlineScanCache.set(key, { result: value, expiresAt: Date.now() + INLINE_SCAN_CACHE_TTL_MS });
   while (cs.inlineScanCache.size > INLINE_SCAN_CACHE_MAX) {
     const oldest = cs.inlineScanCache.keys().next().value;
     if (oldest === undefined) {
@@ -206,6 +207,16 @@ export function inlineScanCacheSet(key: string, value: ContentScanResult): void 
     }
     cs.inlineScanCache.delete(oldest);
   }
+}
+
+export function inlineScanCacheGet(key: string): ContentScanResult | undefined {
+  const entry = cs.inlineScanCache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() >= entry.expiresAt) {
+    cs.inlineScanCache.delete(key);
+    return undefined;
+  }
+  return entry.result;
 }
 
 /**

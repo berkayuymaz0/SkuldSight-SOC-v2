@@ -22,6 +22,8 @@ export function mergePreservedPeersAfterVtReanalyze<T extends Record<string, unk
   const prevCards = Array.isArray(prevPresentation?.cards) ? prevPresentation!.cards : [];
   const nextCards = Array.isArray(nextPresentation?.cards) ? [...nextPresentation!.cards] : [];
   const nextIds = new Set(nextCards.map((c) => c.id));
+  const restoreLegacyUsom = !nextIds.has('usom') && !prevCards.some((c) => c.id === 'usom');
+  const restoreLegacyAbuse = !nextIds.has('abuse') && !prevCards.some((c) => c.id === 'abuse');
 
   const preservedCards = prevCards.filter((c) => c.id !== VT_PEER_ID && !nextIds.has(c.id));
 
@@ -29,6 +31,9 @@ export function mergePreservedPeersAfterVtReanalyze<T extends Record<string, unk
   const nextSlots: Record<string, unknown> = {
     ...((next.peerSlots || {}) as Record<string, unknown>),
   };
+  for (const card of [...nextCards, ...preservedCards]) {
+    nextSlots[card.id] = { ...card };
+  }
   for (const [id, slot] of Object.entries(prevSlots)) {
     if (id === VT_PEER_ID) continue;
     if (nextSlots[id] == null) {
@@ -38,16 +43,16 @@ export function mergePreservedPeersAfterVtReanalyze<T extends Record<string, unk
 
   const out: Record<string, unknown> = { ...next };
 
-  if (previous.usom != null && out.usom == null) {
+  if (restoreLegacyUsom && previous.usom != null && out.usom == null) {
     out.usom = previous.usom;
   }
-  if (previous.abuseipdb != null && out.abuseipdb == null) {
+  if (restoreLegacyAbuse && previous.abuseipdb != null && out.abuseipdb == null) {
     out.abuseipdb = previous.abuseipdb;
   }
-  if (previous.threatLevelUsom && !out.threatLevelUsom) {
+  if (restoreLegacyUsom && previous.threatLevelUsom && !out.threatLevelUsom) {
     out.threatLevelUsom = previous.threatLevelUsom;
   }
-  if (previous.threatLevelAbuse && !out.threatLevelAbuse) {
+  if (restoreLegacyAbuse && previous.threatLevelAbuse && !out.threatLevelAbuse) {
     out.threatLevelAbuse = previous.threatLevelAbuse;
   }
 
@@ -60,15 +65,18 @@ export function mergePreservedPeersAfterVtReanalyze<T extends Record<string, unk
 
   const mergedCards = [...nextCards, ...preservedCards];
   let aggregate = String(
-    nextPresentation?.aggregateThreat || next.threatLevel || 'clean',
+    nextPresentation?.aggregateThreat || next.threatLevel || 'unknown',
   );
   for (const card of preservedCards) {
-    aggregate = combineThreatLevels(aggregate, cardThreat(card));
+    const level = cardThreat(card);
+    if (level === 'clean' || level === 'suspicious' || level === 'malicious') {
+      aggregate = combineThreatLevels(aggregate, level);
+    }
   }
-  if (typeof previous.threatLevelUsom === 'string') {
+  if (restoreLegacyUsom && isThreatLevel(previous.threatLevelUsom)) {
     aggregate = combineThreatLevels(aggregate, previous.threatLevelUsom);
   }
-  if (typeof previous.threatLevelAbuse === 'string') {
+  if (restoreLegacyAbuse && isThreatLevel(previous.threatLevelAbuse)) {
     aggregate = combineThreatLevels(aggregate, previous.threatLevelAbuse);
   }
 
@@ -90,5 +98,9 @@ export function mergePreservedPeersAfterVtReanalyze<T extends Record<string, unk
 }
 
 function cardThreat(card: ScanPresentationCardView): string | undefined {
-  return card.signals?.threatLevel;
+  return card.status === 'ok' ? card.signals?.threatLevel : undefined;
+}
+
+function isThreatLevel(value: unknown): value is 'clean' | 'suspicious' | 'malicious' {
+  return value === 'clean' || value === 'suspicious' || value === 'malicious';
 }

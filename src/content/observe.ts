@@ -15,6 +15,7 @@ import { isContentIocKindEnabled } from '@/shared/page-ioc/prefs';
 import {
   clearDomainDecorations,
   hideDomainPanel,
+  inlineScanCacheGet,
   scheduleRepositionOpenPanelOnScroll,
 } from '@/content/panel/index';
 import { collectIocRanges, shouldSkipTextNode } from '@/content/content-scan';
@@ -57,7 +58,7 @@ function resolveMarkState(
   kind: IocRange['kind'],
   value: string,
 ): 'pending' | 'clean' | 'suspicious' | 'malicious' | 'unknown' {
-  const cached = cs.inlineScanCache.get(inlineCacheKey(kind, value));
+  const cached = inlineScanCacheGet(inlineCacheKey(kind, value));
   if (!cached?.ok) {
     return 'pending';
   }

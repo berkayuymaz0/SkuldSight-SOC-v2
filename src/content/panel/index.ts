@@ -11,6 +11,7 @@ export {
   ensureDomainPanel,
   hideDomainPanel,
   inlineScanCacheSet,
+  inlineScanCacheGet,
   isPanelDismissedForCurrentScan,
   panelDisplayLabel,
   positionPanelNearMark,

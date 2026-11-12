@@ -142,6 +142,7 @@ async function runPluginLookup(
   plugin: { id: string; lookup: (ctx: LookupContext) => Promise<IntegrationLookupResult> },
   ctx: LookupContext,
 ): Promise<IntegrationLookupResult> {
+  if (ctx.signal?.aborted) throw ctx.signal.reason;
   const timeoutMs = peerLookupTimeoutMs(plugin.id, ctx);
   const { signal, dispose, abortTimeout } = composePeerSignal(ctx.signal, timeoutMs);
   const peerCtx: LookupContext = { ...ctx, signal };
@@ -160,7 +161,10 @@ async function runPluginLookup(
     }, timeoutMs);
   });
   // Supervise lookup so a late reject after race-win is never unhandled.
-  const lookupP = plugin.lookup(peerCtx).then(
+  const lookupP = Promise.resolve().then(() => {
+    if (ctx.signal?.aborted) throw ctx.signal.reason;
+    return plugin.lookup(peerCtx);
+  }).then(
     (result) => result,
     (reason: unknown) => {
       if (ctx.signal?.aborted) {
@@ -175,9 +179,17 @@ async function runPluginLookup(
       };
     },
   );
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    if (!ctx.signal) return;
+    onAbort = () => reject(ctx.signal!.reason);
+    ctx.signal.addEventListener('abort', onAbort, { once: true });
+    if (ctx.signal.aborted) onAbort();
+  });
   try {
-    return await Promise.race([lookupP, timeoutResult]);
+    return await Promise.race([lookupP, timeoutResult, aborted]);
   } finally {
+    if (onAbort) ctx.signal?.removeEventListener('abort', onAbort);
     if (timeoutId != null) {
       clearTimeout(timeoutId);
     }

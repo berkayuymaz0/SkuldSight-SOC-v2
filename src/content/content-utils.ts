@@ -6,5 +6,7 @@ export { payloadToBadgeRisk } from '@/shared/ioc';
 
 /** Aynı IoC için satır-içi tarama önbellek anahtarı. */
 export function inlineCacheKey(kind: string, value: string): string {
-  return 'vt:scan:' + String(kind || '') + ':' + String(value || '').toLowerCase();
+  const raw = String(value || '');
+  // URL paths and queries are case-sensitive; domains and hashes are not.
+  return 'vt:scan:' + String(kind || '') + ':' + (kind === 'url' ? raw : raw.toLowerCase());
 }

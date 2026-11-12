@@ -129,7 +129,7 @@ export function showPendingContextScan(row: { ioc?: string; payload?: ScanResult
     dom.input.value = iocText;
   }
   const payload = row.payload;
-  if (payload.ok) {
+  if (payload.ok || hasAnyPendingPeer(payload)) {
     renderResult(payload);
     return;
   }
@@ -158,8 +158,14 @@ function armContextPhaseBWatchdog(
   remainingMs: number,
 ): void {
   clearContextPhaseBWatchdog();
+  const sessionAtStart = popupState.scanSessionId;
   contextPhaseBWatchdog = setTimeout(() => {
     contextPhaseBWatchdog = null;
+    if (
+      popupState.singleScanPort || popupState.batchPort ||
+      popupState.scanSessionId !== sessionAtStart ||
+      popupState.lastResultPayload !== row.payload
+    ) return;
     const current = row.payload;
     if (!current || !hasAnyPendingPeer(current)) {
       return;
@@ -176,6 +182,8 @@ export function consumePendingContextScan(row: {
   payload?: ScanResultPayload;
   ts?: number;
 }): void {
+  // The active local port owns this surface; shared updates may belong to another tab.
+  if (popupState.singleScanPort || popupState.batchPort) return;
   if (!row?.payload) {
     return;
   }

@@ -58,6 +58,34 @@ const okResult = {
 };
 
 describe('handleScanInputStreaming', () => {
+  it('does not let an older content scan overwrite a newer popup result', async () => {
+    let finishOld!: () => void;
+    let markStarted!: () => void;
+    const started = new Promise<void>(resolve => { markStarted = resolve; });
+    const waiting = new Promise<void>(resolve => { finishOld = resolve; });
+    runScanPreparedStreaming.mockImplementationOnce(async (_prepared, _opts, onProgress) => {
+      await onProgress({ result: { ...okResult, pendingPeers: ['usom'] }, phase: 'partial', pendingPeers: ['usom'] });
+      markStarted();
+      await waiting;
+      await onProgress({ result: okResult, phase: 'final', pendingPeers: [] });
+      return okResult;
+    }).mockImplementationOnce(async (_prepared, _opts, onProgress) => {
+      const newer = { ...okResult, ioc: '8.8.8.8' };
+      await onProgress({ result: newer, phase: 'final', pendingPeers: [] });
+      return newer;
+    });
+    const older = handleScanInputStreaming('1.1.1.1', 'content');
+    await started;
+    await handleScanInputStreaming('8.8.8.8', 'popup');
+    const writesBeforeOldFinal = persistContextScanResult.mock.calls.length;
+    finishOld();
+    await older;
+    expect(persistContextScanResult).toHaveBeenCalledTimes(writesBeforeOldFinal);
+    expect(persistContextScanResult).toHaveBeenLastCalledWith(expect.objectContaining({ ioc: '8.8.8.8' }), '8.8.8.8');
+    // Both scans still belong in history; only the shared live view has latest-run ownership.
+    expect(persistSingleScanSuccess).toHaveBeenCalledTimes(2);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     detectIoc.mockReturnValue({ kind: 'ip', value: '1.1.1.1' });
@@ -274,6 +302,83 @@ describe('handleScanInputStreaming', () => {
     expect(onProgress).toHaveBeenCalledWith(
       expect.objectContaining({ phase: 'final', pendingPeers: [] }),
     );
+    expect(persistContextScanResult).toHaveBeenCalledWith(result, '???');
+  });
+
+  it('honors skipPersist for an invalid streaming IOC', async () => {
+    detectIoc.mockReturnValue({ kind: 'unknown', value: '' });
+    await handleScanInputStreaming('???', 'content', { skipPersist: true });
+    expect(persistContextScanResult).not.toHaveBeenCalled();
+  });
+
+  it('serializes a slow old partial write before publishing a newer final result', async () => {
+    let releaseWrite!: () => void;
+    let writeStarted!: () => void;
+    const writing = new Promise<void>(resolve => { writeStarted = resolve; });
+    const blockedWrite = new Promise<void>(resolve => { releaseWrite = resolve; });
+    persistContextScanResult.mockImplementationOnce(async () => {
+      writeStarted();
+      await blockedWrite;
+    });
+    runScanPreparedStreaming.mockImplementationOnce(async (_prepared, _opts, onProgress) => {
+      await onProgress({ result: { ...okResult, pendingPeers: ['usom'] }, phase: 'partial', pendingPeers: ['usom'] });
+      return okResult;
+    }).mockResolvedValueOnce({ ...okResult, ioc: '8.8.8.8' });
+    const older = handleScanInputStreaming('1.1.1.1', 'content');
+    await writing;
+    const newer = handleScanInputStreaming('8.8.8.8', 'popup');
+    await Promise.resolve();
+    expect(persistContextScanResult).toHaveBeenCalledTimes(1);
+    releaseWrite();
+    await Promise.all([older, newer]);
+    expect(persistContextScanResult).toHaveBeenCalledTimes(2);
+    expect(persistContextScanResult).toHaveBeenLastCalledWith(expect.objectContaining({ ioc: '8.8.8.8' }), '8.8.8.8');
+  });
+
+  it('does not let cancellation of a superseded scan replace the newer result', async () => {
+    const controller = new AbortController();
+    let abortOld!: () => void;
+    let oldStarted!: () => void;
+    const started = new Promise<void>(resolve => { oldStarted = resolve; });
+    const waiting = new Promise<void>(resolve => { abortOld = resolve; });
+    runScanPreparedStreaming.mockImplementationOnce(async (_prepared, _opts, onProgress) => {
+      await onProgress({ result: { ...okResult, pendingPeers: ['usom'] }, phase: 'partial', pendingPeers: ['usom'] });
+      oldStarted();
+      await waiting;
+      controller.abort();
+      throw controller.signal.reason;
+    }).mockResolvedValueOnce({ ...okResult, ioc: '8.8.8.8' });
+    const older = handleScanInputStreaming('1.1.1.1', 'content', { signal: controller.signal });
+    const rejected = expect(older).rejects.toMatchObject({ name: 'AbortError' });
+    await started;
+    await handleScanInputStreaming('8.8.8.8', 'popup');
+    const writes = persistContextScanResult.mock.calls.length;
+    abortOld();
+    await rejected;
+    expect(persistContextScanResult).toHaveBeenCalledTimes(writes);
+    expect(persistContextScanResult).toHaveBeenLastCalledWith(expect.objectContaining({ ioc: '8.8.8.8' }), '8.8.8.8');
+  });
+
+  it('persists an unexpected context-menu failure through the shared result bridge', async () => {
+    runScanPreparedStreaming.mockRejectedValueOnce(new Error('Storage unavailable'));
+    await expect(handleScanInputStreaming('1.1.1.1', 'context')).rejects.toThrow('Storage unavailable');
+    expect(persistContextScanResult).toHaveBeenCalledWith(expect.objectContaining({ ok: false, ioc: '1.1.1.1' }), '1.1.1.1');
+    expect(notifyContextMenuScanOutcome).toHaveBeenCalledWith(expect.objectContaining({ ok: false }));
+    expect(clearScanSessionIntent).toHaveBeenCalled();
+  });
+
+  it('does not publish an older context-menu failure over a newer scan', async () => {
+    let failOld!: (error: Error) => void;
+    runScanPreparedStreaming.mockImplementationOnce(() => new Promise((_resolve, reject) => { failOld = reject; }))
+      .mockResolvedValueOnce({ ...okResult, ioc: '8.8.8.8' });
+    const oldRun = handleScanInputStreaming('1.1.1.1', 'context');
+    const rejected = expect(oldRun).rejects.toThrow('old scan failed');
+    await handleScanInputStreaming('8.8.8.8', 'popup');
+    const writes = persistContextScanResult.mock.calls.length;
+    failOld(new Error('old scan failed'));
+    await rejected;
+    expect(persistContextScanResult).toHaveBeenCalledTimes(writes);
+    expect(persistContextScanResult).toHaveBeenLastCalledWith(expect.objectContaining({ ioc: '8.8.8.8' }), '8.8.8.8');
   });
 });
 
@@ -301,6 +406,13 @@ describe('persistPartialScanResult', () => {
 });
 
 describe('persistFinalScanResult', () => {
+  it('does not publish a final result after cancellation during the history write', async () => {
+    const controller = new AbortController();
+    persistSingleScanSuccess.mockImplementationOnce(async () => { controller.abort(); });
+    await persistFinalScanResult(okResult, 'popup', { signal: controller.signal });
+    expect(persistContextScanResult).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     persistContextScanResult.mockResolvedValue(undefined);
@@ -327,5 +439,12 @@ describe('persistFinalScanResult', () => {
       'batch',
     );
     expect(persistContextScanResult).not.toHaveBeenCalled();
+  });
+
+  it('notifies a failed context-menu scan as well as persisting its terminal result', async () => {
+    const failure = { ok: false as const, ioc: 'example.com', errorKey: 'errorScanFailed' };
+    await persistFinalScanResult(failure, 'context');
+    expect(persistContextScanResult).toHaveBeenCalledWith(failure, 'example.com');
+    expect(notifyContextMenuScanOutcome).toHaveBeenCalledWith(failure);
   });
 });

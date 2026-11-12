@@ -17,7 +17,7 @@ import {
 import { mountPeerSlots, renderPeerThreatCards } from '@/ui/popup/result/threat';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
 
-import { dom, popupState, type BatchLineEl, type ScanResultPayload, SINGLE_SCAN_TIMEOUT_MS, CONTEXT_SCAN_RESULT_KEY } from '@/ui/popup/state';
+import { dom, popupState, type BatchLineEl, type ScanResultPayload, SINGLE_SCAN_TIMEOUT_MS } from '@/ui/popup/state';
 
 import {
   appendFragment,
@@ -32,7 +32,6 @@ import {
   syncScanResultOpenClass,
   wakeServiceWorkerThen,
 } from '@/ui/popup/helpers';
-import { storageSet } from '@/shared/storage-gateway';
 
 import {
   appendBatchExportRow,
@@ -176,16 +175,7 @@ function finishSingleScanCancelled(): void {
     const finalized = finalizePendingOnUserCancel(last) as ScanResultPayload;
     popupState.lastResultPayload = finalized;
     renderResult(finalized);
-    const ioc = String(finalized.ioc ?? '').trim();
-    void storageSet({
-      [CONTEXT_SCAN_RESULT_KEY]: {
-        ioc,
-        ts: Date.now(),
-        payload: finalized,
-      },
-    }).catch(() => {
-      /* best-effort context sync */
-    });
+    // Background owns the serialized context bridge, including abort finalization.
   }
 
   showCopyToast(t('scanStopped'));

@@ -177,6 +177,31 @@ describe('runPeerLookups', () => {
 });
 
 describe('runPeerLookupsStreaming', () => {
+  it('isolates a synchronous plugin throw and still completes healthy peers', async () => {
+    const capabilities = { iocKinds: ['domain' as const], requiresApiKey: false, timing: 'sync' as const };
+    registerPlugin(makePlugin({ id: 'healthy', capabilities }));
+    registerPlugin(makePlugin({ id: 'broken', capabilities, lookup: () => { throw new Error('sync failure'); } }));
+    const result = await runPeerLookupsStreaming({ kind: 'domain', value: 'example.com' }, { skipExtras: true });
+    expect(result.ok).toBe(true);
+    expect(result.byIntegration.healthy?.status).toBe('ok');
+    expect(result.byIntegration.broken).toMatchObject({ status: 'error', error: 'sync failure' });
+  });
+
+  it('aborts without waiting for an uncooperative provider timeout', async () => {
+    const controller = new AbortController();
+    let markStarted!: () => void;
+    const started = new Promise<void>(resolve => { markStarted = resolve; });
+    registerPlugin(makePlugin({
+      id: 'hung', capabilities: { iocKinds: ['domain'], requiresApiKey: false, timing: 'sync' },
+      lookup: () => { markStarted(); return new Promise(() => {}); },
+    }));
+    const run = runPeerLookupsStreaming({ kind: 'domain', value: 'example.com' }, { skipExtras: true, signal: controller.signal });
+    const assertion = expect(run).rejects.toMatchObject({ name: 'AbortError' });
+    await started;
+    controller.abort();
+    await assertion;
+  });
+
   beforeEach(() => {
     resetPluginRegistryForTests();
     storageGet.mockResolvedValue({

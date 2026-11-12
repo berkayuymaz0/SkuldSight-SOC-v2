@@ -276,6 +276,8 @@ export function trimPayloadForHistory(payload: ScanPayload | null | undefined): 
     (payload as ScanPayload & { presentation?: ScanPresentationView }).presentation;
   const seeded = seedPayloadFromVtPresentation(payload, rawPresentation);
   const out: ScanPayload = { ...seeded };
+  // SW-internal byIntegration duplicates rich provider data and is not a storage DTO.
+  delete (out as ScanPayload & { scanResult?: unknown }).scanResult;
   const rel = trimRelPreview(out.relationshipPreview);
   if (rel) {
     out.relationshipPreview = rel;

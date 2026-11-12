@@ -5,8 +5,6 @@ import { t } from '@/i18n';
 import {
   APP_NAME,
   ensureUiLangHydrated,
-  persistContextScanResult,
-  notifyContextMenuScanOutcome,
 } from '@/services/settings/uimode';
 import { logBackgroundError } from '@/shared/log-background-error';
 
@@ -14,7 +12,6 @@ import {
   ContextFull,
   handleScanInputStreaming,
   policyToOptions,
-  scanErrorResult,
 } from '@/services/scan';
 
 // Depolanan arayüz dilini okuyup menü başlığını o dilde döndürür.
@@ -55,11 +52,8 @@ export function registerContextMenuHandler(): void {
     void handleScanInputStreaming(text, 'context', {
       ...policyToOptions(ContextFull),
     }).catch((err) => {
+      // Streaming side effects own failure persistence/notification and scan ordering.
       logBackgroundError('context-menu:scan', err);
-      const errPayload = scanErrorResult(err);
-      void persistContextScanResult(errPayload, text)
-        .then(() => notifyContextMenuScanOutcome(errPayload))
-        .catch((persistErr) => logBackgroundError('context-menu:persist', persistErr));
     });
   });
 }

@@ -3,6 +3,38 @@ import { describe, expect, it } from 'vitest';
 import { mergePreservedPeersAfterVtReanalyze } from './merge-reanalyze-peers';
 
 describe('mergePreservedPeersAfterVtReanalyze', () => {
+  it('does not restore a stale Abuse verdict or slot over its fresh reanalysis card', () => {
+    const previous: Record<string, unknown> = {
+      threatLevelAbuse: 'malicious',
+      peerSlots: { abuse: { status: 'ok', detail: { old: true } } },
+      presentation: { cards: [
+        { id: 'abuse', status: 'ok', signals: { threatLevel: 'malicious' } },
+        { id: 'usom', status: 'ok', signals: { threatLevel: 'clean' } },
+      ] },
+    };
+    const next: Record<string, unknown> = {
+      ok: true, threatLevel: 'clean', presentation: {
+        ok: true, ioc: '1.1.1.1', iocKind: 'ip', aggregateThreat: 'clean',
+        cards: [{ id: 'abuse', status: 'ok', signals: { threatLevel: 'clean' }, detail: { fresh: true } }],
+      },
+    };
+    const merged = mergePreservedPeersAfterVtReanalyze(previous, next);
+    expect(merged.threatLevel).toBe('clean');
+    expect(merged.threatLevelAbuse).toBeUndefined();
+    expect(merged.peerSlots).toMatchObject({ abuse: { detail: { fresh: true } } });
+  });
+
+  it('keeps unknown verdicts neutral and ignores signals from failed preserved peers', () => {
+    const previous: Record<string, unknown> = { threatLevelUsom: 'malicious', presentation: { cards: [
+      { id: 'urlscan', status: 'ok', signals: { threatLevel: 'unknown' } },
+      { id: 'usom', status: 'error', signals: { threatLevel: 'malicious' } },
+    ] } };
+    const next: Record<string, unknown> = { ok: true, threatLevel: 'unknown', presentation: {
+      ioc: 'example.com', iocKind: 'domain', ok: true, cards: [{ id: 'vt', status: 'ok', detail: {} }],
+    } };
+    expect(mergePreservedPeersAfterVtReanalyze(previous, next).threatLevel).toBe('unknown');
+  });
+
   it('keeps USOM card when reanalyze returns VT-only presentation', () => {
     const previous = {
       ok: true,
