@@ -81,7 +81,9 @@ export function composeAggregateThreat(result: ScanResult): string | undefined {
       (r) => r !== scored && typeof r.signals?.threatLevel === 'string',
     );
     if (scored?.signals?.score != null && leveled?.signals?.threatLevel) {
-      return combineIpThreatLevel(String(leveled.signals.threatLevel), scored.signals.score);
+      const combined = combineIpThreatLevel(String(leveled.signals.threatLevel), scored.signals.score);
+      // Preserve the score+level policy while respecting independent peers (e.g. abuse.ch C2 matches).
+      return maxThreat(combined, ...okSignals.filter(r => r !== scored && r !== leveled).map(r => r.signals?.threatLevel));
     }
   }
 

@@ -1,6 +1,7 @@
 // Options sayfası — form olayları, storage dinleyicisi ve preset canlı güncelleme.
 
 import { sendMessage } from '@/messaging/protocol';
+import { bindAbusechOptions, areAbusechFormsClean } from './integrations/abusech';
 import {
   INTEGRATION_CATALOG,
   INTEGRATION_ENABLED_KEY,
@@ -203,7 +204,7 @@ function bindStorageListener(): void {
         | undefined;
       if (
         raw &&
-        !isFormDirty('vt-integration-form') &&
+        areAbusechFormsClean() && !isFormDirty('vt-integration-form') &&
         !isFormDirty('abuse-integration-form') &&
         !isFormDirty('urlscan-integration-form') &&
         !isFormDirty('usom-integration-form')
@@ -213,7 +214,7 @@ function bindStorageListener(): void {
     }
     if (changes[INTEGRATION_ENABLED_KEY] || changes.vtIntegrationEnabled) {
       if (
-        !isFormDirty('vt-integration-form') &&
+        areAbusechFormsClean() && !isFormDirty('vt-integration-form') &&
         !isFormDirty('abuse-integration-form') &&
         !isFormDirty('urlscan-integration-form') &&
         !isFormDirty('usom-integration-form')
@@ -805,6 +806,7 @@ function bindForms(): void {
 
 /** Tüm options form/storage dinleyicilerini kaydeder. */
 export function bindAllOptionsListeners(): void {
+  bindAbusechOptions();
   bindRateLimitSliders();
   bindPresetMatrixLiveUpdate();
   bindAbusePresetListeners();

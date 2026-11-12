@@ -137,18 +137,21 @@ export async function persistFinalScanResult(
     return;
   }
 
-  if (source !== 'batch' && opts.skipRecent !== true) {
-    await persistSingleScanSuccess(result);
-  }
-  if (shouldRecordEvent) {
-    void recordScanEventSafe(result, source, opts.startedAt);
-  }
-  // Side panel senkronu: content + popup (açık panel / son hydrate)
-  if ((isExternalScanPersistSource(source) || source === 'popup') && ioc) {
-    await persistContextScanResult(result, ioc);
-  }
-  if (isContextMenuScanSource(source)) {
-    await notifyContextMenuScanOutcome(result);
+  try {
+    if (source !== 'batch' && opts.skipRecent !== true) {
+      await persistSingleScanSuccess(result);
+    }
+  } finally {
+    // History quota/failure must not leave the side panel displaying a pending result.
+    if (shouldRecordEvent) {
+      void recordScanEventSafe(result, source, opts.startedAt);
+    }
+    if ((isExternalScanPersistSource(source) || source === 'popup') && ioc) {
+      await persistContextScanResult(result, ioc);
+    }
+    if (isContextMenuScanSource(source)) {
+      await notifyContextMenuScanOutcome(result);
+    }
   }
 }
 

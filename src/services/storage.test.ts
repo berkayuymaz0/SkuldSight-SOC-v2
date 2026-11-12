@@ -7,6 +7,8 @@ import { getApiKeys, getContentSettings, localStorage, storageSet } from '@/serv
 import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import { API_KEY_TTL_MS, apiKeyTtlMs } from '@/shared/core';
 import {
+  ABUSECH_API_KEY,
+  ABUSECH_API_KEY_SAVED_AT,
   ABUSE_API_KEY,
   ABUSE_API_KEY_SAVED_AT,
   API_KEY_TTL_DAYS_KEY,
@@ -17,8 +19,64 @@ import {
 } from '@/shared/storage-keys';
 
 describe('storage (fake-browser)', () => {
+  it('shares save, read, expiry and clear across all abuse.ch source aliases', async () => {
+    const { saveStoredApiKey, getStoredApiKeyState, hasStoredApiKey } = await import('@/services/storage');
+    for (const id of ['threatfox', 'urlhaus', 'malwarebazaar']) {
+      await saveStoredApiKey(id, 'test-key');
+      expect(await hasStoredApiKey(id)).toMatchObject({ hasKey: true, expired: false });
+      expect(await getStoredApiKeyState(id)).toEqual({ key: 'test-key', expired: false });
+      await storageSet({ [ABUSECH_API_KEY_SAVED_AT]: Date.now() - API_KEY_TTL_MS - 1 });
+      expect(await getStoredApiKeyState(id)).toEqual({ key: '', expired: true });
+      await saveStoredApiKey(id, '');
+      expect(await hasStoredApiKey(id)).toEqual({ hasKey: false, expired: false });
+    }
+  });
   beforeEach(() => {
     fakeBrowser.reset();
+  });
+
+  it('migrates the newest legacy key once, preserving its TTL for every source', async () => {
+    const { getStoredApiKeyState } = await import('@/services/storage');
+    const savedAt = Date.now() - 60_000;
+    await storageSet({ threatfoxApiKey: 'older', threatfoxApiKeySavedAt: savedAt - 60_000,
+      urlhausApiKey: 'latest', urlhausApiKeySavedAt: savedAt });
+    const states = await Promise.all(['threatfox', 'urlhaus', 'malwarebazaar'].map(getStoredApiKeyState));
+    expect(states).toEqual(Array(3).fill({ key: 'latest', expired: false }));
+    const stored = await fakeBrowser.storage.local.get(null);
+    expect(stored[ABUSECH_API_KEY]).toBe('latest');
+    expect(stored[ABUSECH_API_KEY_SAVED_AT]).toBe(savedAt);
+    expect(stored).not.toHaveProperty('threatfoxApiKey');
+    expect(stored).not.toHaveProperty('urlhausApiKey');
+  });
+
+  it('keeps expired legacy keys expired rather than granting a new TTL', async () => {
+    const { getStoredApiKeyState } = await import('@/services/storage');
+    const savedAt = Date.now() - API_KEY_TTL_MS - 1;
+    await storageSet({ malwarebazaarApiKey: 'expired', malwarebazaarApiKeySavedAt: savedAt });
+    expect(await getStoredApiKeyState('threatfox')).toEqual({ key: '', expired: true });
+    expect(await getStoredApiKeyState('urlhaus')).toEqual({ key: '', expired: true });
+    const stored = await fakeBrowser.storage.local.get(null);
+    expect(stored[ABUSECH_API_KEY]).toBe('');
+    expect(stored[ABUSECH_API_KEY_SAVED_AT]).toBe(savedAt);
+    expect(stored).not.toHaveProperty('malwarebazaarApiKey');
+  });
+
+  it('serializes migration with shared save/clear and does not restore deleted keys', async () => {
+    const { getStoredApiKeyState, saveStoredApiKey } = await import('@/services/storage');
+    await storageSet({ urlhausApiKey: 'legacy', urlhausApiKeySavedAt: Date.now() });
+    await Promise.all([getStoredApiKeyState('urlhaus'), saveStoredApiKey('malwarebazaar', 'replacement')]);
+    expect(await getStoredApiKeyState('threatfox')).toEqual({ key: 'replacement', expired: false });
+    await Promise.all([getStoredApiKeyState('threatfox'), saveStoredApiKey('urlhaus', '')]);
+    expect(await getStoredApiKeyState('malwarebazaar')).toEqual({ key: '', expired: false });
+    expect((await fakeBrowser.storage.local.get(null))[ABUSECH_API_KEY]).toBe('');
+  });
+
+  it('treats an existing shared key or explicit clear as authoritative over legacy values', async () => {
+    const { getStoredApiKeyState } = await import('@/services/storage');
+    await storageSet({ [ABUSECH_API_KEY]: '', [ABUSECH_API_KEY_SAVED_AT]: 0,
+      threatfoxApiKey: 'must-not-return', threatfoxApiKeySavedAt: Date.now() });
+    expect(await getStoredApiKeyState('threatfox')).toEqual({ key: '', expired: false });
+    expect(await fakeBrowser.storage.local.get('threatfoxApiKey')).toEqual({});
   });
 
   it('reads content settings from chrome.storage.local', async () => {

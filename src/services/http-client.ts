@@ -210,6 +210,8 @@ export interface IntegrationRequestOptions {
   timeoutMs?: number;
   /** false ise çağıran zaten throttle içinde. Varsayılan true. */
   useThrottle?: boolean;
+  /** Authenticated providers may reject redirects to keep custom auth headers on the API host. */
+  redirect?: 'error';
 }
 
 export interface IntegrationRequestResult<T = unknown> {
@@ -242,6 +244,7 @@ export async function integrationRequest<T = unknown>(
       headers,
       body: opts.body,
       signal: opts.signal,
+      ...(opts.redirect ? { redirect: opts.redirect } : {}),
     };
     if (opts.timeoutMs != null && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0) {
       kyOpts.timeout = opts.timeoutMs;

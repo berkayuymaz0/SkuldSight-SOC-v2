@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ABUSECH_SOURCES, type AbusechResult } from '@/shared/integrations/abusech';
 
 import {
   buildRecentHistoryItem,
@@ -10,7 +11,7 @@ import {
 } from './history-trim';
 import type { ScanPayload } from './legacy-payload';
 import { applyPresentationToFlatPayload, type ScanPresentationView } from './presentation';
-import { resolveAbuseDetail, resolveVtUiField } from './peer-slot-read';
+import { resolveAbuseDetail, resolvePeerDetail, resolveVtUiField } from './peer-slot-read';
 
 describe('trimErrorVars', () => {
   it('returns undefined for null/empty objects', () => {
@@ -169,6 +170,70 @@ describe('buildRecentHistoryItem', () => {
 });
 
 describe('trimPresentationForHistory', () => {
+  it.each(ABUSECH_SOURCES)('preserves $id details through context storage and recent history', ({ id, kinds }) => {
+    const detail: AbusechResult = {
+      ok: true, found: true, matches: [{
+        indicator: 'test.example', malware: 'TestBot', threatType: 'botnet_cc',
+        firstSeen: '2026-01-01T00:00:00.000Z', lastSeen: '', confidence: 90,
+        tags: ['botnet'], reporter: 'researcher', status: 'online', fileName: 'sample.exe',
+        fileType: 'exe', reportUrl: '',
+      }],
+    };
+    const payload: ScanPayload = {
+      ok: true, ioc: 'test.example', iocKind: kinds[0],
+      presentation: {
+        ok: true, ioc: 'test.example', iocKind: kinds[0],
+        cards: [{ id, status: 'ok', signals: { listed: true, threatLevel: 'malicious' }, detail }],
+      },
+    };
+    const context = trimPayloadForHistory(payload);
+    const history = buildRecentHistoryItem(payload);
+    for (const presentation of [context?.presentation, history?.presentation]) {
+      const reopened: Record<string, unknown> = {};
+      applyPresentationToFlatPayload(reopened, presentation);
+      expect(resolvePeerDetail(reopened, id)).toEqual(detail);
+    }
+  });
+
+  it.each(ABUSECH_SOURCES)('keeps $id no-data and error/pending statuses distinct', ({ id }) => {
+    const trimmed = trimPresentationForHistory({
+      ok: true, ioc: 'test.example', iocKind: 'domain', cards: [
+        { id, status: 'ok', detail: { ok: true, found: false, matches: [] } },
+        { id, status: 'error', detail: null, errorKey: 'errorAbusechRateLimit' },
+        { id, status: 'pending', detail: null },
+      ],
+    });
+    expect(trimmed?.cards).toEqual([
+      { id, status: 'ok', detail: { ok: true, found: false, matches: [] } },
+      { id, status: 'error', detail: null, errorKey: 'errorAbusechRateLimit' },
+      { id, status: 'pending', detail: null },
+    ]);
+  });
+
+  it('bounds abuse.ch history details and excludes unexpected fields and unsafe links', () => {
+    const trimmed = trimPresentationForHistory({
+      ok: true, ioc: 'test.example', iocKind: 'domain', cards: [{
+        id: 'threatfox', status: 'ok', detail: {
+          ok: true, found: true, unexpected: 'discard', matches: [null, ...Array.from({ length: 20 }, () => ({
+            indicator: 'x'.repeat(3000), malware: 'x'.repeat(500), confidence: Infinity,
+            tags: Array.from({ length: 20 }, () => 'x'.repeat(200)),
+            reportUrl: 'https://evil.example/', unexpected: 'discard',
+          }))],
+        },
+      }],
+    });
+    const detail = trimmed?.cards[0]?.detail as AbusechResult;
+    expect(detail.matches).toHaveLength(10);
+    expect(detail.matches[0]?.indicator).toHaveLength(2048);
+    expect(detail.matches[0]?.malware).toHaveLength(256);
+    expect(detail.matches[0]?.tags).toHaveLength(12);
+    expect(detail.matches[0]?.tags[0]).toHaveLength(80);
+    expect(detail.matches[0]?.confidence).toBeUndefined();
+    expect(detail.matches[0]?.reportUrl).toBe('');
+    expect(detail).not.toHaveProperty('unexpected');
+    expect(detail.matches[0]).not.toHaveProperty('unexpected');
+  });
+
   it('returns null for empty cards', () => {
     expect(
       trimPresentationForHistory({ ioc: 'x', iocKind: 'ip', ok: true, cards: [] }),

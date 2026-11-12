@@ -97,11 +97,11 @@ describe('setLoading', () => {
     expect(dom.presetQuick?.disabled).toBe(false);
   });
 
-  it('keeps Scan disabled when API key is not ready', () => {
+  it('allows independent providers when the VT key is not ready', () => {
     popupState.vtKeyReady = false;
     setLoading(true);
     setLoading(false);
-    expect(dom.btnScan?.disabled).toBe(true);
+    expect(dom.btnScan?.disabled).toBe(false);
     expect(dom.btnScan?.getAttribute('aria-busy')).toBe('false');
   });
 });

@@ -1,0 +1,128 @@
+// One abuse.ch credential form; sources retain independent enable and pacing settings.
+import { sendMessage } from '@/messaging/protocol';
+import { ABUSECH_SOURCES, ABUSECH_VAULT_ID, type AbusechSourceId } from '@/shared/integrations/abusech';
+import { ABUSECH_API_KEY_SAVED_AT } from '@/shared/storage-keys';
+import { INTEGRATION_ENABLED_KEY, INTEGRATION_ENABLED_KEY_LEGACY } from '@/shared/integrations/catalog';
+import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
+import { storageGet, storageSet, storageRemove } from '@/shared/storage-gateway';
+import { isFormDirty, resetFormDirtyState, withFormSubmit } from '../../form-dirty';
+import { enqueueOptionsWrite } from '../../storage-write-queue';
+import { readEnabledFromForm, withUpdatedEnabledFlag } from '../enabled';
+import { mergeIntegrationRateLimits, readRateLimitsForIntegration } from '../../settings/rate-limits';
+import { setButtonBusy, showToast, t } from '../../settings/shared';
+
+function input(): HTMLInputElement | null {
+  return document.querySelector<HTMLInputElement>('#abusech-api-key');
+}
+
+function status(id: AbusechSourceId, key: string, tone = 'muted'): void {
+  const node = document.getElementById(id + '-integration-status');
+  if (!node) return;
+  node.hidden = false;
+  node.className = 'conn-status conn-status-' + tone;
+  node.textContent = t(key);
+}
+
+function syncToggle(): void {
+  const field = input();
+  const toggle = document.querySelector<HTMLButtonElement>('#btn-toggle-abusech-key');
+  if (!field || !toggle) return;
+  toggle.disabled = !field.value.trim();
+  if (toggle.disabled) field.type = 'password';
+  const visible = field.type === 'text';
+  toggle.textContent = t(visible ? 'optHideApiKey' : 'optShowApiKey');
+  toggle.setAttribute('aria-pressed', String(visible));
+}
+
+/** Presence-only; raw shared keys never leave the service worker. */
+export async function loadAbusechApiKeys(preserveDraft = false): Promise<void> {
+  const field = input();
+  if (!field) return;
+  const presence = await sendMessage('HAS_API_KEY', { integrationId: ABUSECH_VAULT_ID });
+  if (!preserveDraft || !field.value.trim()) field.value = '';
+  field.placeholder = t(presence?.hasKey ? 'optApiKeySavedPlaceholder' : 'optAbusechKeyPlaceholder');
+  syncToggle();
+  for (const { id } of ABUSECH_SOURCES) {
+    status(id, presence?.expired ? 'optStatusKeyExpired' : presence?.hasKey
+      ? 'optStatusConfiguredTestOnDemand' : 'optStatusNotConfigured', presence?.expired ? 'warn' : 'muted');
+  }
+}
+
+export function bindAbusechOptions(): void {
+  const field = input();
+  const keyForm = document.querySelector<HTMLFormElement>('#abusech-key-form');
+  keyForm?.addEventListener('submit', event => {
+    event.preventDefault();
+    const key = field?.value.trim() || '';
+    void withFormSubmit('abusech-key-form', keyForm.querySelector('button[type="submit"]'), async () => {
+      if (key) await sendMessage('SAVE_API_KEY', { integrationId: ABUSECH_VAULT_ID, apiKey: key });
+      if (field) field.value = '';
+      await loadAbusechApiKeys(true);
+    }, { successToastKey: key ? 'toastSaved' : 'toastApiKeyUnchanged', errToastKey: 'toastErrBehaviorSave', logTag: 'abusechKeySave' });
+  });
+
+  const test = document.querySelector<HTMLButtonElement>('#btn-test-abusech-api');
+  test?.addEventListener('click', () => {
+    setButtonBusy(test, true);
+    const override = field?.value.trim();
+    // A shared key can have service-specific access failures; report each independently.
+    void Promise.all(ABUSECH_SOURCES.map(async ({ id }) => {
+      status(id, 'popupConnChecking', 'checking');
+      try {
+        const result = await sendMessage('TEST_INTEGRATION_CONNECTION', { integrationId: id, ...(override ? { apiKey: override } : {}) });
+        const key = result?.ok ? 'popupConnOk' : result?.error === 'no_api_key' ? 'errorAbusechNoKey'
+          : result?.error === 'unauthorized' ? 'errorAbusechUnauthorized' : result?.detail || 'errorAbusechUnavailable';
+        status(id, key, result?.ok ? 'ok' : 'bad');
+        return result?.ok === true;
+      } catch {
+        status(id, 'errorAbusechUnavailable', 'bad');
+        return false;
+      }
+    })).then(results => {
+      showToast(t(results.every(Boolean) ? 'popupConnOk' : 'optAbusechTestPartial'), results.every(Boolean) ? 'success' : 'error');
+    }).finally(() => setButtonBusy(test, false));
+  });
+
+  const clear = document.querySelector<HTMLButtonElement>('#btn-clear-abusech-key');
+  clear?.addEventListener('click', () => {
+    setButtonBusy(clear, true);
+    void sendMessage('CLEAR_API_KEY', { integrationId: ABUSECH_VAULT_ID }).then(async () => {
+      if (field) field.value = '';
+      resetFormDirtyState('abusech-key-form');
+      await loadAbusechApiKeys(true);
+      showToast(t('toastSaved'));
+    }).catch(() => showToast(t('toastErrBehaviorSave'), 'error'))
+      .finally(() => setButtonBusy(clear, false));
+  });
+
+  field?.addEventListener('input', syncToggle);
+  document.getElementById('btn-toggle-abusech-key')?.addEventListener('click', () => {
+    if (field?.value.trim()) field.type = field.type === 'password' ? 'text' : 'password';
+    syncToggle();
+  });
+  syncToggle();
+
+  for (const { id } of ABUSECH_SOURCES) {
+    const form = document.querySelector<HTMLFormElement>('#' + id + '-integration-form');
+    form?.addEventListener('submit', event => {
+      event.preventDefault();
+      void withFormSubmit(id + '-integration-form', form.querySelector('button[type="submit"]'), async () => {
+        await enqueueOptionsWrite(async () => {
+          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
+          const current = data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined;
+          const limits = mergeIntegrationRateLimits(current || DEFAULT_RATE_LIMITS, id, readRateLimitsForIntegration(id));
+          const enabled = await withUpdatedEnabledFlag(id, readEnabledFromForm(id));
+          await storageSet({ [INTEGRATION_RATE_LIMITS_KEY]: limits, [INTEGRATION_ENABLED_KEY]: enabled });
+          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
+        });
+      }, { successToastKey: 'toastSaved', errToastKey: 'toastErrBehaviorSave', logTag: id + 'SettingsSave' });
+    });
+  }
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[ABUSECH_API_KEY_SAVED_AT]) void loadAbusechApiKeys(true);
+  });
+}
+
+export function areAbusechFormsClean(): boolean {
+  return ABUSECH_SOURCES.every(({ id }) => !isFormDirty(id + '-integration-form'));
+}

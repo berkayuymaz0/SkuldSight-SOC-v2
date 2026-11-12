@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { Activity } from 'lucide-react';
 
 import { sendMessage } from '@/messaging/protocol';
+import { ABUSECH_VAULT_ID } from '@/shared/integrations/abusech';
 import type { IntegrationPeerStats } from '../data/selectors';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { EmptyState } from '../components/EmptyState';
@@ -71,13 +72,15 @@ export function IntegrationHealth({
     let cancelled = false;
     void (async () => {
       try {
-        const [vt, abuse, urlscan] = await Promise.all([
+        const [vt, abuse, urlscan, abusech] = await Promise.all([
           sendMessage('HAS_API_KEY', { integrationId: 'vt' }),
           sendMessage('HAS_API_KEY', { integrationId: 'abuse' }),
           sendMessage('HAS_API_KEY', { integrationId: 'urlscan' }),
+          sendMessage('HAS_API_KEY', { integrationId: ABUSECH_VAULT_ID }),
         ]);
         if (cancelled) return;
         setKeys([
+          { id: 'abuse.ch', hasKey: !!abusech?.hasKey, expired: !!abusech?.expired },
           {
             id: 'vt',
             hasKey: !!(vt as { hasKey?: boolean }).hasKey,

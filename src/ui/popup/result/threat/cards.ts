@@ -1,6 +1,7 @@
 // Peer kart registry kayıtları — VT / Abuse / URLScan / USOM.
 
 import { t } from '@/i18n';
+import { abusechCardRenderers } from './render-abusech';
 import { abuseThreatFromScore, ABUSE_DOMINANT_PEER_SCORE, vtThreatFromStats } from '@/shared/threat-level';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import {
@@ -254,6 +255,7 @@ export function ensurePeerCardRenderersRegistered(): void {
   registered = true;
 
   registerPeerUiKit([
+    ...abusechCardRenderers,
     {
       id: 'vt',
       order: 10,

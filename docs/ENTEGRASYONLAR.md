@@ -10,6 +10,9 @@ SkuldSight **peer entegrasyon** mimarisi kullanır: her sağlayıcı bağımsız
 | `abuse` | `integrations/abuse/` | sync (IP) | disabled, 5s |
 | `urlscan` | `integrations/urlscan/` | sync (ip/domain/url) | enabled, 2s |
 | `usom` | `integrations/usom/` | async | enabled, 3s (keyless) |
+| `threatfox` | `integrations/abusech/` | sync (IP/domain/URL/MD5/SHA256) | enabled, 3s |
+| `urlhaus` | `integrations/abusech/` | sync (IP/domain/URL) | enabled, 3s |
+| `malwarebazaar` | `integrations/abusech/` | sync (MD5/SHA1/SHA256) | enabled, 3s |
 
 Meta (origins, capabilities, defaults): [`src/shared/integrations/catalog.ts`](../src/shared/integrations/catalog.ts).
 
@@ -96,6 +99,43 @@ Storage: `integrationEnabled` (`INTEGRATION_ENABLED_KEY`; legacy `vtIntegrationE
 ## Rate limiter
 
 Defaults catalog `rateLimit.default`. Storage: `integrationRateLimits`. Options → her entegrasyon sekmesinde rate-limit kartı (VT / Abuse / URLScan / USOM).
+
+## abuse.ch Community API
+
+Üç bağımsız peer aynı aileye ait `integrations/abusech/` client/parser/lookup kalıplarını paylaşır;
+fan-out, messaging ve global state sistemi mevcut pipeline üzerinden çalışır.
+
+| Kaynak | Resmi sorgu ucu | İstek |
+|--------|----------------|-------|
+| ThreatFox | `https://threatfox-api.abuse.ch/api/v1/` | JSON POST `search_ioc` + `exact_match: true`; dosyada `search_hash` |
+| URLhaus | `https://urlhaus-api.abuse.ch/v1/host/`, `/v1/url/` | Form POST `host` veya `url` |
+| MalwareBazaar | `https://mb-api.abuse.ch/api/v1/` | Form POST `query=get_info&hash=…` |
+
+- Options → **abuse.ch**: tek Auth-Key alanı ve tek kaydet/test/sil kontrolü vardır.
+  Üç API aynı `abusechApiKey` vault kaydını kullanır. Bağlantı testi her kaynağı ayrı kontrol eder;
+  kaynakların enable/rate-limit ayarları ve popup sonuçları bağımsız kalır.
+- Önceki kaynak bazlı anahtarlardan en son kaydedileni ilk erişimde ortak kayda taşınır.
+  Kayıt zamanı ve TTL korunur; eski kopyalar kaldırılır. Ortak kayıtta açık silme/expiry marker'ı varsa
+  eski anahtar geri getirilmez. Migration/save/clear aynı SW kuyruğunda sıralanır.
+- İstekler yalnız SW üzerinden, `Auth-Key` header'ı ile yapılır. Yeni origin izinleri catalog'dan
+  manifest host permissions ve CSP'ye türetilir. Timeout 12 saniye, retry yok; 429 ayrı hata döner.
+- 3 saniye istek aralığı uygulamanın koruyucu varsayılanıdır; resmi günlük kota değildir.
+- Başarılı eşleşme `malicious`; `no_result`/`no_results`/`hash_not_found` = `unknown` / No data.
+  HTTP 404 veri yok sayılmaz; endpoint/servis hatası olarak gösterilir.
+- ThreatFox SHA1 sorgulamaz; MD5/SHA256 destekler. API'de süresi dolmuş (6 aydan eski) IOC'ler görünmeyebilir.
+- Rapor başına en fazla 10 kayıt normalize edilir. Gösterge, malware ailesi, tür, güven düzeyi,
+  ilk/son görülme, etiketler ve varsa dosya bilgisi gösterilir. Zararlı URL'ler metindir; bağlantılar
+  yalnız allowlist doğrulanmış provider raporlarına gider.
+- Mevcut 5 dakikalık tarama cache'i kullanılır. Anahtar kaydet/sil işlemi SW ve inline cache'lerini temizler.
+- Popup/sidepanel ayrı provider hücreleri, canonical `peerSlots`/`presentation.cards`, recent history ve
+  copy summary contributor'ları kullanır. Yeni legacy flat veri alanı eklenmez.
+- IP genel verdict'i ilk score+level çiftinden sonra diğer peer'ların sinyallerini de hesaba katar;
+  ThreatFox/URLhaus zararlı eşleşmesi temiz VT+Abuse çifti tarafından maskelenmez.
+- Sample indirme, IOC gönderimi, YARAify/SSLBL/Feodo/Sandnet bu entegrasyon kapsamında değildir.
+
+Resmi dokümanlar: [ThreatFox](https://threatfox.abuse.ch/api/),
+[URLhaus sorgu API](https://urlhaus-api.abuse.ch/), [MalwareBazaar](https://bazaar.abuse.ch/api/).
+Community kullanımında [fair use / ticari erişim koşulları](https://abuse.ch/terms-of-use/) geçerlidir.
 
 ## URLScan notu
 

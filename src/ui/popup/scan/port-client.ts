@@ -657,7 +657,8 @@ export function runSingleScan(line: string, session: number): void {
 
         if (decision.kind === 'apply_wait' || decision.kind === 'apply_finish') {
           const res = decision.result as ScanResultPayload;
-          if (!sawOkResult) {
+          const isFirstResult = !sawOkResult;
+          if (isFirstResult) {
             sawOkResult = true;
             clearSingleScanTimer(session);
             setLoading(false);
@@ -670,9 +671,9 @@ export function runSingleScan(line: string, session: number): void {
             void updateQueueBadge();
             void loadRecentList();
           }
-          // Streaming partial: peer shell only (avoid full card rebuild).
-          // Phase B final: always full renderResult so hero/dashboard/trust hints refresh.
-          if (decision.kind === 'apply_wait') {
+          // First partial must initialize and reveal the result card on both UI surfaces.
+          // Later partials update peers incrementally; final refreshes the whole card.
+          if (decision.kind === 'apply_wait' && !isFirstResult) {
             popupState.lastResultPayload = res;
             if (res.presentation) {
               applyPresentationToFlatPayload(

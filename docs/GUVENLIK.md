@@ -1,5 +1,17 @@
 # Güvenlik
 
+## abuse.ch entegrasyonu
+
+ThreatFox, URLhaus ve MalwareBazaar sorguları service worker'da çalışır; Auth-Key yalnız header'a
+eklenir ve mevcut vault/TTL kurallarıyla tek `abusechApiKey` kaydında saklanır. Üç provider bu kaydı
+paylaşır; Options'ta tek anahtar alanı bulunur. Migration eski kayıt zamanını korur, eski kopyaları
+kaldırır ve açık silme sonrası anahtarı geri getirmez. Her kaynak için yalnız resmi API host'u izni vardır.
+Redirect reddedilir; custom auth header farklı bir host'a taşınamaz. Yanıt hataları key/request objesi
+içermeyen sabit hata kodlarına çevrilir. Zod envelope kontrolü ve bounded normalization uygulanır.
+Özel/rezerve IP'ler mevcut validator ile engellenir; credential içeren URL'ler mevcut IOC normalizer'dan geçer.
+UI'da malware URL'si ve provider metinleri `textContent` ile gösterilir. Tıklanabilir linkler yalnız
+doğrulanmış HTTPS rapor sayfalarıdır; malware indirme veya submission endpoint'i kullanılmaz.
+
 SkuldSight SOC güvenlik invariant'larını ve release öncesi kontrol listesini tanımlar.
 
 ## Güvenlik mimarisi (özet)

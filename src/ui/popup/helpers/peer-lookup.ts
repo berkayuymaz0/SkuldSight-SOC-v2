@@ -14,7 +14,7 @@ function upsertPresentationCard(
   const cards = Array.isArray(existing?.cards) ? [...existing.cards] : [];
   const idx = cards.findIndex((c) => c.id === card.id);
   if (idx >= 0) {
-    cards[idx] = { ...cards[idx], ...card };
+    cards[idx] = card;
   } else {
     cards.push(card);
   }
@@ -83,7 +83,7 @@ export function applyPeerLookupResponse(
       (res.ok ? 'ok' : res.errorKey === 'errorPeerTimeout' ? 'error' : 'error');
     const cardDetail =
       detail ??
-      (id === 'abuse'
+      (!res.ok ? null : id === 'abuse'
         ? payload.abuseipdb
         : id === 'usom'
           ? payload.usom

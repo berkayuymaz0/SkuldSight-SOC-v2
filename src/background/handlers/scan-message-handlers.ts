@@ -73,11 +73,15 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
 
   register('SAVE_API_KEY', async (data) => {
     await saveStoredApiKey(String(data.integrationId), String(data.apiKey ?? ''));
+    clearScanCache();
+    broadcastScanCacheCleared();
     return { ok: true as const };
   });
 
   register('CLEAR_API_KEY', async (data) => {
     await saveStoredApiKey(String(data.integrationId), '');
+    clearScanCache();
+    broadcastScanCacheCleared();
     return { ok: true as const };
   });
 

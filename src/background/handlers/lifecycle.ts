@@ -45,5 +45,5 @@ export async function bootstrapInstalledDefaults(): Promise<void> {
 export async function onExtensionReady(): Promise<void> {
   ensureContextMenu();
   await applyStorageConfig();
-  ensureNewsAutoRefreshAlarm();
+  await ensureNewsAutoRefreshAlarm();
 }

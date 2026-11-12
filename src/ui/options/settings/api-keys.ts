@@ -1,6 +1,7 @@
 // Options ayar formları — VT ve AbuseIPDB API anahtarları (SW-only vault via messaging).
 
 import { sendMessage } from '@/messaging/protocol';
+import { loadAbusechApiKeys } from '../integrations/abusech';
 import type { VaultIntegrationId } from '@/shared/integrations/catalog';
 
 import { dom } from '../state';
@@ -49,6 +50,7 @@ export async function loadStoredApiKeys(opts?: { preserveDraft?: boolean }): Pro
       : t('optUrlscanApiKeyPlaceholder');
   }
   refreshApiKeyVisibilityToggles();
+  await loadAbusechApiKeys(preserveDraft);
 }
 
 export type SaveApiKeyResult = 'saved' | 'noop' | 'cleared';

@@ -164,4 +164,11 @@ describe('RUN_INTEGRATION_LOOKUP', () => {
     ).resolves.toMatchObject({ ok: true, status: 'complete' });
     expect(clearScanCache).toHaveBeenCalledTimes(1);
   });
+
+  it('invalidates cached disabled / old-key results when a provider key is saved or cleared', async () => {
+    await handlers.get('SAVE_API_KEY')!({ integrationId: 'threatfox', apiKey: 'test-key' });
+    expect(clearScanCache).toHaveBeenCalledTimes(1);
+    await handlers.get('CLEAR_API_KEY')!({ integrationId: 'threatfox' });
+    expect(clearScanCache).toHaveBeenCalledTimes(2);
+  });
 });

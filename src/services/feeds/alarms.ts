@@ -45,16 +45,14 @@ export async function refreshNewsWithOptionalNotification(
 }
 
 // Saatte bir haber feed'ini otomatik yenilemek için chrome alarm'ı kaydeder.
-export function ensureNewsAutoRefreshAlarm(): void {
+export async function ensureNewsAutoRefreshAlarm(): Promise<void> {
   try {
-    const created = chrome.alarms.create(NEWS_AUTO_REFRESH_ALARM, {
+    const existing = await chrome.alarms.get(NEWS_AUTO_REFRESH_ALARM);
+    // Recreating an alarm on every MV3 wake postpones its next scheduled tick.
+    if (existing?.periodInMinutes === NEWS_AUTO_REFRESH_INTERVAL_MINUTES) return;
+    await chrome.alarms.create(NEWS_AUTO_REFRESH_ALARM, {
       periodInMinutes: NEWS_AUTO_REFRESH_INTERVAL_MINUTES,
     });
-    if (created && typeof (created as Promise<void>).then === 'function') {
-      void (created as Promise<void>).catch((err) =>
-        logBackgroundError('alarms:ensureNews', err),
-      );
-    }
   } catch (err) {
     logBackgroundError('alarms:ensureNews', err);
   }

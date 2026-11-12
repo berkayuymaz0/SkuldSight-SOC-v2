@@ -2,6 +2,7 @@
 // SW also registers the same contributors via `registerIntegrationKit({ summary })`.
 
 import { abuseSummaryContributor } from './abuse';
+import { abusechSummaryContributors } from './abusech';
 import { registerSummaryContributor, getRegisteredSummaryContributors } from './registry';
 import { usomSummaryContributor } from './usom';
 import { vtSummaryContributor } from './vt';
@@ -14,6 +15,7 @@ export function ensureSummaryContributorsRegistered(): void {
     return;
   }
   registered = true;
+  abusechSummaryContributors.forEach(registerSummaryContributor);
   registerSummaryContributor(vtSummaryContributor);
   registerSummaryContributor(abuseSummaryContributor);
   registerSummaryContributor(urlscanSummaryContributor);

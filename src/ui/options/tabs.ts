@@ -1,6 +1,7 @@
 // Options sayfası — ana ve entegrasyon alt sekmeleri.
 
-import { INTEGRATION_CATALOG } from '@/shared/integrations/catalog';
+import { isAbusechSourceId } from '@/shared/integrations/abusech';
+import { optionsIntegrationTabIds } from './integrations/enabled';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 import {
   OPTIONS_ACTIVE_TAB_KEY,
@@ -27,9 +28,7 @@ const VALID_TABS: OptionsTabId[] = [
 ];
 
 function validIntegrationTabs(): IntegrationTabId[] {
-  return INTEGRATION_CATALOG.filter(
-    (e) => !!e.optionsTabId && !!document.getElementById(`panel-integration-${e.optionsTabId}`),
-  ).map((e) => e.optionsTabId!);
+  return optionsIntegrationTabIds();
 }
 
 let activeTab: OptionsTabId = 'analytics';
@@ -41,6 +40,7 @@ function normalizeTabId(value: unknown): OptionsTabId {
 
 function normalizeIntegrationTabId(value: unknown): IntegrationTabId {
   const valid = validIntegrationTabs();
+  if (typeof value === 'string' && isAbusechSourceId(value) && valid.includes('abusech')) return 'abusech';
   return valid.includes(value as string) ? String(value) : (valid[0] ?? 'vt');
 }
 

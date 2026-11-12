@@ -30,6 +30,9 @@ const PEER_DISPLAY_NAMES: Record<string, string> = {
   vt: 'VirusTotal',
   abuse: 'AbuseIPDB',
   urlscan: 'URLScan.io',
+  threatfox: 'ThreatFox',
+  urlhaus: 'URLhaus',
+  malwarebazaar: 'MalwareBazaar',
   usom: 'USOM',
 };
 

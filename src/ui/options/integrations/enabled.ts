@@ -21,7 +21,7 @@ export function optionsIntegrationEntries(): IntegrationCatalogEntry[] {
 }
 
 export function optionsIntegrationTabIds(): string[] {
-  return optionsIntegrationEntries().map((e) => e.optionsTabId!);
+  return [...new Set(optionsIntegrationEntries().map((e) => e.optionsTabId!))];
 }
 
 export function integrationEnabledInputId(id: string): string {

@@ -17,6 +17,14 @@ function baseResult(partial: Partial<ScanResult> & Pick<ScanResult, 'byIntegrati
 }
 
 describe('composeAggregateThreat', () => {
+  it('does not hide an independent malicious match behind a clean IP score+level pair', () => {
+    const result = baseResult({ byIntegration: {
+      vt: { integrationId: 'vt', status: 'ok', data: peerData({}, { threatLevel: 'clean' }) },
+      abuse: { integrationId: 'abuse', status: 'ok', data: peerData({}, { score: 0, threatLevel: 'clean' }) },
+      threatfox: { integrationId: 'threatfox', status: 'ok', data: peerData({}, { listed: true, threatLevel: 'malicious' }) },
+    } });
+    expect(composeAggregateThreat(result)).toBe('malicious');
+  });
   it('combines IP scored peer + leveled peer', () => {
     const result = baseResult({
       byIntegration: {

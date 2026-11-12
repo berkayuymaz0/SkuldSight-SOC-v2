@@ -12,7 +12,8 @@ import {
   isVaultIntegrationId,
   type VaultIntegrationId,
 } from '@/shared/integrations/catalog';
-import { storageGet, storageSet } from '@/shared/storage-gateway';
+import { storageGet, storageSet, storageRemove } from '@/shared/storage-gateway';
+import { isAbusechSourceId } from '@/shared/integrations/abusech';
 import {
   ABUSE_API_KEY,
   ABUSE_API_KEY_SAVED_AT,
@@ -30,6 +31,12 @@ import {
 } from '@/shared/storage-keys';
 import type { FeedItem } from '@/core/schemas/feeds';
 import type { NewsSourcePrefs } from '@/shared/news-sources';
+import {
+  ABUSECH_API_KEY, ABUSECH_API_KEY_SAVED_AT,
+  THREATFOX_API_KEY, THREATFOX_API_KEY_SAVED_AT,
+  URLHAUS_API_KEY, URLHAUS_API_KEY_SAVED_AT,
+  MALWAREBAZAAR_API_KEY, MALWAREBAZAAR_API_KEY_SAVED_AT,
+} from '@/shared/storage-keys';
 
 export type { FeedItem } from '@/core/schemas/feeds';
 
@@ -102,6 +109,14 @@ export interface ContentSettings {
 }
 
 export interface StorageSchema {
+  [ABUSECH_API_KEY]: string;
+  [ABUSECH_API_KEY_SAVED_AT]: number;
+  [THREATFOX_API_KEY]: string;
+  [THREATFOX_API_KEY_SAVED_AT]: number;
+  [URLHAUS_API_KEY]: string;
+  [URLHAUS_API_KEY_SAVED_AT]: number;
+  [MALWAREBAZAAR_API_KEY]: string;
+  [MALWAREBAZAAR_API_KEY_SAVED_AT]: number;
   [STORAGE_KEYS.contextScanResult]: ContextScanResult;
   [STORAGE_KEYS.scanPreset]: string;
   [STORAGE_KEYS.scanPresets]: unknown;
@@ -206,9 +221,44 @@ const API_KEY_STORAGE = {
   vt: { key: VT_API_KEY, savedAt: VT_API_KEY_SAVED_AT },
   abuse: { key: ABUSE_API_KEY, savedAt: ABUSE_API_KEY_SAVED_AT },
   urlscan: { key: URLSCAN_API_KEY, savedAt: URLSCAN_API_KEY_SAVED_AT },
+  threatfox: { key: ABUSECH_API_KEY, savedAt: ABUSECH_API_KEY_SAVED_AT },
+  urlhaus: { key: ABUSECH_API_KEY, savedAt: ABUSECH_API_KEY_SAVED_AT },
+  malwarebazaar: { key: ABUSECH_API_KEY, savedAt: ABUSECH_API_KEY_SAVED_AT },
 } as const satisfies Record<string, { key: string; savedAt: string }>;
 
 type VaultStorageId = keyof typeof API_KEY_STORAGE;
+
+const LEGACY_ABUSECH_KEYS = [
+  { key: THREATFOX_API_KEY, savedAt: THREATFOX_API_KEY_SAVED_AT },
+  { key: URLHAUS_API_KEY, savedAt: URLHAUS_API_KEY_SAVED_AT },
+  { key: MALWAREBAZAAR_API_KEY, savedAt: MALWAREBAZAAR_API_KEY_SAVED_AT },
+];
+const LEGACY_ABUSECH_STORAGE_KEYS = LEGACY_ABUSECH_KEYS.flatMap(({ key, savedAt }) => [key, savedAt]);
+
+// Serialize shared reads/migration/save/clear so parallel peer lookups cannot restore an old key.
+let abusechVaultQueue: Promise<void> = Promise.resolve();
+function withAbusechVault<T>(run: () => Promise<T>): Promise<T> {
+  const result = abusechVaultQueue.then(run, run);
+  abusechVaultQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+async function migrateAbusechKey(): Promise<void> {
+  const data = await storageGet([ABUSECH_API_KEY, ABUSECH_API_KEY_SAVED_AT, ...LEGACY_ABUSECH_STORAGE_KEYS]);
+  // An explicit empty shared value is authoritative (including a prior clear/TTL wipe).
+  if (data[ABUSECH_API_KEY] === undefined && data[ABUSECH_API_KEY_SAVED_AT] === undefined) {
+    const candidates = LEGACY_ABUSECH_KEYS.map(({ key, savedAt }) => {
+      const value = typeof data[key] === 'string' ? String(data[key]).trim() : '';
+      const timestamp = Number(data[savedAt]);
+      return { value, timestamp: Number.isFinite(timestamp) && timestamp > 0 ? timestamp : value ? Date.now() : 0 };
+    }).sort((a, b) => b.timestamp - a.timestamp);
+    const latest = candidates[0]!;
+    await storageSet({ [ABUSECH_API_KEY]: latest.value, [ABUSECH_API_KEY_SAVED_AT]: latest.timestamp });
+  }
+  if (LEGACY_ABUSECH_STORAGE_KEYS.some(key => data[key] !== undefined)) {
+    await storageRemove(LEGACY_ABUSECH_STORAGE_KEYS);
+  }
+}
 
 /** Fitness: storage map keys for vault peers (must match catalog requiresApiKey). */
 export function vaultStorageIds(): readonly VaultIntegrationId[] {
@@ -231,6 +281,13 @@ export async function saveStoredApiKey(
   apiKey: string,
 ): Promise<void> {
   const id = resolveVaultId(integrationId);
+  if (isAbusechSourceId(id)) {
+    return withAbusechVault(async () => {
+      const value = String(apiKey || '').trim();
+      await storageSet({ [ABUSECH_API_KEY]: value, [ABUSECH_API_KEY_SAVED_AT]: value ? Date.now() : 0 });
+      await storageRemove(LEGACY_ABUSECH_STORAGE_KEYS);
+    });
+  }
   const { key, savedAt } = API_KEY_STORAGE[id];
   const trimmed = String(apiKey || '').trim();
   if (!trimmed) {
@@ -260,6 +317,16 @@ export async function getStoredApiKeyState(
   integrationId: string,
 ): Promise<ApiKeyState> {
   const id = resolveVaultId(integrationId);
+  if (isAbusechSourceId(id)) {
+    return withAbusechVault(async () => {
+      await migrateAbusechKey();
+      return readVaultKeyState(id);
+    });
+  }
+  return readVaultKeyState(id);
+}
+
+async function readVaultKeyState(id: VaultStorageId): Promise<ApiKeyState> {
   const { key, savedAt } = API_KEY_STORAGE[id];
   const state = await readStoredKey(key, savedAt);
   if (state.expired) {

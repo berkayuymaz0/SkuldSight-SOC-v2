@@ -123,10 +123,10 @@ describe('runScan', () => {
     expect(runBatchScan).not.toHaveBeenCalled();
   });
 
-  it('no-ops when API key is not ready', () => {
+  it('starts a scan for independent providers without a VT key', () => {
     popupState.vtKeyReady = false;
     runScan();
-    expect(runSingleScan).not.toHaveBeenCalled();
+    expect(runSingleScan).toHaveBeenCalledTimes(1);
   });
 
   it('starts a single scan when idle', () => {

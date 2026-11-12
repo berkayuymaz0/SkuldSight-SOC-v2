@@ -236,7 +236,7 @@ function ariaStatusFor(
   if (bucket === 'hostile') {
     return level === 'suspicious' ? t('threatSuspicious') : t('threatMalicious');
   }
-  if (bucket === 'clean') return t('threatClean');
+  if (bucket === 'clean') return level === 'clean' ? t('threatClean') : t('threatUnknown');
   return t('resultProvStatusOk');
 }
 
@@ -250,7 +250,7 @@ function applyCellTone(
   applySevClassList(slot.cell, bucket === 'error' || bucket === 'pending' ? 'neutral' : level);
   slot.cell.classList.toggle('is-error', bucket === 'error');
   slot.cell.classList.toggle('is-pending', bucket === 'pending');
-  slot.cell.classList.toggle('is-clean-bucket', bucket === 'clean');
+  slot.cell.classList.toggle('is-clean-bucket', bucket === 'clean' && level === 'clean');
   slot.cell.classList.toggle('is-hostile-bucket', bucket === 'hostile');
 
   slot.dotEl.textContent = bucket === 'error' ? '!' : '';

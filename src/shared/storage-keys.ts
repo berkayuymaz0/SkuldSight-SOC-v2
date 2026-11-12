@@ -8,6 +8,15 @@ export const ABUSE_API_KEY = 'abuseipdbApiKey';
 export const ABUSE_API_KEY_SAVED_AT = 'abuseipdbApiKeySavedAt';
 export const URLSCAN_API_KEY = 'urlscanApiKey';
 export const URLSCAN_API_KEY_SAVED_AT = 'urlscanApiKeySavedAt';
+export const ABUSECH_API_KEY = 'abusechApiKey';
+export const ABUSECH_API_KEY_SAVED_AT = 'abusechApiKeySavedAt';
+/** Legacy source-specific keys, read only during migration to the shared abuse.ch vault. */
+export const THREATFOX_API_KEY = 'threatfoxApiKey';
+export const THREATFOX_API_KEY_SAVED_AT = 'threatfoxApiKeySavedAt';
+export const URLHAUS_API_KEY = 'urlhausApiKey';
+export const URLHAUS_API_KEY_SAVED_AT = 'urlhausApiKeySavedAt';
+export const MALWAREBAZAAR_API_KEY = 'malwarebazaarApiKey';
+export const MALWAREBAZAAR_API_KEY_SAVED_AT = 'malwarebazaarApiKeySavedAt';
 export const RECENT_HISTORY_KEY = 'vtRecentHistory';
 export const BATCH_HISTORY_KEY = 'vtBatchHistory';
 

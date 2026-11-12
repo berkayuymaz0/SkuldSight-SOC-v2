@@ -30,7 +30,7 @@ export function invalidateVtStatusCache(): void {
   vtStatusCache = null;
 }
 
-/** API key hazır değilse Scan'i kilitler; loading sırasında dokunmaz. */
+/** VT key presence is informational; independent providers may still scan. */
 export function syncScanButtonKeyGate(): void {
   if (!dom.btnScan) {
     return;
@@ -38,17 +38,11 @@ export function syncScanButtonKeyGate(): void {
   if (dom.btnScan.getAttribute('aria-busy') === 'true') {
     return;
   }
-  const ready = popupState.vtKeyReady;
-  dom.btnScan.disabled = !ready;
-  if (!ready) {
-    dom.btnScan.setAttribute('aria-describedby', 'no-key-hint');
-    dom.btnScan.title = t('noApiKey');
-  } else {
-    if (dom.btnScan.getAttribute('aria-describedby') === 'no-key-hint') {
-      dom.btnScan.removeAttribute('aria-describedby');
-    }
-    dom.btnScan.removeAttribute('title');
+  dom.btnScan.disabled = false;
+  if (dom.btnScan.getAttribute('aria-describedby') === 'no-key-hint') {
+    dom.btnScan.removeAttribute('aria-describedby');
   }
+  dom.btnScan.removeAttribute('title');
 }
 
 function applyVtQuotaToDom(quota: VtQuotaSnapshot | null): void {
@@ -154,10 +148,10 @@ export function applyNoKeyHint(hasKey: boolean, expired = false, ttlDays?: numbe
   }
   dom.noKeyHint.hidden = false;
   if (label) {
-    label.setAttribute('data-i18n', 'noApiKey');
-    label.textContent = t('noApiKey');
+    label.setAttribute('data-i18n', 'noVtApiKey');
+    label.textContent = t('noVtApiKey');
   } else {
-    dom.noKeyHint.textContent = t('noApiKey');
+    dom.noKeyHint.textContent = t('noVtApiKey');
   }
 }
 

@@ -6,6 +6,8 @@ import { vtSummaryContributor } from '@/shared/summary/contributors/vt';
 import { urlscanSummaryContributor } from '@/shared/summary/contributors/urlscan';
 
 import { abusePlugin } from './abuse/plugin';
+import { abusechPlugins } from './abusech/plugin';
+import { abusechSummaryContributors } from '@/shared/summary/contributors/abusech';
 import { usomPlugin } from './usom/plugin';
 import { vtPlugin } from './vt/plugin';
 import { urlscanPlugin } from './urlscan/plugin';
@@ -17,6 +19,7 @@ const ALL_KITS = [
   { plugin: abusePlugin, summary: abuseSummaryContributor },
   { plugin: urlscanPlugin, summary: urlscanSummaryContributor },
   { plugin: usomPlugin, summary: usomSummaryContributor },
+  ...abusechPlugins.map(plugin => ({ plugin, summary: abusechSummaryContributors.find(summary => summary.id === plugin.id)! })),
 ] as const;
 
 let registered = false;

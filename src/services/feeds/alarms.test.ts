@@ -68,18 +68,37 @@ describe('refreshNewsWithOptionalNotification', () => {
 
   it('schedules automatic news refreshes once per hour', async () => {
     const create = vi.fn();
-    vi.stubGlobal('chrome', { alarms: { create } });
+    vi.stubGlobal('chrome', { alarms: { create, get: vi.fn().mockResolvedValue(undefined) } });
 
     const {
       ensureNewsAutoRefreshAlarm,
       NEWS_AUTO_REFRESH_ALARM,
       NEWS_AUTO_REFRESH_INTERVAL_MINUTES,
     } = await import('./alarms');
-    ensureNewsAutoRefreshAlarm();
+    await ensureNewsAutoRefreshAlarm();
 
     expect(NEWS_AUTO_REFRESH_INTERVAL_MINUTES).toBe(60);
     expect(create).toHaveBeenCalledWith(NEWS_AUTO_REFRESH_ALARM, {
       periodInMinutes: 60,
     });
+  });
+
+  it('preserves the next tick when the service worker wakes with an existing hourly alarm', async () => {
+    const create = vi.fn();
+    vi.stubGlobal('chrome', { alarms: {
+      create, get: vi.fn().mockResolvedValue({ periodInMinutes: 60, scheduledTime: Date.now() + 1000 }),
+    } });
+    const { ensureNewsAutoRefreshAlarm } = await import('./alarms');
+    await ensureNewsAutoRefreshAlarm();
+    await ensureNewsAutoRefreshAlarm();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('updates an old alarm interval to one hour', async () => {
+    const create = vi.fn();
+    vi.stubGlobal('chrome', { alarms: { create, get: vi.fn().mockResolvedValue({ periodInMinutes: 5 }) } });
+    const { ensureNewsAutoRefreshAlarm, NEWS_AUTO_REFRESH_ALARM } = await import('./alarms');
+    await ensureNewsAutoRefreshAlarm();
+    expect(create).toHaveBeenCalledExactlyOnceWith(NEWS_AUTO_REFRESH_ALARM, { periodInMinutes: 60 });
   });
 });

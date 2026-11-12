@@ -259,6 +259,7 @@ describe('handleScanInputStreaming', () => {
       }),
     );
     expect(logBackgroundError).toHaveBeenCalledWith('scan:persistFinal', expect.any(Error));
+    expect(persistContextScanResult).toHaveBeenCalledWith(okResult, '1.1.1.1');
   });
 
   it('returns empty-ioc error without calling orchestrator', async () => {

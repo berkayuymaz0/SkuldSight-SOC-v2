@@ -117,6 +117,60 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     resultCardOrder: 30,
     enabledByDefault: true,
   },
+  {
+    id: 'threatfox',
+    displayNameKey: 'optTabThreatfox',
+    origins: ['https://threatfox-api.abuse.ch'],
+    hostPermissions: ['https://threatfox-api.abuse.ch/*'],
+    capabilities: {
+      iocKinds: ['ip', 'domain', 'url', 'file'],
+      requiresApiKey: true,
+      timing: 'sync',
+    },
+    // Conservative local pacing, not a published abuse.ch quota.
+    rateLimit: { default: { enabled: true, intervalMs: 3_000, intervalCap: 1 } },
+    retry: { maxAttempts: 1, backoffBaseMs: 3_000, backoffMaxMs: 10_000 },
+    httpTimeoutMs: 12_000,
+    optionsTabId: 'abusech',
+    resultCardOrder: 40,
+    enabledByDefault: true,
+  },
+  {
+    id: 'urlhaus',
+    displayNameKey: 'optTabUrlhaus',
+    origins: ['https://urlhaus-api.abuse.ch'],
+    hostPermissions: ['https://urlhaus-api.abuse.ch/*'],
+    capabilities: {
+      iocKinds: ['ip', 'domain', 'url'],
+      requiresApiKey: true,
+      timing: 'sync',
+    },
+    // Conservative local pacing, not a published abuse.ch quota.
+    rateLimit: { default: { enabled: true, intervalMs: 3_000, intervalCap: 1 } },
+    retry: { maxAttempts: 1, backoffBaseMs: 3_000, backoffMaxMs: 10_000 },
+    httpTimeoutMs: 12_000,
+    optionsTabId: 'abusech',
+    resultCardOrder: 50,
+    enabledByDefault: true,
+  },
+  {
+    id: 'malwarebazaar',
+    displayNameKey: 'optTabMalwarebazaar',
+    origins: ['https://mb-api.abuse.ch'],
+    hostPermissions: ['https://mb-api.abuse.ch/*'],
+    capabilities: {
+      iocKinds: ['file'],
+      requiresApiKey: true,
+      timing: 'sync',
+    },
+    // Conservative local pacing, not a published abuse.ch quota.
+    rateLimit: { default: { enabled: true, intervalMs: 3_000, intervalCap: 1 } },
+    retry: { maxAttempts: 1, backoffBaseMs: 3_000, backoffMaxMs: 10_000 },
+    httpTimeoutMs: 12_000,
+    optionsTabId: 'abusech',
+    resultCardOrder: 60,
+    enabledByDefault: true,
+  },
 ] as const;
 
 export type IntegrationId = (typeof INTEGRATION_CATALOG)[number]['id'];

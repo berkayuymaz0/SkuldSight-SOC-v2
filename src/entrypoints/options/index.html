@@ -232,6 +232,9 @@
               </span>
               <span class="integration-tab-label" data-i18n="optTabUrlscan">URLScan.io</span>
             </button>
+            <button type="button" id="tab-integration-abusech" class="integration-tab" role="tab" aria-selected="false" aria-controls="panel-integration-abusech" data-integration="abusech">
+              <span class="integration-tab-label" data-i18n="optTabAbusech">abuse.ch</span>
+            </button>
             <button type="button" id="tab-integration-usom" class="integration-tab" role="tab" aria-selected="false" aria-controls="panel-integration-usom" data-integration="usom">
               <span class="integration-tab-icon integration-tab-icon--usom" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
@@ -533,6 +536,118 @@
           </div>
         </div>
 
+        <div id="panel-integration-abusech" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-abusech" hidden>
+          <div class="settings-stack">
+            <section class="card glass integration-section" aria-labelledby="title-abusech-connection">
+              <div class="card-head">
+                <h2 id="title-abusech-connection" data-i18n="optTabAbusech">abuse.ch</h2>
+                <p class="sub" data-i18n="optAbusechSub">abuse.ch Community API. Read-only lookups; no sample downloads or submissions.</p>
+              </div>
+              <form id="abusech-key-form" class="form api-provider-form" autocomplete="off">
+                <label class="field">
+                  <span class="label" data-i18n="optAbusechKeyLabel">abuse.ch Auth-Key</span>
+                  <span class="field-input-row">
+                    <input type="password" id="abusech-api-key" name="abusechApiKey" spellcheck="false" autocomplete="off" data-i18n-placeholder="optAbusechKeyPlaceholder" placeholder="Paste your abuse.ch Auth-Key" />
+                    <button type="button" id="btn-toggle-abusech-key" class="btn btn-secondary btn-key-toggle" aria-pressed="false" data-i18n="optShowApiKey">Show</button>
+                  </span>
+                </label>
+                <p class="field-hint" data-i18n="optAbusechKeyHint">Save one Auth-Key for ThreatFox, URLhaus and MalwareBazaar. The existing key retention setting applies to all three sources.</p>
+                <div class="actions actions-split">
+                  <button type="button" id="btn-test-abusech-api" class="btn btn-secondary" data-i18n="optUrlscanTestConnection">Test connection</button>
+                  <button type="button" id="btn-clear-abusech-key" class="btn btn-secondary" data-i18n="optClearApiKey">Clear</button>
+                  <button type="submit" class="btn btn-primary" data-i18n="optAbusechSaveKey">Save Auth-Key</button>
+                </div>
+              </form>
+            </section>
+            <section class="card glass integration-section" aria-labelledby="title-threatfox-settings">
+              <div class="card-head">
+                <h2 id="title-threatfox-settings" data-i18n="optTabThreatfox">ThreatFox</h2>
+                <p class="sub" data-i18n="optAbusechQuotaHint">Community access follows fair use; no fixed daily query quota is published. No data does not mean clean.</p>
+              </div>
+              <span id="threatfox-integration-status" class="conn-status conn-status-muted" hidden></span>
+              <form id="threatfox-integration-form" class="form integration-form">
+                <label class="pro-mode-toggle mini-toggle" for="integration-enabled-threatfox">
+                  <span data-i18n="optAbusechEnable">Enable this source</span>
+                  <span class="switch">
+                    <input type="checkbox" id="integration-enabled-threatfox" checked />
+                    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                  </span>
+                </label>
+                <article class="rate-limit-card" aria-labelledby="rate-limit-threatfox-title">
+                  <h3 id="rate-limit-threatfox-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
+                  <label class="pro-mode-toggle mini-toggle" for="rate-threatfox-enabled">
+                    <span data-i18n="optAbusechThrottle">Space requests to this source</span>
+                    <span class="switch">
+                      <input type="checkbox" id="rate-threatfox-enabled" checked />
+                      <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                    </span>
+                  </label>
+                  <input type="range" id="rate-threatfox-interval" min="1" max="60" step="1" value="3" aria-labelledby="rate-limit-threatfox-title" />
+                  <span id="rate-threatfox-interval-label" class="slider-label" aria-live="polite"></span>
+                </article>
+                <button type="submit" class="btn btn-primary" data-i18n="optAbusechSaveSettings">Save source settings</button>
+              </form>
+            </section>
+            <section class="card glass integration-section" aria-labelledby="title-urlhaus-settings">
+              <div class="card-head">
+                <h2 id="title-urlhaus-settings" data-i18n="optTabUrlhaus">URLhaus</h2>
+                <p class="sub" data-i18n="optAbusechQuotaHint">Community access follows fair use; no fixed daily query quota is published. No data does not mean clean.</p>
+              </div>
+              <span id="urlhaus-integration-status" class="conn-status conn-status-muted" hidden></span>
+              <form id="urlhaus-integration-form" class="form integration-form">
+                <label class="pro-mode-toggle mini-toggle" for="integration-enabled-urlhaus">
+                  <span data-i18n="optAbusechEnable">Enable this source</span>
+                  <span class="switch">
+                    <input type="checkbox" id="integration-enabled-urlhaus" checked />
+                    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                  </span>
+                </label>
+                <article class="rate-limit-card" aria-labelledby="rate-limit-urlhaus-title">
+                  <h3 id="rate-limit-urlhaus-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
+                  <label class="pro-mode-toggle mini-toggle" for="rate-urlhaus-enabled">
+                    <span data-i18n="optAbusechThrottle">Space requests to this source</span>
+                    <span class="switch">
+                      <input type="checkbox" id="rate-urlhaus-enabled" checked />
+                      <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                    </span>
+                  </label>
+                  <input type="range" id="rate-urlhaus-interval" min="1" max="60" step="1" value="3" aria-labelledby="rate-limit-urlhaus-title" />
+                  <span id="rate-urlhaus-interval-label" class="slider-label" aria-live="polite"></span>
+                </article>
+                <button type="submit" class="btn btn-primary" data-i18n="optAbusechSaveSettings">Save source settings</button>
+              </form>
+            </section>
+            <section class="card glass integration-section" aria-labelledby="title-malwarebazaar-settings">
+              <div class="card-head">
+                <h2 id="title-malwarebazaar-settings" data-i18n="optTabMalwarebazaar">MalwareBazaar</h2>
+                <p class="sub" data-i18n="optAbusechQuotaHint">Community access follows fair use; no fixed daily query quota is published. No data does not mean clean.</p>
+              </div>
+              <span id="malwarebazaar-integration-status" class="conn-status conn-status-muted" hidden></span>
+              <form id="malwarebazaar-integration-form" class="form integration-form">
+                <label class="pro-mode-toggle mini-toggle" for="integration-enabled-malwarebazaar">
+                  <span data-i18n="optAbusechEnable">Enable this source</span>
+                  <span class="switch">
+                    <input type="checkbox" id="integration-enabled-malwarebazaar" checked />
+                    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                  </span>
+                </label>
+                <article class="rate-limit-card" aria-labelledby="rate-limit-malwarebazaar-title">
+                  <h3 id="rate-limit-malwarebazaar-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
+                  <label class="pro-mode-toggle mini-toggle" for="rate-malwarebazaar-enabled">
+                    <span data-i18n="optAbusechThrottle">Space requests to this source</span>
+                    <span class="switch">
+                      <input type="checkbox" id="rate-malwarebazaar-enabled" checked />
+                      <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                    </span>
+                  </label>
+                  <input type="range" id="rate-malwarebazaar-interval" min="1" max="60" step="1" value="3" aria-labelledby="rate-limit-malwarebazaar-title" />
+                  <span id="rate-malwarebazaar-interval-label" class="slider-label" aria-live="polite"></span>
+                </article>
+                <button type="submit" class="btn btn-primary" data-i18n="optAbusechSaveSettings">Save source settings</button>
+              </form>
+            </section>
+          </div>
+        </div>
         <div id="panel-integration-urlscan" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-urlscan" hidden>
           <div class="settings-stack">
             <section class="card glass integration-section" aria-labelledby="title-urlscan-connection">

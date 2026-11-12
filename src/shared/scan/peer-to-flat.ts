@@ -89,8 +89,13 @@ export function usomToLegacyFields(data: PeerLookupData | unknown): Record<strin
   return fields;
 }
 
-/** URLScan.io is canonical-only; do not add another legacy flat truth model. */
+/** Canonical-only peers do not add another legacy flat truth model. */
 export function urlscanToLegacyFields(_data: PeerLookupData | unknown): Record<string, unknown> {
+  return {};
+}
+
+/** abuse.ch sources keep their typed details only in canonical peer slots/cards. */
+export function abusechToLegacyFields(_data: PeerLookupData | unknown): Record<string, unknown> {
   return {};
 }
 
@@ -102,6 +107,9 @@ export const PEER_TO_FLAT: Record<
   vt: vtToLegacyFields,
   abuse: abuseToLegacyFields,
   urlscan: urlscanToLegacyFields,
+  threatfox: abusechToLegacyFields,
+  urlhaus: abusechToLegacyFields,
+  malwarebazaar: abusechToLegacyFields,
   usom: usomToLegacyFields,
 };
 

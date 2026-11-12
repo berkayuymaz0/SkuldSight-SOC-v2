@@ -24,6 +24,13 @@ import type {
   ScanPresentationCardView,
   ScanPresentationView,
 } from '@/shared/scan/presentation';
+import {
+  isAbusechSourceId,
+  sanitizeAbusechReportUrl,
+  type AbusechMatch,
+  type AbusechResult,
+  type AbusechSourceId,
+} from '@/shared/integrations/abusech';
 
 const MAX_HISTORY_IOC_CHARS = 2048;
 
@@ -396,6 +403,34 @@ function asRecord(v: unknown): Record<string, unknown> | undefined {
   return undefined;
 }
 
+/** Canonical-only peers have no flat fallback when context/history results are reopened. */
+function trimAbusechForHistory(value: unknown, id: AbusechSourceId): AbusechResult | null {
+  const detail = asRecord(value);
+  if (detail?.ok !== true || !Array.isArray(detail.matches)) return null;
+  const text = (value: unknown, max = 256): string =>
+    typeof value === 'string' ? value.slice(0, max) : '';
+  const matches: AbusechMatch[] = detail.matches.filter(asRecord).slice(0, 10).map((value: unknown) => {
+    const row = asRecord(value)!;
+    return {
+      indicator: text(row.indicator, 2048),
+      malware: text(row.malware),
+      threatType: text(row.threatType),
+      firstSeen: text(row.firstSeen, 40),
+      lastSeen: text(row.lastSeen, 40),
+      ...(typeof row.confidence === 'number' && Number.isFinite(row.confidence)
+        ? { confidence: Math.min(100, Math.max(0, row.confidence)) } : {}),
+      tags: Array.isArray(row.tags)
+        ? row.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 12).map(tag => text(tag, 80)) : [],
+      reporter: text(row.reporter),
+      status: text(row.status),
+      fileName: text(row.fileName),
+      fileType: text(row.fileType),
+      reportUrl: sanitizeAbusechReportUrl(row.reportUrl, id),
+    };
+  });
+  return { ok: true, found: detail.found === true, matches };
+}
+
 function trimUrlscanForHistory(value: unknown): Record<string, unknown> | null {
   const detail = asRecord(value);
   if (!detail) return null;
@@ -532,6 +567,9 @@ export function trimPresentationForHistory(
       }
     } else if (card.id === 'vt') {
       out.detail = trimVtDetailForHistory(asRecord(card.detail));
+    } else if (isAbusechSourceId(card.id)) {
+      const detail = asRecord(card.detail);
+      out.detail = trimAbusechForHistory(detail?.[card.id] ?? detail, card.id);
     } else if (card.id === 'urlscan') {
       const detail = asRecord(card.detail);
       const urlscanRaw = detail?.urlscan ?? detail;

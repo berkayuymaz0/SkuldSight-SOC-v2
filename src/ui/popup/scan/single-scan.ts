@@ -69,7 +69,7 @@ export function getLinesFromInput(): string[] {
 }
 
 export function runScan(): void {
-  if (isScanBusy() || !popupState.vtKeyReady) {
+  if (isScanBusy()) {
     return;
   }
   const lines = getLinesFromInput();

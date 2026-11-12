@@ -31,7 +31,7 @@ import { cancelInFlightScans } from './scan-lifecycle';
 
 import { applyPeerLookupResponse } from '@/ui/popup/helpers/peer-lookup';
 import type { RunIntegrationLookupResponse } from '@/messaging/protocol';
-import { resolveAbuseDetail } from '@/shared/scan/peer-slot-read';
+import { resolveAbuseDetail, resolveVtUiField } from '@/shared/scan/peer-slot-read';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
 import type { ScanPresentationView } from '@/shared/scan/presentation';
 
@@ -324,7 +324,7 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
     try {
       const vtLevel =
         payload.threatLevelVt ||
-        vtThreatFromStats(payload.stats) ||
+        vtThreatFromStats(resolveVtUiField<ScanResultPayload['stats']>(payload, 'stats')) ||
         payload.threatLevel ||
         'clean';
       if (!payload.threatLevelVt) {
