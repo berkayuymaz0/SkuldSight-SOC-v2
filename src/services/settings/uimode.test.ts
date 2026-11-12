@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fakeBrowser } from 'wxt/testing';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { localStorage } from '@/services/storage';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 import type { ScanPayload } from '@/shared/scan/legacy-payload';

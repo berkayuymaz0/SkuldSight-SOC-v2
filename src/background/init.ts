@@ -22,7 +22,7 @@ import { registerPortHandlers } from './handlers/ports';
 
 // Extension açıldığında veya güncellendiğinde tüm background bileşenlerini sırayla hazırlar.
 export async function initBackground(): Promise<void> {
-  ensureTrustedStorageAccessLevel();
+  void ensureTrustedStorageAccessLevel().catch((err) => logBackgroundError('storage:accessLevel', err));
   registerQueueNotifyHandler(maybeNotifyIntegrationQueued);
 
   registerMessageHandlers();

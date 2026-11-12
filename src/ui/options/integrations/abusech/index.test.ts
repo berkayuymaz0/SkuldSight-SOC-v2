@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeBrowser } from 'wxt/testing';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 
 const { sendMessage, formSubmit } = vi.hoisted(() => ({ sendMessage: vi.fn(), formSubmit: vi.fn() }));
 vi.mock('@/messaging/protocol', () => ({ sendMessage }));

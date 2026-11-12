@@ -65,7 +65,7 @@ function isOwnExtensionPageUrl(urlStr: string, pathSuffix: string): boolean {
     if (parsed.hostname !== chrome.runtime.id) {
       return false;
     }
-    return parsed.pathname === pathSuffix || parsed.pathname.endsWith(pathSuffix);
+    return parsed.pathname === pathSuffix;
   } catch {
     return false;
   }
@@ -126,6 +126,7 @@ export function isMessageAllowedForSender(
   messageType: string,
   sender: Runtime.MessageSender | undefined,
 ): boolean {
+  if (!Object.hasOwn(MESSAGE_CONTEXT_MATRIX, messageType)) return false;
   const allowed = MESSAGE_CONTEXT_MATRIX[String(messageType || '')];
   if (!allowed) {
     return false;

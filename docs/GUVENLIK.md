@@ -1,5 +1,7 @@
 # Güvenlik
 
+Son inceleme ve doğrulama sonuçları: [13 Kasım 2026 güvenlik incelemesi](./SECURITY_REVIEW.md).
+
 ## abuse.ch entegrasyonu
 
 ThreatFox, URLhaus ve MalwareBazaar sorguları service worker'da çalışır; Auth-Key yalnız header'a
@@ -30,6 +32,17 @@ flowchart LR
 - **API key persist ve okuma yalnızca service worker'dadır** (`SAVE_API_KEY` / `CLEAR_API_KEY` = **options only**; `HAS_API_KEY` / `TEST_INTEGRATION_CONNECTION` / `GET_VT_QUOTAS` = trusted UI). Trusted UI (options/popup) raw key material'i `chrome.storage.get` ile okumaz — yalnızca presence / quota DTO ([ADR-012](./adr/012-sw-only-secrets.md); matris: [MESAJLASMA.md](./MESAJLASMA.md)). Residual: aynı extension context'te `chrome.storage.onChanged` callback'i `changes[vtApiKey].newValue` alabilir — asla log/forward edilmez; UI yenileme `savedAt` / presence üzerinden yapılır.
 - Content script `getContentSettings()` ile yalnızca UI tercihlerini alır
 - Tüm uzak istekler background üzerinden gider
+- Ortak HTTP katmanı anahtarlı hedefi provider kataloğundaki HTTPS origin'ine bağlar;
+  userinfo ve başka origin reddedilir. Anahtarlı çağrılarda ve URLScan screenshot'ta
+  redirect kapalıdır. HTTP hatalarının ham Request/options nesneleri dışarı taşınmaz.
+- Background logger yalnız çağrı bağlamı ve sabit hata kategorisi yazar; message,
+  stack, cause ve Request nesnelerini loglamaz.
+- Vault işlemleri ortak `ensureTrustedStorageAccess` Promise'ını bekler. Erişim
+  kısıtı uygulanamazsa anahtar okunmaz/yazılmaz; mesaj dinleyicileri yine senkron
+  kaydedilir. Host sayfasından gönderilen sentetik tıklamalar scan, UI açma veya
+  panoya sonuç yazma işlemini tetikleyemez (`Event.isTrusted`).
+- Ortak provider HTTP gövdesi 8 MiB ve 15 saniye okuma sınırına tabidir; URLScan
+  submit yanıtı da bu kontrolden geçer. Retry-After beklemesi provider bütçesini aşamaz.
 
 ## Content Security Policy (CSP)
 
@@ -118,6 +131,8 @@ Outbound VT/Abuse/URLScan IP çağrılarından önce `assertPublicRoutableIp()` 
 - RFC1918 private range'ler (10.x, 172.16–31.x, 192.168.x)
 - Loopback, link-local, reserved range'ler
 - IPv6 mapped IPv4 desteği
+- Uzun/sıfır dolgulu IPv6 yazımları kontrol öncesi canonical biçime çevrilir;
+  interface scope (`%eth0`) içeren adresler dış servise gönderilmez.
 
 Kaynak: [`src/core/ioc/detect.ts`](../src/core/ioc/detect.ts) — `PrivateIpError` fırlatır.
 

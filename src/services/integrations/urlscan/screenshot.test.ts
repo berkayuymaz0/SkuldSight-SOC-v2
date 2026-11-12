@@ -42,7 +42,7 @@ describe('URLScan.io screenshot fetch', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
       `https://urlscan.io/screenshots/${UUID}.png`,
-      expect.objectContaining({ headers: expect.objectContaining({ 'API-Key': 'secret' }) }),
+      expect.objectContaining({ redirect: 'error', headers: expect.objectContaining({ 'API-Key': 'secret' }) }),
     );
   });
 

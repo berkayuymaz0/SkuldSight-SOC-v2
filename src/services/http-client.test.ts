@@ -25,6 +25,10 @@ describe('shouldRetryHttpStatus', () => {
 });
 
 describe('computeRetryWaitMs', () => {
+  it('caps an excessive or overflowing Retry-After at the provider backoff budget', () => {
+    expect(computeRetryWaitMs(0, 1e20, 100, 10_000)).toBe(10_000);
+    expect(computeRetryWaitMs(0, Number.MAX_VALUE, 100, 10_000)).toBe(10_000);
+  });
   it('prefers Retry-After seconds', () => {
     expect(computeRetryWaitMs(0, 2, 100, 10_000)).toBe(2000);
   });

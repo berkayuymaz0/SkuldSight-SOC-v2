@@ -119,7 +119,7 @@ export async function fetchUrlscanScreenshot(uuidInput: string): Promise<Urlscan
             method: 'GET',
             headers: { Accept: 'image/png,image/jpeg', 'API-Key': keyState.key },
             credentials: 'omit',
-            redirect: 'follow',
+            redirect: 'error',
             referrerPolicy: 'no-referrer',
             signal: controller.signal,
           });

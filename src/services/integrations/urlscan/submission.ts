@@ -1,5 +1,6 @@
 import { detectIoc, assertPublicRoutableIp } from '@/core/ioc/detect';
 import { httpClient } from '@/services/http-client';
+import { readProviderResponseText } from '@/services/http-response';
 import { integrationRequest, type IntegrationRequestResult } from '@/services/integrations/http';
 import { throttle } from '@/services/rate-limiter';
 import { getStoredApiKeyState, storageGet } from '@/services/storage';
@@ -290,7 +291,7 @@ export async function submitUrlscanScan(
         referrerPolicy: 'no-referrer',
         timeout: URLSCAN_SCAN_TIMEOUT_MS,
       });
-      const text = await response.text();
+      const text = await readProviderResponseText(response);
       let data: unknown = null;
       if (text) {
         try {

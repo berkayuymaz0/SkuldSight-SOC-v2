@@ -80,11 +80,14 @@ function normalizeIpv6ForCheck(raw: unknown): string {
   if (s.startsWith('[') && s.endsWith(']')) {
     s = s.slice(1, -1);
   }
-  const pct = s.indexOf('%');
-  if (pct !== -1) {
-    s = s.slice(0, pct);
+  // Canonicalize expanded/zero-padded forms before prefix and mapped-IPv4 checks.
+  // Scoped addresses are local to an interface and must never leave the device.
+  if (s.includes('%')) return '';
+  try {
+    return new URL(`http://[${s}]/`).hostname.slice(1, -1);
+  } catch {
+    return '';
   }
-  return s;
 }
 
 function ipv4FromMappedIpv6(raw: unknown): string | null {

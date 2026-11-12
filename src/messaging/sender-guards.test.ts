@@ -82,6 +82,16 @@ describe('sender-guards', () => {
   });
 
   describe('MESSAGE_CONTEXT_MATRIX', () => {
+    it.each(['constructor', 'toString', '__proto__'])('rejects inherited message name %s', type => {
+      expect(isMessageAllowedForSender(type, sender({ url: `chrome-extension://${EXT_ID}/options.html` }))).toBe(false);
+    });
+
+    it('does not grant options privileges to a nested path with the same filename', () => {
+      const nested = sender({ url: `chrome-extension://${EXT_ID}/other/options.html` });
+      expect(isMessageAllowedForSender('SAVE_API_KEY', nested)).toBe(false);
+      expect(canConnectPort('vt-batch', nested)).toBe(false);
+    });
+
     it('allows popup for scan and feed messages but not options-only keys', () => {
       const popup = sender({ url: `chrome-extension://${EXT_ID}/popup.html` });
       expect(isMessageAllowedForSender('GET_NEWS', popup)).toBe(true);

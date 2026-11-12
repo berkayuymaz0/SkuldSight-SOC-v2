@@ -10,27 +10,7 @@ import { storageGet, storageSet } from '@/services/storage';
 
 import { ensureContextMenu } from './context-menu';
 
-// Depolamaya yalnızca güvenilir extension bağlamlarından erişilebilmesini sağlar.
-export function ensureTrustedStorageAccessLevel(): void {
-  try {
-    const storage = chrome.storage as typeof chrome.storage & {
-      configureAccessLevel?: (opts: { accessLevel: 'TRUSTED_CONTEXTS' }) => Promise<void>;
-    };
-    if (typeof storage.configureAccessLevel === 'function') {
-      void storage.configureAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
-      return;
-    }
-    if (
-      chrome.storage.local &&
-      'setAccessLevel' in chrome.storage.local &&
-      typeof chrome.storage.local.setAccessLevel === 'function'
-    ) {
-      void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
-    }
-  } catch {
-    // Older Chrome builds may not support access levels.
-  }
-}
+export { ensureTrustedStorageAccess as ensureTrustedStorageAccessLevel } from '@/services/storage-access';
 
 // İlk kurulumda UI modu varsayılanını popup olarak ayarlar.
 export async function bootstrapInstalledDefaults(): Promise<void> {

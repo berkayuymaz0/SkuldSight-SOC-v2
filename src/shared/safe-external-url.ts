@@ -6,7 +6,8 @@ export function normalizeExternalHttpUrl(rawUrl: string): string {
   }
   try {
     const parsed = new URL(href);
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      !parsed.username && !parsed.password) {
       return parsed.href;
     }
   } catch {

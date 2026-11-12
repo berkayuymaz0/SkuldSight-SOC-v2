@@ -4,6 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { detectIoc, isPublicRoutableIp } from './detect';
 
 describe('detectIoc', () => {
+  it.each([
+    '$(printf test)', '`printf test`', 'example.com; printf test',
+    '8.8.8.8 && printf test', 'powershell -EncodedCommand AAAA',
+    '<script>alert(1)</script>', 'javascript:alert(1)',
+  ])('rejects command/HTML input as an IOC: %s', input => {
+    expect(detectIoc(input).kind).toBe('unknown');
+  });
+
   it('returns unknown for empty input', () => {
     expect(detectIoc('')).toEqual({ kind: 'unknown', value: '', reason: 'empty' });
     expect(detectIoc('   ')).toEqual({ kind: 'unknown', value: '', reason: 'empty' });
@@ -147,6 +155,18 @@ describe('detectIoc', () => {
 });
 
 describe('isPublicRoutableIp', () => {
+  it.each([
+    '0:0:0:0:0:0:0:1', '0:0:0:0:0:0:0:0',
+    '0:0:0:0:0:ffff:127.0.0.1', '0:0:0:0:0:ffff:0a00:0001',
+    '2001:0db8::1', '0064:ff9b::a00:1', '2001:4860::1%eth0',
+  ])('rejects non-public IPv6 spelling %s', ip => {
+    expect(isPublicRoutableIp(ip)).toBe(false);
+  });
+
+  it.each(['0:0:0:0:0:ffff:8.8.8.8', '2001:4860:4860:0000:0000:0000:0000:8888'])(
+    'preserves public IPv6 spelling %s', ip => expect(isPublicRoutableIp(ip)).toBe(true),
+  );
+
   it('returns false for empty input', () => {
     expect(isPublicRoutableIp('')).toBe(false);
     expect(isPublicRoutableIp('   ')).toBe(false);

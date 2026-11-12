@@ -48,6 +48,7 @@ export function attachPanelHandlers(domain: string): void {
   if (copyBtn && !copyBtn.hasAttribute('data-vt-bound')) {
     copyBtn.setAttribute('data-vt-bound', '1');
     copyBtn.addEventListener('click', (e) => {
+      if (!e.isTrusted) return;
       e.preventDefault();
       e.stopPropagation();
       if (!cs.panelLastScanResult) {
@@ -73,6 +74,7 @@ export function attachPanelHandlers(domain: string): void {
   if (openUiBtn && !openUiBtn.hasAttribute('data-vt-bound')) {
     openUiBtn.setAttribute('data-vt-bound', '1');
     openUiBtn.addEventListener('click', (e) => {
+      if (!e.isTrusted) return;
       e.preventDefault();
       e.stopPropagation();
       const label = openUiBtn.textContent;

@@ -5,6 +5,8 @@ import ky, { type KyResponse, type Options as KyOptions } from 'ky';
 import { RETRY_CONFIGS } from './rate-limiter/configs';
 import { throttle } from './rate-limiter';
 import type { IntegrationId, RetryConfig } from './rate-limiter/types';
+import { getCatalogEntry } from '@/shared/integrations/catalog';
+import { readProviderResponseText } from './http-response';
 
 // Retry döngüsünde bekleme süresi kadar askıya alır.
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -54,7 +56,7 @@ export function computeRetryWaitMs(
   maxMs: number,
 ): number {
   if (retryAfterSec > 0) {
-    return retryAfterSec * 1_000;
+    return Math.min(maxMs, retryAfterSec * 1_000);
   }
   const jitter = Math.floor(Math.random() * 250);
   return Math.min(maxMs, baseMs * 2 ** attempt) + jitter;
@@ -148,7 +150,7 @@ export async function kyFetchWithRetry(
     }
     // httpClient: throwHttpErrors=false — 404/4xx response olarak döner (VT not-found vb.).
     const response = await httpClient(url, options);
-    const text = await response.text();
+    const text = await readProviderResponseText(response, signal);
     last = { response, text };
 
     if (
@@ -210,7 +212,7 @@ export interface IntegrationRequestOptions {
   timeoutMs?: number;
   /** false ise çağıran zaten throttle içinde. Varsayılan true. */
   useThrottle?: boolean;
-  /** Authenticated providers may reject redirects to keep custom auth headers on the API host. */
+  /** Optional for keyless calls; authenticated requests always reject redirects. */
   redirect?: 'error';
 }
 
@@ -229,6 +231,14 @@ export interface IntegrationRequestResult<T = unknown> {
 export async function integrationRequest<T = unknown>(
   opts: IntegrationRequestOptions,
 ): Promise<IntegrationRequestResult<T>> {
+  // Bind a vault credential to its provider origin before attaching any header.
+  if (opts.authHeader?.value) {
+    const target = new URL(opts.url);
+    if (target.protocol !== 'https:' || target.username || target.password ||
+      !getCatalogEntry(opts.id)?.origins.includes(target.origin)) {
+      throw new Error('Invalid authenticated provider endpoint');
+    }
+  }
   const run = async (): Promise<IntegrationRequestResult<T>> => {
     if (opts.signal?.aborted) {
       const err = new Error('Aborted');
@@ -244,12 +254,28 @@ export async function integrationRequest<T = unknown>(
       headers,
       body: opts.body,
       signal: opts.signal,
-      ...(opts.redirect ? { redirect: opts.redirect } : {}),
+      ...(opts.authHeader?.value || opts.redirect ? { redirect: 'error' as const } : {}),
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
     };
     if (opts.timeoutMs != null && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0) {
       kyOpts.timeout = opts.timeoutMs;
     }
-    const { response, text } = await integrationFetchWithRetry(opts.id, opts.url, kyOpts);
+    let fetched: KyFetchRetryResult;
+    try {
+      fetched = await integrationFetchWithRetry(opts.id, opts.url, kyOpts);
+    } catch (error) {
+      // ky errors retain Request/options (including auth); never forward that object.
+      const name = error instanceof Error ? error.name : '';
+      const safe = new Error(name === 'TimeoutError' ? 'Provider request timed out' :
+        name === 'AbortError' ? 'Provider request aborted' : 'Provider request failed');
+      safe.name = name === 'TimeoutError' || name === 'AbortError' ? name : 'Error';
+      throw safe;
+    }
+    const { response } = fetched;
+    // An upstream error may echo a submitted credential in its body.
+    const text = !response.ok && opts.authHeader?.value
+      ? fetched.text.split(opts.authHeader.value).join('[REDACTED]') : fetched.text;
     let data: T | null = null;
     if (opts.responseType !== 'text' && text) {
       try {

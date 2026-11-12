@@ -1,7 +1,7 @@
 // chrome.storage.local ve typed storage sarmalayıcılarını fake-browser ile doğrular.
 
-import { beforeEach, describe, expect, it } from 'vitest';
-import { fakeBrowser } from 'wxt/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 
 import { getApiKeys, getContentSettings, localStorage, storageSet } from '@/services/storage';
 import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
@@ -33,6 +33,8 @@ describe('storage (fake-browser)', () => {
   });
   beforeEach(() => {
     fakeBrowser.reset();
+    // fake-browser exposes the API but leaves access-level behavior unimplemented.
+    vi.spyOn(fakeBrowser.storage.local, 'setAccessLevel').mockResolvedValue(undefined);
   });
 
   it('migrates the newest legacy key once, preserving its TTL for every source', async () => {

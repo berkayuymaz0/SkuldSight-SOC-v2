@@ -55,6 +55,8 @@ export function ensureHoverChip(): HTMLButtonElement {
   btn.addEventListener(
     'click',
     (ev) => {
+      // Host pages can dispatch DOM events on this light-DOM button.
+      if (!ev.isTrusted) return;
       ev.preventDefault();
       ev.stopPropagation();
       const mark = cs.hoverChipMark;
@@ -219,6 +221,7 @@ function processPointer(x: number, y: number): void {
 }
 
 function onPointerMove(ev: MouseEvent): void {
+  if (!ev.isTrusted) return;
   if (!cs.contentIocBadgesEnabled || cs.contentIocChip === 'off' || cs.iocMarks.length === 0) {
     return;
   }

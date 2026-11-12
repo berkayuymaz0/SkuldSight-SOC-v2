@@ -1,6 +1,7 @@
 // chrome.storage.local erişimini merkezileştirir; API anahtarı TTL ve içerik ayarları okuma.
 
 import { defineExtensionStorage } from '@webext-core/storage';
+import { ensureTrustedStorageAccess } from './storage-access';
 
 import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import type { IntegrationRateLimits } from '@/shared/rate-limits';
@@ -209,6 +210,7 @@ async function readStoredKey(
  * Tek yazıcı: UI TTL wipe yapmaz; yalnızca bu helper / `getApiKeys` temizler.
  */
 export async function clearStoredKey(keyName: string, savedAtName: string): Promise<void> {
+  await ensureTrustedStorageAccess();
   const patch: Record<string, string | number> = { [keyName]: '', [savedAtName]: 0 };
   if (keyName === VT_API_KEY) {
     patch[VT_USER_HANDLE] = '';
@@ -280,6 +282,7 @@ export async function saveStoredApiKey(
   integrationId: string,
   apiKey: string,
 ): Promise<void> {
+  await ensureTrustedStorageAccess();
   const id = resolveVaultId(integrationId);
   if (isAbusechSourceId(id)) {
     return withAbusechVault(async () => {
@@ -316,6 +319,7 @@ export async function hasStoredApiKey(
 export async function getStoredApiKeyState(
   integrationId: string,
 ): Promise<ApiKeyState> {
+  await ensureTrustedStorageAccess();
   const id = resolveVaultId(integrationId);
   if (isAbusechSourceId(id)) {
     return withAbusechVault(async () => {

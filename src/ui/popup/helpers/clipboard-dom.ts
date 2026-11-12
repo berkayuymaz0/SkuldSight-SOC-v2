@@ -2,6 +2,7 @@
 
 import { showUiToast } from '@/shared/ui-toast';
 import { dom } from '@/ui/popup/state';
+import { normalizeExternalHttpUrl } from '@/shared/safe-external-url';
 
 // Bir DOM öğesinin tüm alt içeriğini temizler.
 export function clearElement(el: HTMLElement | null): void {
@@ -23,7 +24,7 @@ export function applySafeExternalLink(anchor: HTMLAnchorElement | null, href: st
   if (!anchor) {
     return;
   }
-  anchor.href = href || '#';
+  anchor.href = normalizeExternalHttpUrl(href);
   anchor.target = '_blank';
   anchor.rel = 'noopener noreferrer';
 }
