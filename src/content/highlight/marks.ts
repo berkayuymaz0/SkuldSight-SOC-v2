@@ -9,6 +9,7 @@ import {
 } from '@/content/highlight/registry';
 import { hideHoverChipIfMark } from '@/content/highlight/chip-reset';
 import { isDomRangeInViewport } from '@/content/badge-visibility';
+import { inlineCacheKey } from '@/content/content-utils';
 import { cs, MAX_MARKS, type ContentIocKind, type IocMark } from '@/content/state';
 
 export type { IocMarkState };
@@ -137,13 +138,13 @@ export function moveMarksForValue(
   value: string,
   next: IocMarkState,
 ): void {
-  const norm = String(value || '').toLowerCase();
+  const norm = inlineCacheKey(kind, value);
   for (let i = 0; i < cs.iocMarks.length; i++) {
     const mark = cs.iocMarks[i]!;
     if (mark.kind !== kind) {
       continue;
     }
-    if (String(mark.value || '').toLowerCase() !== norm) {
+    if (inlineCacheKey(mark.kind, mark.value) !== norm) {
       continue;
     }
     moveMarkState(mark, next);

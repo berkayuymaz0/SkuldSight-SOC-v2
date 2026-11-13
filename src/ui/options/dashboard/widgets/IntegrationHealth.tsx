@@ -148,7 +148,7 @@ export function IntegrationHealth({
               key={k.id}
               className={cn(
                 'dash-health-chip',
-                k.id === 'usom' ? 'dash-health-chip-warn' : keyChipClass(k),
+                k.id !== 'usom' && keyChipClass(k),
               )}
             >
               <span className="dash-health-chip-id">{k.id.toUpperCase()}</span>

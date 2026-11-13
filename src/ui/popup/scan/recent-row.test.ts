@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { recentPeerPresence, recentSeverityLevel } from './recent-row';
 
 describe('recentSeverityLevel', () => {
-  it('maps known levels and defaults to clean', () => {
+  it('maps known levels and keeps missing or unknown verdicts neutral', () => {
     expect(recentSeverityLevel('malicious')).toBe('malicious');
     expect(recentSeverityLevel('suspicious')).toBe('suspicious');
     expect(recentSeverityLevel('neutral')).toBe('neutral');
     expect(recentSeverityLevel('clean')).toBe('clean');
-    expect(recentSeverityLevel('')).toBe('clean');
+    expect(recentSeverityLevel('')).toBe('neutral');
+    expect(recentSeverityLevel('unknown')).toBe('neutral');
+    expect(recentSeverityLevel(undefined)).toBe('neutral');
   });
 });
 

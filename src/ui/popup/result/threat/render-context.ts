@@ -144,7 +144,6 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   }
   const vtLevel =
     resolveVtUiField<string>(payload, 'threatLevelVt') ||
-    payload.threatLevelVt ||
     vtThreatFromStats(resolveVtStats(payload));
   dom.resultVtInlineSummary.textContent = `${t('chartRatioLine', { d: totals.detected, sum: totals.sum })} · ${threatLabelFromLevel(vtLevel)}`;
 }
@@ -202,7 +201,7 @@ function renderResultChart(
         return;
       }
       const chip = document.createElement('span');
-      chip.className = `result-chart-stat ${m.cls}`;
+      chip.className = `result-chart-stat ${m.val > 0 ? m.cls : 'is-other'}`;
       const lab = document.createElement('span');
       lab.className = 'result-chart-stat-label';
       lab.textContent = m.label;
@@ -251,6 +250,8 @@ function renderResultChart(
 /** VT grafiği, peer kartları (catalog sırası) ve özel kararı birleştiren ana tehdit paneli. */
 export function renderThreatDashboard(payload: ScanResultPayload): void {
   ensurePeerCardRenderersRegistered();
+  const caption = dom.resultPeerSlots?.querySelector('.result-chart-caption');
+  if (caption) caption.textContent = t('resultVtEnginesCaption');
   const showUsom = shouldShowUsomCard(payload);
   mountPeerSlots(payload);
   renderPeerThreatCards(payload);

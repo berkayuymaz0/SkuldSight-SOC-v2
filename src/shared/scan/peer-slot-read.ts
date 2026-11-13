@@ -122,6 +122,7 @@ function mergeSlotErrorFields(
 ): Record<string, unknown> {
   return {
     ...fromDetail,
+    ...(slot?.status === 'error' ? { ok: false } : {}),
     ...(fromDetail.errorKey || !slot?.errorKey ? {} : { errorKey: slot.errorKey }),
     ...(fromDetail.errorVars || !slot?.errorVars ? {} : { errorVars: slot.errorVars }),
     ...(fromDetail.error || !slot?.error ? {} : { error: slot.error }),
@@ -141,6 +142,7 @@ export function resolveAbuseDetail(
   }
   const slot = getPeerSlot(payload, 'abuse');
   const status = slot?.status ?? peerSlotStatus(payload, 'abuse');
+  if (status === 'disabled' || status === 'skipped') return undefined;
   const fromDetail = unwrapNamedDetail(asRecord(slot?.detail), 'abuseipdb');
   if (fromDetail) {
     return mergeSlotErrorFields(fromDetail, slot);
@@ -178,6 +180,7 @@ export function resolveUsomDetail(
   }
   const slot = getPeerSlot(payload, 'usom');
   const status = slot?.status ?? peerSlotStatus(payload, 'usom');
+  if (status === 'disabled' || status === 'skipped') return undefined;
   const fromDetail = unwrapNamedDetail(asRecord(slot?.detail), 'usom');
   if (fromDetail) {
     return mergeSlotErrorFields(fromDetail, slot);
@@ -215,6 +218,7 @@ export function resolvePeerDetail(
   }
   const slot = getPeerSlot(payload, id);
   const status = slot?.status ?? peerSlotStatus(payload, id);
+  if (status === 'disabled' || status === 'skipped') return undefined;
   const detail = asRecord(slot?.detail);
   const nested = asRecord(detail?.[nestedKey]);
   if (nested) {
@@ -236,6 +240,8 @@ export function resolvePeerDetail(
 
 /** VT peer detail bag — peerSlots/presentation first (ADR-010 dual-read). */
 export function resolveVtDetail(payload: PeerReadPayload): Record<string, unknown> | undefined {
+  const status = peerSlotStatus(payload, 'vt');
+  if (isPeerPending(payload, 'vt') || (status && status !== 'ok')) return undefined;
   return asRecord(getPeerSlot(payload, 'vt')?.detail);
 }
 
@@ -247,10 +253,13 @@ export function resolveVtUiField<T = unknown>(
   payload: PeerReadPayload,
   key: string,
 ): T | undefined {
+  const status = peerSlotStatus(payload, 'vt');
+  if (isPeerPending(payload, 'vt') || (status && status !== 'ok')) return undefined;
   const detail = resolveVtDetail(payload);
   if (detail && detail[key] !== undefined && detail[key] !== null) {
     return detail[key] as T;
   }
+  // Successful history stubs keep richer fields flat; failed/pending peers never use them.
   const flat = payload as (PeerReadPayload & Record<string, unknown>) | null | undefined;
   const fromFlat = flat?.[key];
   if (fromFlat !== undefined && fromFlat !== null) {

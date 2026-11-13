@@ -75,6 +75,28 @@ Repoda dev deneyimini tutarlı tutan iki config dosyası vardır. `npm ci` sonra
 
 ### `web-ext.config.ts` — kalıcı dev Chrome profili
 
+Sayfa içi IOC işaretleri yalnızca HTTPS sayfalarda görünür. Ayarlar → On-page IOC
+bölümünde ana anahtar açık, Hover scan chip seçimi `hover` olmalıdır. İkon IOC'nin
+üzerine fareyle gelince gösterilir. Dev sunucusu yeniden başlatıldıktan sonra
+açık HTTPS sekmelerini yenileyin.
+
+`node scripts/content-dev-smoke.mjs` temiz profilde dev content script kaydını,
+CSS'i, mavi işaretlemeyi, hover ikonunu ve panel açılmasını test eder. Çıktısı
+`.output/content-dev-smoke/`, WXT ara dosyaları `.wxt/content-dev-smoke/` altındadır;
+açık `npm run dev` oturumunun dosyalarının üzerine yazmaz. Aynı standart çıktı
+diziniyle iki dev sunucusu çalıştırmayın: son derleme kapanmış sunucunun HMR
+portuna bağlı kalabilir ve content script kaydı oluşmayabilir.
+
+WXT 0.21 için otomatik tarayıcı açma `web-ext` geliştirme bağımlılığıyla sağlanır.
+Terminal yalnızca `Load ... as an unpacked extension manually` yazıyorsa
+`npm install` ile repodaki geliştirme bağımlılıklarını kurun. `minimatch` override'ı
+yalnızca 10+ sürümlerine uygulanır; web-ext'in kullandığı 3.x API'si korunmalıdır.
+
+`web-ext@10.8.0` zincirinde `addons-linter → deepmerge@4.3.1` nedeniyle npm audit
+dört düşük seviye kayıt bildirir. Bunlar geliştirme araçlarıdır; extension runtime
+paketine dahil edilmez. Güncel deepmerge sürümünde düzeltme bulunmadığından
+önerilen eski web-ext/WXT sürümlerine force downgrade uygulanmadı.
+
 WXT varsayılan olarak geçici bir Chrome profili açar; `npm run dev` her çalıştığında `chrome.storage.local` (API key, geçmiş, ayarlar) silinir.
 
 Bu projede profil `.wxt/chrome-profile/` altında kalıcı tutulur:

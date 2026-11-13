@@ -584,9 +584,9 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
 }
 
 .vt-panel-abuse-tag {
-  background: rgba(248, 113, 113, 0.12);
-  border: 1px solid rgba(248, 113, 113, 0.22);
-  color: #fca5a5;
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: var(--vt-muted);
 }
 
 .vt-panel-usom-tag {

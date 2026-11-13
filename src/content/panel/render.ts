@@ -3,6 +3,7 @@
 import { resolveErrorMessage } from '@/i18n';
 
 import { renderCopySummary } from '@/shared/summary';
+import { engineTotals } from '@/shared/summary/engine-totals';
 import { payloadToBadgeRisk, type BadgeRisk } from '@/shared/ioc';
 import {
   resolveAbuseDetail,
@@ -10,7 +11,11 @@ import {
   resolveVtDetails,
   resolveVtStats,
   resolveVtUiField,
+  getPeerSlot,
+  peerSignals,
+  resolvePeerDetail,
 } from '@/shared/scan/peer-slot-read';
+import { catalogEntriesForResultCards } from '@/shared/integrations/catalog';
 import { hasAnyPendingPeer, isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { ct } from '@/content/page-ioc';
 import { cs, type ContentIocKind, type ContentScanResult } from '@/content/state';
@@ -405,6 +410,35 @@ function appendExternalLink(
   host.appendChild(a);
 }
 
+/** Show the independent sources behind the aggregate verdict, including non-VT matches. */
+function appendAdditionalPeerSections(host: HTMLElement, res: ContentScanResult): void {
+  for (const entry of catalogEntriesForResultCards()) {
+    if (['vt', 'abuse', 'usom'].includes(entry.id)) continue;
+    const status = peerSlotStatus(res, entry.id);
+    if (!status || status === 'disabled' || status === 'skipped') continue;
+    const detail = resolvePeerDetail(res, entry.id);
+    let text: string;
+    let tone = '';
+    if (isPeerPending(res, entry.id)) {
+      text = ct('resultProvStatusPending');
+    } else if (status === 'error') {
+      text = resolveErrorMessage(getPeerSlot(res, entry.id) || {}) || ct('resultProvStatusError');
+    } else {
+      const risk = payloadToBadgeRisk({ ok: true, threatLevel: peerSignals(res, entry.id)?.threatLevel });
+      tone = risk === 'malicious' ? ' is-mal' : risk === 'clean' ? ' is-clean' : '';
+      text = entry.id === 'urlscan'
+        ? ct(detail?.found !== true ? 'urlscanNoDataShort' : detail.classification === 'malicious'
+          ? 'urlscanClassificationMalicious' : detail.classification === 'legitimate'
+            ? 'urlscanClassificationLegitimate' : 'urlscanClassificationUnknown')
+        : ct(detail?.found === true ? 'abusechMatchShort' : 'abusechNoDataShort');
+    }
+    const block = el('div', `vt-panel-peer vt-panel-peer-compact${tone}`);
+    block.appendChild(el('span', 'vt-panel-usom-tag', ct(entry.displayNameKey)));
+    block.appendChild(el('span', 'vt-panel-abuse-sum', text));
+    host.appendChild(block);
+  }
+}
+
 /** Başarılı VT tarama sonucunu panel DOM'una yazar. */
 export function renderPanelResult(
   panel: HTMLElement,
@@ -418,14 +452,7 @@ export function renderPanelResult(
     resolveVtUiField<string>(res, 'permalink') ?? res.permalink ?? '',
   );
   const vtNotFound = resolveVtUiField(res, 'vtNotFound') === true;
-  const totalEngines =
-    (Number(s.malicious) || 0) +
-    (Number(s.suspicious) || 0) +
-    (Number(s.undetected) || 0) +
-    (Number(s.harmless) || 0) +
-    (Number(s.timeout) || 0) +
-    (Number(s.failure) || 0);
-  const detected = (Number(s.malicious) || 0) + (Number(s.suspicious) || 0);
+  const { sum: totalEngines, detected } = engineTotals(s);
   const detectionRatio = vtNotFound
     ? ct('resultVtNotFoundShort')
     : totalEngines > 0
@@ -445,11 +472,11 @@ export function renderPanelResult(
         }),
       ),
     );
-  } else {
+  } else if (totalEngines > 0) {
     const metrics = el('div', 'vt-domain-panel-metrics');
-    const mal = el('span', 'vt-domain-panel-chip is-mal', ct('domainBadgeMalShort') + ' ');
+    const mal = el('span', `vt-domain-panel-chip${Number(s.malicious) > 0 ? ' is-mal' : ''}`, ct('domainBadgeMalShort') + ' ');
     mal.appendChild(el('strong', undefined, String(s.malicious || 0)));
-    const susp = el('span', 'vt-domain-panel-chip is-susp', ct('domainBadgeSuspShort') + ' ');
+    const susp = el('span', `vt-domain-panel-chip${Number(s.suspicious) > 0 ? ' is-susp' : ''}`, ct('domainBadgeSuspShort') + ' ');
     susp.appendChild(el('strong', undefined, String(s.suspicious || 0)));
     const und = el('span', 'vt-domain-panel-chip is-und', ct('domainBadgeUndShort') + ' ');
     und.appendChild(el('strong', undefined, String(s.undetected || 0)));
@@ -457,6 +484,14 @@ export function renderPanelResult(
     metrics.appendChild(susp);
     metrics.appendChild(und);
     panel.appendChild(metrics);
+  } else {
+    const status = peerSlotStatus(res, 'vt');
+    if (status === 'pending' || status === 'error' || status === 'ok') {
+      const message = status === 'pending' ? ct('resultProvStatusPending')
+        : status === 'error' ? resolveErrorMessage(getPeerSlot(res, 'vt') || {})
+          : ct('resultVtNoStats');
+      panel.appendChild(el('div', 'vt-domain-panel-status is-note', `VirusTotal: ${message}`));
+    }
   }
 
   const details = resolveVtDetails(res) || [];
@@ -504,6 +539,7 @@ export function renderPanelResult(
   if (iocKind === 'ip' || iocKind === 'domain' || iocKind === 'url') {
     appendUsomSection(panel, res);
   }
+  appendAdditionalPeerSections(panel, res);
 
   const foot = el('div', 'vt-domain-panel-foot');
   const actions = el('div', 'vt-domain-panel-actions');

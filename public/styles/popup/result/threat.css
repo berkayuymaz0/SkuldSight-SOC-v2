@@ -419,6 +419,39 @@
   gap: 0.35rem;
 }
 
+.result-urlscan-submit-status.is-progress {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  padding: 0.65rem;
+  border: 1px solid var(--soc-accent-2-edge);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.result-urlscan-submit-progress-title {
+  font-size: 0.75rem;
+  color: var(--soc-accent-2-soft);
+}
+
+.result-urlscan-submit-progress-detail {
+  grid-column: 2;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.result-urlscan-submit-status.is-error {
+  padding: 0.65rem;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 0.7rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
 .result-urlscan-submit-button,
 .result-urlscan-submit-link {
   min-height: 1.85rem;
@@ -791,13 +824,16 @@
   transition: width 0.25s ease;
 }
 
-.abuse-score-meter.is-tier-medium .abuse-score-fill {
-  background: linear-gradient(90deg, #ca8a04, #facc15);
+.abuse-score-meter.is-sev-clean .abuse-score-fill {
+  background: var(--sev-clean);
 }
 
-.abuse-score-meter.is-tier-high .abuse-score-fill,
-.abuse-score-meter.is-tier-critical .abuse-score-fill {
-  background: linear-gradient(90deg, #b91c1c, #ef4444);
+.abuse-score-meter.is-sev-suspicious .abuse-score-fill {
+  background: var(--sev-suspicious);
+}
+
+.abuse-score-meter.is-sev-malicious .abuse-score-fill {
+  background: var(--sev-malicious);
 }
 
 .abuse-score-readout {

@@ -11,6 +11,22 @@ import {
 } from './peer-slot-read';
 
 describe('peer-slot-read', () => {
+  it.each(['pending', 'error', 'disabled', 'skipped'])('hides stale VT stats/hero for a %s peer', status => {
+    const payload = { stats: { malicious: 8 }, hero: { subtitle: 'Old result' },
+      peerSlots: { vt: { status, detail: { stats: { malicious: 8 } } } } };
+    expect(resolveVtStats(payload)).toBeUndefined();
+    expect(resolveVtUiField(payload, 'hero')).toBeUndefined();
+  });
+
+  it('does not let stale positive detail override a provider error', () => {
+    expect(resolveAbuseDetail({ peerSlots: { abuse: {
+      status: 'error', errorKey: 'errorPeerTimeout', detail: { abuseipdb: { ok: true, score: 99 } },
+    } } })).toMatchObject({ ok: false, errorKey: 'errorPeerTimeout' });
+    expect(resolveUsomDetail({ peerSlots: { usom: {
+      status: 'error', errorKey: 'errorPeerTimeout', detail: { usom: { ok: true, listed: true } },
+    } } })).toMatchObject({ ok: false, errorKey: 'errorPeerTimeout' });
+  });
+
   it('prefers peerSlots detail over flat abuseipdb', () => {
     const payload = {
       abuseipdb: { ok: true, score: 1 },

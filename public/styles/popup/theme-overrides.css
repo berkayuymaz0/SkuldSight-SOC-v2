@@ -585,3 +585,27 @@ html[data-theme="light"] .scan-input-compact {
     0 1px 0 rgba(255, 255, 255, 0.9) inset,
     var(--shadow-soft);
 }
+/* Incrementally mounted provider controls also follow the light surface palette. */
+html[data-theme='light'] .result-peer-cell,
+html[data-theme='light'] .result-peer-detail,
+html[data-theme='light'] .result-peer-detail-close {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+html[data-theme='light'] .result-peer-cell:hover,
+html[data-theme='light'] .result-peer-cell.is-selected,
+html[data-theme='light'] .result-peer-detail-close:hover {
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
+}
+
+html[data-theme='light'] .result-peer-detail.is-open {
+  border-color: var(--border-strong);
+  box-shadow: 0 -2px 0 0 var(--border);
+}
+
+html[data-theme='light'] .result-peer-cell-dot.is-error-mark {
+  color: var(--danger);
+  background: var(--malicious-bg);
+}

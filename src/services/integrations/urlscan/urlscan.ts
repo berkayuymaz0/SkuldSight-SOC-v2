@@ -22,18 +22,31 @@ const URLSCAN_RESULT_LIMIT = 10;
 export class UrlscanHttpError extends Error {
   readonly status: number;
   readonly errorKey: string;
+  readonly errorVars?: Record<string, string | number>;
 
-  constructor(message: string, status: number, errorKey: string) {
+  constructor(message: string, status: number, errorKey: string, errorVars?: Record<string, string | number>) {
     super(message);
     this.name = 'UrlscanHttpError';
     this.status = status;
     this.errorKey = errorKey;
+    this.errorVars = errorVars;
   }
 }
 
-export function classifyUrlscanHttpError(status: number): string {
-  if (status === 400) return 'errorUrlscanInvalidIoc';
-  if (status === 401 || status === 403) return 'errorUrlscanUnauthorized';
+export function classifyUrlscanHttpError(status: number, data?: unknown): string {
+  if (status === 400) {
+    const message = responseDetail(data, '');
+    if (/api[\s_-]*key/i.test(message) && /invalid|format|malformed|missing|required|expired|revoked|not found/i.test(message)) {
+      return 'errorUrlscanInvalidKey';
+    }
+    if (/could not resolve|cannot resolve|failed to resolve|ENOTFOUND|NXDOMAIN|DNS (?:error|lookup|resolution)/i.test(message)) return 'errorUrlscanDns';
+    if (/certificate|\bTLS\b|\bSSL\b|ERR_CERT_/i.test(message)) return 'errorUrlscanTargetTls';
+    if (/timed?\s*out|timeout|ERR_TIMED_OUT/i.test(message)) return 'errorUrlscanTargetTimeout';
+    if (/connection refused|connection reset|ECONNREFUSED|ERR_CONNECTION_|unreachable/i.test(message)) return 'errorUrlscanTargetConnection';
+    return 'errorUrlscanRequestRejected';
+  }
+  if (status === 401) return 'errorUrlscanUnauthorized';
+  if (status === 403) return 'errorUrlscanForbidden';
   if (status === 429) return 'errorUrlscanRateLimit';
   if (status >= 500) return 'errorUrlscanUnavailable';
   return 'errorUrlscanGeneric';
@@ -62,10 +75,31 @@ function responseDetail(data: unknown, fallback: string): string {
     return fallback;
   }
   const row = data as Record<string, unknown>;
-  const detail = row.message ?? row.description ?? row.error;
-  return typeof detail === 'string' && detail.trim()
-    ? detail.trim().slice(0, 180)
-    : fallback;
+  const values: unknown[] = [row.message, row.description, row.error];
+  if (Array.isArray(row.errors)) {
+    for (const item of row.errors.slice(0, 3)) {
+      if (item && typeof item === 'object') {
+        const error = item as Record<string, unknown>;
+        values.push(error.title, error.detail);
+      }
+    }
+  }
+  const parts = values.filter((v): v is string => typeof v === 'string' && !!v.trim());
+  return parts.length ? [...new Set(parts.map(v => v.trim()))].join(' · ') : fallback;
+}
+
+/** Return a bounded text reason, redacting the credential before truncation. */
+export function urlscanHttpErrorFields(status: number, data: unknown, apiKey: string): {
+  errorKey: string; errorVars?: Record<string, string | number>;
+} {
+  const errorKey = classifyUrlscanHttpError(status, data);
+  if (errorKey !== 'errorUrlscanRequestRejected') return { errorKey };
+  let reason = responseDetail(data, 'HTTP 400');
+  if (apiKey) {
+    for (const secret of [apiKey, encodeURIComponent(apiKey)]) reason = reason.split(secret).join('[REDACTED]');
+  }
+  reason = reason.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 180);
+  return { errorKey, errorVars: { reason } };
 }
 
 async function fetchUrlscanVerdict(
@@ -98,10 +132,12 @@ async function fetchUrlscanVerdict(
   if (response.status === 404 || response.status === 410) return null;
   if (!response.ok) {
     const fallback = `URLScan.io HTTP ${response.status}`;
+    const fields = urlscanHttpErrorFields(response.status, response.data, apiKey);
     throw new UrlscanHttpError(
-      responseDetail(response.data, fallback),
+      fallback,
       response.status,
-      classifyUrlscanHttpError(response.status),
+      fields.errorKey,
+      fields.errorVars,
     );
   }
   if (response.text && response.data == null) {
@@ -163,10 +199,12 @@ export async function searchUrlscan(
   }
   if (!response.ok) {
     const fallback = `URLScan.io HTTP ${response.status}`;
+    const fields = urlscanHttpErrorFields(response.status, response.data, key);
     throw new UrlscanHttpError(
-      responseDetail(response.data, fallback),
+      fallback,
       response.status,
-      classifyUrlscanHttpError(response.status),
+      fields.errorKey,
+      fields.errorVars,
     );
   }
   if (response.text && response.data == null) {

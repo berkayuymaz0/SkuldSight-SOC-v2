@@ -65,7 +65,7 @@ export function payloadFromRecentEntry(e: Record<string, unknown>): ScanResultPa
     ioc: String(e.ioc || ''),
     iocKind: String(e.kind || ''),
     stats: e.stats as ScanResultPayload['stats'],
-    threatLevel: String(e.threatLevel || 'clean'),
+    threatLevel: String(e.threatLevel || 'unknown'),
     reputation: e.reputation as ScanResultPayload['reputation'],
     permalink: String(e.permalink || ''),
     details: Array.isArray(e.details) ? (e.details as ScanResultPayload['details']) : [],
@@ -262,13 +262,18 @@ function buildGeneralRecentItem(e: Record<string, unknown>): HTMLLIElement {
   return li;
 }
 
+let recentLoadId = 0;
+let batchHistoryLoadId = 0;
+
 export async function loadRecentList(): Promise<void> {
+  const requestId = ++recentLoadId;
   clearElement(dom.recentList);
   setRecentStatus('loading', t('recentLoading'));
   try {
     const res = await sendToBackground<{ entries?: Array<Record<string, unknown>>; ok?: boolean }>(
       'GET_RECENT_HISTORY',
     );
+    if (requestId !== recentLoadId) return;
     if (!res?.entries) {
       setRecentStatus('error', t('recentLoadError'));
       return;
@@ -285,6 +290,7 @@ export async function loadRecentList(): Promise<void> {
       entries.map((e) => buildGeneralRecentItem(e)),
     );
   } catch {
+    if (requestId !== recentLoadId) return;
     clearElement(dom.recentList);
     setRecentStatus('error', t('recentLoadError'));
   }
@@ -436,16 +442,19 @@ export function downloadBatchHistoryCsv(entry: BatchHistoryEntry): void {
 // Toplu tarama geçmişini background'dan çekip geçmiş paneline yansıtır.
 
 export async function loadBatchHistoryList(): Promise<void> {
+  const requestId = ++batchHistoryLoadId;
   clearElement(dom.batchHistoryList);
   setBatchHistoryStatus('loading', t('batchHistoryLoading'));
   try {
     const res = await sendToBackground<{ entries?: BatchHistoryEntry[] }>('GET_BATCH_HISTORY');
+    if (requestId !== batchHistoryLoadId) return;
     if (!res?.entries) {
       setBatchHistoryStatus('error', t('batchHistoryLoadError'));
       return;
     }
     renderBatchHistory(res.entries);
   } catch {
+    if (requestId !== batchHistoryLoadId) return;
     clearElement(dom.batchHistoryList);
     setBatchHistoryStatus('error', t('batchHistoryLoadError'));
   }

@@ -274,7 +274,7 @@ export function refreshHoverChipIfShowing(kind: ContentIocKind, value: string): 
   if (!mark || mark.kind !== kind) {
     return;
   }
-  if (String(mark.value).toLowerCase() !== String(value).toLowerCase()) {
+  if (kind === 'url' ? mark.value !== value : mark.value.toLowerCase() !== value.toLowerCase()) {
     return;
   }
   if (!cs.hoverChip || cs.hoverChip.hidden) {

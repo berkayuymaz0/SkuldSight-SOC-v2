@@ -64,9 +64,7 @@ export function applyPresentationToFlatPayload(
     return;
   }
   payload.presentation = presentation;
-  if (presentation.aggregateThreat) {
-    payload.threatLevel = presentation.aggregateThreat;
-  }
+  payload.threatLevel = presentation.aggregateThreat || 'unknown';
   if (presentation.error) {
     payload.error = presentation.error;
   }

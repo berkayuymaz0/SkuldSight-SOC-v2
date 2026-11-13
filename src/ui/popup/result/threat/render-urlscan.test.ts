@@ -357,6 +357,12 @@ describe('renderUrlscanBlock', () => {
 
     renderUrlscanBlock(payload);
     (host.querySelector('.result-urlscan-submit-button') as HTMLButtonElement).click();
+    const progress = host.querySelector('.result-urlscan-submit-status.is-progress');
+    expect(progress?.textContent).toContain('Scan in progress');
+    expect(progress?.textContent).toContain('Submitting scan');
+    expect(progress?.getAttribute('aria-atomic')).toBe('true');
+    expect(host.querySelector('.result-urlscan-submit')?.firstElementChild).toBe(progress);
+    expect(host.querySelector('.result-urlscan-submit-button')).toBeNull();
     await Promise.resolve();
     await Promise.resolve();
 
@@ -365,6 +371,7 @@ describe('renderUrlscanBlock', () => {
       iocKind: 'domain',
     });
     expect(host.textContent).toContain('processing');
+    expect(host.querySelector('.result-urlscan-submit-status.is-progress')?.textContent).toContain('automatically');
     expect(host.querySelector('.result-urlscan-submit-link')?.getAttribute('rel')).toContain(
       'noopener',
     );
@@ -377,6 +384,7 @@ describe('renderUrlscanBlock', () => {
     });
     expect(host.textContent).toContain('Malicious');
     expect(host.textContent).toContain('95');
+    expect(host.querySelector('.result-urlscan-submit-status.is-progress')).toBeNull();
     host.remove();
   });
 });

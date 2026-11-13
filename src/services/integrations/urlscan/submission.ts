@@ -10,7 +10,7 @@ import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 import { z } from 'zod';
 
 import { parseUrlscanResultResponse, type UrlscanSearchResult } from './parse';
-import { classifyUrlscanHttpError } from './urlscan';
+import { urlscanHttpErrorFields } from './urlscan';
 
 const URLSCAN_SCAN_ENDPOINT = 'https://urlscan.io/api/v1/scan';
 const URLSCAN_RESULT_ENDPOINT = 'https://urlscan.io/api/v1/result';
@@ -301,7 +301,8 @@ export async function submitUrlscanScan(
         }
       }
       if (!response.ok) {
-        return actionError(classifyUrlscanHttpError(response.status));
+        const fields = urlscanHttpErrorFields(response.status, data, keyState.key);
+        return actionError(fields.errorKey, fields.errorVars);
       }
       if (data == null) return actionError('errorUrlscanMalformed');
 
@@ -355,7 +356,10 @@ export async function getUrlscanScanResult(uuidInput: string): Promise<UrlscanSc
     await forgetSubmission(uuid);
     return actionError('errorUrlscanScanExpired');
   }
-  if (!response.ok) return actionError(classifyUrlscanHttpError(response.status));
+  if (!response.ok) {
+    const fields = urlscanHttpErrorFields(response.status, response.data, keyState.key);
+    return actionError(fields.errorKey, fields.errorVars);
+  }
   if (response.text && response.data == null) return actionError('errorUrlscanMalformed');
 
   try {

@@ -2,7 +2,7 @@
 
 import { t } from '@/i18n';
 
-import { abuseScoreToRiskTier } from '@/shared/ioc';
+import { abuseThreatFromScore } from '@/shared/threat-level';
 
 import { dom } from '@/ui/popup/state';
 
@@ -234,9 +234,9 @@ export function renderAbuseBlock(payload: ScanResultPayload): void {
     return;
   }
   if (abuse.score != null && Number.isFinite(Number(abuse.score))) {
-    const tier = abuseScoreToRiskTier(Number(abuse.score));
+    const level = abuseThreatFromScore(Number(abuse.score));
     const meter = document.createElement('div');
-    meter.className = `abuse-score-meter is-tier-${tier}`;
+    meter.className = `abuse-score-meter is-sev-${level}`;
     const track = document.createElement('div');
     track.className = 'abuse-score-track';
     track.setAttribute('role', 'meter');

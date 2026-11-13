@@ -279,7 +279,6 @@ export function ensurePeerCardRenderersRegistered(): void {
         }
         return normalizeUiThreatLevel(
           resolveVtUiField<string>(p, 'threatLevelVt') ||
-            p.threatLevelVt ||
             vtThreatFromStats(resolveVtStats(p)),
         );
       },
@@ -297,7 +296,6 @@ export function ensurePeerCardRenderersRegistered(): void {
         const level = normalizeUiThreatLevel(
           peerSignals(p, 'vt')?.threatLevel ||
             resolveVtUiField<string>(p, 'threatLevelVt') ||
-            p.threatLevelVt ||
             vtThreatFromStats(resolveVtStats(p)),
         );
         return level === 'malicious' || level === 'suspicious';
@@ -337,9 +335,6 @@ export function ensurePeerCardRenderersRegistered(): void {
           return 'neutral';
         }
         const signals = peerSignals(p, 'abuse');
-        if (p.threatLevelAbuse) {
-          return normalizeUiThreatLevel(p.threatLevelAbuse);
-        }
         if (signals?.threatLevel) {
           return normalizeUiThreatLevel(signals.threatLevel);
         }
@@ -369,7 +364,7 @@ export function ensurePeerCardRenderersRegistered(): void {
               : NaN;
         if (!Number.isFinite(score)) return false;
         const level = normalizeUiThreatLevel(
-          p.threatLevelAbuse || signals?.threatLevel || abuseThreatFromScore(score),
+          signals?.threatLevel || abuseThreatFromScore(score),
         );
         return level === 'malicious' || level === 'suspicious';
       },
@@ -436,9 +431,6 @@ export function ensurePeerCardRenderersRegistered(): void {
         ) {
           return 'neutral';
         }
-        if (p.threatLevelUsom) {
-          return normalizeUiThreatLevel(p.threatLevelUsom);
-        }
         const signals = peerSignals(p, 'usom');
         if (signals?.threatLevel) {
           return normalizeUiThreatLevel(signals.threatLevel);
@@ -464,7 +456,7 @@ export function ensurePeerCardRenderersRegistered(): void {
         if (signals?.listed === true) return true;
         const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
         if (usom?.ok === true && usom.listed === true) return true;
-        return normalizeUiThreatLevel(p.threatLevelUsom || signals?.threatLevel) === 'malicious';
+        return normalizeUiThreatLevel(signals?.threatLevel) === 'malicious';
       },
       hasData: (p) => peerHasRenderableData(p, 'usom'),
       buildBody: buildUsomBody,

@@ -80,7 +80,7 @@ export function renderProvenanceRail(payload: ScanResultPayload): void {
     return;
   }
 
-  if (agreement.sig === lastRailSignature && !rail.hidden) {
+  if (agreement.sig === lastRailSignature && !rail.hidden && rail.textContent === agreement.text) {
     rail.classList.toggle('is-corroborated', agreement.corroborated);
     rail.classList.toggle('is-all-clean', agreement.allClean);
     return;

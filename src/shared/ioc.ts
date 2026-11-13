@@ -45,17 +45,17 @@ export function iocKindLabel(kind: string, translate: TranslateFn): string {
 export function classifyVtTagTone(tag: unknown): VtTagTone {
   const s = String(tag ?? '').toLowerCase();
   if (
-    /malware|trojan|ransom|phish|exploit|backdoor|dropper|stealer|virus|worm|rat|miner|keylog|rootkit|apt|packed|obfus|shellcode|cve-|cve_/.test(
+    /\b(malware|trojan|ransom(?:ware)?|phish(?:ing)?|exploit|backdoor|dropper|stealer|virus|worm|rat|miner|keylog(?:ger)?|rootkit|apt\d*|packed|obfus(?:cated)?|shellcode)\b|\bcve[-_]/.test(
       s,
     )
   ) {
     return 'threat';
   }
-  if (/legitimate|signed|trusted|clean|safe|whitelisted|known|benign|valid/.test(s)) {
-    return 'good';
-  }
-  if (/suspicious|risk|untrusted|unsigned|invalid|pua|adware|grayware|greyware|spam/.test(s)) {
+  if (/\b(suspicious|risk|untrusted|unsigned|invalid|pua|adware|grayware|greyware|spam)\b/.test(s)) {
     return 'warn';
+  }
+  if (/\b(legitimate|signed|trusted|clean|safe|whitelisted|benign|valid)\b/.test(s)) {
+    return 'good';
   }
   if (
     /peexe|elf|macho|pdf|docx|android|ios|assembly|installer|package|xar|script|powershell|macro/.test(
@@ -116,17 +116,14 @@ export function payloadToBadgeRisk(payload: unknown): BadgeRisk {
   if (!p || !p.ok) {
     return 'unknown';
   }
-  const level = p.threatLevel || 'clean';
+  const level = p.threatLevel;
   if (level === 'malicious') {
     return 'malicious';
   }
   if (level === 'suspicious') {
     return 'suspicious';
   }
-  if (level === 'unknown') {
-    return 'unknown';
-  }
-  return 'clean';
+  return level === 'clean' ? 'clean' : 'unknown';
 }
 
 // Popup'taki ilişkili nesne checkbox'larını relMode değerine çevirir.

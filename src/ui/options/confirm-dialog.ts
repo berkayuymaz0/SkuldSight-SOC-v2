@@ -11,6 +11,7 @@ export interface ConfirmOptions {
 }
 
 let resolvePending: ((value: boolean) => void) | null = null;
+let returnFocus: HTMLElement | null = null;
 
 function dialogEl(): HTMLDialogElement | null {
   return document.getElementById('options-confirm-dialog') as HTMLDialogElement | null;
@@ -53,6 +54,7 @@ export function showConfirm(opts: ConfirmOptions): Promise<boolean> {
 
   return new Promise<boolean>((resolve) => {
     resolvePending = resolve;
+    if (!dlg.open) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (typeof dlg.showModal === 'function') {
       dlg.showModal();
     } else {
@@ -65,6 +67,10 @@ export function showConfirm(opts: ConfirmOptions): Promise<boolean> {
 }
 
 function closeDialog(result: boolean): void {
+  // Settle before close: a synchronous close event must not turn confirmation into cancel.
+  const resolve = resolvePending;
+  resolvePending = null;
+  resolve?.(result);
   const dlg = dialogEl();
   if (dlg) {
     if (typeof dlg.close === 'function') {
@@ -73,10 +79,8 @@ function closeDialog(result: boolean): void {
       dlg.hidden = true;
     }
   }
-  if (resolvePending) {
-    resolvePending(result);
-    resolvePending = null;
-  }
+  returnFocus?.focus({ preventScroll: true });
+  returnFocus = null;
 }
 
 /** Diyalog buton dinleyicilerini kaydeder. */
@@ -94,7 +98,15 @@ export function bindConfirmDialog(): void {
   });
   dlg.addEventListener('click', (e) => {
     if (e.target === dlg) {
-      closeDialog(false);
+      const rect = dlg.getBoundingClientRect();
+      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) {
+        closeDialog(false);
+      }
     }
+  });
+  dlg.addEventListener('close', () => {
+    const resolve = resolvePending;
+    resolvePending = null;
+    resolve?.(false);
   });
 }

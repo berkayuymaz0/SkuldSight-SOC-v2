@@ -1,6 +1,7 @@
 // Pure helpers for Recent general-row presence / severity.
 
 import type { ScanPresentationView } from '@/shared/scan/presentation';
+import { normalizeUiThreatLevel } from '@/ui/popup/result/threat/render-context-shared';
 
 export type RecentPeerId = 'vt' | 'abuse' | 'usom';
 
@@ -43,9 +44,5 @@ export function recentPeerPresence(entry: Record<string, unknown>): RecentPeerPr
 
 /** Normalize threat level token for chip class. */
 export function recentSeverityLevel(raw: unknown): 'malicious' | 'suspicious' | 'clean' | 'neutral' {
-  const tl = String(raw || 'clean').toLowerCase();
-  if (tl === 'malicious' || tl === 'suspicious' || tl === 'neutral') {
-    return tl;
-  }
-  return 'clean';
+  return normalizeUiThreatLevel(raw);
 }

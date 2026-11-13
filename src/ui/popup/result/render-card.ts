@@ -30,6 +30,8 @@ import {
 } from './threat';
 import { applyDominantPeerOpenPolicy } from './threat/peer-shell';
 import { normalizeUiThreatLevel } from './threat/render-context-shared';
+import { setUrlscanCompletedResultHandler } from './threat/render-urlscan';
+import { mergeSubmittedUrlscanResult } from './threat/urlscan-result';
 let pivotScanHandler: ((ioc: string) => void) | null = null;
 
 /** İlişki önizlemesindeki IoC'ye tıklanınca tarama girişine yazılacak handler'ı kaydeder. */
@@ -145,7 +147,7 @@ function appendRelationshipListItems(
 /** VirusTotal'te mevcut IoC için yeniden analiz isteği gönderir ve sonucu kartta günceller. */
 export async function handleVtReanalyzeClick(): Promise<void> {
   const payload = popupState.lastResultPayload;
-  if (!canVtReanalyze(payload)) {
+  if (!canVtReanalyze(payload) || dom.btnVtReanalyze?.getAttribute('aria-busy') === 'true') {
     return;
   }
   const sessionAtStart = popupState.scanSessionId;
@@ -226,6 +228,10 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
     );
   }
   popupState.lastResultPayload = payload;
+  setUrlscanCompletedResultHandler((result) => {
+    const current = popupState.lastResultPayload;
+    if (current) renderResult(mergeSubmittedUrlscanResult(current, result), { preserveScroll: true });
+  });
   if (dom.resultWrap) {
     dom.resultWrap.hidden = false;
   }
@@ -257,6 +263,9 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
     );
     let anyRel = false;
     clearElement(dom.resultRelList);
+    dom.resultRelError.hidden = true;
+    dom.resultRelError.textContent = '';
+    if (dom.resultRelCaption) dom.resultRelCaption.textContent = '';
     const pivot = (label: string) => {
       if (dom.input && label) {
         dom.input.value = label;

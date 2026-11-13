@@ -34,7 +34,7 @@ describe('vt parse stats', () => {
     const stats = extractStats({ data: { attributes: {} } });
     expect(stats.malicious).toBe(0);
     expect(stats.suspicious).toBe(0);
-    expect(threatLevel(stats)).toBe('clean');
+    expect(threatLevel(stats)).toBe('unknown');
   });
 
   it('classifies suspicious-only stats', () => {
@@ -78,6 +78,6 @@ describe('vt parse stats', () => {
       confirmedTimeout: 2,
       typeUnsupported: 1,
     });
-    expect(threatLevel(stats)).toBe('clean');
+    expect(threatLevel(stats)).toBe('unknown');
   });
 });

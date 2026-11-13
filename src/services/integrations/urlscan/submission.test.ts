@@ -114,9 +114,8 @@ describe('URLScan.io scan submission', () => {
   });
 
   it.each([
-    [400, 'errorUrlscanInvalidIoc'],
     [401, 'errorUrlscanUnauthorized'],
-    [403, 'errorUrlscanUnauthorized'],
+    [403, 'errorUrlscanForbidden'],
     [429, 'errorUrlscanRateLimit'],
     [503, 'errorUrlscanUnavailable'],
   ])('maps submission HTTP %s to %s', async (status, errorKey) => {
@@ -125,6 +124,38 @@ describe('URLScan.io scan submission', () => {
       ok: false,
       errorKey,
     });
+  });
+
+  it('distinguishes an invalid API key from an invalid IOC on HTTP 400', async () => {
+    post.mockResolvedValue(submissionResponse(400, { message: 'Invalid API key format', status: 400 }));
+    await expect(submitUrlscanScan('example.com', 'domain')).resolves.toEqual({ ok: false, errorKey: 'errorUrlscanInvalidKey' });
+  });
+
+  it.each([
+    ['DNS Error - Could not resolve domain', 'errorUrlscanDns'],
+    ['SSL certificate has expired', 'errorUrlscanTargetTls'],
+    ['Connection timed out', 'errorUrlscanTargetTimeout'],
+    ['Connection refused', 'errorUrlscanTargetConnection'],
+  ])('explains the provider reason %s as %s', async (message, errorKey) => {
+    post.mockResolvedValue(submissionResponse(400, { errors: [{ title: message }] }));
+    await expect(submitUrlscanScan('example.com', 'domain')).resolves.toEqual({ ok: false, errorKey });
+  });
+
+  it('does not infer DNS errors from a server failure', async () => {
+    post.mockResolvedValue(submissionResponse(503, { message: 'DNS Error - Could not resolve domain' }));
+    await expect(submitUrlscanScan('example.com', 'domain')).resolves.toEqual({ ok: false, errorKey: 'errorUrlscanUnavailable' });
+  });
+
+  it('keeps the API rejection reason and redacts credentials before returning it', async () => {
+    post.mockResolvedValue(submissionResponse(400, { message: 'Scan rejected: secret cannot be used' }));
+    const result = await submitUrlscanScan('example.com', 'domain');
+    expect(result).toEqual({ ok: false, errorKey: 'errorUrlscanRequestRejected', errorVars: { reason: 'Scan rejected: [REDACTED] cannot be used' } });
+    expect(JSON.stringify(result)).not.toContain('secret');
+  });
+
+  it('distinguishes invalid API keys while polling', async () => {
+    integrationRequest.mockResolvedValue(integrationResponse(400, { message: 'Invalid API key format' }));
+    await expect(getUrlscanScanResult(UUID)).resolves.toEqual({ ok: false, errorKey: 'errorUrlscanInvalidKey' });
   });
 
   it('handles malformed and network responses safely', async () => {

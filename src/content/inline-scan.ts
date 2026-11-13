@@ -25,6 +25,7 @@ import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 import { createSingleScanPortSession } from '@/shared/scan/port-session';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
 import { INLINE_SCAN_TIMEOUT_MS, PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
+import { moveMarksForValue } from '@/content/highlight/marks';
 
 function wakeServiceWorkerThen(callback: () => void): void {
   // Wake is best-effort; port setup below owns the visible connection error.
@@ -71,6 +72,8 @@ function runInlineScan(mark: IocMark): void {
   const panel = ensureDomainPanel();
   const label = panelDisplayLabel(iocKind, value);
   cs.panelLastScanResult = null;
+  moveMarksForValue(iocKind, value, 'pending');
+  refreshChipAfterVerdict(iocKind, value);
   renderPanelLoading(panel, label);
   attachPanelHandlers(value);
   positionPanelNearMark(mark);
@@ -121,6 +124,8 @@ function runInlineScan(mark: IocMark): void {
         cs.inlineScanPort = null;
       }
       cs.panelLastScanResult = null;
+      applyMarkRiskStateForAll(iocKind, value, { ok: false });
+      refreshChipAfterVerdict(iocKind, value);
       renderPanelError(panel, label, message || ct('domainBadgeScanFailed'));
       attachPanelHandlers(value);
       positionPanelNearMark(mark);
@@ -244,6 +249,8 @@ function runInlineScan(mark: IocMark): void {
             cs.inlineScanPort = null;
           }
           cs.panelLastScanResult = null;
+          applyMarkRiskStateForAll(iocKind, value, { ok: false });
+          refreshChipAfterVerdict(iocKind, value);
           renderPanelError(
             panel,
             label,

@@ -148,4 +148,35 @@ describe('content panel render', () => {
     expect(values.some((v) => v === '2026-07-23')).toBe(true);
     expect(values.some((v) => v === '2026-07-24')).toBe(true);
   });
+
+  it('renders zero detections without red or yellow chips', () => {
+    renderPanelResult(panel, 'example.com', baseResult({ threatLevel: 'clean',
+      stats: { malicious: 0, suspicious: 0, undetected: 60 } }), 'domain');
+    expect(panel.querySelector('.vt-domain-panel-chip.is-mal')).toBeNull();
+    expect(panel.querySelector('.vt-domain-panel-chip.is-susp')).toBeNull();
+    expect(panel.querySelectorAll('.vt-domain-panel-chip')).toHaveLength(3);
+  });
+
+  it('does not invent VT counters when VT is pending and another provider matched', () => {
+    renderPanelResult(panel, 'example.com', baseResult({
+      peerSlots: {
+        vt: { status: 'pending' },
+        urlscan: { status: 'ok', signals: { threatLevel: 'malicious' },
+          detail: { urlscan: { ok: true, found: true, classification: 'malicious' } } },
+        threatfox: { status: 'ok', signals: { threatLevel: 'malicious' },
+          detail: { threatfox: { ok: true, found: true } } },
+      },
+    }), 'domain');
+    expect(panel.querySelector('.vt-domain-panel-metrics')).toBeNull();
+    expect(panel.textContent).toContain('URLScan');
+    expect(panel.textContent).toContain('ThreatFox');
+    expect(panel.querySelectorAll('.vt-panel-peer.is-mal')).toHaveLength(2);
+  });
+
+  it('uses the same full VT denominator as popup', () => {
+    renderPanelResult(panel, 'example.com', baseResult({
+      stats: { malicious: 1, suspicious: 0, undetected: 50, confirmedTimeout: 2, typeUnsupported: 3 },
+    }), 'domain');
+    expect(panel.querySelector('.vt-panel-verdict-ratio')?.textContent).toBe('1 / 56');
+  });
 });

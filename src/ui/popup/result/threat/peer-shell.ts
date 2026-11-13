@@ -81,6 +81,13 @@ function peerShellId(id: string): string {
 
 function ensureChrome(host: HTMLElement): ShellChrome {
   if (chrome && chrome.primaryGrid.isConnected) {
+    chrome.primaryGrid.setAttribute('aria-label', t('resultPeerSourcesAria'));
+    chrome.cleanGrid.setAttribute('aria-label', t('resultPeerCleanGroupAria'));
+    const close = chrome.detail.querySelector('.result-peer-detail-close');
+    if (close) {
+      close.textContent = t('resultPeerDetailClose');
+      close.setAttribute('aria-label', t('resultPeerDetailClose'));
+    }
     return chrome;
   }
 
@@ -128,8 +135,13 @@ function ensureChrome(host: HTMLElement): ShellChrome {
   detailClose.setAttribute('aria-label', t('resultPeerDetailClose'));
   detailClose.textContent = t('resultPeerDetailClose');
   detailClose.addEventListener('click', () => {
-    userOpenTouched = true;
-    setSelectedPeer(null);
+    closePeerDetail();
+  });
+  detail.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closePeerDetail();
   });
   detailHead.appendChild(detailTitle);
   detailHead.appendChild(detailClose);
@@ -273,6 +285,13 @@ function applyCellTone(
     }),
   );
   slot.bucket = bucket;
+}
+
+function closePeerDetail(): void {
+  const trigger = selectedPeerId ? mounted.get(selectedPeerId)?.cell : undefined;
+  userOpenTouched = true;
+  setSelectedPeer(null);
+  trigger?.focus({ preventScroll: true });
 }
 
 function setSelectedPeer(
@@ -468,6 +487,13 @@ export function openPeerSlot(peerId: string): void {
     return;
   }
   setSelectedPeer(peerId);
+}
+
+/** An explicit provider action keeps its panel selected across streaming updates. */
+export function selectPeerSlot(peerId: string): void {
+  if (!mounted.has(peerId)) return;
+  userOpenTouched = true;
+  setSelectedPeer(peerId, { scroll: false });
 }
 
 export function getMountedPeerIds(): string[] {

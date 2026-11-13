@@ -28,8 +28,8 @@ export function combineThreatLevels(
 }
 
 export function vtThreatFromStats(
-  stats: Record<string, number | undefined> | { malicious?: number; suspicious?: number } | undefined,
-): BasicThreatLevel {
+  stats: { malicious?: number; suspicious?: number; undetected?: number; harmless?: number } | undefined,
+): BasicThreatLevel | 'unknown' {
   const mal = Number(stats?.malicious) || 0;
   const susp = Number(stats?.suspicious) || 0;
   if (mal > 0) {
@@ -38,7 +38,9 @@ export function vtThreatFromStats(
   if (susp > 0) {
     return 'suspicious';
   }
-  return 'clean';
+  return (Number(stats?.undetected) || 0) > 0 || (Number(stats?.harmless) || 0) > 0
+    ? 'clean'
+    : 'unknown';
 }
 
 /** Abuse confidence score → clean | suspicious | malicious. */

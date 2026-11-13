@@ -183,9 +183,9 @@ describe('URLScan.io Search API', () => {
   });
 
   it.each([
-    [400, 'errorUrlscanInvalidIoc'],
+    [400, 'errorUrlscanRequestRejected'],
     [401, 'errorUrlscanUnauthorized'],
-    [403, 'errorUrlscanUnauthorized'],
+    [403, 'errorUrlscanForbidden'],
     [429, 'errorUrlscanRateLimit'],
     [503, 'errorUrlscanUnavailable'],
   ])('maps HTTP %s to %s', async (status, errorKey) => {

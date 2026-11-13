@@ -4,6 +4,7 @@ import { t } from '@/i18n';
 
 import { dom, popupState } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 
 function canVtReanalyzePayload(payload: ScanResultPayload | null): boolean {
   if (
@@ -18,8 +19,8 @@ function canVtReanalyzePayload(payload: ScanResultPayload | null): boolean {
   if (payload.vtUnavailable) {
     return false;
   }
-  const status = payload.peerSlots?.vt?.status;
-  if (status === 'disabled' || status === 'error' || status === 'skipped') {
+  const status = peerSlotStatus(payload, 'vt');
+  if (status === 'disabled' || status === 'error' || status === 'skipped' || isPeerPending(payload, 'vt')) {
     return false;
   }
   return true;
@@ -69,9 +70,9 @@ export function syncVtReanalyzeButton(payload: ScanResultPayload | null): void {
   if (statusKey !== popupState.vtReanalyzeStatusIocKey) {
     clearVtReanalyzeStatus();
     popupState.vtReanalyzeStatusIocKey = statusKey;
+    dom.btnVtReanalyze.disabled = false;
+    dom.btnVtReanalyze.removeAttribute('aria-busy');
   }
-  dom.btnVtReanalyze.disabled = false;
-  dom.btnVtReanalyze.removeAttribute('aria-busy');
   dom.btnVtReanalyze.title = t('vtReanalyzeTitle');
   dom.btnVtReanalyze.setAttribute('aria-label', t('vtReanalyzeTitle'));
 }

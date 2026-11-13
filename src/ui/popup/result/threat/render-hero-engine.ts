@@ -11,20 +11,14 @@ import { appendFragment, clearElement } from '@/ui/popup/helpers';
 
 import { severityChipLabel, vtSeverityToUiLevel } from './render-context-shared';
 
-function suggestedLabelInHero(hero: ScanResultPayload['hero']): boolean {
-  const chips = hero?.chips;
-  return Array.isArray(chips) && chips.some((c) => c?.type === 'label' && c.value);
-}
-
 function threatContextHasExtraContent(
   tc: ScanResultPayload['threatContext'],
-  hero: ScanResultPayload['hero'],
   extendedThreatLabels: boolean,
 ): boolean {
   if (!tc || typeof tc !== 'object') {
     return false;
   }
-  const hasLabel = !!(tc.suggestedLabel && String(tc.suggestedLabel).trim()) && !suggestedLabelInHero(hero);
+  const hasLabel = !!(tc.suggestedLabel && String(tc.suggestedLabel).trim());
   const hasLists =
     (tc.popularNames && tc.popularNames.length > 0) ||
     (tc.popularCategories && tc.popularCategories.length > 0) ||
@@ -150,11 +144,10 @@ export function renderEngineThreatBlock(payload: ScanResultPayload): void {
   if (!dom.resultEngineBlock || !dom.resultEngineSummary || !dom.resultEngineList) {
     return;
   }
-  const hero = resolveVtUiField<ScanResultPayload['hero']>(payload, 'hero');
   const tc = resolveVtUiField<ScanResultPayload['threatContext']>(payload, 'threatContext');
   const eb = resolveVtUiField<ScanResultPayload['engineBreakdown']>(payload, 'engineBreakdown');
   const extendedThreatLabels = !!resolveVtUiField(payload, 'extendedThreatLabels');
-  const hasTc = tc && threatContextHasExtraContent(tc, hero, extendedThreatLabels);
+  const hasTc = tc && threatContextHasExtraContent(tc, extendedThreatLabels);
   const hasEb = eb && Array.isArray(eb.engines) && eb.engines.length > 0;
     if (hasTc || hasEb) {
     dom.resultEngineBlock.hidden = false;
@@ -180,7 +173,7 @@ export function renderEngineThreatBlock(payload: ScanResultPayload): void {
       labelsHdr.className = 'result-extra-section-title';
       labelsHdr.textContent = t('threatLabelsHeading');
       dom.resultEngineList!.appendChild(labelsHdr);
-      if (tc.suggestedLabel && !suggestedLabelInHero(hero)) {
+      if (tc.suggestedLabel) {
         const sug = document.createElement('div');
         sug.className = 'threat-suggested';
         sug.textContent = tc.suggestedLabel;

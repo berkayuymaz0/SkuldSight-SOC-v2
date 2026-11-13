@@ -37,6 +37,8 @@ export interface ContentScanResult extends SummaryPayload {
   stats?: SummaryPayload['stats'] & {
     timeout?: number;
     failure?: number;
+    confirmedTimeout?: number;
+    typeUnsupported?: number;
   };
   presentation?: ScanPresentationView;
   threatSeverity?: { level?: string };
