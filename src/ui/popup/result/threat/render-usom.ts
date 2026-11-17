@@ -1,6 +1,7 @@
 // USOM zararlı bağlantılar tehdit paneli — listeleme durumu ve eşleşme detayları.
 
 import { t } from '@/i18n';
+import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
 
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
@@ -30,11 +31,7 @@ export function shouldShowUsomCard(payload: ScanResultPayload | null): boolean {
   });
 }
 
-function usomListedDisplayClass(listed: boolean): string {
-  return listed ? 'malicious' : 'neutral';
-}
-
-function setUsomInlineSummaryLevel(el: HTMLElement, level: 'malicious' | 'clean' | ''): void {
+function setUsomInlineSummaryLevel(el: HTMLElement, level: 'malicious' | ''): void {
   el.classList.remove('is-malicious', 'is-clean');
   if (level) {
     el.classList.add(`is-${level}`);
@@ -93,7 +90,8 @@ export function updateUsomInlineSummary(payload: ScanResultPayload): void {
   }
   if (usom.listed === true) {
     dom.resultUsomInlineSummary.textContent = t('usomListedShort');
-    setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, 'malicious');
+    const level = usomThreatFromLookup(usom);
+    setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, level === 'unknown' ? '' : level);
     return;
   }
   dom.resultUsomInlineSummary.textContent = t('usomNotListedShort');
@@ -157,7 +155,8 @@ export function renderUsomBlock(payload: ScanResultPayload): void {
   }
 
   const status = document.createElement('p');
-  status.className = `result-usom-status is-${usomListedDisplayClass(usom.listed === true)}`;
+  const level = usomThreatFromLookup(usom);
+  status.className = `result-usom-status is-${level === 'unknown' ? 'neutral' : level}`;
   status.textContent = usom.listed === true ? t('usomListed') : t('usomNotListed');
   dom.resultUsomBlock.appendChild(status);
 

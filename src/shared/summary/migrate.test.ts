@@ -47,6 +47,26 @@ describe('copy summary migrate', () => {
     expect(cfg.profiles.report.verdict).toBe(true);
   });
 
+  it('adds new TI sections to saved profiles without overwriting explicit choices', () => {
+    const cfg = normalizeCopySummaryConfig({
+      version: 2,
+      activeProfile: 'triage',
+      profiles: {
+        triage: { 'vt.detections': false, 'otx.context': false },
+        report: { 'urlhaus.status': false },
+      },
+    });
+    for (const profile of ['triage', 'report'] as const) {
+      expect(cfg.profiles[profile]['threatfox.status']).toBe(true);
+      expect(cfg.profiles[profile]['malwarebazaar.status']).toBe(true);
+    }
+    expect(cfg.profiles.triage['urlhaus.status']).toBe(true);
+    expect(cfg.profiles.report['otx.context']).toBe(true);
+    expect(cfg.profiles.triage['vt.detections']).toBe(false);
+    expect(cfg.profiles.triage['otx.context']).toBe(false);
+    expect(cfg.profiles.report['urlhaus.status']).toBe(false);
+  });
+
   it('normalize rejects array profiles as not-v2', () => {
     const cfg = normalizeCopySummaryConfig({
       version: 2,

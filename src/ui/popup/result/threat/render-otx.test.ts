@@ -57,5 +57,23 @@ describe('OTX result cards', () => {
     expect(cell.classList.contains('is-sev-clean')).toBe(false);
     expect(cell.classList.contains('is-clean-bucket')).toBe(false);
     expect(cell.classList.contains('is-sev-malicious')).toBe(false);
+    expect(cell.classList.contains('is-context')).toBe(true);
+    expect(body.querySelector('.result-otx-context')).toBeTruthy();
+  });
+
+  it('clears informational tint when context becomes empty, pending or failed', () => {
+    const host = document.createElement('div'); document.body.appendChild(host); dom.resultPeerSlots = host;
+    ensurePeerCardRenderersRegistered();
+    for (const status of ['ok', 'pending', 'error', 'ok'] as const) {
+      const data = status === 'ok' && host.querySelector('#result-peer-cell-otx')
+        ? { ok: true, found: false, pulseCount: 0, pulses: [] } : detail;
+      const payload: ScanResultPayload = { ok: true, ioc: 'example.com', iocKind: 'domain',
+        peerSlots: { otx: { status, detail: data } } };
+      mountPeerSlots(payload); renderPeerThreatCards(payload); openPeerSlot('otx');
+      const cell = host.querySelector('#result-peer-cell-otx')!;
+      expect(cell.classList.contains('is-context')).toBe(status === 'ok' && data.found);
+      expect(cell.classList.contains('is-sev-malicious')).toBe(false);
+      expect(cell.classList.contains('is-sev-clean')).toBe(false);
+    }
   });
 });

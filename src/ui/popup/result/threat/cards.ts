@@ -1,4 +1,5 @@
 // Peer kart registry kayıtları — VT / Abuse / URLScan / USOM.
+import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
 
 import { t } from '@/i18n';
 import { abusechCardRenderers } from './render-abusech';
@@ -433,15 +434,8 @@ export function ensurePeerCardRenderersRegistered(): void {
         ) {
           return 'neutral';
         }
-        const signals = peerSignals(p, 'usom');
-        if (signals?.threatLevel) {
-          return normalizeUiThreatLevel(signals.threatLevel);
-        }
-        if (signals?.listed === true) return 'malicious';
-        if (signals?.listed === false) return 'neutral';
         const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
-        if (usom?.ok === true && usom.listed === true) return 'malicious';
-        if (usom?.ok === true) return 'neutral';
+        if (usom?.ok === true) return normalizeUiThreatLevel(usomThreatFromLookup(usom));
         return 'neutral';
       },
       isHostile: (p) => {

@@ -3,7 +3,7 @@
 import type { IntegrationSignals } from '@/core/scoring/types';
 import type { ThreatLevel, VtStats } from '@/core/schemas/scan-result';
 import type { ScanResultPayload } from '@/core/schemas/ui-scan-payload';
-import { usomThreatFromCriticality } from '@/shared/feeds/usom-address';
+import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
 import { abuseThreatFromScore } from '@/shared/threat-level';
 
 const EMPTY_VT_STATS: VtStats = {
@@ -66,7 +66,7 @@ export function buildIntegrationSignals(payload: ScanResultPayload): Integration
       ok: true,
       listed: true,
       criticality,
-      threatLevel: usomThreatFromCriticality(criticality),
+      threatLevel: usomThreatFromLookup(usom),
     };
   }
   return signals;

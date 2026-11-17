@@ -4,9 +4,12 @@ import type { IocKindId } from '@/shared/integrations/catalog';
 import {
   peerSignals,
   resolveAbuseDetail,
+  resolveUsomDetail,
   resolveVtDetails,
   resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
+import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
+import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
 import { ensureSummaryContributorsRegistered } from './contributors/register-all';
 import { getRegisteredSummaryContributors } from './contributors/registry';
 import type { CoreFactBag, SummaryFactBag, SummaryPayloadLike } from './types';
@@ -56,19 +59,22 @@ function extractCore(payload: SummaryPayloadLike): CoreFactBag {
   // usom match id can appear in usom.match section text.
 
   const peerLevels: Record<string, string> = {};
-  const vtLevel =
-    payload.threatLevelVt ||
-    resolveVtUiField<string>(payload, 'threatLevelVt') ||
-    peerSignals(payload, 'vt')?.threatLevel;
-  const abuseLevel =
-    payload.threatLevelAbuse || peerSignals(payload, 'abuse')?.threatLevel;
-  const urlscanLevel = peerSignals(payload, 'urlscan')?.threatLevel;
-  const usomLevel =
-    payload.threatLevelUsom || peerSignals(payload, 'usom')?.threatLevel;
-  if (vtLevel) peerLevels.vt = String(vtLevel);
-  if (abuseLevel) peerLevels.abuse = String(abuseLevel);
-  if (urlscanLevel) peerLevels.urlscan = String(urlscanLevel);
-  if (usomLevel) peerLevels.usom = String(usomLevel);
+  const legacyLevels: Record<string, string | undefined> = {
+    vt: payload.threatLevelVt || resolveVtUiField<string>(payload, 'threatLevelVt'),
+    abuse: payload.threatLevelAbuse,
+    usom: payload.threatLevelUsom,
+  };
+  for (const contributor of getRegisteredSummaryContributors()) {
+    if (!contributor.applies(kind)) continue;
+    const status = peerSlotStatus(payload, contributor.id);
+    if ((status && status !== 'ok') || isPeerPending(payload, contributor.id)) continue;
+    let level = peerSignals(payload, contributor.id)?.threatLevel || legacyLevels[contributor.id];
+    if (contributor.id === 'usom') {
+      const usom = resolveUsomDetail(payload);
+      if (usom?.ok === true && typeof usom.listed === 'boolean') level = usomThreatFromLookup(usom);
+    }
+    if (level) peerLevels[contributor.id] = String(level);
+  }
 
   let scannedAt: string | null = null;
   const freshness = resolveVtUiField<{ days?: number | null }>(payload, 'analysisFreshness');

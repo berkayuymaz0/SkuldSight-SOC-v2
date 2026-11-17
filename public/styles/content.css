@@ -567,6 +567,17 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   color: #bbf7d0;
 }
 
+.vt-panel-peer.is-context {
+  border-color: color-mix(in srgb, var(--vt-info) 35%, transparent);
+  background: color-mix(in srgb, var(--vt-info) 10%, transparent);
+  color: var(--vt-info);
+}
+
+.vt-panel-peer.is-context .vt-panel-abuse-sum,
+.vt-panel-peer.is-mal .vt-panel-abuse-sum {
+  color: inherit;
+}
+
 .vt-panel-peer-compact.is-note,
 .vt-panel-abuse-compact.is-note {
   font-size: var(--type-label-size);
@@ -764,6 +775,23 @@ button.vt-ioc-chip[data-vt-theme='light'][data-vt-state='unknown'] {
 .vt-domain-panel[data-vt-theme='light'] .vt-panel-peer {
   background: rgba(15, 23, 42, 0.04);
   border-color: rgba(15, 23, 42, 0.08);
+}
+
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-context {
+  border-color: color-mix(in srgb, var(--vt-info) 35%, transparent);
+  background: color-mix(in srgb, var(--vt-info) 8%, transparent);
+  color: color-mix(in srgb, var(--vt-info) 65%, var(--vt-bg));
+}
+
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-mal {
+  border-color: color-mix(in srgb, var(--vt-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--vt-danger) 8%, transparent);
+  color: color-mix(in srgb, var(--vt-danger) 65%, var(--vt-bg));
+}
+
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-context .vt-panel-abuse-sum,
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-mal .vt-panel-abuse-sum {
+  color: inherit;
 }
 
 .vt-domain-panel[data-vt-theme='light'] .vt-panel-hero,

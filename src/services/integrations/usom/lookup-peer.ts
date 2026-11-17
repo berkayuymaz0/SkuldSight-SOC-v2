@@ -1,6 +1,7 @@
 // USOM peer lookup (async timing — Phase B / RUN_INTEGRATION_LOOKUP).
 
-import { lookupUsomForIoc, usomThreatFromCriticality } from '@/services/integrations/usom';
+import { lookupUsomForIoc } from '@/services/integrations/usom';
+import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
 import type { LookupContext } from '@/services/integrations/types';
 import type { IntegrationLookupResult } from '@/core/integrations';
 import { peerData } from '@/core/integrations';
@@ -26,7 +27,7 @@ export async function lookupUsom(ctx: LookupContext): Promise<IntegrationLookupR
     if (!usom.applicable) {
       return { integrationId: 'usom', status: 'skipped', data: peerData({ usom }) };
     }
-    const threatLevel = usom.listed ? usomThreatFromCriticality(usom.criticality) : 'unknown';
+    const threatLevel = usomThreatFromLookup(usom);
     return {
       integrationId: 'usom',
       status: 'ok',

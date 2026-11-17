@@ -63,4 +63,47 @@ describe('buildSummaryFacts', () => {
     });
     expect(bag.core.peerLevels.urlscan).toBe('malicious');
   });
+
+  it.each([
+    ['threatfox', 'domain', 'malicious'],
+    ['urlhaus', 'url', 'unknown'],
+    ['malwarebazaar', 'file', 'malicious'],
+    ['otx', 'ip', 'unknown'],
+  ])('includes %s verdict from canonical cards and slots', (id, iocKind, threatLevel) => {
+    const slot = { status: 'ok', signals: { threatLevel } };
+    for (const peerPayload of [
+      { peerSlots: { [id]: slot } },
+      { presentation: { cards: [{ id, ...slot }] } },
+    ]) {
+      expect(buildSummaryFacts({ iocKind, ...peerPayload }).core.peerLevels[id]).toBe(threatLevel);
+    }
+  });
+
+  it.each(['pending', 'error', 'disabled', 'skipped'])('omits stale verdicts for %s sources', status => {
+    const bag = buildSummaryFacts({
+      iocKind: 'domain',
+      threatLevelVt: 'malicious',
+      peerSlots: {
+        vt: { status, signals: { threatLevel: 'malicious' } },
+        threatfox: { status, signals: { threatLevel: 'malicious' } },
+      },
+    });
+    expect(bag.core.peerLevels).toEqual({});
+  });
+
+  it('prefers canonical verdicts while keeping legacy history compatible', () => {
+    const bag = buildSummaryFacts({
+      iocKind: 'ip', threatLevelVt: 'clean', threatLevelAbuse: 'suspicious',
+      peerSlots: { vt: { status: 'ok', signals: { threatLevel: 'malicious' } } },
+    });
+    expect(bag.core.peerLevels).toMatchObject({ vt: 'malicious', abuse: 'suspicious' });
+  });
+
+  it('does not copy a retained clean verdict for a listed USOM IOC', () => {
+    const bag = buildSummaryFacts({ iocKind: 'domain', peerSlots: {
+      usom: { status: 'ok', signals: { listed: true, threatLevel: 'clean' },
+        detail: { usom: { ok: true, listed: true, criticality: 8 } } },
+    } });
+    expect(bag.core.peerLevels.usom).toBe('malicious');
+  });
 });

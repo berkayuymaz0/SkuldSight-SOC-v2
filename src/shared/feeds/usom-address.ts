@@ -13,17 +13,17 @@ export function usomAddressDetailUrl(id: number): string {
   return `${USOM_ADDRESS_PORTAL_URL}/detay/${Math.trunc(id)}`;
 }
 
+/** @deprecated Use usomThreatFromLookup when the listed state is available. */
 export function usomThreatFromCriticality(
-  level: number | null | undefined,
-): 'malicious' | 'suspicious' | 'clean' {
-  if (level == null || !Number.isFinite(level)) {
-    return 'suspicious';
-  }
-  if (level <= 3) {
-    return 'malicious';
-  }
-  if (level <= 6) {
-    return 'suspicious';
-  }
-  return 'clean';
+  _level: number | null | undefined,
+): 'malicious' {
+  // Compatibility for existing imports: criticality never downgrades a listed IOC.
+  return 'malicious';
+}
+
+/** Blocklist membership is a malicious signal regardless of criticality. */
+export function usomThreatFromLookup(result: {
+  listed?: unknown;
+}): 'malicious' | 'unknown' {
+  return result.listed === true ? 'malicious' : 'unknown';
 }

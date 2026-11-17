@@ -20,6 +20,15 @@ vi.mock('@/services/http-client', () => ({
 }));
 
 describe('classifyUsomHttpError', () => {
+  it.each([1, 3, 4, 6, 7, 8, 10, null])('does not classify a listed IOC as clean at criticality %s', async criticality => {
+    const models = [{ id: 1, url: 'example.com', type: 'domain', criticality_level: criticality }];
+    vi.mocked(integrationRequest).mockResolvedValue({ ok: true, status: 200,
+      text: JSON.stringify({ models }), data: { models },
+      response: { status: 200, ok: true, headers: new Headers() } });
+    expect(await lookupUsom({ detected: { kind: 'domain', value: 'example.com' } })).toMatchObject({
+      status: 'ok', data: { signals: { listed: true, threatLevel: 'malicious' } },
+    });
+  });
   it('keeps a valid unlisted IOC neutral instead of claiming safety', async () => {
     vi.mocked(integrationRequest).mockResolvedValue({ ok: true, status: 200,
       text: JSON.stringify({ models: [] }), data: { models: [] },

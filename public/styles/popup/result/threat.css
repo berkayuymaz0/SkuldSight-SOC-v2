@@ -153,6 +153,15 @@
   background: var(--sev-clean);
 }
 
+.result-peer-cell--otx.is-context:not(.is-error, .is-pending) .result-peer-cell-dot {
+  background: var(--info);
+}
+
+.result-peer-cell--otx.is-context:not(.is-error, .is-pending) .result-peer-cell-summary,
+.result-threat-empty.result-otx-context {
+  color: var(--info);
+}
+
 .result-peer-cell.is-pending .result-peer-cell-dot {
   background: var(--prov-pending);
   animation: prov-pulse 1.1s ease-in-out infinite;

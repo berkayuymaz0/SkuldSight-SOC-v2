@@ -16,4 +16,17 @@ describe('USOM no-match presentation', () => {
     expect(host.querySelector('#result-peer-cell-usom')?.getAttribute('data-sev')).toBe('neutral');
     expect(host.querySelector('.result-usom-status')?.classList.contains('is-clean')).toBe(false);
   });
+
+  it.each([2, 5, 8, null])('keeps listed criticality %s consistent despite a retained clean signal', criticality => {
+    const host = document.createElement('div'); document.body.appendChild(host); dom.resultPeerSlots = host;
+    ensurePeerCardRenderersRegistered();
+    const payload = { ok: true, ioc: 'example.com', iocKind: 'domain', peerSlots: {
+      usom: { status: 'ok', signals: { listed: true, threatLevel: 'clean' },
+        detail: { usom: { ok: true, listed: true, match: { criticality_level: criticality } } } },
+    } };
+    mountPeerSlots(payload); renderPeerThreatCards(payload); openPeerSlot('usom');
+    expect(host.querySelector('#result-peer-cell-usom')?.getAttribute('data-sev')).toBe('malicious');
+    expect(host.querySelector('.result-usom-status')?.classList.contains('is-malicious')).toBe(true);
+    expect(host.querySelector('.is-sev-clean')).toBeNull();
+  });
 });

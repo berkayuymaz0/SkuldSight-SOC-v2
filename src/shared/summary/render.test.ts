@@ -129,4 +129,32 @@ describe('renderCopySummary', () => {
     );
     expect(line).toContain('summaryPeersPending');
   });
+
+  it.each([
+    ['threatfox', 'domain', 'ThreatFox'],
+    ['urlhaus', 'url', 'URLhaus'],
+    ['malwarebazaar', 'file', 'MalwareBazaar'],
+    ['otx', 'ip', 'AlienVault OTX'],
+  ])('copies %s results from wire cards and hydrated slots', (id, iocKind, name) => {
+    const slot = {
+      status: 'ok',
+      signals: { threatLevel: id === 'otx' ? 'unknown' : 'malicious' },
+      detail: id === 'otx'
+        ? { ok: true, found: true, pulseCount: 1, pulses: [{ name: 'Research context' }] }
+        : { ok: true, found: true, matches: [{ malware: 'Example family' }] },
+    };
+    for (const peerPayload of [
+      { peerSlots: { [id]: slot } },
+      { presentation: { cards: [{ id, ...slot }] } },
+    ]) {
+      for (const profile of ['triage', 'report'] as const) {
+        const text = renderCopySummary({ iocKind, ...peerPayload }, { translate: t, profile });
+        expect(text).toContain(name);
+        expect(text).toContain(id === 'otx' ? 'Research context' : 'Example family');
+        if (profile === 'report') {
+          expect(text).toContain(`summaryPeerThreatLevel:{"peer":"${name}"`);
+        }
+      }
+    }
+  });
 });

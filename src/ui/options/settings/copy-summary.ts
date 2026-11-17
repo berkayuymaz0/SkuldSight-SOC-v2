@@ -5,6 +5,7 @@ import {
   buildDefaultCopySummaryConfig,
   buildDefaultProfileFlags,
   ensureSummaryContributorsRegistered,
+  getRegisteredSummaryContributors,
   listAllSummarySections,
   normalizeCopySummaryConfig,
   renderCopySummary,
@@ -12,6 +13,7 @@ import {
   type CopySummaryConfig,
   type CopySummaryProfileId,
   type SummarySectionDef,
+  type SummaryPayloadLike,
 } from '@/shared/summary';
 
 let editingProfile: CopySummaryProfileId = 'triage';
@@ -43,7 +45,7 @@ const MOCK_BASE = {
   },
 };
 
-const MOCK_PAYLOAD_BY_KIND: Record<string, Record<string, unknown>> = {
+const MOCK_PAYLOAD_BY_KIND: Record<string, SummaryPayloadLike> = {
   ip: {
     ...MOCK_BASE,
     ok: true,
@@ -254,6 +256,37 @@ const MOCK_PAYLOAD_BY_KIND: Record<string, Record<string, unknown>> = {
   },
 };
 
+// Local preview fixtures only; no API requests or saved key are needed.
+const MOCK_ADDITIONAL_PEERS: NonNullable<SummaryPayloadLike['peerSlots']> = {
+  threatfox: {
+    status: 'ok',
+    signals: { threatLevel: 'malicious' },
+    detail: {
+      ok: true, found: true,
+      matches: [{ malware: 'Example malware', confidence: 90,
+        firstSeen: '2026-01-10T08:00:00.000Z', lastSeen: '2026-01-12T08:00:00.000Z' }],
+    },
+  },
+  urlhaus: {
+    status: 'ok',
+    signals: { threatLevel: 'unknown' },
+    detail: { ok: true, found: false, matches: [] },
+  },
+  malwarebazaar: {
+    status: 'ok',
+    signals: { threatLevel: 'malicious' },
+    detail: {
+      ok: true, found: true,
+      matches: [{ malware: 'Example malware', firstSeen: '2026-01-10T08:00:00.000Z' }],
+    },
+  },
+  otx: {
+    status: 'ok',
+    signals: { threatLevel: 'unknown' },
+    detail: { ok: true, found: true, pulseCount: 1, pulses: [{ name: 'Example research pulse' }] },
+  },
+};
+
 function cloneCopySummaryConfig(cfg: CopySummaryConfig): CopySummaryConfig {
   return {
     version: 2,
@@ -451,8 +484,16 @@ export function bindCopySummaryForm(): void {
   });
 }
 
-function mockPayloadForKind(kind: string): Record<string, unknown> {
-  return MOCK_PAYLOAD_BY_KIND[kind] || MOCK_PAYLOAD_BY_KIND.file!;
+function mockPayloadForKind(kind: string): SummaryPayloadLike {
+  const base = MOCK_PAYLOAD_BY_KIND[kind] || MOCK_PAYLOAD_BY_KIND.file!;
+  const peerSlots = { ...base.peerSlots };
+  for (const contributor of getRegisteredSummaryContributors()) {
+    const fixture = MOCK_ADDITIONAL_PEERS[contributor.id];
+    if (fixture && contributor.applies(base.iocKind || '')) {
+      peerSlots[contributor.id] = fixture;
+    }
+  }
+  return { ...base, peerSlots };
 }
 
 export function refreshCopySummaryPreview(): void {

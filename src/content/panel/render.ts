@@ -16,6 +16,8 @@ import {
   resolvePeerDetail,
 } from '@/shared/scan/peer-slot-read';
 import { catalogEntriesForResultCards } from '@/shared/integrations/catalog';
+import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
+import { hasOtxContext } from '@/shared/integrations/otx';
 import { hasAnyPendingPeer, isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { ct } from '@/content/page-ioc';
 import { cs, type ContentIocKind, type ContentScanResult } from '@/content/state';
@@ -389,8 +391,8 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
       : usom.listed === false
         ? ct('usomNotListedShort')
         : ct('usomLookupPending');
-  const tone =
-    usom.listed === true ? ' is-mal' : usom.listed === false ? ' is-clean' : '';
+  const level = usomThreatFromLookup(usom);
+  const tone = level === 'malicious' ? ' is-mal' : '';
   const block = el('div', `vt-panel-peer vt-panel-peer-compact${tone}`);
   block.appendChild(el('span', 'vt-panel-usom-tag', 'USOM'));
   block.appendChild(el('span', 'vt-panel-abuse-sum', line));
@@ -425,7 +427,8 @@ function appendAdditionalPeerSections(host: HTMLElement, res: ContentScanResult)
       text = resolveErrorMessage(getPeerSlot(res, entry.id) || {}) || ct('resultProvStatusError');
     } else {
       const risk = payloadToBadgeRisk({ ok: true, threatLevel: peerSignals(res, entry.id)?.threatLevel });
-      tone = risk === 'malicious' ? ' is-mal' : risk === 'clean' ? ' is-clean' : '';
+      tone = entry.id === 'otx' ? hasOtxContext(detail) ? ' is-context' : ''
+        : risk === 'malicious' ? ' is-mal' : risk === 'clean' ? ' is-clean' : '';
       text = entry.id === 'urlscan'
         ? ct(detail?.found !== true ? 'urlscanNoDataShort' : detail.classification === 'malicious'
           ? 'urlscanClassificationMalicious' : detail.classification === 'legitimate'

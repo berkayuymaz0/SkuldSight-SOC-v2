@@ -36,6 +36,7 @@ Meta (origins, capabilities, defaults): [`src/shared/integrations/catalog.ts`](.
 - Kartlar pulse sayısı, ilk 10 benzersiz pulse, açıklama/yazar/UTC tarihler/etiketler,
   aktif veya pasif IOC ilişkisi, validation notları ve varsa ülke/ASN gösterir.
   Pulse sayısı zararlılık skoru değildir; OTX sinyali `unknown` kalır. Eşleşme yokluğu temiz kararı üretmez.
+  Pulse bulunan kart mavi bilgi rengiyle, veri olmayan kart nötr gösterilir; bu renk genel verdict'i değiştirmez.
   Zone içermeyen OTX tarihleri resmî SDK gibi UTC kabul edilir.
 - Rapor linkleri yalnız HTTPS `otx.alienvault.com/indicator/...` ve `/pulse/{id}` için kabul edilir;
   harici içerik text node olarak çizilir. Geçmişte ilk 3 pulse ve sınırlı metinler korunur.
@@ -182,6 +183,12 @@ URLScan önce historical search çalıştırır (`timing: sync`; IoC: ip/domain/
 ## USOM notu
 
 USOM **address** lookup: `timing: async` — streaming yüzeylerde diğer peer'larla birlikte (`phase=all`). Batch `BatchFast` `skipAsyncPeers` ile USOM'u skip listesine alır. USOM **incident** indeksi News kataloğudur. Options → USOM rate-limit kartı (`integrationRateLimits.usom`).
+
+Resmî kritiklik ölçeğinde 1 en düşük, 10 en yüksek risktir ([SSS](https://siberguvenlik.gov.tr/sss)).
+Uygulama politikası: listed → kritiklik seviyesinden bağımsız malicious/kırmızı;
+not listed → unknown/nötr. Kritiklik yalnız ayrıntı olarak gösterilir, güvenli kararı üretmez.
+Eski history kartlarındaki ters/clean eşleme, görüntüleme sırasında ortak politikayla düzeltilir;
+kalıcı geçmiş kayıtları yeniden yazılmaz.
 
 HTTP timeout: `httpTimeoutMs: 12_000` (catalog) — VT/Abuse'tan farklı olarak USOM için ayrıca tanımlıdır (resmi bir SLA olmadığından diğer peer'lardan bağımsız, daha kısa bir bulkhead).
 

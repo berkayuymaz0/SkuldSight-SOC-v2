@@ -3,6 +3,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
+import { setLang } from '@/i18n';
 
 import {
   bindCopySummaryForm,
@@ -19,7 +20,7 @@ function mountCopySummaryDom(): void {
       <div id="copy-summary-sections"></div>
       <button type="button" id="btn-copy-profile-triage" aria-pressed="true"></button>
       <button type="button" id="btn-copy-profile-report" aria-pressed="false"></button>
-      <select id="copy-summary-preview-kind"><option value="ip" selected>IP</option><option value="domain">Domain</option></select>
+      <select id="copy-summary-preview-kind"><option value="ip" selected>IP</option><option value="domain">Domain</option><option value="url">URL</option><option value="file">File</option></select>
       <pre id="copy-summary-preview"></pre>
     </form>
   `;
@@ -34,6 +35,7 @@ function mountCopySummaryDom(): void {
 
 describe('copy-summary options', () => {
   beforeEach(() => {
+    setLang('en');
     mountCopySummaryDom();
   });
 
@@ -65,5 +67,40 @@ describe('copy-summary options', () => {
     const before = abuseRow?.getAttribute('aria-pressed');
     abuseRow?.click();
     expect(abuseRow?.getAttribute('aria-pressed')).not.toBe(before);
+  });
+
+  it.each(['ip', 'domain', 'url', 'file'])('previews supported TI sources for %s in both profiles', kind => {
+    const sel = document.getElementById('copy-summary-preview-kind') as HTMLSelectElement;
+    sel.value = kind;
+    for (const profile of ['triage', 'report'] as const) {
+      setEditingCopySummaryProfile(profile);
+      onCopySummaryPreviewKindChange();
+      const text = document.getElementById('copy-summary-preview')?.textContent || '';
+      expect(text).toContain('ThreatFox');
+      expect(text).toContain('AlienVault OTX');
+      expect(text.includes('URLhaus')).toBe(kind !== 'file');
+      expect(text.includes('MalwareBazaar')).toBe(kind === 'file');
+      expect(text.includes('URLScan.io')).toBe(kind !== 'file');
+    }
+  });
+
+  it.each([
+    ['threatfox.status', 'ThreatFox', 'domain'],
+    ['urlhaus.status', 'URLhaus', 'domain'],
+    ['malwarebazaar.status', 'MalwareBazaar', 'file'],
+    ['otx.context', 'AlienVault OTX', 'domain'],
+  ])('updates the preview when %s is toggled', (section, name, kind) => {
+    const sel = document.getElementById('copy-summary-preview-kind') as HTMLSelectElement;
+    sel.value = kind;
+    onCopySummaryPreviewKindChange();
+    const preview = document.getElementById('copy-summary-preview');
+    expect(preview?.textContent).toContain(name);
+    const toggle = document.querySelector<HTMLButtonElement>(`[data-section-id="${section}"]`);
+    expect(toggle?.textContent).toContain(name);
+    expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+    toggle?.click();
+    expect(preview?.textContent).not.toContain(name);
+    toggle?.click();
+    expect(preview?.textContent).toContain(name);
   });
 });

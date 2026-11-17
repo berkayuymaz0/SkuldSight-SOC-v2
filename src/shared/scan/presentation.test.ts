@@ -42,6 +42,50 @@ describe('shouldShowPeerCard', () => {
 });
 
 describe('applyPresentationToFlatPayload', () => {
+  it.each([
+    [true, 8, 'malicious'],
+    [true, 2, 'malicious'],
+    [true, null, 'malicious'],
+    [false, null, 'unknown'],
+  ] as const)('corrects retained USOM listed=%s criticality=%s without changing stored data', (listed, criticality, expected) => {
+    const original: ScanPresentationView = {
+      ok: true, ioc: 'example.com', iocKind: 'domain', aggregateThreat: 'clean', cards: [
+        { id: 'usom', status: 'ok', signals: { listed, threatLevel: 'clean' },
+          detail: { usom: { ok: true, listed, criticality } } },
+      ],
+    };
+    const payload: Record<string, unknown> = {};
+    applyPresentationToFlatPayload(payload, original);
+    expect(payload.threatLevel).toBe(expected);
+    const view = payload.presentation as ScanPresentationView;
+    expect(view.cards[0]?.signals?.threatLevel).toBe(expected);
+    expect(original.cards[0]?.signals?.threatLevel).toBe('clean');
+    expect(original.aggregateThreat).toBe('clean');
+  });
+
+  it('preserves other malicious providers when correcting an unlisted USOM result', () => {
+    const payload: Record<string, unknown> = {};
+    applyPresentationToFlatPayload(payload, { ok: true, ioc: 'example.com', iocKind: 'domain',
+      aggregateThreat: 'malicious', cards: [
+        { id: 'vt', status: 'ok', signals: { threatLevel: 'malicious' }, detail: {} },
+        { id: 'usom', status: 'ok', signals: { listed: false, threatLevel: 'clean' }, detail: { usom: { ok: true, listed: false } } },
+      ] });
+    expect(payload.threatLevel).toBe('malicious');
+  });
+
+  it.each([
+    [{ malicious: 2 }, 'malicious'],
+    [{ suspicious: 1 }, 'suspicious'],
+    [{ undetected: 60 }, 'clean'],
+  ] as const)('preserves retained VT stats when no separate signal is stored %#', (stats, expected) => {
+    const payload: Record<string, unknown> = {};
+    applyPresentationToFlatPayload(payload, { ok: true, ioc: 'example.com', iocKind: 'domain',
+      aggregateThreat: expected, cards: [
+        { id: 'vt', status: 'ok', detail: { stats } },
+        { id: 'usom', status: 'ok', signals: { listed: false, threatLevel: 'clean' }, detail: { usom: { ok: true, listed: false } } },
+      ] });
+    expect(payload.threatLevel).toBe(expected);
+  });
   it('no-ops when presentation missing or empty cards', () => {
     const payload: Record<string, unknown> = { ioc: '1.1.1.1' };
     applyPresentationToFlatPayload(payload, null);

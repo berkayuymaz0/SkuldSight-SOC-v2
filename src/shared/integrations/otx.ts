@@ -24,6 +24,11 @@ export interface OtxResult {
   reportUrl: string;
 }
 
+/** Context availability is informational and is separate from a risk verdict. */
+export function hasOtxContext(detail: Record<string, unknown> | undefined): boolean {
+  return detail?.ok === true && detail.found === true;
+}
+
 export function sanitizeOtxReportUrl(value: unknown): string {
   if (typeof value !== 'string') return '';
   try {

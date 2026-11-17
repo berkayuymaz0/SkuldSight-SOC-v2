@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { usomAddressDetailUrl, usomThreatFromCriticality } from './usom-address';
+import { usomAddressDetailUrl, usomThreatFromCriticality, usomThreatFromLookup } from './usom-address';
 
 describe('usomAddressDetailUrl', () => {
   it('builds detail page URL for positive ids', () => {
@@ -19,17 +19,14 @@ describe('usomAddressDetailUrl', () => {
 });
 
 describe('usomThreatFromCriticality', () => {
-  it('maps low criticality values to malicious', () => {
-    expect(usomThreatFromCriticality(1)).toBe('malicious');
-    expect(usomThreatFromCriticality(3)).toBe('malicious');
-  });
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, null, undefined, Number.NaN, Infinity, -1, 0, 11])(
+    'does not downgrade a listed IOC at criticality %s', level => {
+      expect(usomThreatFromCriticality(level)).toBe('malicious');
+    },
+  );
 
-  it('maps mid criticality values to suspicious', () => {
-    expect(usomThreatFromCriticality(4)).toBe('suspicious');
-    expect(usomThreatFromCriticality(6)).toBe('suspicious');
-  });
-
-  it('maps high criticality values to clean', () => {
-    expect(usomThreatFromCriticality(8)).toBe('clean');
+  it('uses membership alone and keeps unlisted data unknown', () => {
+    expect(usomThreatFromLookup({ listed: true })).toBe('malicious');
+    expect(usomThreatFromLookup({ listed: false })).toBe('unknown');
   });
 });

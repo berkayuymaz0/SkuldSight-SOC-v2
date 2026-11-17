@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { sanitizeOtxReportUrl } from '@/shared/integrations/otx';
+import { hasOtxContext, sanitizeOtxReportUrl } from '@/shared/integrations/otx';
 import { peerHasRenderableData, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { shouldShowPeerCard } from '@/shared/scan/presentation';
@@ -42,6 +42,7 @@ export function renderOtxBlock(payload: ScanResultPayload, host: HTMLElement): v
   note.className = 'result-threat-empty';
   const pending = isPeerPending(payload, 'otx');
   const error = peerSlotStatus(payload, 'otx') === 'error' || detail?.ok === false;
+  note.classList.toggle('result-otx-context', !pending && !error && hasOtxContext(detail));
   note.textContent = pending ? t('resultProvStatusPending') : error
     ? peerErrorMessage(detail, { fallbackKey: 'errorOtxUnavailable' })
     : detail?.found === true ? t('otxPulseCount', { count: Number(detail.pulseCount) || 0 }) : t('otxNoData');
@@ -87,6 +88,8 @@ export const otxCardRenderer: PeerCardRenderer = {
     body.replaceChildren(root);
   },
   render: payload => {
+    document.getElementById('result-peer-cell-otx')?.classList.toggle('is-context',
+      !isPeerPending(payload, 'otx') && hasOtxContext(resolvePeerDetail(payload, 'otx')));
     const host = document.getElementById('result-otx-block');
     if (host) renderOtxBlock(payload, host);
   },

@@ -1,6 +1,10 @@
 // Chrome-free ScanPresentation wire tipi — UI/content `services/` import etmez.
 
 import type { PeerSignals } from '@/shared/integrations/peer-data';
+import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
+import { resolveUsomDetail, resolveVtStats } from './peer-slot-read';
+import { aggregateThreatFromPeers } from './aggregate-threat';
+import { vtThreatFromStats } from '@/shared/threat-level';
 
 export type ScanPresentationCardStatus =
   | 'ok'
@@ -62,6 +66,28 @@ export function applyPresentationToFlatPayload(
 ): void {
   if (!presentation?.cards?.length) {
     return;
+  }
+
+  // Older retained USOM cards may say "clean" even for listed/high-criticality
+  // rows. Correct the view and aggregate without rewriting stored history.
+  const previousCards = presentation.cards;
+  const cards = previousCards.map(card => {
+    if (card.id !== 'usom' || card.status !== 'ok') return card;
+    const usom = resolveUsomDetail({ presentation: { cards: [card] } });
+    if (usom?.ok !== true || typeof usom.listed !== 'boolean') return card;
+    const threatLevel = usomThreatFromLookup(usom);
+    if (card.signals?.threatLevel === threatLevel) return card;
+    return { ...card, signals: { ...card.signals, listed: usom.listed, threatLevel } };
+  });
+  if (cards.some((card, index) => card !== previousCards[index])) {
+    const aggregateCards = cards.map(card => {
+      if (card.id !== 'vt' || card.status !== 'ok' || card.signals?.threatLevel) return card;
+      // Slim historical VT cards may retain stats without a separate signal.
+      const stats = resolveVtStats({ presentation: { cards: [card] } });
+      return { ...card, signals: { ...card.signals, threatLevel: vtThreatFromStats(stats) } };
+    });
+    presentation = { ...presentation, cards,
+      aggregateThreat: aggregateThreatFromPeers(presentation.iocKind, aggregateCards) || 'unknown' };
   }
   payload.presentation = presentation;
   payload.threatLevel = presentation.aggregateThreat || 'unknown';

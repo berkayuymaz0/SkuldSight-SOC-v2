@@ -29,6 +29,25 @@ describe('content panel render', () => {
     document.body.replaceChildren(panel);
   });
 
+  it.each([2, 8, null])('shows listed USOM criticality %s without a green peer row', criticality => {
+    renderPanelResult(panel, 'example.com', baseResult({ peerSlots: {
+      usom: { status: 'ok', signals: { listed: true, threatLevel: 'clean' },
+        detail: { usom: { ok: true, listed: true, criticality } } },
+    } }), 'domain');
+    expect(panel.querySelector('.vt-panel-peer.is-mal')).toBeTruthy();
+    expect(panel.querySelector('.vt-panel-peer.is-clean')).toBeNull();
+  });
+
+  it('shows OTX context in an informational row and unlisted USOM neutrally', () => {
+    renderPanelResult(panel, 'example.com', baseResult({ peerSlots: {
+      usom: { status: 'ok', detail: { usom: { ok: true, listed: false } } },
+      otx: { status: 'ok', signals: { threatLevel: 'unknown' }, detail: { ok: true, found: true, pulseCount: 2 } },
+    } }), 'domain');
+    expect(panel.querySelector('.vt-panel-peer.is-context')?.textContent).toContain('OTX');
+    expect(panel.querySelector('.vt-panel-peer.is-clean')).toBeNull();
+    expect(panel.querySelector('.vt-panel-peer.is-mal')).toBeNull();
+  });
+
   it('renderPanelLoading shows progress and skeleton placeholders', () => {
     renderPanelLoading(panel, 'evil.example');
     expect(panel.querySelector('.vt-domain-panel-domain')?.textContent).toBe('evil.example');
