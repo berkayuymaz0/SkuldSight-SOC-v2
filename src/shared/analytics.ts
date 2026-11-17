@@ -13,6 +13,7 @@ export interface ThreatCounts {
   malicious: number;
   suspicious: number;
   clean: number;
+  unknown: number;
 }
 
 export interface KindCounts {
@@ -48,7 +49,7 @@ export function defaultAnalytics(version?: number): Analytics {
   return {
     version: Number(version) || DEFAULT_ANALYTICS_VERSION,
     totalScans: 0,
-    threats: { malicious: 0, suspicious: 0, clean: 0 },
+    threats: { malicious: 0, suspicious: 0, clean: 0, unknown: 0 },
     byKind: { ip: 0, domain: 0, url: 0, file: 0 },
     abuse: defaultAbuseAnalytics(),
     byDay: {},
@@ -111,6 +112,7 @@ export function normalizeAnalytics(
       malicious: Math.max(0, Number(threats.malicious) || 0),
       suspicious: Math.max(0, Number(threats.suspicious) || 0),
       clean: Math.max(0, Number(threats.clean) || 0),
+      unknown: Math.max(0, Number(threats.unknown) || 0),
     },
     byKind: {
       ip: Math.max(0, Number(byKind.ip) || 0),

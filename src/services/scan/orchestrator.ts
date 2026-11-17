@@ -8,6 +8,8 @@ import { normalizeIocInput } from '@/shared/core';
 import { logBackgroundError } from '@/shared/log-background-error';
 import { presetToRuntimeFlags, type RuntimeFlags, type ScanPresetKind } from '@/shared/presets';
 import { getPlugins } from '@/services/integrations/registry';
+import { storageGet } from '@/services/storage';
+import { STORAGE_KEYS } from '@/shared/storage-keys';
 
 import { isLegacyFlatBridgeEnabled } from '@/shared/scan/legacy-flat-bridge';
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
@@ -32,6 +34,8 @@ const SKIP_EXTRAS_FLAGS: RuntimeFlags = {
 };
 
 export interface ScanOptions {
+  /** Internal URL privacy snapshot shared by cache identity and provider requests. */
+  scanFullUrls?: boolean;
   skipExtras?: boolean;
   skipPolling?: boolean;
   /** Bu koşuda atlanacak peer id'leri (storage yazmaz; örn. batch without abuse). */
@@ -91,6 +95,7 @@ export type PreparedScanContext = {
   lookupSettings: {
     scanPreset: ScanPresetKind | null;
     scanFlags: RuntimeFlags;
+    scanFullUrls?: boolean;
   };
   enabledMap: Record<string, boolean>;
   cacheKey: string;
@@ -201,16 +206,21 @@ export async function prepareScanContext(
       : await loadScanPresetProfile(detected.kind);
   throwIfScanAborted(signal);
   const scanFlags = skipExtras ? SKIP_EXTRAS_FLAGS : presetToRuntimeFlags(presetProfile!);
+  const scanFullUrls = detected.kind === 'url'
+    ? opts.scanFullUrls ?? ((await storageGet([STORAGE_KEYS.scanFullUrls]))[STORAGE_KEYS.scanFullUrls] === true)
+    : undefined;
+  throwIfScanAborted(signal);
   const lookupSettings = {
     scanPreset: presetProfile,
     scanFlags,
+    ...(scanFullUrls !== undefined ? { scanFullUrls } : {}),
   };
 
   // Orchestrator (runScanPrepared) may have already read this for Phase A+B reuse.
   const enabledMap = opts.enabledMap ?? (await readEnabledMap());
   throwIfScanAborted(signal);
 
-  const cacheKey = buildScanCacheKey(detected, presetProfile, opts, enabledMap);
+  const cacheKey = buildScanCacheKey(detected, presetProfile, { ...opts, scanFullUrls }, enabledMap);
   return {
     lookupSettings,
     enabledMap,
@@ -287,7 +297,10 @@ export async function runScanPrepared(
       : scanOpts.skipExtras
         ? null
         : await loadScanPresetProfile(detected.kind);
-  const effectiveOpts: ScanOptions = { ...scanOpts, enabledMap, scanPreset };
+  const scanFullUrls = detected.kind === 'url'
+    ? scanOpts.scanFullUrls ?? ((await storageGet([STORAGE_KEYS.scanFullUrls]))[STORAGE_KEYS.scanFullUrls] === true)
+    : undefined;
+  const effectiveOpts: ScanOptions = { ...scanOpts, enabledMap, scanPreset, scanFullUrls };
   throwIfScanAborted(effectiveOpts.signal);
   const lane = effectiveOpts.scanQueueLane === 'content' ? 'content' : 'ui';
   const enqueue = effectiveOpts.useBatchQueue
@@ -385,26 +398,22 @@ export async function completeAsyncScanPeers(
     kind: syncResult.iocKind as DetectedIoc['kind'],
     value: syncResult.ioc,
   };
+  const cacheContext = await prepareScanContext(detected, {
+    ...opts, enabledMap, skipAsyncPeers: false,
+  });
   const merged = await runAsyncPeerLookups(detected, syncResult.scanResult, {
     signal: opts.signal,
     skipExtras: opts.skipExtras,
     skipPolling: opts.skipPolling,
     skipIntegrationIds: opts.skipIntegrationIds,
     enabledMap,
+    settings: cacheContext.lookupSettings,
   });
 
   throwIfScanAborted(opts.signal);
 
-  // Cache'i Phase B sonrası kanonik (async-included) sonuçla güncelle
-  const fullOpts: ScanOptions = { ...opts, skipAsyncPeers: false };
-  const skipExtras = !!opts.skipExtras;
-  const presetProfile = skipExtras
-    ? null
-    : opts.scanPreset !== undefined
-      ? opts.scanPreset
-      : await loadScanPresetProfile(detected.kind);
-  const cacheKey = buildScanCacheKey(detected, presetProfile, fullOpts, enabledMap);
-  setCachedScanResult(cacheKey, merged);
+  // Use the key captured before network work; settings changes must invalidate late writes.
+  setCachedScanResult(cacheContext.cacheKey, merged);
 
   return toRunResult(merged, {
     queued: syncResult.queued,

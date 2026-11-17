@@ -5,6 +5,15 @@ import type { MessageKey } from './messages';
 
 /** All `error*` MessageKeys that may appear on scan/peer wires. */
 export const ERROR_MESSAGE_KEYS = [
+  'errorOtxReloadRequired',
+  'errorOtxSaveFailed',
+  'errorOtxNoKey',
+  'errorOtxKeyExpired',
+  'errorOtxUnauthorized',
+  'errorOtxRateLimit',
+  'errorOtxUnavailable',
+  'errorOtxInvalidIoc',
+  'errorOtxMalformed',
   'errorAbusechNoKey',
   'errorAbusechKeyExpired',
   'errorAbusechUnauthorized',

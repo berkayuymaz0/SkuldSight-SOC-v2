@@ -214,6 +214,52 @@ describe('scan orchestrator', () => {
     expect(runPeerLookups).toHaveBeenCalled();
   });
 
+  it('uses the same URL privacy snapshot for cache identity and provider settings', async () => {
+    const detected = { kind: 'url' as const, value: 'https://example.com/a?secret=1' };
+    let fullUrls = false;
+    storageGet.mockImplementation(async () => ({ vtScanFullUrls: fullUrls }));
+    runPeerLookups.mockResolvedValue({ ok: true, ioc: detected.value, iocKind: 'url', byIntegration: {} });
+    const opts = { skipExtras: true, skipAsyncPeers: true };
+    await scanIoc(detected, opts);
+    expect(runPeerLookups).toHaveBeenLastCalledWith(detected, expect.objectContaining({
+      settings: expect.objectContaining({ scanFullUrls: false }),
+    }));
+    fullUrls = true;
+    await scanIoc(detected, opts);
+    expect(runPeerLookups).toHaveBeenCalledTimes(2);
+    expect(runPeerLookups).toHaveBeenLastCalledWith(detected, expect.objectContaining({
+      settings: expect.objectContaining({ scanFullUrls: true }),
+    }));
+    await scanIoc(detected, opts);
+    expect(runPeerLookups).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not cache a streaming result completed after cache invalidation', async () => {
+    const detected = { kind: 'domain' as const, value: 'example.com' };
+    const result = { ok: true, ioc: detected.value, iocKind: detected.kind, byIntegration: {} };
+    runPeerLookupsStreaming.mockImplementationOnce(async () => {
+      clearScanCache();
+      return result;
+    }).mockResolvedValueOnce(result);
+    await scanIocStreaming(detected, { skipExtras: true });
+    await scanIocStreaming(detected, { skipExtras: true });
+    expect(runPeerLookupsStreaming).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not cache a Phase B result completed after cache invalidation', async () => {
+    registerPlugin(asyncUsomPlugin());
+    const detected = { kind: 'domain' as const, value: 'example.com' };
+    const first = await scanIoc(detected, { skipExtras: true });
+    runAsyncPeerLookups.mockImplementationOnce(async () => {
+      clearScanCache();
+      return first.scanResult;
+    });
+    await completeAsyncScanPeers(first, { skipExtras: true });
+    runPeerLookups.mockClear();
+    await scanIoc(detected, { skipExtras: true });
+    expect(runPeerLookups).toHaveBeenCalledTimes(1);
+  });
+
   it('runScanPrepared completes Phase B when skipAsyncPeers is unset', async () => {
     registerPlugin(asyncUsomPlugin());
     detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });

@@ -9,6 +9,7 @@ import {
   classifyUsomHttpError,
 } from './lookup';
 import { integrationRequest } from '@/services/http-client';
+import { lookupUsom } from './lookup-peer';
 
 vi.mock('@/shared/scan/timeouts', () => ({
   PEER_LOOKUP_TIMEOUT_MS: 45_000,
@@ -19,6 +20,14 @@ vi.mock('@/services/http-client', () => ({
 }));
 
 describe('classifyUsomHttpError', () => {
+  it('keeps a valid unlisted IOC neutral instead of claiming safety', async () => {
+    vi.mocked(integrationRequest).mockResolvedValue({ ok: true, status: 200,
+      text: JSON.stringify({ models: [] }), data: { models: [] },
+      response: { status: 200, ok: true, headers: new Headers() } });
+    expect(await lookupUsom({ detected: { kind: 'domain', value: 'example.com' } })).toMatchObject({
+      status: 'ok', data: { signals: { listed: false, threatLevel: 'unknown' } },
+    });
+  });
   it('maps auth and rate-limit statuses', () => {
     expect(classifyUsomHttpError(401)).toBe('errorUsomUnauthorized');
     expect(classifyUsomHttpError(403)).toBe('errorUsomUnauthorized');
@@ -141,5 +150,29 @@ describe('usomAddressMatchesIoc URL matching', () => {
         'url',
       ),
     ).toBe(false);
+  });
+
+  it('keeps scheme/host case-insensitive while preserving URL path and query case', () => {
+    expect(usomAddressMatchesIoc({ ...base, url: 'HTTPS://EVIL.EXAMPLE/Payload?Token=A' },
+      'https://evil.example/Payload?Token=A', 'url')).toBe(true);
+    expect(usomAddressMatchesIoc({ ...base, url: 'https://evil.example/Payload' },
+      'https://evil.example/payload', 'url')).toBe(false);
+    expect(usomAddressMatchesIoc({ ...base, url: 'https://evil.example/payload?Token=A' },
+      'https://evil.example/payload?token=a', 'url')).toBe(false);
+  });
+});
+
+describe('USOM successful envelope validation', () => {
+  it.each([{}, null, [], { models: null }, { models: {} }, { models: [null, {}] }])(
+    'distinguishes malformed HTTP 200 from an empty blocklist result %#', async payload => {
+      vi.mocked(integrationRequest).mockResolvedValue({ ok: true, status: 200, text: JSON.stringify(payload), data: null,
+        response: { status: 200, ok: true, headers: new Headers() } });
+      expect(await lookupUsomForIoc('example.com', 'domain')).toMatchObject({ ok: false, errorKey: 'errorUsomGeneric' });
+    },
+  );
+  it('keeps a valid empty models array as no match', async () => {
+    vi.mocked(integrationRequest).mockResolvedValue({ ok: true, status: 200, text: JSON.stringify({ models: [], totalCount: 0 }), data: null,
+      response: { status: 200, ok: true, headers: new Headers() } });
+    expect(await lookupUsomForIoc('example.com', 'domain')).toMatchObject({ ok: true, listed: false });
   });
 });

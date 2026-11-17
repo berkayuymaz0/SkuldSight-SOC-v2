@@ -19,6 +19,7 @@ function rateLimitIds(): IntegrationId[] {
 
 let currentConfig: IntegrationRateLimits = { ...DEFAULT_RATE_LIMITS };
 const queues = new Map<IntegrationId, PQueue>();
+const waitingTasks = new WeakMap<PQueue, Set<AbortController>>();
 
 function normalizeConfigEntry(
   stored: Partial<IntegrationRateLimitConfig> | undefined,
@@ -48,13 +49,15 @@ function mergeRateLimitConfig(
 }
 
 function createQueue(id: IntegrationId, config: IntegrationRateLimitConfig): PQueue {
-  return new PQueue({
+  const queue = new PQueue({
     concurrency: Number.POSITIVE_INFINITY,
     interval: config.intervalMs,
     intervalCap: config.intervalCap,
     carryoverIntervalCount: false,
     strict: id === 'vt',
   });
+  waitingTasks.set(queue, new Set());
+  return queue;
 }
 
 function configEntryEqual(
@@ -75,8 +78,16 @@ function rebuildQueues(config: IntegrationRateLimits): void {
       continue;
     }
     if (existing) {
-      existing.clear();
+      // p-queue.clear() drops waiting jobs without settling their add() promises.
+      // Pause first: aborting one job must not start the next obsolete request.
       existing.pause();
+      for (const controller of waitingTasks.get(existing) ?? []) {
+        const error = new Error('Rate limit settings changed before request started');
+        error.name = 'AbortError';
+        controller.abort(error);
+      }
+      waitingTasks.get(existing)?.clear();
+      existing.clear();
     }
     if (cfg) {
       queues.set(id, createQueue(id, cfg));
@@ -112,7 +123,21 @@ export async function throttle<T>(
   if (queue.size > 0) {
     maybeNotifyQueueDepth(id, queue.size);
   }
-  return queue.add(fn, { signal: options?.signal }) as Promise<T>;
+  const controller = new AbortController();
+  const waiting = waitingTasks.get(queue)!;
+  waiting.add(controller);
+  const signal = options?.signal
+    ? AbortSignal.any([options.signal, controller.signal])
+    : controller.signal;
+  try {
+    return await queue.add(async () => {
+      // Once started, only the caller's signal may cancel this request.
+      waiting.delete(controller);
+      return fn();
+    }, { signal }) as T;
+  } finally {
+    waiting.delete(controller);
+  }
 }
 
 export function queueDepth(id: IntegrationId): number {

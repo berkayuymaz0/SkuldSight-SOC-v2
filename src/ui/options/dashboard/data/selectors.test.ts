@@ -23,6 +23,13 @@ function evt(partial: Partial<ScanEvent> & Pick<ScanEvent, 'ioc' | 'kind' | 'ts'
 }
 
 describe('dashboard selectors', () => {
+  it('retains neutral batch counts and defaults old history to zero unknown', () => {
+    const view = buildDashboardSelectors({ eventsRaw: [], analyticsRaw: null,
+      batchesRaw: [{ id: 'new', ts: NOW, total: 3, counts: { clean: 1, unknown: 2 } },
+        { id: 'old', ts: NOW - 1, total: 1, counts: { clean: 1 } }], range: resolveTimeRange('all', NOW), now: NOW });
+    expect(view.batches[0]?.counts).toMatchObject({ clean: 1, unknown: 2 });
+    expect(view.batches[1]?.counts.unknown).toBe(0);
+  });
   it('filters by time range and computes KPI deltas', () => {
     const events = [
       evt({ ioc: '1.1.1.1', kind: 'ip', ts: NOW - 2 * 60 * 60 * 1000, verdict: 'malicious' }),

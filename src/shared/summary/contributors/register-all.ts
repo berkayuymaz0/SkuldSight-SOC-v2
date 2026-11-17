@@ -7,6 +7,7 @@ import { registerSummaryContributor, getRegisteredSummaryContributors } from './
 import { usomSummaryContributor } from './usom';
 import { vtSummaryContributor } from './vt';
 import { urlscanSummaryContributor } from './urlscan';
+import { otxSummaryContributor } from './otx';
 
 let registered = false;
 
@@ -15,6 +16,7 @@ export function ensureSummaryContributorsRegistered(): void {
     return;
   }
   registered = true;
+  registerSummaryContributor(otxSummaryContributor);
   abusechSummaryContributors.forEach(registerSummaryContributor);
   registerSummaryContributor(vtSummaryContributor);
   registerSummaryContributor(abuseSummaryContributor);

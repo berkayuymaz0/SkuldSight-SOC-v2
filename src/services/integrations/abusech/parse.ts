@@ -99,7 +99,12 @@ export function parseAbusechResponse(
         if (kind !== 'file') {
           const returned = kind === 'ip' && row.ioc_type === 'ip:port'
             ? row.ioc.replace(/:\d+$/, '') : row.ioc;
-          if (returned.toLowerCase() !== ioc.toLowerCase()) continue;
+          if (kind === 'url') {
+            try {
+              // URL host/scheme are case-insensitive; paths and queries are not.
+              if (new URL(returned).href !== new URL(ioc).href) continue;
+            } catch { return malformed(); }
+          } else if (returned.toLowerCase() !== ioc.toLowerCase()) continue;
         }
       } else {
         if (typeof row.sha256_hash !== 'string' || !/^[a-f0-9]{64}$/i.test(row.sha256_hash)) return malformed();

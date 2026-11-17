@@ -138,6 +138,16 @@ describe('abuse.ch parsers', () => {
     expect(parseAbusechResponse('threatfox', raw, '8.8.8.8', 'ip').found).toBe(true);
   });
 
+  it('preserves URL path/query case when matching ThreatFox responses', () => {
+    const response = (ioc: string) => ({ query_status: 'ok', data: [{ id: '1', ioc, ioc_type: 'url', threat_type: 'botnet_cc' }] });
+    expect(parseAbusechResponse('threatfox', response('HTTPS://EXAMPLE.COM/Payload?Token=A'),
+      'https://example.com/Payload?Token=A', 'url').found).toBe(true);
+    expect(parseAbusechResponse('threatfox', response('https://example.com/Payload'),
+      'https://example.com/payload', 'url').found).toBe(false);
+    expect(parseAbusechResponse('threatfox', response('https://example.com/payload?Token=A'),
+      'https://example.com/payload?token=a', 'url').found).toBe(false);
+  });
+
   it.each([null, '', {}, { query_status: 'ok' }, { query_status: 'ok', data: [null] }, { query_status: 'ok', data: [{}] }])('rejects malformed data %#', raw => {
     expect(() => parseAbusechResponse('threatfox', raw, 'evil.com', 'domain')).toThrow();
   });

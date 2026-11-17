@@ -11,10 +11,13 @@ import { abusechSummaryContributors } from '@/shared/summary/contributors/abusec
 import { usomPlugin } from './usom/plugin';
 import { vtPlugin } from './vt/plugin';
 import { urlscanPlugin } from './urlscan/plugin';
+import { otxPlugin } from './otx/plugin';
+import { otxSummaryContributor } from '@/shared/summary/contributors/otx';
 import { getPlugins } from './registry';
 import { registerIntegrationKit } from './register-kit';
 
 const ALL_KITS = [
+  { plugin: otxPlugin, summary: otxSummaryContributor },
   { plugin: vtPlugin, summary: vtSummaryContributor },
   { plugin: abusePlugin, summary: abuseSummaryContributor },
   { plugin: urlscanPlugin, summary: urlscanSummaryContributor },

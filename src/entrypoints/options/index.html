@@ -235,6 +235,9 @@
             <button type="button" id="tab-integration-abusech" class="integration-tab" role="tab" aria-selected="false" aria-controls="panel-integration-abusech" data-integration="abusech">
               <span class="integration-tab-label" data-i18n="optTabAbusech">abuse.ch</span>
             </button>
+            <button type="button" id="tab-integration-otx" class="integration-tab" role="tab" aria-selected="false" aria-controls="panel-integration-otx" data-integration="otx">
+              <span class="integration-tab-label" data-i18n="optTabOtx">AlienVault OTX</span>
+            </button>
             <button type="button" id="tab-integration-usom" class="integration-tab" role="tab" aria-selected="false" aria-controls="panel-integration-usom" data-integration="usom">
               <span class="integration-tab-icon integration-tab-icon--usom" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
@@ -732,6 +735,96 @@
                 </article>
                 <div class="actions">
                   <button type="submit" class="btn btn-primary" data-i18n="optSaveUrlscanSettings">Save URLScan.io settings</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </div>
+
+        <div id="panel-integration-otx" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-otx" hidden>
+          <div class="settings-stack">
+            <section class="card glass integration-section" aria-labelledby="title-otx-connection">
+              <div class="card-head">
+                <h2 id="title-otx-connection" data-i18n="optTabOtx">AlienVault OTX</h2>
+                <p class="sub" data-i18n="optOtxIntegrationSub">Read-only community threat context for IP, domain, URL and file hash indicators.</p>
+              </div>
+              <div class="integration-status-row">
+                <span id="otx-integration-status" class="conn-status conn-status-muted" hidden data-i18n="optStatusNotConfigured">Optional — not configured</span>
+              </div>
+              <form id="otx-key-form" class="form api-provider-form" autocomplete="off">
+                <label class="field">
+                  <span class="label" data-i18n="optOtxApiKeyLabel">AlienVault OTX API key</span>
+                  <span class="field-input-row">
+                    <input type="password" id="otx-api-key" name="otxApiKey" spellcheck="false" autocomplete="off" data-i18n-placeholder="optOtxKeyPlaceholder" placeholder="Paste your AlienVault OTX API key" />
+                    <button type="button" id="btn-toggle-otx-key" class="btn btn-secondary btn-key-toggle" aria-pressed="false" data-i18n-aria-label="optShowApiKey">Show</button>
+                  </span>
+                </label>
+                <p class="field-hint" data-i18n="optOtxTestHint">Tests authenticated access to your subscribed pulses. No indicator is submitted.</p>
+                <div class="actions actions-split">
+                  <button type="button" id="btn-test-otx-api" class="btn btn-secondary" data-i18n="optTestConnection">Test connection</button>
+                  <span class="actions-end">
+                    <button type="button" id="btn-clear-otx-key" class="btn btn-secondary" data-i18n="optClearApiKey">Clear</button>
+                    <button type="submit" class="btn btn-primary" data-i18n="optSave">Save</button>
+                  </span>
+                </div>
+              </form>
+            </section>
+
+            <section class="card glass integration-section" aria-labelledby="title-otx-settings">
+              <div class="card-head">
+                <h2 id="title-otx-settings" data-i18n="optOtxSettingsTitle">AlienVault OTX settings</h2>
+                <p class="sub" data-i18n="optOtxSettingsSub">Pulse matches provide context and do not establish a malicious verdict. No matches do not establish safety.</p>
+              </div>
+              <form id="otx-integration-form" class="form integration-form">
+                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-otx">
+                  <span class="setting-icon setting-icon--rate" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="m16.2 16.2 4 4" />
+                    </svg>
+                  </span>
+                  <span class="pro-mode-copy">
+                    <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
+                    <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
+                  </span>
+                  <span class="switch">
+                    <input type="checkbox" id="integration-enabled-otx" checked />
+                    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                  </span>
+                </label>
+                <article class="rate-limit-card" aria-labelledby="rate-limit-otx-title">
+                  <h3 id="rate-limit-otx-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
+                  <label class="pro-mode-toggle mini-toggle" for="rate-otx-enabled">
+                    <span class="setting-icon setting-icon--rate" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="7" />
+                        <path d="m16.2 16.2 4 4" />
+                      </svg>
+                    </span>
+                    <span class="pro-mode-copy"><span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span></span>
+                    <span class="switch">
+                      <input type="checkbox" id="rate-otx-enabled" checked />
+                      <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                    </span>
+                  </label>
+                  <label class="field field--with-icon">
+                    <span class="field-label-row">
+                      <span class="setting-icon setting-icon--rate" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M12 7v5l3 2" />
+                        </svg>
+                      </span>
+                      <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
+                    </span>
+                    <div class="slider-row">
+                      <input type="range" id="rate-otx-interval" min="1" max="60" step="1" value="3" />
+                      <span id="rate-otx-interval-label" class="slider-label" aria-live="polite"></span>
+                    </div>
+                  </label>
+                </article>
+                <div class="actions">
+                  <button type="submit" class="btn btn-primary" data-i18n="optSave">Save AlienVault OTX settings</button>
                 </div>
               </form>
             </section>

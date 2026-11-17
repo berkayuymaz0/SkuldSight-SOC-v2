@@ -45,4 +45,12 @@ describe('lookupAbuse', () => {
     });
     expect(enrichAbuseForIp).not.toHaveBeenCalled();
   });
+
+  it('does not label legacy missing scores clean', async () => {
+    getStoredApiKeyState.mockResolvedValue({ key: 'mock-key', expired: false });
+    enrichAbuseForIp.mockResolvedValue({ ok: true, score: null });
+    expect(await lookupAbuse({ detected: { kind: 'ip', value: '8.8.8.8' } })).toMatchObject({
+      status: 'ok', data: { signals: { threatLevel: 'unknown' } },
+    });
+  });
 });

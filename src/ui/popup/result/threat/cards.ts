@@ -2,6 +2,7 @@
 
 import { t } from '@/i18n';
 import { abusechCardRenderers } from './render-abusech';
+import { otxCardRenderer } from './render-otx';
 import { abuseThreatFromScore, ABUSE_DOMINANT_PEER_SCORE, vtThreatFromStats } from '@/shared/threat-level';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import {
@@ -255,6 +256,7 @@ export function ensurePeerCardRenderersRegistered(): void {
   registered = true;
 
   registerPeerUiKit([
+    otxCardRenderer,
     ...abusechCardRenderers,
     {
       id: 'vt',
@@ -436,10 +438,10 @@ export function ensurePeerCardRenderersRegistered(): void {
           return normalizeUiThreatLevel(signals.threatLevel);
         }
         if (signals?.listed === true) return 'malicious';
-        if (signals?.listed === false) return 'clean';
+        if (signals?.listed === false) return 'neutral';
         const usom = resolveUsomDetail(p) as { ok?: boolean; listed?: boolean } | undefined;
         if (usom?.ok === true && usom.listed === true) return 'malicious';
-        if (usom?.ok === true) return 'clean';
+        if (usom?.ok === true) return 'neutral';
         return 'neutral';
       },
       isHostile: (p) => {

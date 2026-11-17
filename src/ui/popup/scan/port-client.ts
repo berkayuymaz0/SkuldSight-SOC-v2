@@ -424,8 +424,9 @@ export function runBatchScan(lines: string[], session: number): void {
           }
           const lineMsg = msg as ScanResultPayload & { type: string };
           if (lineMsg.ok) {
-            const tl = lineMsg.threatLevel || 'clean';
-            let cls = 'is-clean';
+            const tl = lineMsg.threatLevel || 'unknown';
+            let cls = 'is-neutral';
+            if (tl === 'clean') cls = 'is-clean';
             if (tl === 'malicious') cls = 'is-malicious';
             else if (tl === 'suspicious') cls = 'is-suspicious';
             setBatchLineStatus(li, threatLabelFromLevel(tl), cls);

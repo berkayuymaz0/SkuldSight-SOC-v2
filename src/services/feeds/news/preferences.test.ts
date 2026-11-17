@@ -8,6 +8,10 @@ import {
 } from '@/shared/news-sources';
 
 describe('news source preferences', () => {
+  it('deduplicates source IDs so one source cannot generate repeated fetches', () => {
+    const prefs = sanitizeNewsSourcePrefs({ order: ['bleepingcomputer', 'bleepingcomputer'], disabled: [] });
+    expect(resolveActiveNewsSources(prefs).filter(source => source.id === 'bleepingcomputer')).toHaveLength(1);
+  });
   it('sanitizes unknown ids from prefs', () => {
     const prefs = sanitizeNewsSourcePrefs({
       order: ['bleepingcomputer', 'unknown-feed', 'krebsonsecurity'],

@@ -1,6 +1,6 @@
 // ScanResult → UI presentation (hero, aggregate threat, peer cards).
 
-import { combineIpThreatLevel } from '@/shared/threat-level';
+import { aggregateThreatFromPeers } from '@/shared/scan/aggregate-threat';
 import { catalogEntriesForResultCards } from '@/shared/integrations/catalog';
 import { unwrapPeerData, type PeerSignals } from '@/shared/integrations/peer-data';
 import type {
@@ -35,32 +35,6 @@ const EMPTY_VT_STATS: VtStats = {
   typeUnsupported: 0,
 };
 
-function threatRank(level: string | undefined): number {
-  switch (level) {
-    case 'malicious':
-      return 3;
-    case 'suspicious':
-      return 2;
-    case 'clean':
-      return 1;
-    default:
-      return 0;
-  }
-}
-
-function maxThreat(...levels: Array<string | undefined>): string | undefined {
-  let best: string | undefined;
-  let bestRank = -1;
-  for (const level of levels) {
-    const r = threatRank(level);
-    if (r > bestRank) {
-      bestRank = r;
-      best = level;
-    }
-  }
-  return best;
-}
-
 /** Peer signal'larından aggregate threat; IP'de skor+threat birleşimi. */
 export function composeAggregateThreat(result: ScanResult): string | undefined {
   const signalRows: Array<{ id: string; status: string; signals?: PeerSignals }> = [];
@@ -72,22 +46,7 @@ export function composeAggregateThreat(result: ScanResult): string | undefined {
     });
   }
 
-  const okSignals = signalRows.filter((r) => r.status === 'ok');
-
-  // IP: skor taşıyan peer + ayrı tehdit seviyesi peer → birleşik seviye (VT+Abuse)
-  if (result.iocKind === 'ip') {
-    const scored = okSignals.find((r) => typeof r.signals?.score === 'number');
-    const leveled = okSignals.find(
-      (r) => r !== scored && typeof r.signals?.threatLevel === 'string',
-    );
-    if (scored?.signals?.score != null && leveled?.signals?.threatLevel) {
-      const combined = combineIpThreatLevel(String(leveled.signals.threatLevel), scored.signals.score);
-      // Preserve the score+level policy while respecting independent peers (e.g. abuse.ch C2 matches).
-      return maxThreat(combined, ...okSignals.filter(r => r !== scored && r !== leveled).map(r => r.signals?.threatLevel));
-    }
-  }
-
-  return maxThreat(...okSignals.map((r) => r.signals?.threatLevel));
+  return aggregateThreatFromPeers(result.iocKind, signalRows);
 }
 
 function cardFromLookup(id: string, row: IntegrationLookupResult): ScanPresentationCard {

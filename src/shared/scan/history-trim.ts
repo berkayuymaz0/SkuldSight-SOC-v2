@@ -31,6 +31,7 @@ import {
   type AbusechResult,
   type AbusechSourceId,
 } from '@/shared/integrations/abusech';
+import { sanitizeOtxReportUrl } from '@/shared/integrations/otx';
 
 const MAX_HISTORY_IOC_CHARS = 2048;
 
@@ -501,6 +502,27 @@ function trimUrlscanForHistory(value: unknown): Record<string, unknown> | null {
 }
 
 const MAX_HISTORY_ERROR_VARS = 8;
+
+/** Keep bounded OTX context when reopening recent scans in popup/side panel. */
+function trimOtxForHistory(raw: unknown): Record<string, unknown> | null {
+  const detail = asRecord(raw);
+  if (!detail || detail.ok !== true) return null;
+  const text = (value: unknown, max: number) => typeof value === 'string' ? value.slice(0, max) : '';
+  const strings = (value: unknown, max: number) => Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string').slice(0, max).map(item => item.slice(0, 200)) : [];
+  return { ok: true, found: detail.found === true,
+    indicator: text(detail.indicator, MAX_HISTORY_IOC_CHARS), indicatorType: text(detail.indicatorType, 20),
+    pulseCount: typeof detail.pulseCount === 'number' && Number.isFinite(detail.pulseCount) ? Math.max(0, detail.pulseCount) : 0,
+    country: text(detail.country, 100), asn: text(detail.asn, 160),
+    validation: strings(detail.validation, 10), reportUrl: sanitizeOtxReportUrl(detail.reportUrl),
+    pulses: Array.isArray(detail.pulses) ? detail.pulses.slice(0, 3).map(asRecord).filter(pulse => !!pulse).map(pulse => ({
+      id: text(pulse.id, 24), name: text(pulse.name, 200), description: text(pulse.description, 600),
+      author: text(pulse.author, 100), createdAt: text(pulse.createdAt, 40), modifiedAt: text(pulse.modifiedAt, 40),
+      active: typeof pulse.active === 'boolean' ? pulse.active : null, tags: strings(pulse.tags, 15),
+      reportUrl: sanitizeOtxReportUrl(pulse.reportUrl),
+    })) : [],
+  };
+}
 const MAX_HISTORY_ERROR_VAR_STR = 200;
 const MAX_HISTORY_ERROR_VAR_KEY = 40;
 
@@ -572,6 +594,9 @@ export function trimPresentationForHistory(
     } else if (isAbusechSourceId(card.id)) {
       const detail = asRecord(card.detail);
       out.detail = trimAbusechForHistory(detail?.[card.id] ?? detail, card.id);
+    } else if (card.id === 'otx') {
+      const detail = asRecord(card.detail);
+      out.detail = trimOtxForHistory(detail?.otx ?? detail);
     } else if (card.id === 'urlscan') {
       const detail = asRecord(card.detail);
       const urlscanRaw = detail?.urlscan ?? detail;

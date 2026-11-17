@@ -303,6 +303,7 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
   stopQueuePoll();
   popupState.recentOpenRequestId += 1;
   const requestId = popupState.recentOpenRequestId;
+  const sessionId = popupState.scanSessionId;
   const payload = payloadFromRecentEntry(e);
   if (!payload) {
     return;
@@ -319,7 +320,7 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
   }
 
   const finish = () => {
-    if (requestId !== popupState.recentOpenRequestId) {
+    if (requestId !== popupState.recentOpenRequestId || sessionId !== popupState.scanSessionId) {
       return;
     }
     renderResult(payload);
@@ -341,7 +342,7 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
         ioc: payload.ioc,
         iocKind: 'ip',
       });
-      if (requestId !== popupState.recentOpenRequestId) {
+      if (requestId !== popupState.recentOpenRequestId || sessionId !== popupState.scanSessionId) {
         return;
       }
       applyPeerLookupResponse(payload as Record<string, unknown>, res);
@@ -381,7 +382,8 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
           susp: Number(counts.suspicious) || 0,
           clean: Number(counts.clean) || 0,
           err: (Number(counts.error) || 0) + (Number(counts.empty) || 0),
-        }) + (entry.ts ? ` · ${formatRecentRelative(entry.ts)}` : '');
+        }) + (Number(counts.unknown) > 0 ? ` · ${threatLabelFromLevel('unknown')}: ${counts.unknown}` : '') +
+        (entry.ts ? ` · ${formatRecentRelative(entry.ts)}` : '');
       const top = Array.isArray(entry.topRiskItems) ? entry.topRiskItems.slice(0, 2) : [];
       const titleEl = document.createElement('div');
       titleEl.className = 'batch-history-title';
@@ -397,7 +399,7 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
       topEl.className = 'batch-history-top';
       topEl.textContent = top.length
         ? top
-            .map((it) => `${threatLabelFromLevel(it.threatLevel || 'clean')} ${it.ioc || ''}`.trim())
+            .map((it) => `${threatLabelFromLevel(it.threatLevel || 'unknown')} ${it.ioc || ''}`.trim())
             .join(' · ')
         : t('batchSummaryNoRiskItems');
       const actionsEl = document.createElement('div');

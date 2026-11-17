@@ -15,6 +15,12 @@ import {
 } from '@/messaging/protocol';
 
 describe('messaging protocol', () => {
+  it('preserves unknown batch counts across the SAVE_BATCH_HISTORY wire schema', () => {
+    const parsed = parseMessagePayload('SAVE_BATCH_HISTORY', { summary: {
+      id: 'batch-unknown', ts: 1, total: 3, counts: { clean: 1, unknown: 2 },
+    } });
+    expect(parsed).toMatchObject({ summary: { counts: { clean: 1, unknown: 2 } } });
+  });
   it('parses HAS_API_KEY response including expired', () => {
     expect(
       hasApiKeyResponseSchema.parse({ ok: true, hasKey: true, expired: true }),

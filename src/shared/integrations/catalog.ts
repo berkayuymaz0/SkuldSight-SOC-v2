@@ -171,6 +171,18 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     resultCardOrder: 60,
     enabledByDefault: true,
   },
+  {
+    id: 'otx',
+    displayNameKey: 'optTabOtx',
+    origins: ['https://otx.alienvault.com'],
+    hostPermissions: ['https://otx.alienvault.com/*'],
+    capabilities: { iocKinds: ['ip', 'domain', 'url', 'file'], requiresApiKey: true, timing: 'sync' },
+    // Conservative local pacing; not a claim about the account's OTX quota.
+    rateLimit: { default: { enabled: true, intervalMs: 3_000, intervalCap: 1 } },
+    retry: { maxAttempts: 1, backoffBaseMs: 3_000, backoffMaxMs: 10_000 },
+    httpTimeoutMs: 12_000,
+    optionsTabId: 'otx', resultCardOrder: 70, enabledByDefault: true,
+  },
 ] as const;
 
 export type IntegrationId = (typeof INTEGRATION_CATALOG)[number]['id'];

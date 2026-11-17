@@ -131,7 +131,7 @@ describe('usomToLegacyFields', () => {
 
 describe('PEER_TO_FLAT / hasPeerToFlat / applyPeerDetailToFlat', () => {
   it('maps exactly the known peer ids', () => {
-    expect(Object.keys(PEER_TO_FLAT).sort()).toEqual(['abuse', 'malwarebazaar', 'threatfox', 'urlhaus', 'urlscan', 'usom', 'vt']);
+    expect(Object.keys(PEER_TO_FLAT).sort()).toEqual(['abuse', 'malwarebazaar', 'otx', 'threatfox', 'urlhaus', 'urlscan', 'usom', 'vt']);
     expect(hasPeerToFlat('vt')).toBe(true);
     expect(hasPeerToFlat('abuse')).toBe(true);
     expect(hasPeerToFlat('usom')).toBe(true);

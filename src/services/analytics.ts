@@ -44,6 +44,7 @@ export interface BatchSummaryCounts {
   malicious: number;
   suspicious: number;
   clean: number;
+  unknown?: number;
   error: number;
   empty: number;
 }
@@ -115,6 +116,7 @@ export function normalizeBatchSummary(raw: unknown): BatchSummary {
       malicious: Math.max(0, Number(counts.malicious) || 0),
       suspicious: Math.max(0, Number(counts.suspicious) || 0),
       clean: Math.max(0, Number(counts.clean) || 0),
+      unknown: Math.max(0, Number(counts.unknown) || 0),
       error: Math.max(0, Number(counts.error) || 0),
       empty: Math.max(0, Number(counts.empty) || 0),
     },
@@ -238,7 +240,7 @@ export function applyScanStatEntryToAnalytics(a: Analytics, entry: ScanStatEntry
       ? 'malicious'
       : entry.threatLevel === 'suspicious'
         ? 'suspicious'
-        : 'clean';
+        : entry.threatLevel === 'clean' ? 'clean' : 'unknown';
   const dayKey = dayKeyFromTs(entry.ts || Date.now());
   a.totalScans += 1;
   a.threats[level] = (a.threats[level] || 0) + 1;
@@ -367,6 +369,7 @@ export async function ensureAnalyticsBackfilled(): Promise<void> {
       a.threats.malicious += Math.max(0, Number(c.malicious) || 0);
       a.threats.suspicious += Math.max(0, Number(c.suspicious) || 0);
       a.threats.clean += Math.max(0, Number(c.clean) || 0);
+      a.threats.unknown += Math.max(0, Number(c.unknown) || 0);
       (['ip', 'domain', 'url', 'file'] as const).forEach((kk) => {
         a.byKind[kk] += Math.max(0, Number(bk[kk]) || 0);
       });

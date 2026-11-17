@@ -252,7 +252,7 @@ export function sanitizeNewsSourcePrefs(raw: unknown): NewsSourcePrefs {
     ? src.disabled.filter((id): id is string => typeof id === 'string' && VALID_CATALOG_IDS.has(id))
     : [];
   const orderSet = new Set(order);
-  const mergedOrder = [...order];
+  const mergedOrder = [...orderSet];
   for (const id of defaultCatalogOrder()) {
     if (!orderSet.has(id)) {
       mergedOrder.push(id);

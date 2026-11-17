@@ -121,7 +121,7 @@ function iocKindToAddressType(kind: string): UsomAddressType | null {
 
 // Karşılaştırma için URL/domain değerini normalize eder.
 function normalizeAddressValue(value: string, kind: string): string {
-  let s = String(value || '').trim().toLowerCase();
+  let s = String(value || '').trim();
   if (!s) {
     return '';
   }
@@ -135,14 +135,14 @@ function normalizeAddressValue(value: string, kind: string): string {
     }
   }
   if (kind === 'domain') {
-    return s.replace(/^www\./, '').replace(/\/+$/, '');
+    return s.toLowerCase().replace(/^www\./, '').replace(/\/+$/, '');
   }
-  return s;
+  return s.toLowerCase();
 }
 
 // USOM address kaydının url alanını normalize eder.
 function normalizeAddressUrlField(url: string, kind: string): string {
-  const raw = String(url || '').trim().toLowerCase();
+  const raw = String(url || '').trim();
   if (!raw) {
     return '';
   }
@@ -150,15 +150,15 @@ function normalizeAddressUrlField(url: string, kind: string): string {
     try {
       const withProto = raw.includes('://') ? raw : `https://${raw}`;
       const parsed = new URL(withProto);
-      return parsed.hostname.replace(/^www\./, '');
+      return parsed.hostname.toLowerCase().replace(/^www\./, '');
     } catch {
-      return raw.replace(/^www\./, '').replace(/\/+$/, '');
+      return raw.toLowerCase().replace(/^www\./, '').replace(/\/+$/, '');
     }
   }
   if (kind === 'url') {
     return normalizeAddressValue(raw, 'url');
   }
-  return raw;
+  return raw.toLowerCase();
 }
 
 // IOC değeri ile USOM address kaydının eşleşip eşleşmediğini kontrol eder.
@@ -255,11 +255,17 @@ export async function searchUsomAddresses(
     } catch {
       return { ok: false, models: [], totalCount: 0, page: 0, pageCount: 0, error: 'Invalid JSON', errorKey: 'errorUsomGeneric' };
     }
-    const list = Array.isArray(json?.models) ? json.models : [];
+    if (!json || typeof json !== 'object' || Array.isArray(json) || !Array.isArray(json.models)) {
+      return { ok: false, models: [], totalCount: 0, page: 0, pageCount: 0, error: 'Unexpected USOM response', errorKey: 'errorUsomGeneric' };
+    }
+    const list = json.models;
     const models = list
       .map(normalizeUsomAddress)
       .filter((x): x is UsomAddress => !!x)
       .slice(0, USOM_ADDRESS_MAX_RESULTS);
+    if (list.length > 0 && models.length === 0) {
+      return { ok: false, models: [], totalCount: 0, page: 0, pageCount: 0, error: 'Unexpected USOM response', errorKey: 'errorUsomGeneric' };
+    }
     return {
       ok: true,
       models,

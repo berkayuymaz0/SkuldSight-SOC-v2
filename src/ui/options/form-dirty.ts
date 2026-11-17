@@ -13,6 +13,8 @@ const TRACKED_FORM_IDS = [
   'key-form',
   'abuse-key-form',
   'urlscan-key-form',
+  'otx-key-form',
+  'otx-integration-form',
   'vt-integration-form',
   'abuse-integration-form',
   'urlscan-integration-form',

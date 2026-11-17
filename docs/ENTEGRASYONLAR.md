@@ -13,8 +13,46 @@ SkuldSight **peer entegrasyon** mimarisi kullanır: her sağlayıcı bağımsız
 | `threatfox` | `integrations/abusech/` | sync (IP/domain/URL/MD5/SHA256) | enabled, 3s |
 | `urlhaus` | `integrations/abusech/` | sync (IP/domain/URL) | enabled, 3s |
 | `malwarebazaar` | `integrations/abusech/` | sync (MD5/SHA1/SHA256) | enabled, 3s |
+| `otx` | `integrations/otx/` | sync (IPv4/IPv6/domain/URL/MD5/SHA1/SHA256) | enabled, 3s |
 
 Meta (origins, capabilities, defaults): [`src/shared/integrations/catalog.ts`](../src/shared/integrations/catalog.ts).
+
+## AlienVault OTX
+
+- Resmî API: `GET https://otx.alienvault.com/api/v1/indicators/{type}/{encodedIndicator}/general`.
+  Path türleri `IPv4`, `IPv6`, `domain`, `url`, `file`; hash yanıtlarının `type` alanı `md5`, `sha1`, `sha256` olabilir.
+  Kaynaklar: [DirectConnect API](https://otx.alienvault.com/api),
+  [resmî SDK endpoint oluşturucusu](https://github.com/AlienVault-OTX/OTX-Python-SDK/blob/master/OTXv2.py),
+  [desteklenen türler](https://github.com/AlienVault-OTX/OTX-Python-SDK/blob/master/IndicatorTypes.py).
+- Settings → Integrations → AlienVault OTX: ayrı key, Save/Test/Clear, enable ve istek aralığı.
+  Header `X-OTX-API-KEY`; SW-only vault ve mevcut anahtar saklama süresi kullanılır.
+  Bağlantı testi `GET /api/v1/pulses/subscribed?limit=1` ile kimlik doğrulamalı erişimi denetler;
+  genel sorgular anahtarsız da sonuç döndürebildiğinden bunlar key testi olarak kullanılmaz.
+- Tek IOC için yalnız genel bağlam alınır; URL/file submission, dosya indirme veya hedef siteye erişim yoktur.
+  URL query/fragment gizliliği mevcut fan-out ayarına tabidir. Private/reserved IP kontrolü mevcut util ile yapılır.
+- Zod doğrulaması, istek/yanıt IOC eşleşmesi, 12 sn timeout ve ortak HTTP origin/auth sınırları uygulanır.
+  400 geçersiz istek; 401/403 auth/erişim; 404 nötr boş sonuç; 429 kota; 5xx/network geçici hata.
+  Diğer provider sonuçları OTX hatasından etkilenmez. Varsayılan 3 sn yerel pacing, resmî kota iddiası değildir.
+- Kartlar pulse sayısı, ilk 10 benzersiz pulse, açıklama/yazar/UTC tarihler/etiketler,
+  aktif veya pasif IOC ilişkisi, validation notları ve varsa ülke/ASN gösterir.
+  Pulse sayısı zararlılık skoru değildir; OTX sinyali `unknown` kalır. Eşleşme yokluğu temiz kararı üretmez.
+  Zone içermeyen OTX tarihleri resmî SDK gibi UTC kabul edilir.
+- Rapor linkleri yalnız HTTPS `otx.alienvault.com/indicator/...` ve `/pulse/{id}` için kabul edilir;
+  harici içerik text node olarak çizilir. Geçmişte ilk 3 pulse ve sınırlı metinler korunur.
+  Popup, side panel, sayfa içi kaynak özeti ve copy summary aynı canonical peer verisini kullanır.
+- Mevcut scan cache (5 dk / en çok 200 kayıt, SW belleği) cache kullanan content akışında OTX'i de kapsar.
+  Popup/batch/context-menu canlı taramaları mevcut politika gereği taze sorgu yapar; SW yeniden başlayınca cache kaybolur.
+  API key kaydetme/silme ortak scan cache'i temizler. Ek dependency eklenmez.
+- Genel domain/URL/boş dosya MD5 sorguları canlı HTTP 200 ile; subscribed endpoint'in anahtarsız
+  HTTP 403 yanıtı doğrulandı. Kullanıcının gerçek anahtarıyla yetkili erişim ayrıca Settings'ten test edilmelidir.
+- Geçici profilli Chrome 157'de mock HTTP/dummy key ile Options save/test/rate/clear,
+  popup → SW → sonuç → side panel akışı, light/dark dar ekran taşması ve OTX 429 sırasında
+  VT sonucunun korunması doğrulandı; page error oluşmadı. WXT dev modunda da aynı akış doğrulandı.
+- Dev sırasında `No testConnection for otx` / `unknown_integration`, çalışan SW'nin yeni provider'ı
+  tanımadığını gösterir. Dev işlemini yeniden başlatıp `chrome://extensions` üzerinden eklentiyi
+  yenileyin ve eski Options sekmesini yeniden açın. UI bu durumu yeniden yükleme mesajıyla açıklar;
+  başarısız presence cevabını "Not configured" saymaz. Save ack + presence doğrulanmadan draft silinmez;
+  geciken presence cevabı kullanıcının yeni girdisini veya tamamlanan bağlantı testini ezmez.
 
 ## Mimari
 

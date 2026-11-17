@@ -47,6 +47,7 @@ export function ensurePanelResizeHandle(panel: HTMLElement, label: string): HTML
   let dragStart: PanelScaleDragStart | null = null;
 
   const finishPointerResize = (event: PointerEvent): void => {
+    if (!event.isTrusted) return;
     if (activePointerId === null || event.pointerId !== activePointerId) {
       return;
     }
@@ -66,7 +67,7 @@ export function ensurePanelResizeHandle(panel: HTMLElement, label: string): HTML
   };
 
   handle.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) {
+    if (!event.isTrusted || event.button !== 0) {
       return;
     }
     event.preventDefault();
@@ -85,6 +86,7 @@ export function ensurePanelResizeHandle(panel: HTMLElement, label: string): HTML
   });
 
   handle.addEventListener('pointermove', (event) => {
+    if (!event.isTrusted) return;
     if (activePointerId === null || event.pointerId !== activePointerId || !dragStart) {
       return;
     }
@@ -101,6 +103,7 @@ export function ensurePanelResizeHandle(panel: HTMLElement, label: string): HTML
   });
 
   handle.addEventListener('keydown', (event) => {
+    if (!event.isTrusted) return;
     let direction = 0;
     if (event.key === 'ArrowUp' || event.key === 'ArrowRight') {
       direction = 1;

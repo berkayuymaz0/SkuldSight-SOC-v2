@@ -4,6 +4,7 @@
 import { registerContentSettingsBroadcast } from '@/messaging/broadcast';
 import { registerContentScanRateLimitCleanup } from '@/messaging/sender-guards';
 import { initAnalytics } from '@/services/analytics';
+import { registerScanCacheInvalidation } from '@/services/scan/cache-invalidation';
 import '@/services/integrations/register-all';
 import { registerQueueNotifyHandler } from '@/services/rate-limiter';
 import { initSettingsUiMode } from '@/services/settings/uimode';
@@ -30,6 +31,7 @@ export async function initBackground(): Promise<void> {
   registerContextMenuHandler();
   registerFeedAlarms();
   registerContentSettingsBroadcast();
+  registerScanCacheInvalidation();
   registerContentScanRateLimitCleanup();
 
   initSettingsUiMode();

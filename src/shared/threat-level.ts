@@ -9,12 +9,12 @@ export const ABUSE_DOMINANT_PEER_SCORE = 25;
 export function combineThreatLevels(
   a: BasicThreatLevel | string | undefined,
   b: BasicThreatLevel | string | undefined,
-): BasicThreatLevel {
-  const norm = (level: BasicThreatLevel | string | undefined): BasicThreatLevel => {
+): BasicThreatLevel | 'unknown' {
+  const norm = (level: BasicThreatLevel | string | undefined): BasicThreatLevel | 'unknown' => {
     if (level === 'malicious' || level === 'suspicious' || level === 'clean') {
       return level;
     }
-    return 'clean';
+    return 'unknown';
   };
   const left = norm(a);
   const right = norm(b);
@@ -24,7 +24,7 @@ export function combineThreatLevels(
   if (left === 'suspicious' || right === 'suspicious') {
     return 'suspicious';
   }
-  return 'clean';
+  return left === 'clean' || right === 'clean' ? 'clean' : 'unknown';
 }
 
 export function vtThreatFromStats(
@@ -44,9 +44,9 @@ export function vtThreatFromStats(
 }
 
 /** Abuse confidence score → clean | suspicious | malicious. */
-export function abuseThreatFromScore(score: unknown): BasicThreatLevel {
-  if (typeof score !== 'number' || !Number.isFinite(score)) {
-    return 'clean';
+export function abuseThreatFromScore(score: unknown): BasicThreatLevel | 'unknown' {
+  if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 100) {
+    return 'unknown';
   }
   if (score >= 75) {
     return 'malicious';
@@ -58,6 +58,6 @@ export function abuseThreatFromScore(score: unknown): BasicThreatLevel {
 }
 
 /** VT seviyesi + Abuse skoru → birleşik IP threat level. */
-export function combineIpThreatLevel(vtLevel: unknown, abuseScore: unknown): BasicThreatLevel {
-  return combineThreatLevels(String(vtLevel || 'clean'), abuseThreatFromScore(abuseScore));
+export function combineIpThreatLevel(vtLevel: unknown, abuseScore: unknown): BasicThreatLevel | 'unknown' {
+  return combineThreatLevels(String(vtLevel || 'unknown'), abuseThreatFromScore(abuseScore));
 }

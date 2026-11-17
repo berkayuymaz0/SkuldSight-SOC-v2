@@ -2,6 +2,7 @@
 
 import { sendMessage } from '@/messaging/protocol';
 import { loadAbusechApiKeys } from '../integrations/abusech';
+import { loadOtxApiKey } from '../integrations/otx';
 import type { VaultIntegrationId } from '@/shared/integrations/catalog';
 
 import { dom } from '../state';
@@ -51,6 +52,7 @@ export async function loadStoredApiKeys(opts?: { preserveDraft?: boolean }): Pro
   }
   refreshApiKeyVisibilityToggles();
   await loadAbusechApiKeys(preserveDraft);
+  await loadOtxApiKey(preserveDraft);
 }
 
 export type SaveApiKeyResult = 'saved' | 'noop' | 'cleared';

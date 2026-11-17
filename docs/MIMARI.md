@@ -186,6 +186,16 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
    - Port: `SCAN_RESULT` `phase: 'partial'` + `pendingPeers` / `asyncPeersPending`
    - Storage: `persistContextScanResult` (content/popup → açık side panel senkronu; history yok; fire-and-forget)
 9. Son peer (veya cache hit): `phase: 'final'`, cache yazılır, history/analytics + `vtScanEvents` `persistFinalScanResult` (batch: ports `appendScanEvents`).
+
+Tarama cache anahtarı IOC türü/değeri, normalize preset'in altı alanı, URL gizlilik
+snapshot'ı, skip/enable haritaları, polling ve async kapsamını içerir. URL gizlilik
+kapalıyken query/fragment anahtara da alınmaz; sağlayıcılara giden hedef esas alınır.
+`cache-invalidation.ts`, provider/preset/gizlilik/key/TTL ayar değişikliklerinde
+SW cache'ini temizler ve mevcut `SCAN_CACHE_CLEARED` bildirimiyle content cache'ini
+geçersiz kılar. Generation kontrolü, temizlemeden önce başlayan bir taramanın geç
+tamamlanarak eski sonucu yeni cache'e yazmasını engeller. URL politikası aynı
+snapshot ile cache ve provider ayarlarına taşınır; Phase B anahtarı ağ isteğinden
+önce yakalanır.
 10. Side panel / popup: ilk `partial`/`final` → `renderResult()` (kart görünür); sonraki partial'lar kartı yerinde günceller.
 11. Content highlight: aynı port sözleşmesi → inline panel; partial'lar `CONTEXT_SCAN_RESULT_KEY` ile side panel'e yansır.
 

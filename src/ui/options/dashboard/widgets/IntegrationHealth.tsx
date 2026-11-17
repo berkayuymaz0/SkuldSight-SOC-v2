@@ -72,14 +72,16 @@ export function IntegrationHealth({
     let cancelled = false;
     void (async () => {
       try {
-        const [vt, abuse, urlscan, abusech] = await Promise.all([
+        const [vt, abuse, urlscan, abusech, otx] = await Promise.all([
           sendMessage('HAS_API_KEY', { integrationId: 'vt' }),
           sendMessage('HAS_API_KEY', { integrationId: 'abuse' }),
           sendMessage('HAS_API_KEY', { integrationId: 'urlscan' }),
           sendMessage('HAS_API_KEY', { integrationId: ABUSECH_VAULT_ID }),
+          sendMessage('HAS_API_KEY', { integrationId: 'otx' }),
         ]);
         if (cancelled) return;
         setKeys([
+          { id: 'otx', hasKey: !!otx?.hasKey, expired: !!otx?.expired },
           { id: 'abuse.ch', hasKey: !!abusech?.hasKey, expired: !!abusech?.expired },
           {
             id: 'vt',

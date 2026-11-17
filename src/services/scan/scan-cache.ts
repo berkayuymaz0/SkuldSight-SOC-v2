@@ -1,5 +1,6 @@
 import type { ScanPresetKind } from '@/shared/presets';
 import { defaultIntegrationEnabledMap } from '@/shared/integrations/catalog';
+import { prepareUrlForExternalScan } from '@/shared/ioc';
 
 import type { DetectedIoc } from '@/core/ioc/detect';
 import type { ScanOptions } from './orchestrator';
@@ -14,6 +15,16 @@ interface ScanCacheEntry {
 }
 
 const scanCache = new Map<string, ScanCacheEntry>();
+// Captured in each prepared key so an old in-flight scan cannot refill a cleared cache.
+let cacheGeneration = 0;
+
+function presetCacheFingerprint(profile: ScanPresetKind | null): string {
+  if (!profile) return 'none';
+  return JSON.stringify([
+    profile.relMode, profile.labels, profile.mitre,
+    profile.abuseReports, profile.abuseWindowDays, profile.abuseOverallDays,
+  ]);
+}
 
 /** Kararlı skip listesi segmenti (sıralı id'ler). */
 export function formatSkipIdsForCacheKey(skipIntegrationIds?: string[]): string {
@@ -49,9 +60,13 @@ export function buildScanCacheKey(
   enabledMap?: Record<string, boolean>,
 ): string {
   return [
+    cacheGeneration,
     detected.kind,
-    detected.value,
-    presetProfile ?? 'none',
+    detected.kind === 'url'
+      ? prepareUrlForExternalScan(detected.value, opts.scanFullUrls === true)
+      : detected.value,
+    presetCacheFingerprint(presetProfile),
+    detected.kind === 'url' && opts.scanFullUrls === true ? 'full-url' : 'redacted-url',
     opts.skipExtras ? '1' : '0',
     formatSkipIdsForCacheKey(opts.skipIntegrationIds),
     opts.skipPolling ? '1' : '0',
@@ -61,11 +76,12 @@ export function buildScanCacheKey(
 }
 
 export function getCachedScanResult(key: string): ScanResult | null {
+  if (!key.startsWith(`${cacheGeneration}|`)) return null;
   const entry = scanCache.get(key);
   if (!entry) {
     return null;
   }
-  if (Date.now() > entry.expiresAt) {
+  if (Date.now() >= entry.expiresAt) {
     scanCache.delete(key);
     return null;
   }
@@ -73,7 +89,7 @@ export function getCachedScanResult(key: string): ScanResult | null {
 }
 
 export function setCachedScanResult(key: string, result: ScanResult): void {
-  if (!result.ok) {
+  if (!result.ok || !key.startsWith(`${cacheGeneration}|`)) {
     return;
   }
   if (scanCache.has(key)) {
@@ -91,5 +107,6 @@ export function setCachedScanResult(key: string, result: ScanResult): void {
 
 /** Tüm in-memory scan cache girdilerini temizler (Heimdall toggle vb.). */
 export function clearScanCache(): void {
+  cacheGeneration++;
   scanCache.clear();
 }

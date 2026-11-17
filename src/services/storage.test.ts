@@ -19,6 +19,17 @@ import {
 } from '@/shared/storage-keys';
 
 describe('storage (fake-browser)', () => {
+  it('uses the shared vault and retention setting for OTX without touching existing keys', async () => {
+    const { saveStoredApiKey, getStoredApiKeyState, hasStoredApiKey } = await import('@/services/storage');
+    await saveStoredApiKey('vt', 'vt-test');
+    await saveStoredApiKey('otx', 'otx-test');
+    expect(await hasStoredApiKey('otx')).toEqual({ hasKey: true, expired: false });
+    await storageSet({ otxApiKeySavedAt: Date.now() - API_KEY_TTL_MS - 1 });
+    expect(await getStoredApiKeyState('otx')).toEqual({ key: '', expired: true });
+    expect(await getStoredApiKeyState('vt')).toEqual({ key: 'vt-test', expired: false });
+    await saveStoredApiKey('otx', '');
+    expect(await hasStoredApiKey('otx')).toEqual({ hasKey: false, expired: false });
+  });
   it('shares save, read, expiry and clear across all abuse.ch source aliases', async () => {
     const { saveStoredApiKey, getStoredApiKeyState, hasStoredApiKey } = await import('@/services/storage');
     for (const id of ['threatfox', 'urlhaus', 'malwarebazaar']) {

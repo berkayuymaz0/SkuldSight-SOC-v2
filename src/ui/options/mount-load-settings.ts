@@ -130,6 +130,7 @@ export async function loadInitialSettings(): Promise<void> {
   resetFormDirtyState('vt-integration-form');
   resetFormDirtyState('abuse-integration-form');
   resetFormDirtyState('urlscan-integration-form');
+  resetFormDirtyState('otx-integration-form');
   resetFormDirtyState('usom-integration-form');
 
   setCopySummaryConfigToForm(

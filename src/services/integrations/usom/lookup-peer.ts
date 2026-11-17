@@ -26,7 +26,7 @@ export async function lookupUsom(ctx: LookupContext): Promise<IntegrationLookupR
     if (!usom.applicable) {
       return { integrationId: 'usom', status: 'skipped', data: peerData({ usom }) };
     }
-    const threatLevel = usom.listed ? usomThreatFromCriticality(usom.criticality) : undefined;
+    const threatLevel = usom.listed ? usomThreatFromCriticality(usom.criticality) : 'unknown';
     return {
       integrationId: 'usom',
       status: 'ok',

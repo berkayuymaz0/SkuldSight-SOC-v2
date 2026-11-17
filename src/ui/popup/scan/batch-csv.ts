@@ -330,7 +330,7 @@ export function appendBatchSummaryRowFromMessage(msg: ScanResultPayload): void {
   }
   popupState.lastBatchSummaryRows.push({
     status: 'ok',
-    threat: msg.threatLevel || 'clean',
+    threat: msg.threatLevel || 'unknown',
     ioc: msg.ioc || (msg.line != null ? String(msg.line) : ''),
     type: msg.iocKind || '',
   });
@@ -338,7 +338,7 @@ export function appendBatchSummaryRowFromMessage(msg: ScanResultPayload): void {
 // Toplu tarama satırlarından tehdit sayıları, tür dağılımı ve riskli öğeler özetini hesaplar.
 
 export function summarizeBatchRows(rows: BatchSummaryRow[]) {
-  const counts = { malicious: 0, suspicious: 0, clean: 0, error: 0, empty: 0 };
+  const counts = { malicious: 0, suspicious: 0, clean: 0, unknown: 0, error: 0, empty: 0 };
   const byKind = { ip: 0, domain: 0, url: 0, file: 0 };
   const topRiskItems: Array<{ ioc: string; threatLevel: string; kind: string }> = [];
   rows.forEach((row) => {
@@ -354,7 +354,8 @@ export function summarizeBatchRows(rows: BatchSummaryRow[]) {
     }
     if (threat === 'malicious') counts.malicious += 1;
     else if (threat === 'suspicious') counts.suspicious += 1;
-    else counts.clean += 1;
+    else if (threat === 'clean') counts.clean += 1;
+    else counts.unknown += 1;
     const kind = row.type ? String(row.type) : '';
     if (Object.prototype.hasOwnProperty.call(byKind, kind)) {
       byKind[kind as keyof typeof byKind] += 1;

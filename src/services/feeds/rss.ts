@@ -2,7 +2,7 @@
 
 import { t } from '@/i18n';
 import type { FeedItem, FeedPayload } from '@/core/schemas/feeds';
-import { localStorage } from '@/services/storage';
+import { localStorage, storageSet } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/core';
 import { APP_NAME, showNotification } from '@/services/notifications';
 import { isNotifyNewsEnabled, ensureUiLangHydrated } from '@/services/settings/uimode';
@@ -113,6 +113,12 @@ async function fetchSourceFeedItems(source: NewsSourceDefinition): Promise<FeedI
     return mapUsomItemsToFeedItems(payload.items || []);
   }
   const text = await fetchCatalogFeedText(source);
+  // A 200 login/challenge/error page is a provider failure, not an empty feed.
+  const document = text.trim().replace(/^(?:<\?[\s\S]*?\?>\s*|<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)+/i, '');
+  const root = document.match(/^<(rss|feed|rdf:RDF)\b[^>]*>/i);
+  if (!root || (!root[0].endsWith('/>') && !new RegExp(`</${root[1]}>\\s*$`, 'i').test(document))) {
+    throw new Error(`[${source.name}] invalid RSS/Atom response`);
+  }
   return parseFeedItems(text, source.url).map((item) => ({
     ...item,
     category: source.category,
@@ -129,16 +135,12 @@ function formatPartialFetchWarning(errors: string[]): string {
 }
 
 /** Aynı anda birden fazla force refresh'i tek network turuna indirger. */
-let newsFetchInFlight: Promise<FeedPayload> | null = null;
+let newsFetchInFlight: { key: string; promise: Promise<FeedPayload> } | null = null;
+let newsFetchGeneration = 0;
+const sourceKey = (sources: NewsSourceDefinition[]) => sources.map(source => source.id).join('|');
 
-async function fetchNewsFeedNowUncoalesced(): Promise<FeedPayload> {
-  const sources = await getActiveNewsSources();
+async function fetchNewsFeedNowUncoalesced(sources: NewsSourceDefinition[], generation: number): Promise<FeedPayload> {
   const fetchedAt = Date.now();
-  if (!sources.length) {
-    await localStorage.setItem(NEWS_CACHE_KEY, []);
-    await localStorage.setItem(NEWS_CACHE_AT_KEY, fetchedAt);
-    return { ok: true, items: [], fetchedAt, cached: false, warning: '' };
-  }
 
   const previousCache = await readSanitizedNewsCache();
   const previousBySource = new Map<string, FeedItem[]>();
@@ -187,13 +189,18 @@ async function fetchNewsFeedNowUncoalesced(): Promise<FeedPayload> {
       new Error(warning || `${errors.length} feed source(s) failed`),
     );
   }
+  // A refresh started for old preferences must not restore disabled sources.
+  const currentSources = await getActiveNewsSources();
+  if (generation !== newsFetchGeneration || sourceKey(currentSources) !== sourceKey(sources)) {
+    // Detach our own promise before retrying: preferences can toggle back to the
+    // same key during the next storage read, which must not coalesce to itself.
+    if (generation === newsFetchGeneration) newsFetchInFlight = null;
+    return getNewsPayload(false);
+  }
   if (!items.length && errors.length) {
     throw new Error(errors[0] || 'No news items parsed from feeds');
   }
-  if (items.length > 0) {
-    await localStorage.setItem(NEWS_CACHE_KEY, items);
-    await localStorage.setItem(NEWS_CACHE_AT_KEY, fetchedAt);
-  }
+  await storageSet({ [NEWS_CACHE_KEY]: items, [NEWS_CACHE_AT_KEY]: fetchedAt });
   return {
     ok: true,
     items,
@@ -205,18 +212,22 @@ async function fetchNewsFeedNowUncoalesced(): Promise<FeedPayload> {
 
 // Tüm aktif haber feed'lerini paralel (sınırlı eşzamanlılıkla) çekip birleştirir ve önbelleğe yazar.
 export async function fetchNewsFeedNow(): Promise<FeedPayload> {
-  if (newsFetchInFlight) {
-    return newsFetchInFlight;
+  const sources = await getActiveNewsSources();
+  const key = sourceKey(sources);
+  if (newsFetchInFlight?.key === key) {
+    return newsFetchInFlight.promise;
   }
-  newsFetchInFlight = fetchNewsFeedNowUncoalesced().finally(() => {
-    newsFetchInFlight = null;
+  const promise = fetchNewsFeedNowUncoalesced(sources, ++newsFetchGeneration).finally(() => {
+    if (newsFetchInFlight?.promise === promise) newsFetchInFlight = null;
   });
-  return newsFetchInFlight;
+  newsFetchInFlight = { key, promise };
+  return promise;
 }
 
 // Önbellekten haber listesini döndürür; TTL dolmuşsa veya forceRefresh ise yeniden çeker.
 export async function getNewsPayload(forceRefresh = false): Promise<FeedPayload> {
-  const cache = await readSanitizedNewsCache();
+  const enabledNames = new Set((await getActiveNewsSources()).map(source => source.name));
+  const cache = (await readSanitizedNewsCache()).filter(item => enabledNames.has(item.source));
   const fetchedAt = Number(await localStorage.getItem(NEWS_CACHE_AT_KEY)) || 0;
   const isFresh =
     cache.length > 0 && fetchedAt > 0 && Date.now() - fetchedAt < NEWS_CACHE_TTL_MS;
@@ -225,33 +236,16 @@ export async function getNewsPayload(forceRefresh = false): Promise<FeedPayload>
   }
   try {
     const fresh = await fetchNewsFeedNow();
-    // fetchNewsFeedNowUncoalesced zaten sanitize eder — tekrar sanitize yok
-    if (fresh.items && fresh.items.length > 0) {
-      return fresh;
-    }
-    if (cache.length > 0) {
-      return {
-        ok: true,
-        items: cache,
-        fetchedAt,
-        cached: true,
-        stale: true,
-        warning: fresh.warning || 'Feed refresh returned no items',
-      };
-    }
-    return {
-      ok: true,
-      items: [],
-      fetchedAt: Date.now(),
-      cached: false,
-      warning: fresh.warning || 'Feed refresh returned no items',
-    };
+    // A successful empty response is authoritative; fallback is only for failures.
+    return fresh;
   } catch (err) {
-    if (cache.length > 0) {
+    const currentNames = new Set((await getActiveNewsSources()).map(source => source.name));
+    const fallback = cache.filter(item => currentNames.has(item.source));
+    if (fallback.length > 0) {
       logBackgroundError('feeds:getNewsPayload', err);
       return {
         ok: true,
-        items: cache,
+        items: fallback,
         fetchedAt,
         cached: true,
         stale: true,

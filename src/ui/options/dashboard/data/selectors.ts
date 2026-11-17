@@ -74,6 +74,7 @@ export interface BatchSummaryView {
     malicious: number;
     suspicious: number;
     clean: number;
+    unknown: number;
     error: number;
     empty: number;
   };
@@ -186,6 +187,7 @@ function normalizeBatches(raw: unknown): BatchSummaryView[] {
         malicious: Math.max(0, Number(counts.malicious) || 0),
         suspicious: Math.max(0, Number(counts.suspicious) || 0),
         clean: Math.max(0, Number(counts.clean) || 0),
+        unknown: Math.max(0, Number(counts.unknown) || 0),
         error: Math.max(0, Number(counts.error) || 0),
         empty: Math.max(0, Number(counts.empty) || 0),
       },

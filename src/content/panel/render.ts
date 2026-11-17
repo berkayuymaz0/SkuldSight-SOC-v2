@@ -430,7 +430,9 @@ function appendAdditionalPeerSections(host: HTMLElement, res: ContentScanResult)
         ? ct(detail?.found !== true ? 'urlscanNoDataShort' : detail.classification === 'malicious'
           ? 'urlscanClassificationMalicious' : detail.classification === 'legitimate'
             ? 'urlscanClassificationLegitimate' : 'urlscanClassificationUnknown')
-        : ct(detail?.found === true ? 'abusechMatchShort' : 'abusechNoDataShort');
+        : entry.id === 'otx'
+          ? detail?.found === true ? ct('otxPulseCount', { count: Number(detail.pulseCount) || 0 }) : ct('otxNoDataShort')
+          : ct(detail?.found === true ? 'abusechMatchShort' : 'abusechNoDataShort');
     }
     const block = el('div', `vt-panel-peer vt-panel-peer-compact${tone}`);
     block.appendChild(el('span', 'vt-panel-usom-tag', ct(entry.displayNameKey)));

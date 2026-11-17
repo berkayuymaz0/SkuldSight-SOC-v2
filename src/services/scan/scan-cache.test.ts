@@ -1,6 +1,7 @@
 // Scan cache — async-inclusion bit, skip ids, enable map segment ve temizleme.
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { normalizeScanPresetsStorage, resolvePresetForKind } from '@/shared/presets';
 
 import {
   asyncInclusionForCacheKey,
@@ -15,6 +16,60 @@ import {
 describe('scan cache', () => {
   beforeEach(() => {
     clearScanCache();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('separates resolved preset contents and ignores object insertion order', () => {
+    const map = normalizeScanPresetsStorage(null);
+    const quick = resolvePresetForKind(map, 'quick', 'ip');
+    const analyst = resolvePresetForKind(map, 'analyst', 'ip');
+    const detected = { kind: 'ip' as const, value: '8.8.8.8' };
+    const key = buildScanCacheKey(detected, quick, {});
+    expect(key).not.toBe(buildScanCacheKey(detected, analyst, {}));
+    expect(key).not.toContain('[object Object]');
+    expect(key).toBe(buildScanCacheKey(detected, {
+      abuseOverallDays: quick.abuseOverallDays, abuseWindowDays: quick.abuseWindowDays,
+      abuseReports: quick.abuseReports, mitre: quick.mitre, labels: quick.labels, relMode: quick.relMode,
+    }, {}));
+    for (const patch of [{ relMode: 'full' as const }, { labels: 'extended' as const }, { mitre: true },
+      { abuseReports: true }, { abuseWindowDays: 90 }, { abuseOverallDays: 365 }]) {
+      expect(key).not.toBe(buildScanCacheKey(detected, { ...quick, ...patch }, {}));
+    }
+  });
+
+  it('includes URL privacy policy and keys the actual externally queried value', () => {
+    const a = { kind: 'url' as const, value: 'https://example.com/Path?token=A#fragment' };
+    const b = { ...a, value: 'https://example.com/Path?token=B' };
+    const redacted = buildScanCacheKey(a, null, { scanFullUrls: false });
+    expect(redacted).not.toContain('token=');
+    expect(redacted).toBe(buildScanCacheKey(b, null, { scanFullUrls: false }));
+    expect(redacted).not.toBe(buildScanCacheKey(a, null, { scanFullUrls: true }));
+    expect(buildScanCacheKey(a, null, { scanFullUrls: true })).not.toBe(buildScanCacheKey(b, null, { scanFullUrls: true }));
+  });
+
+  it('rejects stale in-flight writes after cache invalidation', () => {
+    const detected = { kind: 'domain' as const, value: 'example.com' };
+    const previousKey = buildScanCacheKey(detected, null, {});
+    clearScanCache();
+    const nextKey = buildScanCacheKey(detected, null, {});
+    const result = { ok: true, ioc: detected.value, iocKind: detected.kind, byIntegration: {} };
+    setCachedScanResult(previousKey, result);
+    expect(getCachedScanResult(previousKey)).toBeNull();
+    expect(getCachedScanResult(nextKey)).toBeNull();
+    setCachedScanResult(nextKey, result);
+    expect(getCachedScanResult(nextKey)).toBe(result);
+  });
+
+  it('expires at the exact TTL boundary without extending on reads', () => {
+    vi.useFakeTimers();
+    const detected = { kind: 'domain' as const, value: 'example.com' };
+    const key = buildScanCacheKey(detected, null, {});
+    const result = { ok: true, ioc: detected.value, iocKind: detected.kind, byIntegration: {} };
+    setCachedScanResult(key, result);
+    vi.advanceTimersByTime(5 * 60_000 - 1);
+    expect(getCachedScanResult(key)).toBe(result);
+    vi.advanceTimersByTime(1);
+    expect(getCachedScanResult(key)).toBeNull();
   });
 
   it('buildScanCacheKey differs by async-inclusion / skipAsyncPeers', () => {

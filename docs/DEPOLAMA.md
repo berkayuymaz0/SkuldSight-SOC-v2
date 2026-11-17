@@ -37,6 +37,7 @@ UI katmanı `@/services/storage` import etmemelidir ([MODUL_SINIRLARI.md](./MODU
 | `abuseipdbApiKeySavedAt` | Abuse key kayıt zamanı |
 | `urlscanApiKey` | URLScan.io API key |
 | `urlscanApiKeySavedAt` | URLScan key kayıt zamanı |
+| `otxApiKey` / `otxApiKeySavedAt` | AlienVault OTX key ve kayıt zamanı; mevcut SW-only vault ve TTL |
 | `abusechApiKey` / `abusechApiKeySavedAt` | ThreatFox, URLhaus ve MalwareBazaar için ortak Auth-Key ve kayıt zamanı |
 
 Önceki `threatfoxApiKey`, `urlhausApiKey`, `malwarebazaarApiKey` kayıtları yalnız migration için okunur.
@@ -54,7 +55,7 @@ mesajlarında üç source id de aynı ortak kayda gider; UI yalnız temsilci `th
 - **`clearStoredKey`:** yalnızca `CLEAR_API_KEY` / boş `SAVE_API_KEY` (explicit clear → `savedAt = 0`)
 - **Legacy:** key var, `savedAt` yok/≤0 → one-time `savedAt = Date.now()`
 - UI (popup/options) süresi dolmuş anahtarı forma yazmaz; popup `errorVtKeyExpired`, Options `optStatusKeyExpired`
-- VT/Abuse/URLScan ve abuse.ch istemcileri TTL wipe için `getStoredApiKeyState` / `getApiKeys()` çağırır (yerel wipe yok)
+- VT/Abuse/URLScan, OTX ve abuse.ch istemcileri TTL wipe için `getStoredApiKeyState` / `getApiKeys()` çağırır (yerel wipe yok)
 
 **Güvenlik:** API key'ler content script'e gönderilmez. Content yalnızca `getContentSettings()` ile UI tercihlerini alır. HTTP header'lara ekleme yalnızca service worker'da yapılır. **SW-only vault (ADR-012 Accepted):** trusted UI raw `storageGet(vtApiKey|…)` yapmaz; persist/presence `SAVE_API_KEY` / `CLEAR_API_KEY` / `HAS_API_KEY` mesajları ile SW üzerinden yapılır. Ayrıntı: [ADR-012](./adr/012-sw-only-secrets.md), [GUVENLIK.md](./GUVENLIK.md).
 

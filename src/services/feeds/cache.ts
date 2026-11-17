@@ -1,5 +1,7 @@
 // Paylaşılan HTTP fetch yardımcıları ve önbellek karşılaştırma araçları.
 
+import { readProviderResponseText } from '../http-response';
+
 export { NEWS_FETCH_TIMEOUT_MS } from '@/shared/feeds/timeouts';
 
 /** RSS yanıtı için üst byte sınırı — bellek/CPU baskısını sınırlar. */
@@ -45,7 +47,7 @@ export async function fetchTextWithTimeout(
     if (!res.ok) {
       throw new Error(`[${url}] HTTP ${res.status}`);
     }
-    const text = await readResponseTextWithLimit(res, NEWS_MAX_RESPONSE_BYTES);
+    const text = await readProviderResponseText(res, controller.signal, NEWS_MAX_RESPONSE_BYTES, timeoutMs);
     return text;
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
@@ -59,42 +61,6 @@ export async function fetchTextWithTimeout(
     clearTimeout(timer);
     external?.removeEventListener('abort', onExternalAbort);
   }
-}
-
-async function readResponseTextWithLimit(res: Response, maxBytes: number): Promise<string> {
-  const body = res.body;
-  if (!body) {
-    const text = await res.text();
-    if (text.length > maxBytes) {
-      throw new Error('Feed response exceeds size limit');
-    }
-    return text;
-  }
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    if (!value) {
-      continue;
-    }
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
-      throw new Error('Feed response exceeds size limit');
-    }
-    chunks.push(value);
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder('utf-8', { fatal: false }).decode(merged);
 }
 
 // Öğe listesinden anahtar çözümleyiciyle görülmüş kayıt haritası oluşturur.

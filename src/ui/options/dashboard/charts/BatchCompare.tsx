@@ -25,8 +25,8 @@ export function BatchCompare({
 
   const option: EChartsOption | null = hasData
     ? {
-        // Match ThreatTrend ladder: malicious / suspicious / clean / error / empty.
-        color: [colors.danger, colors.warn, colors.clean, errorColor, colors.muted],
+        // Unknown/no-data uses the same neutral token as ThreatTrend.
+        color: [colors.danger, colors.warn, colors.clean, colors.muted, errorColor, colors.muted],
         textStyle: baseChartTextStyle(colors),
         tooltip: { trigger: 'axis' },
         legend: {
@@ -81,6 +81,12 @@ export function BatchCompare({
             type: 'bar',
             stack: 'batch',
             data: ordered.map((b) => b.counts.clean),
+          },
+          {
+            name: labels.unknown,
+            type: 'bar',
+            stack: 'batch',
+            data: ordered.map((b) => b.counts.unknown),
           },
           {
             name: labels.error,

@@ -8,6 +8,8 @@ export const ABUSE_API_KEY = 'abuseipdbApiKey';
 export const ABUSE_API_KEY_SAVED_AT = 'abuseipdbApiKeySavedAt';
 export const URLSCAN_API_KEY = 'urlscanApiKey';
 export const URLSCAN_API_KEY_SAVED_AT = 'urlscanApiKeySavedAt';
+export const OTX_API_KEY = 'otxApiKey';
+export const OTX_API_KEY_SAVED_AT = 'otxApiKeySavedAt';
 export const ABUSECH_API_KEY = 'abusechApiKey';
 export const ABUSECH_API_KEY_SAVED_AT = 'abusechApiKeySavedAt';
 /** Legacy source-specific keys, read only during migration to the shared abuse.ch vault. */

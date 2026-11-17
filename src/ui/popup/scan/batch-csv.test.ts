@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { escapeCsvField } from './batch-csv';
+import { appendBatchSummaryRowFromMessage, escapeCsvField, summarizeBatchRows } from './batch-csv';
+import { popupState } from '@/ui/popup/state';
+
+describe('batch unknown verdicts', () => {
+  it('does not turn a successful no-data response into a clean summary row', () => {
+    popupState.lastBatchSummaryRows = [];
+    appendBatchSummaryRowFromMessage({ type: 'BATCH_LINE', ok: true, ioc: 'example.com', iocKind: 'domain' });
+    expect(popupState.lastBatchSummaryRows[0]?.threat).toBe('unknown');
+  });
+  it('keeps unknown separate from explicit clean, error and empty counts', () => {
+    const rows = ['clean', 'unknown', '', 'malicious', 'suspicious'].map(threat => ({ status: 'ok', threat, ioc: 'example.com', type: 'domain' }));
+    rows.push({ status: 'error', threat: '', ioc: '', type: '' }, { status: 'empty', threat: '', ioc: '', type: '' });
+    expect(summarizeBatchRows(rows)).toMatchObject({ total: 7,
+      counts: { clean: 1, unknown: 2, malicious: 1, suspicious: 1, error: 1, empty: 1 },
+      byKind: { domain: 5 }, topRiskItems: [{ threatLevel: 'malicious' }, { threatLevel: 'suspicious' }],
+    });
+  });
+});
 
 describe('escapeCsvField', () => {
   it('leaves plain values untouched', () => {

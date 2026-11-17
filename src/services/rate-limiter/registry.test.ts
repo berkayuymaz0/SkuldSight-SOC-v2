@@ -150,4 +150,59 @@ describe('rate-limiter registry', () => {
     await abuseQueued;
     await vi.runOnlyPendingTimersAsync();
   });
+
+  it('rejects waiting jobs promptly on settings replacement while preserving running work', async () => {
+    applyRateLimitConfig({ vt: { enabled: true, intervalMs: 1_000, intervalCap: 1 } });
+    let release!: (value: string) => void;
+    const running = throttle('vt', () => new Promise<string>(resolve => { release = resolve; }));
+    const obsolete = vi.fn(async () => 'obsolete');
+    const queued = throttle('vt', obsolete);
+    const rejected = expect(queued).rejects.toMatchObject({ name: 'AbortError' });
+    expect(queueDepth('vt')).toBe(2);
+
+    applyRateLimitConfig({ vt: { enabled: true, intervalMs: 2_000, intervalCap: 1 } });
+    await rejected;
+    expect(obsolete).not.toHaveBeenCalled();
+    release('completed');
+    await expect(running).resolves.toBe('completed');
+    await expect(throttle('vt', async () => 'new queue')).resolves.toBe('new queue');
+  });
+
+  it('settles every waiting job when throttling is disabled', async () => {
+    applyRateLimitConfig({ vt: { enabled: true, intervalMs: 1_000, intervalCap: 1 } });
+    await throttle('vt', async () => 'first');
+    const obsolete = vi.fn(async () => 'obsolete');
+    const waiting = [throttle('vt', obsolete), throttle('vt', obsolete)];
+    const rejected = waiting.map(promise => expect(promise).rejects.toMatchObject({ name: 'AbortError' }));
+    applyRateLimitConfig({ vt: { enabled: false, intervalMs: 1_000, intervalCap: 1 } });
+    await Promise.all(rejected);
+    expect(obsolete).not.toHaveBeenCalled();
+    await expect(throttle('vt', async () => 'unthrottled')).resolves.toBe('unthrottled');
+  });
+
+  it('keeps external cancellation working for a queued job', async () => {
+    applyRateLimitConfig({ vt: { enabled: true, intervalMs: 1_000, intervalCap: 1 } });
+    await throttle('vt', async () => 'first');
+    const controller = new AbortController();
+    const fn = vi.fn(async () => 'cancelled');
+    const waiting = throttle('vt', fn, { signal: controller.signal });
+    const reason = Object.assign(new Error('Cancelled by caller'), { name: 'AbortError' });
+    const rejected = expect(waiting).rejects.toBe(reason);
+    controller.abort(reason);
+    await rejected;
+    expect(fn).not.toHaveBeenCalled();
+    expect(queueDepth('vt')).toBe(0);
+  });
+
+  it('retains queued work when only another provider configuration changes', async () => {
+    const vt = { enabled: true, intervalMs: 1_000, intervalCap: 1 };
+    applyRateLimitConfig({ vt });
+    await throttle('vt', async () => 'first');
+    const fn = vi.fn(async () => 'second');
+    const waiting = throttle('vt', fn);
+    applyRateLimitConfig({ vt, abuse: { enabled: true, intervalMs: 2_000, intervalCap: 1 } });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(waiting).resolves.toBe('second');
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
 });

@@ -6,6 +6,7 @@ export const batchSummaryCountsSchema = z.object({
   malicious: z.number().optional(),
   suspicious: z.number().optional(),
   clean: z.number().optional(),
+  unknown: z.number().optional(),
   error: z.number().optional(),
   empty: z.number().optional(),
 });

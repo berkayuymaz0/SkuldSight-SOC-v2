@@ -1,6 +1,7 @@
 // AbuseIPDB v2 API istemcisi: IP check/reports, preset bayrakları ve IP tarama zenginleştirmesi.
 
-import { assertPublicRoutableIp } from '@/core/ioc/detect';
+import { assertPublicRoutableIp, detectIoc, isIpv6 } from '@/core/ioc/detect';
+import { z } from 'zod';
 import { integrationRequest } from '@/services/integrations/http';
 import { isLookupTimeoutError, toLookupError } from '@/core/integrations/provider-error';
 import { getStoredApiKeyState } from '@/services/storage';
@@ -53,6 +54,25 @@ function resolveAbuseFlags(opts: EnrichAbuseForIpOptions): AbuseFlags {
 interface AbuseApiPayload {
   data?: Record<string, unknown>;
   errors?: Array<{ detail?: string }>;
+}
+
+const checkDataSchema = z.object({
+  abuseConfidenceScore: z.number().int().min(0).max(100),
+  ipAddress: z.string().optional(),
+}).passthrough();
+
+function validateCheckData(payload: AbuseApiPayload, ip: string) {
+  const parsed = checkDataSchema.safeParse(payload.data);
+  const canonicalIp = (value: string): string => {
+    const detected = detectIoc(value);
+    if (detected.kind !== 'ip') return '';
+    return isIpv6(detected.value) ? new URL(`https://[${detected.value}]/`).hostname : detected.value;
+  };
+  if (!parsed.success || (parsed.data.ipAddress !== undefined &&
+    (!canonicalIp(parsed.data.ipAddress) || canonicalIp(parsed.data.ipAddress) !== canonicalIp(ip)))) {
+    throw new AbuseHttpError('Unexpected AbuseIPDB check response', { errorKey: 'errorAbuseGeneric' });
+  }
+  return parsed.data;
 }
 
 // Rate limit ve retry ile AbuseIPDB API çağrısı yapar; HTTP hatalarını AbuseHttpError olarak fırlatır.
@@ -109,7 +129,7 @@ export async function runAbuseLookup(
   checkUrl.searchParams.set('ipAddress', ip);
   checkUrl.searchParams.set('maxAgeInDays', String(overallDays));
   const checkPayload = await fetchAbuseJson(checkUrl, apiKey, signal);
-  const checkData = checkPayload.data ?? {};
+  const checkData = validateCheckData(checkPayload, ip);
 
   let categoryBreakdown: AbuseLookupSuccess['categoryBreakdown'] = [];
   let windowReportTotal = 0;
@@ -142,12 +162,7 @@ export async function runAbuseLookup(
   const score = checkData.abuseConfidenceScore;
   return {
     ok: true,
-    score:
-      typeof score === 'number'
-        ? score
-        : score != null
-          ? Number(score)
-          : null,
+    score,
     totalReports: checkData.totalReports != null ? Number(checkData.totalReports) : 0,
     windowDays: Number(maxAgeInDays),
     overallDays: Number(overallDays),
@@ -256,7 +271,8 @@ export async function testAbuseApiConnection(
     const url = new URL('https://api.abuseipdb.com/api/v2/check');
     url.searchParams.set('ipAddress', '1.1.1.1');
     url.searchParams.set('maxAgeInDays', '30');
-    await fetchAbuseJson(url, key, undefined, { useThrottle: false });
+    const payload = await fetchAbuseJson(url, key, undefined, { useThrottle: false });
+    validateCheckData(payload, '1.1.1.1');
     return { ok: true };
   } catch (e) {
     const err = e as Error;

@@ -31,7 +31,7 @@ export function shouldShowUsomCard(payload: ScanResultPayload | null): boolean {
 }
 
 function usomListedDisplayClass(listed: boolean): string {
-  return listed ? 'malicious' : 'clean';
+  return listed ? 'malicious' : 'neutral';
 }
 
 function setUsomInlineSummaryLevel(el: HTMLElement, level: 'malicious' | 'clean' | ''): void {
@@ -97,7 +97,7 @@ export function updateUsomInlineSummary(payload: ScanResultPayload): void {
     return;
   }
   dom.resultUsomInlineSummary.textContent = t('usomNotListedShort');
-  setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, 'clean');
+  setUsomInlineSummaryLevel(dom.resultUsomInlineSummary, '');
 }
 
 function appendUsomDetailRow(parent: HTMLElement, label: string, value: string): void {

@@ -104,6 +104,8 @@ export const PEER_TO_FLAT: Record<
   string,
   (data: PeerLookupData | unknown) => Record<string, unknown>
 > = {
+  // OTX is canonical-only; no legacy flat fields.
+  otx: (_data) => ({}),
   vt: vtToLegacyFields,
   abuse: abuseToLegacyFields,
   urlscan: urlscanToLegacyFields,

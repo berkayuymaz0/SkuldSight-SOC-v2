@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const store: Record<string, unknown> = {};
 
 vi.mock('@/services/storage', () => ({
+  storageSet: vi.fn(async (patch: Record<string, unknown>) => { Object.assign(store, patch); }),
   localStorage: {
     getItem: vi.fn(async (key: string) => (key in store ? store[key] : null)),
     setItem: vi.fn(async (key: string, value: unknown) => {
@@ -44,12 +45,16 @@ vi.mock('./news/preferences', async () => {
 });
 
 describe('news fetch coalescing', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     vi.resetModules();
     for (const key of Object.keys(store)) {
       delete store[key];
     }
+    const { getNewsSourcePrefs } = await import('./news/preferences');
+    const { NEWS_SOURCE_CATALOG } = await import('@/shared/news-sources');
+    vi.mocked(getNewsSourcePrefs).mockResolvedValue({ order: ['bleepingcomputer'],
+      disabled: NEWS_SOURCE_CATALOG.filter(s => s.id !== 'bleepingcomputer').map(s => s.id) });
   });
 
   it('shares one in-flight network fetch across concurrent getNewsPayload(true)', async () => {
@@ -86,5 +91,61 @@ describe('news fetch coalescing', () => {
     expect(b.items).toHaveLength(1);
     expect(a.items[0]?.title).toBe('Coalesce');
     expect(b.items[0]?.title).toBe('Coalesce');
+  });
+  it('does not resurrect captured cached items after all sources are disabled', async () => {
+    const { getNewsPayload, NEWS_CACHE_KEY, NEWS_CACHE_AT_KEY } = await import('./rss');
+    const { getNewsSourcePrefs } = await import('./news/preferences');
+    const { NEWS_SOURCE_CATALOG } = await import('@/shared/news-sources');
+    store[NEWS_CACHE_KEY] = [{ title: 'Old', link: 'https://example.com/old', pubDate: '', source: 'BleepingComputer' }];
+    store[NEWS_CACHE_AT_KEY] = Date.now() - 1_000_000;
+    vi.mocked(getNewsSourcePrefs).mockResolvedValue({ order: [], disabled: NEWS_SOURCE_CATALOG.map(s => s.id) });
+    expect((await getNewsPayload(true)).items).toEqual([]);
+    expect(store[NEWS_CACHE_KEY]).toEqual([]);
+  });
+  it('does not coalesce different source preferences or let old requests overwrite new cache', async () => {
+    const { getNewsPayload, NEWS_CACHE_KEY } = await import('./rss');
+    const { getNewsSourcePrefs } = await import('./news/preferences');
+    const { NEWS_SOURCE_CATALOG } = await import('@/shared/news-sources');
+    let resolveOld!: (value: string) => void;
+    fetchCatalogFeedText.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }));
+    const oldRequest = getNewsPayload(true);
+    await vi.waitFor(() => expect(fetchCatalogFeedText).toHaveBeenCalledTimes(1));
+    vi.mocked(getNewsSourcePrefs).mockResolvedValue({ order: ['krebsonsecurity'],
+      disabled: NEWS_SOURCE_CATALOG.filter(s => s.id !== 'krebsonsecurity').map(s => s.id) });
+    const xml = (title: string) => `<rss><channel><item><title>${title}</title><link>https://example.com/${title}</link></item></channel></rss>`;
+    fetchCatalogFeedText.mockResolvedValue(xml('Current'));
+    const newRequest = getNewsPayload(true);
+    await vi.waitFor(() => expect(fetchCatalogFeedText).toHaveBeenCalledTimes(2));
+    expect((await newRequest).items[0]?.source).toBe('Krebs on Security');
+    resolveOld(xml('Obsolete'));
+    expect((await oldRequest).items.every(item => item.source === 'Krebs on Security')).toBe(true);
+    expect((store[NEWS_CACHE_KEY] as Array<{ title: string }>)[0]?.title).toBe('Current');
+  });
+  it('settles after source preferences toggle away and back during refresh validation', async () => {
+    const { getNewsPayload } = await import('./rss');
+    const { getNewsSourcePrefs } = await import('./news/preferences');
+    const { NEWS_SOURCE_CATALOG } = await import('@/shared/news-sources');
+    const prefs = (id: string) => ({ order: [id], disabled: NEWS_SOURCE_CATALOG.filter(s => s.id !== id).map(s => s.id) });
+    const a = prefs('bleepingcomputer');
+    vi.mocked(getNewsSourcePrefs).mockResolvedValue(a)
+      .mockResolvedValueOnce(a).mockResolvedValueOnce(a).mockResolvedValueOnce(prefs('krebsonsecurity'));
+    fetchCatalogFeedText.mockResolvedValue('<rss><channel><item><title>Current</title><link>https://example.com/current</link></item></channel></rss>');
+    expect((await getNewsPayload(true)).items[0]?.title).toBe('Current');
+    expect(fetchCatalogFeedText).toHaveBeenCalledTimes(2);
+  });
+  it('keeps usable cached stories when HTTP 200 contains an HTML challenge page', async () => {
+    const { getNewsPayload, NEWS_CACHE_KEY } = await import('./rss');
+    store[NEWS_CACHE_KEY] = [{ title: 'Old', link: 'https://example.com/old', pubDate: '', source: 'BleepingComputer' }];
+    fetchCatalogFeedText.mockResolvedValue('<html><body>Please log in</body></html>');
+    const result = await getNewsPayload(true);
+    expect(result.items[0]?.title).toBe('Old');
+    expect(result.warning).toContain('invalid RSS/Atom response');
+  });
+  it.each(['<rss><channel/></rss>', '<?xml version="1.0"?><!-- empty --><feed xmlns="http://www.w3.org/2005/Atom"/>'])('accepts an authoritative empty feed: %s', async xml => {
+    const { getNewsPayload, NEWS_CACHE_KEY } = await import('./rss');
+    store[NEWS_CACHE_KEY] = [{ title: 'Old', link: 'https://example.com/old', pubDate: '', source: 'BleepingComputer' }];
+    fetchCatalogFeedText.mockResolvedValue(xml);
+    expect((await getNewsPayload(true)).items).toEqual([]);
+    expect(store[NEWS_CACHE_KEY]).toEqual([]);
   });
 });

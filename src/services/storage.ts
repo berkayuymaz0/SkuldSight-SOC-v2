@@ -29,6 +29,8 @@ import {
   VT_USER_HANDLE,
   URLSCAN_API_KEY,
   URLSCAN_API_KEY_SAVED_AT,
+  OTX_API_KEY,
+  OTX_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
 import type { FeedItem } from '@/core/schemas/feeds';
 import type { NewsSourcePrefs } from '@/shared/news-sources';
@@ -146,6 +148,8 @@ export interface StorageSchema {
   [ABUSE_API_KEY_SAVED_AT]: number;
   [URLSCAN_API_KEY]: string;
   [URLSCAN_API_KEY_SAVED_AT]: number;
+  [OTX_API_KEY]: string;
+  [OTX_API_KEY_SAVED_AT]: number;
   [RECENT_HISTORY_KEY]: unknown[];
   [BATCH_HISTORY_KEY]: unknown[];
   [NOTIFY_QUEUED_KEY]: boolean;
@@ -223,6 +227,7 @@ const API_KEY_STORAGE = {
   vt: { key: VT_API_KEY, savedAt: VT_API_KEY_SAVED_AT },
   abuse: { key: ABUSE_API_KEY, savedAt: ABUSE_API_KEY_SAVED_AT },
   urlscan: { key: URLSCAN_API_KEY, savedAt: URLSCAN_API_KEY_SAVED_AT },
+  otx: { key: OTX_API_KEY, savedAt: OTX_API_KEY_SAVED_AT },
   threatfox: { key: ABUSECH_API_KEY, savedAt: ABUSECH_API_KEY_SAVED_AT },
   urlhaus: { key: ABUSECH_API_KEY, savedAt: ABUSECH_API_KEY_SAVED_AT },
   malwarebazaar: { key: ABUSECH_API_KEY, savedAt: ABUSECH_API_KEY_SAVED_AT },

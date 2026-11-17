@@ -2,6 +2,7 @@
 
 import { sendMessage } from '@/messaging/protocol';
 import { bindAbusechOptions, areAbusechFormsClean } from './integrations/abusech';
+import { bindOtxOptions } from './integrations/otx';
 import {
   INTEGRATION_CATALOG,
   INTEGRATION_ENABLED_KEY,
@@ -206,7 +207,7 @@ function bindStorageListener(): void {
         raw &&
         areAbusechFormsClean() && !isFormDirty('vt-integration-form') &&
         !isFormDirty('abuse-integration-form') &&
-        !isFormDirty('urlscan-integration-form') &&
+        !isFormDirty('urlscan-integration-form') && !isFormDirty('otx-integration-form') &&
         !isFormDirty('usom-integration-form')
       ) {
         setIntegrationRateLimitsToForm(raw);
@@ -216,7 +217,7 @@ function bindStorageListener(): void {
       if (
         areAbusechFormsClean() && !isFormDirty('vt-integration-form') &&
         !isFormDirty('abuse-integration-form') &&
-        !isFormDirty('urlscan-integration-form') &&
+        !isFormDirty('urlscan-integration-form') && !isFormDirty('otx-integration-form') &&
         !isFormDirty('usom-integration-form')
       ) {
         const raw =
@@ -226,6 +227,7 @@ function bindStorageListener(): void {
       resetFormDirtyStateIfClean('vt-integration-form');
       resetFormDirtyStateIfClean('abuse-integration-form');
       resetFormDirtyStateIfClean('urlscan-integration-form');
+      resetFormDirtyStateIfClean('otx-integration-form');
       resetFormDirtyStateIfClean('usom-integration-form');
     }
     if (changes[NOTIFY_QUEUED_KEY] && dom.notifyQueued) {
@@ -807,6 +809,7 @@ function bindForms(): void {
 /** Tüm options form/storage dinleyicilerini kaydeder. */
 export function bindAllOptionsListeners(): void {
   bindAbusechOptions();
+  bindOtxOptions();
   bindRateLimitSliders();
   bindPresetMatrixLiveUpdate();
   bindAbusePresetListeners();
