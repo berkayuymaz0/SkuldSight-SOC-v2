@@ -39,10 +39,14 @@ export function broadcastContentSettings(changes: Record<string, chrome.storage.
               continue;
             }
             try {
-              void chrome.tabs.sendMessage(tab.id, {
-                type: CONTENT_SETTINGS_UPDATED,
-                settings: data ?? {},
-              } satisfies ContentSettingsUpdatedMessage);
+              void chrome.tabs
+                .sendMessage(tab.id, {
+                  type: CONTENT_SETTINGS_UPDATED,
+                  settings: data ?? {},
+                } satisfies ContentSettingsUpdatedMessage)
+                .catch(() => {
+                  // Tab may not have a content script yet.
+                });
             } catch {
               // Tab may not have a content script yet.
             }
@@ -62,7 +66,9 @@ export function broadcastScanCacheCleared(): void {
           continue;
         }
         try {
-          void chrome.tabs.sendMessage(tab.id, { type: SCAN_CACHE_CLEARED });
+          void chrome.tabs.sendMessage(tab.id, { type: SCAN_CACHE_CLEARED }).catch(() => {
+            // Tab may not have a content script yet.
+          });
         } catch {
           // Tab may not have a content script yet.
         }

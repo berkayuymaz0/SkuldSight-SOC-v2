@@ -118,7 +118,10 @@ export function useDashboardData(): DashboardDataState {
           console.error('[SkuldSight:dashboard:load]', err);
         })
         .finally(() => {
-          if (!cancelled && id === requestId && opts?.showLoading) {
+          // Always clear loading when this request is still current — a later
+          // background refresh bumps requestId and must not leave the initial
+          // showLoading:true paint stuck (opts?.showLoading would skip forever).
+          if (!cancelled && id === requestId) {
             setLoading(false);
             setHasLoaded(true);
           }

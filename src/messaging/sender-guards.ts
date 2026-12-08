@@ -13,7 +13,6 @@ import {
 export {
   MAX_BATCH_LINE_LEN,
   MAX_BATCH_LINES,
-  MAX_MESSAGE_TYPE_LEN,
   MAX_SCAN_PAYLOAD_LEN,
 } from '@/messaging/port-protocol';
 

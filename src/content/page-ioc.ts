@@ -2,7 +2,7 @@
 
 import { setLang, t } from '@/i18n';
 import type { ContentSettings } from '@/content/content-settings';
-import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
+import { resolveCopySummaryConfigFromStorage } from '@/shared/summary/config';
 
 import { payloadToBadgeRisk, inlineCacheKey } from '@/content/content-utils';
 import {
@@ -129,7 +129,8 @@ export function applyContentSettings(data?: ContentSettings | null): void {
   cs.blacklistRules.push(...parsePageListRules(settings.vtDomainBadgeBlacklist));
   cs.whitelistRules.length = 0;
   cs.whitelistRules.push(...parsePageListRules(settings.vtDomainBadgeWhitelist));
-  cs.contentIocBadgesEnabled = settings.vtContentIocBadges !== false;
+  // Fail-closed: missing/undefined stays off (empty GET fallback must not enable badges).
+  cs.contentIocBadgesEnabled = settings.vtContentIocBadges === true;
   Object.assign(cs.contentIocKinds, normalizeContentIocKinds(settings.vtContentIocKinds));
   cs.contentIocDensity = normalizeContentIocDensity(settings.vtContentIocDensity);
   cs.contentIocChip = normalizeContentIocChipMode(settings.vtContentIocChip);

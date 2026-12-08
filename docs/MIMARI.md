@@ -85,7 +85,7 @@ src/entrypoints/background.ts
 
 ```
 src/entrypoints/content.ts
-  └─ defineContentScript (matches: https://*/*, runAt: document_idle)
+  └─ defineContentScript (matches: https://*/*, runAt: document_idle, allFrames: true)
        └─ import('@/content/bootstrap')   (dynamic import)
             └─ content/index.ts
                  ├─ content/send-to-background.ts  (hafif BG proxy — @/messaging yasak)
@@ -103,14 +103,15 @@ src/entrypoints/content.ts
 
 ```
 src/entrypoints/popup/index.html + main.ts
-  └─ ui/popup/init.ts
-       ├─ ui/popup/scan/          (tekil + batch; scan-lifecycle, port-client, single-scan)
-       ├─ ui/popup/feeds/         (haber sekmesi)
-       ├─ ui/popup/state/         (tip + DOM ref + popupState; scanSessionId)
-       └─ ui/popup/result/        (sonuç kartı + threat/cards; peer-shell + provenance-rail)
+  └─ ui/popup/init.ts                 (statik import; initPopup)
+       └─ import('@/ui/popup/mount')  (dynamic hop — mountPopup)
+            ├─ ui/popup/scan/         (tekil + batch; scan-lifecycle, port-client, single-scan)
+            ├─ ui/popup/feeds/        (haber sekmesi)
+            ├─ ui/popup/state/        (tip + DOM ref + popupState; scanSessionId)
+            └─ ui/popup/result/       (sonuç kartı + threat/cards; peer-shell + provenance-rail)
 
 src/entrypoints/sidepanel.html
-  └─ aynı popup/main.ts (paylaşımlı UI)
+  └─ aynı popup/main.ts → init → dynamic mount (paylaşımlı UI)
 ```
 
 ### Options
@@ -118,7 +119,7 @@ src/entrypoints/sidepanel.html
 ```
 src/entrypoints/options/index.html + main.ts
   └─ ui/options/mount.ts (+ mount-bindings.ts, mount-load-settings.ts)
-       ├─ ui/options/tabs.ts              (Dashboard / Integrations / General / Copy summary / On-page IOC / News / Data; VT/Abuse/URLScan/USOM alt sekmeleri; hash deep link)
+       ├─ ui/options/tabs.ts              (Dashboard / Integrations / General / Copy summary / On-page IOC / News / Data; VT/Abuse/URLScan/USOM/abuse.ch/OTX alt sekmeleri; hash deep link)
        ├─ ui/options/dashboard/           (React island: KPI, ECharts, event log, entegrasyon sağlığı)
        ├─ ui/options/integration-status.ts (VT/Abuse/URLScan bağlantı şeridi, kota, sekme uyarı rozeti)
        ├─ ui/options/onboarding.ts        (kurulum checklist; vtOptionsSetupDismissed)
@@ -141,7 +142,7 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/services/` | Tarama orchestrator, feed'ler, storage, rate limiter, entegrasyonlar |
 | `src/services/scan/` | Orchestrator, preset runtime, reanalyze, peer fan-out |
 | `src/services/feeds/` | RSS haberleri, News cache, auto-refresh alarm'ları (USOM incident = `kind: usom` kaynağı) |
-| `src/services/integrations/` | VT, AbuseIPDB, URLScan.io, USOM zararlı bağlantı lookup |
+| `src/services/integrations/` | VT, AbuseIPDB, URLScan.io, USOM, abuse.ch (ThreatFox/URLhaus/MalwareBazaar), OTX lookup |
 | `src/services/integrations/vt/parse/` | VT yanıt ayrıştırma (stats, threat, relationships, …) |
 | `src/messaging/` | Typed protocol, sender guards, content-settings broadcast |
 | `src/shared/` | Preset, analytics, summary, UI yardımcıları (`ui-icons.ts`, `ui-toast.ts`), normalize |
@@ -264,6 +265,10 @@ VT/Abuse `threatLevel` değerleri korunur. **Heimdall** birleşik verdict katman
 | `abuse` | disabled, 5s interval | AbuseIPDB (etkinleştirilince) |
 | `urlscan` | enabled, 2s interval | URLScan.io historical search + kullanıcı onaylı unlisted submit/poll |
 | `usom` | enabled, 3s interval | SGB/USOM (~20/dk pratik) |
+| `threatfox` | enabled, 3s interval | abuse.ch ThreatFox (ortak Auth-Key) |
+| `urlhaus` | enabled, 3s interval | abuse.ch URLhaus (ortak Auth-Key) |
+| `malwarebazaar` | enabled, 3s interval | abuse.ch MalwareBazaar (ortak Auth-Key) |
+| `otx` | enabled, 3s interval | AlienVault OTX pulse context |
 
 Yapılandırma: Options → Integrations → ilgili peer sekmesi (rate limit kartı). Storage anahtarı: `integrationRateLimits`.
 

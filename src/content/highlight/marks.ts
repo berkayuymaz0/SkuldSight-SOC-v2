@@ -193,37 +193,41 @@ export function pruneOffscreenMarks(
 export function removeMarksForTextNode(textNode: Text): void {
   const byRange = marksIndex.get(textNode);
   if (byRange && byRange.size > 0) {
-    for (const mark of Array.from(byRange.values())) {
-      removeMark(mark);
-    }
+    removeMarksBulk(new Set(byRange.values()));
     return;
   }
   // Fallback for marks registered outside the index (tests / legacy).
-  for (let i = cs.iocMarks.length - 1; i >= 0; i--) {
+  const drop = new Set<IocMark>();
+  for (let i = 0; i < cs.iocMarks.length; i++) {
     const mark = cs.iocMarks[i]!;
     if (mark.textNode === textNode) {
-      removeMark(mark);
+      drop.add(mark);
     }
   }
+  removeMarksBulk(drop);
 }
 
 /** Drop marks on a text node whose snapshot no longer matches. */
 export function removeStaleMarksForTextNode(textNode: Text, snapshot: string): void {
   const byRange = marksIndex.get(textNode);
   if (byRange && byRange.size > 0) {
-    for (const mark of Array.from(byRange.values())) {
+    const drop = new Set<IocMark>();
+    for (const mark of byRange.values()) {
       if (mark.snapshot !== snapshot) {
-        removeMark(mark);
+        drop.add(mark);
       }
     }
+    removeMarksBulk(drop);
     return;
   }
-  for (let i = cs.iocMarks.length - 1; i >= 0; i--) {
+  const drop = new Set<IocMark>();
+  for (let i = 0; i < cs.iocMarks.length; i++) {
     const mark = cs.iocMarks[i]!;
     if (mark.textNode === textNode && mark.snapshot !== snapshot) {
-      removeMark(mark);
+      drop.add(mark);
     }
   }
+  removeMarksBulk(drop);
 }
 
 /** Indexed offset hit for a text node (avoids scanning all marks). */

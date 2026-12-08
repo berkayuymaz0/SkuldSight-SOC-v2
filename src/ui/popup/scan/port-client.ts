@@ -14,7 +14,14 @@ import {
   threatLabelFromLevel,
   updateQueueBadge,
 } from '@/ui/popup/result';
-import { mountPeerSlots, renderPeerThreatCards } from '@/ui/popup/result/threat';
+import {
+  mountPeerSlots,
+  renderHeroFromPayload,
+  renderPeerThreatCards,
+  renderThreatDashboard,
+} from '@/ui/popup/result/threat';
+import { syncResultFooterLinks } from '@/ui/popup/result/peer-footer';
+import { normalizeUiThreatLevel } from '@/ui/popup/result/threat/render-context-shared';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
 
 import { dom, popupState, type BatchLineEl, type ScanResultPayload, SINGLE_SCAN_TIMEOUT_MS } from '@/ui/popup/state';
@@ -637,6 +644,19 @@ export function runSingleScan(line: string, session: number): void {
         }
 
         if (decision.kind === 'error_finish') {
+          // Phase B / post-partial error: terminalize sticky pending like disconnect.
+          if (awaitingFinal || sawOkResult) {
+            clearSingleScanTimer(session);
+            finishPort();
+            finalizePartialAsTerminal(
+              typeof (decision.result as { errorKey?: string } | null)?.errorKey === 'string'
+                ? (decision.result as { errorKey: string }).errorKey
+                : 'errorScanFailed',
+            );
+            void loadRecentList();
+            collapseScanInput();
+            return;
+          }
           finishPort();
           clearSingleScanTimer(session);
           endSingleScanUi();
@@ -663,7 +683,7 @@ export function runSingleScan(line: string, session: number): void {
             void loadRecentList();
           }
           // First partial must initialize and reveal the result card on both UI surfaces.
-          // Later partials update peers incrementally; final refreshes the whole card.
+          // Later partials update peers + aggregate hero/verdict; final refreshes the whole card.
           if (decision.kind === 'apply_wait' && !isFirstResult) {
             popupState.lastResultPayload = res;
             if (res.presentation) {
@@ -672,8 +692,16 @@ export function runSingleScan(line: string, session: number): void {
                 res.presentation as Parameters<typeof applyPresentationToFlatPayload>[1],
               );
             }
+            // Keep peer cards streaming; also refresh aggregate surfaces mid-stream.
             mountPeerSlots(res);
             renderPeerThreatCards(res);
+            dom.resultCard?.setAttribute(
+              'data-level',
+              normalizeUiThreatLevel(res.threatLevel),
+            );
+            renderHeroFromPayload(res);
+            renderThreatDashboard(res);
+            syncResultFooterLinks(res);
           } else {
             renderResult(res);
           }

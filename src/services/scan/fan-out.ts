@@ -164,11 +164,17 @@ async function runPluginLookup(
   const lookupP = Promise.resolve().then(() => {
     if (ctx.signal?.aborted) throw ctx.signal.reason;
     return plugin.lookup(peerCtx);
-  }).then(
+  }  ).then(
     (result) => result,
     (reason: unknown) => {
+      // Soft-settle on abort: the `aborted` race arm owns AbortError propagation.
+      // Rethrowing here after race settlement becomes an unhandled rejection.
       if (ctx.signal?.aborted) {
-        throw reason;
+        return {
+          integrationId: plugin.id,
+          status: 'error' as const,
+          ...toLookupError(reason),
+        };
       }
       const timeoutReason =
         signal.reason && isLookupTimeoutError(signal.reason) ? signal.reason : reason;

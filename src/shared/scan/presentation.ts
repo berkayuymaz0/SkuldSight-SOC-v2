@@ -15,6 +15,7 @@ export type ScanPresentationCardStatus =
 
 export interface ScanPresentationCardView {
   id: string;
+  /** Prefer ScanPresentationCardStatus; string kept for hydrate/merge wire. */
   status: ScanPresentationCardStatus | string;
   signals?: PeerSignals;
   detail: unknown;
@@ -37,7 +38,7 @@ export interface ScanPresentationView {
 
 /** Peer kart görünürlüğü — disabled/skipped gizle; veri / pending / ok|error göster. */
 export function shouldShowPeerCard(opts: {
-  status?: string;
+  status?: ScanPresentationCardStatus | string;
   hasData?: boolean;
   /** @deprecated Prefer isPendingPeer — global flag only for legacy USOM-only callers. */
   asyncPeersPending?: boolean;
@@ -101,10 +102,13 @@ export function applyPresentationToFlatPayload(
     payload.errorVars = presentation.errorVars;
   }
 
-  // Drop stale flat peer bags so pending cards cannot resolve to a prior timeout/error.
+  // Drop stale flat peer bags / threat levels so pending cards cannot resolve to a prior timeout/error.
   delete payload.abuseipdb;
   delete payload.usom;
   delete payload.vtUnavailable;
+  delete payload.threatLevelAbuse;
+  delete payload.threatLevelUsom;
+  delete payload.threatLevelVt;
 
   // Rebuild slots from cards only — do not merge leftover statuses from a previous render.
   const peerSlots: Record<string, unknown> = {};

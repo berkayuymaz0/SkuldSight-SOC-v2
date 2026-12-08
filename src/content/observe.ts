@@ -29,7 +29,6 @@ import {
   addMark,
   canAcceptMoreMarksNow,
   reclaimMarkBudget,
-  clearAllMarks,
   ensureHighlights,
   hasAnyMarkForTextNode,
   hasMarkForRange,
@@ -357,7 +356,10 @@ function flushPendingDomainScan(): void {
   const wantViewport = pendingViewportPass || cs.pendingMutationRoots.size === 0;
   pendingViewportPass = false;
 
-  if (cs.pendingMutationRoots.size === 0) {
+  // Viewport pass already walks all on-screen text under docRoot — skip per-root
+  // scans that would double-walk the same visible nodes.
+  if (wantViewport) {
+    cs.pendingMutationRoots.clear();
     processVisibleTextIocs(docRoot);
     return;
   }
@@ -388,9 +390,6 @@ function flushPendingDomainScan(): void {
       if (requeueUnprocessedRoots(cs.pendingMutationRoots, roots, i) > 0) {
         scheduleDomainScan();
       }
-      if (wantViewport) {
-        processVisibleTextIocs(docRoot);
-      }
       return;
     }
   }
@@ -405,11 +404,6 @@ function flushPendingDomainScan(): void {
     if (reschedule && requeueUnprocessedRoots(cs.pendingMutationRoots, roots, i) > 0) {
       scheduleDomainScan();
     }
-  }
-
-  // Scroll (or empty-pending) must still refresh viewport IoCs even with a backlog.
-  if (wantViewport) {
-    processVisibleTextIocs(docRoot);
   }
 }
 
@@ -603,8 +597,8 @@ export function applyContentIocSettings(): void {
   }
 
   stopDomainObserver();
-  clearAllMarks();
-  hideHoverChip();
+  // Full decoration clear (marks + panel + port) so restart does not orphan a live scan UI.
+  clearDomainDecorations();
   applyPartialAppearancePrefs();
   startDomainObserver();
 }

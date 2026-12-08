@@ -16,6 +16,8 @@ interface IntegrationSnapshot {
 let vtSnapshot: IntegrationSnapshot = { health: 'not_configured' };
 let abuseSnapshot: IntegrationSnapshot = { health: 'not_configured' };
 let urlscanSnapshot: IntegrationSnapshot = { health: 'not_configured' };
+let otxSnapshot: IntegrationSnapshot = { health: 'not_configured' };
+let abusechSnapshot: IntegrationSnapshot = { health: 'not_configured' };
 
 function applyStatusEl(
   el: HTMLElement | null,
@@ -61,6 +63,10 @@ function applyQuotaHint(text: string, low = false): void {
   }
 }
 
+function peerNeedsAlert(health: IntegrationHealth): boolean {
+  return health === 'expired' || health === 'bad';
+}
+
 /** Entegrasyonlar sekmesindeki uyarı rozetini günceller. */
 export function updateIntegrationTabBadge(): void {
   const btn = dom.tabIntegrations;
@@ -71,23 +77,26 @@ export function updateIntegrationTabBadge(): void {
     vtSnapshot.health === 'not_configured' ||
     vtSnapshot.health === 'expired' ||
     vtSnapshot.health === 'bad';
-  const abuseNeeds =
-    abuseSnapshot.health === 'expired' || abuseSnapshot.health === 'bad';
-  const urlscanNeeds =
-    urlscanSnapshot.health === 'expired' || urlscanSnapshot.health === 'bad';
-  btn.classList.toggle('has-tab-alert', vtNeeds || abuseNeeds || urlscanNeeds);
+  const abuseNeeds = peerNeedsAlert(abuseSnapshot.health);
+  const urlscanNeeds = peerNeedsAlert(urlscanSnapshot.health);
+  const otxNeeds = peerNeedsAlert(otxSnapshot.health);
+  const abusechNeeds = peerNeedsAlert(abusechSnapshot.health);
+  btn.classList.toggle(
+    'has-tab-alert',
+    vtNeeds || abuseNeeds || urlscanNeeds || otxNeeds || abusechNeeds,
+  );
 }
 
-export function getVtIntegrationHealth(): IntegrationHealth {
-  return vtSnapshot.health;
+/** OTX panel status → Integrations tab badge. */
+export function setOtxIntegrationHealth(health: IntegrationHealth): void {
+  otxSnapshot = { health };
+  updateIntegrationTabBadge();
 }
 
-export function getAbuseIntegrationHealth(): IntegrationHealth {
-  return abuseSnapshot.health;
-}
-
-export function getUrlscanIntegrationHealth(): IntegrationHealth {
-  return urlscanSnapshot.health;
+/** abuse.ch panel status → Integrations tab badge (any source tone). */
+export function setAbusechIntegrationHealth(health: IntegrationHealth): void {
+  abusechSnapshot = { health };
+  updateIntegrationTabBadge();
 }
 
 export function isVtConnectionOk(): boolean {

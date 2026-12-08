@@ -1,5 +1,6 @@
 // One abuse.ch credential form; sources retain independent enable and pacing settings.
 import { sendMessage } from '@/messaging/protocol';
+import { isErrorMessageKey } from '@/i18n/error-keys';
 import { ABUSECH_SOURCES, ABUSECH_VAULT_ID, type AbusechSourceId } from '@/shared/integrations/abusech';
 import { ABUSECH_API_KEY_SAVED_AT } from '@/shared/storage-keys';
 import { INTEGRATION_ENABLED_KEY, INTEGRATION_ENABLED_KEY_LEGACY } from '@/shared/integrations/catalog';
@@ -10,9 +11,38 @@ import { enqueueOptionsWrite } from '../../storage-write-queue';
 import { readEnabledFromForm, withUpdatedEnabledFlag } from '../enabled';
 import { mergeIntegrationRateLimits, readRateLimitsForIntegration } from '../../settings/rate-limits';
 import { setButtonBusy, showToast, t } from '../../settings/shared';
+import { setAbusechIntegrationHealth, type IntegrationHealth } from '../../integration-status';
 
 function input(): HTMLInputElement | null {
   return document.querySelector<HTMLInputElement>('#abusech-api-key');
+}
+
+const abusechToneBySource = new Map<AbusechSourceId, string>();
+
+function toneToHealth(tone: string): IntegrationHealth {
+  if (tone === 'ok') return 'ok';
+  if (tone === 'bad') return 'bad';
+  if (tone === 'warn') return 'expired';
+  if (tone === 'checking') return 'checking';
+  return 'not_configured';
+}
+
+function worstAbusechHealth(): IntegrationHealth {
+  const rank: Record<IntegrationHealth, number> = {
+    bad: 4,
+    expired: 3,
+    checking: 2,
+    not_configured: 1,
+    ok: 0,
+  };
+  let worst: IntegrationHealth = 'ok';
+  for (const tone of abusechToneBySource.values()) {
+    const health = toneToHealth(tone);
+    if (rank[health] > rank[worst]) {
+      worst = health;
+    }
+  }
+  return abusechToneBySource.size === 0 ? 'not_configured' : worst;
 }
 
 function status(id: AbusechSourceId, key: string, tone = 'muted'): void {
@@ -21,6 +51,8 @@ function status(id: AbusechSourceId, key: string, tone = 'muted'): void {
   node.hidden = false;
   node.className = 'conn-status conn-status-' + tone;
   node.textContent = t(key);
+  abusechToneBySource.set(id, tone);
+  setAbusechIntegrationHealth(worstAbusechHealth());
 }
 
 function syncToggle(): void {
@@ -70,8 +102,12 @@ export function bindAbusechOptions(): void {
       status(id, 'popupConnChecking', 'checking');
       try {
         const result = await sendMessage('TEST_INTEGRATION_CONNECTION', { integrationId: id, ...(override ? { apiKey: override } : {}) });
-        const key = result?.ok ? 'popupConnOk' : result?.error === 'no_api_key' ? 'errorAbusechNoKey'
-          : result?.error === 'unauthorized' ? 'errorAbusechUnauthorized' : result?.detail || 'errorAbusechUnavailable';
+        const key = result?.ok ? 'popupConnOk'
+          : result?.error === 'no_api_key' ? 'errorAbusechNoKey'
+          : result?.error === 'unauthorized' ? 'errorAbusechUnauthorized'
+          : isErrorMessageKey(result?.errorKey) ? result.errorKey!
+          : isErrorMessageKey(result?.detail) ? result.detail!
+          : 'errorAbusechUnavailable';
         status(id, key, result?.ok ? 'ok' : 'bad');
         return result?.ok === true;
       } catch {

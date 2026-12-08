@@ -5,9 +5,10 @@ import {
   isPeerPending,
   peerSlotStatus,
   type PeerSlotLike,
+  type PeerSlotStatus,
 } from '@/shared/scan/peer-status';
 
-export type { PeerSlotLike };
+export type { PeerSlotLike, PeerSlotStatus };
 
 /** Loose payload shape compatible with ScanResultPayload dual-read. */
 export type PeerReadPayload = {
@@ -17,7 +18,7 @@ export type PeerReadPayload = {
   presentation?: {
     cards?: Array<{
       id: string;
-      status?: string;
+      status?: PeerSlotStatus | string;
       signals?: unknown;
       detail?: unknown;
       error?: string;

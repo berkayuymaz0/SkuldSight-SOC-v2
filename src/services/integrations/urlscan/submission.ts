@@ -5,6 +5,7 @@ import { integrationRequest, type IntegrationRequestResult } from '@/services/in
 import { throttle } from '@/services/rate-limiter';
 import { getStoredApiKeyState, storageGet } from '@/services/storage';
 import { normalizeApiKeyTtlDays } from '@/shared/core';
+import { getCatalogEntry } from '@/shared/integrations/catalog';
 import { urlscanResultUrl } from '@/shared/integrations/urlscan';
 import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 import { z } from 'zod';
@@ -14,7 +15,13 @@ import { urlscanHttpErrorFields } from './urlscan';
 
 const URLSCAN_SCAN_ENDPOINT = 'https://urlscan.io/api/v1/scan';
 const URLSCAN_RESULT_ENDPOINT = 'https://urlscan.io/api/v1/result';
-const URLSCAN_SCAN_TIMEOUT_MS = 12_000;
+function urlscanHttpTimeoutMs(): number {
+  const fromCatalog = getCatalogEntry('urlscan')?.httpTimeoutMs;
+  if (typeof fromCatalog === 'number' && fromCatalog > 0) {
+    return fromCatalog;
+  }
+  return 12_000;
+}
 const SUBMISSION_CACHE_TTL_MS = 10 * 60_000;
 const SUBMISSION_CACHE_MAX = 10;
 const SUBMISSION_SESSION_KEY = 'urlscanPendingSubmissions';
@@ -289,7 +296,7 @@ export async function submitUrlscanScan(
         credentials: 'omit',
         redirect: 'error',
         referrerPolicy: 'no-referrer',
-        timeout: URLSCAN_SCAN_TIMEOUT_MS,
+        timeout: urlscanHttpTimeoutMs(),
       });
       const text = await readProviderResponseText(response);
       let data: unknown = null;
@@ -345,7 +352,7 @@ export async function getUrlscanScanResult(uuidInput: string): Promise<UrlscanSc
       method: 'GET',
       headers: { Accept: 'application/json' },
       authHeader: { name: 'API-Key', value: keyState.key },
-      timeoutMs: URLSCAN_SCAN_TIMEOUT_MS,
+      timeoutMs: urlscanHttpTimeoutMs(),
     });
   } catch {
     return actionError('errorUrlscanUnavailable');

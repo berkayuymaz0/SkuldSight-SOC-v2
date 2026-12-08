@@ -39,6 +39,8 @@ vi.mock('@/ui/popup/result', () => ({
 vi.mock('@/ui/popup/result/threat', () => ({
   mountPeerSlots: (...args: unknown[]) => mountPeerSlots(...args),
   renderPeerThreatCards: (...args: unknown[]) => renderPeerThreatCards(...args),
+  renderHeroFromPayload: vi.fn(),
+  renderThreatDashboard: vi.fn(),
 }));
 
 vi.mock('./batch-csv', () => ({

@@ -22,9 +22,9 @@ describe('catalog feed fetch guard', () => {
   it('builds RSS User-Agent from extension version', () => {
     vi.stubGlobal('chrome', {
       runtime: {
-        getManifest: () => ({ version: '2.3.1' }),
+        getManifest: () => ({ version: '2.3.2' }),
       },
     });
-    expect(rssReaderUserAgent()).toBe('SkuldSight-SOC/2.3.1 (RSS reader)');
+    expect(rssReaderUserAgent()).toBe('SkuldSight-SOC/2.3.2 (RSS reader)');
   });
 });

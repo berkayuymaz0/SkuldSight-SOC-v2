@@ -9,11 +9,14 @@ export const scanPortPhaseSchema = z
 
 export type ScanPortPhase = 'partial' | 'final';
 
+/** Peer id tokens on the wire — non-empty, bounded (catalog ids are short). */
+const pendingPeerIdSchema = z.string().min(1).max(64);
+
 /** SCAN_RESULT.result — geniş scan payload; envelope doğrulanır. */
 export const scanPortResultBodySchema = z
   .object({
     ok: z.boolean().optional(),
-    pendingPeers: z.array(z.string()).optional(),
+    pendingPeers: z.array(pendingPeerIdSchema).optional(),
     asyncPeersPending: z.boolean().optional(),
     asyncPeersFailed: z.boolean().optional(),
     persistError: z.boolean().optional(),
@@ -56,7 +59,7 @@ export const scanResultMessageSchema = z.object({
   type: z.literal('SCAN_RESULT'),
   result: scanPortResultBodySchema.optional(),
   phase: scanPortPhaseSchema.optional().default('final'),
-  pendingPeers: z.array(z.string()).optional(),
+  pendingPeers: z.array(pendingPeerIdSchema).optional(),
 });
 
 export type ScanResultMessage = z.infer<typeof scanResultMessageSchema>;
@@ -68,7 +71,7 @@ export function safeParseScanResultMessage(raw: unknown) {
 export const batchLineMessageSchema = z
   .object({
     type: z.literal('BATCH_LINE'),
-    index: z.number(),
+    index: z.number().int().nonnegative(),
     total: z.number().optional(),
     status: z.string().optional(),
     raw: z.string().optional(),

@@ -10,9 +10,18 @@ import { enqueueOptionsWrite } from '../../storage-write-queue';
 import { readEnabledFromForm, withUpdatedEnabledFlag } from '../enabled';
 import { mergeIntegrationRateLimits, readRateLimitsForIntegration } from '../../settings/rate-limits';
 import { setButtonBusy, showToast, t } from '../../settings/shared';
+import { setOtxIntegrationHealth, type IntegrationHealth } from '../../integration-status';
 
 const input = () => document.querySelector<HTMLInputElement>('#otx-api-key');
 let statusRevision = 0;
+
+function toneToHealth(tone: string): IntegrationHealth {
+  if (tone === 'ok') return 'ok';
+  if (tone === 'bad') return 'bad';
+  if (tone === 'warn') return 'expired';
+  if (tone === 'checking') return 'checking';
+  return 'not_configured';
+}
 
 function status(key: string, tone = 'muted'): void {
   statusRevision++;
@@ -21,6 +30,7 @@ function status(key: string, tone = 'muted'): void {
   node.hidden = false;
   node.className = 'conn-status conn-status-' + tone;
   node.textContent = t(key);
+  setOtxIntegrationHealth(toneToHealth(tone));
 }
 
 function syncToggle(): void {
@@ -90,6 +100,7 @@ export function bindOtxOptions(): void {
       .then(result => {
         const key = result?.ok ? 'popupConnOk'
           : result?.error === 'unknown_integration' || result?.error === 'invalid_payload' ? 'errorOtxReloadRequired'
+          : isErrorMessageKey(result?.errorKey) ? result.errorKey!
           : isErrorMessageKey(result?.detail) ? result!.detail! : 'errorOtxUnavailable';
         status(key, result?.ok ? 'ok' : 'bad');
         showToast(t(key), result?.ok ? 'success' : 'error');

@@ -143,4 +143,33 @@ describe('mergePreservedPeersAfterVtReanalyze', () => {
     } as Record<string, unknown>;
     expect(mergePreservedPeersAfterVtReanalyze(null, next)).toBe(next);
   });
+
+  it('preserves slot-only peers as cards so hydrate does not drop them', () => {
+    const previous: Record<string, unknown> = {
+      peerSlots: {
+        usom: {
+          status: 'ok',
+          signals: { threatLevel: 'malicious', listed: true },
+          detail: { usom: { ok: true, listed: true } },
+        },
+      },
+    };
+    const next: Record<string, unknown> = {
+      ok: true,
+      threatLevel: 'clean',
+      presentation: {
+        ok: true,
+        ioc: 'example.com',
+        iocKind: 'domain',
+        aggregateThreat: 'clean',
+        cards: [{ id: 'vt', status: 'ok', signals: { threatLevel: 'clean' }, detail: {} }],
+      },
+      peerSlots: { vt: { status: 'ok' } },
+    };
+    const merged = mergePreservedPeersAfterVtReanalyze(previous, next);
+    const cards = (merged.presentation as { cards: Array<{ id: string }> }).cards;
+    expect(cards.map((c) => c.id).sort()).toEqual(['usom', 'vt']);
+    expect((merged.peerSlots as Record<string, unknown>).usom).toBeTruthy();
+    expect(merged.threatLevel).toBe('malicious');
+  });
 });

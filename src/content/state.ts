@@ -1,7 +1,6 @@
 // Shared runtime state for content-script IoC marking pipeline.
 
-import type { CopySummaryConfig } from '@/shared/summary';
-import type { SummaryPayload } from '@/shared/summary';
+import type { CopySummaryConfig, SummaryPayloadLike as SummaryPayload } from '@/shared/summary/types';
 import type { ScanPresentationView } from '@/shared/scan/presentation';
 import type { ContentIocKind } from '@/core/ioc/extract/types';
 import type { IocMarkState } from '@/content/highlight/registry';
@@ -90,6 +89,8 @@ export const cs = {
   /** Bumps on each inline scan so stale port results cannot overwrite the panel. */
   inlineScanGeneration: 0,
   inlineScanPort: null as chrome.runtime.Port | null,
+  /** Clears overall scan timer + finishes the port session; set while an inline scan is live. */
+  inlineScanSessionCleanup: null as (() => void) | null,
   domainPanel: null as HTMLDivElement | null,
   /**
    * IoC mark whose Range anchors the open panel across scroll.

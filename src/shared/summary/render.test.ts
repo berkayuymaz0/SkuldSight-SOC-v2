@@ -134,7 +134,7 @@ describe('renderCopySummary', () => {
     ['threatfox', 'domain', 'ThreatFox'],
     ['urlhaus', 'url', 'URLhaus'],
     ['malwarebazaar', 'file', 'MalwareBazaar'],
-    ['otx', 'ip', 'AlienVault OTX'],
+    ['otx', 'ip', 'optTabOtx'],
   ])('copies %s results from wire cards and hydrated slots', (id, iocKind, name) => {
     const slot = {
       status: 'ok',
@@ -149,10 +149,20 @@ describe('renderCopySummary', () => {
     ]) {
       for (const profile of ['triage', 'report'] as const) {
         const text = renderCopySummary({ iocKind, ...peerPayload }, { translate: t, profile });
-        expect(text).toContain(name);
-        expect(text).toContain(id === 'otx' ? 'Research context' : 'Example family');
+        if (id === 'otx') {
+          expect(text).toContain('otxSummaryHeader');
+          expect(text).toContain('otxSummaryPulse');
+          expect(text).toContain('Research context');
+        } else {
+          expect(text).toContain(name);
+          expect(text).toContain('Example family');
+        }
         if (profile === 'report') {
-          expect(text).toContain(`summaryPeerThreatLevel:{"peer":"${name}"`);
+          expect(text).toContain(
+            id === 'otx'
+              ? 'summaryPeerThreatLevel:{"peer":"AlienVault OTX"'
+              : `summaryPeerThreatLevel:{"peer":"${name}"`,
+          );
         }
       }
     }

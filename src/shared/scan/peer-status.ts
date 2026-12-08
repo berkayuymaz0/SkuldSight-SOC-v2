@@ -1,7 +1,11 @@
 // Shared peer slot status / pending helpers (Chrome-free).
 
+/** Terminal + in-flight peer slot statuses used across presentation / UI. */
+export type PeerSlotStatus = 'ok' | 'error' | 'disabled' | 'skipped' | 'pending';
+
 export type PeerSlotLike = {
-  status?: string;
+  /** Prefer PeerSlotStatus; string kept for wire/legacy dual-read. */
+  status?: PeerSlotStatus | string;
   signals?: unknown;
   detail?: unknown;
   error?: string;
@@ -15,10 +19,10 @@ export type PeerSlotsBag = Record<string, PeerSlotLike | undefined> | null | und
 export function peerSlotStatus(
   payload: {
     peerSlots?: PeerSlotsBag;
-    presentation?: { cards?: Array<{ id: string; status?: string }> } | null;
+    presentation?: { cards?: Array<{ id: string; status?: PeerSlotStatus | string }> } | null;
   } | null | undefined,
   id: string,
-): string | undefined {
+): PeerSlotStatus | string | undefined {
   const slot = payload?.peerSlots?.[id];
   if (slot && typeof slot === 'object' && slot.status) {
     return slot.status;
@@ -34,7 +38,7 @@ export function isPeerPending(
     peerSlots?: PeerSlotsBag;
     pendingPeers?: string[];
     asyncPeersPending?: boolean;
-    presentation?: { cards?: Array<{ id: string; status?: string }> } | null;
+    presentation?: { cards?: Array<{ id: string; status?: PeerSlotStatus | string }> } | null;
   } | null | undefined,
   id: string,
 ): boolean {
@@ -67,7 +71,7 @@ export function hasAnyPendingPeer(
     peerSlots?: PeerSlotsBag;
     pendingPeers?: string[];
     asyncPeersPending?: boolean;
-    presentation?: { cards?: Array<{ id: string; status?: string }> } | null;
+    presentation?: { cards?: Array<{ id: string; status?: PeerSlotStatus | string }> } | null;
   } | null | undefined,
 ): boolean {
   if (!payload) {

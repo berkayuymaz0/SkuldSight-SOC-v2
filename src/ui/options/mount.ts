@@ -6,14 +6,40 @@ import { bindCopySummaryForm, bindUiModePicker, mountCopySummarySections } from 
 import { buildOptionsTemplates } from './templates';
 import { bindAllOptionsListeners } from './mount-bindings';
 import { loadInitialSettings } from './mount-load-settings';
-import { bindOptionsTabs, restoreOptionsTabs, trySetActiveOptionsTab } from './tabs';
+import {
+  bindOptionsTabs,
+  getActiveOptionsTab,
+  onOptionsTabChange,
+  restoreOptionsTabs,
+  trySetActiveOptionsTab,
+} from './tabs';
 import { bindConfirmDialog } from './confirm-dialog';
 import { bindUnsavedBar, initFormDirtyTracking } from './form-dirty';
 import { bindSetupChecklist } from './onboarding';
 import { bindDataPanel } from './data-panel';
 import { bindOptionsThemeToggle } from './theme-toggle';
 import { bindApiKeyVisibilityToggles } from './key-visibility';
-import { mountDashboard } from './dashboard';
+
+let dashboardMountPromise: Promise<void> | null = null;
+let optionsListenersBound = false;
+
+/** Lazy-load React analytics dashboard only when the analytics tab is active. */
+function ensureDashboardMounted(): Promise<void> {
+  if (getActiveOptionsTab() !== 'analytics') {
+    return Promise.resolve();
+  }
+  if (!dashboardMountPromise) {
+    dashboardMountPromise = import('./dashboard')
+      .then(({ mountDashboard }) => {
+        mountDashboard(document.getElementById('dashboard-root'));
+      })
+      .catch((err) => {
+        dashboardMountPromise = null;
+        console.error('[SkuldSight:options:dashboard:boot]', err);
+      });
+  }
+  return dashboardMountPromise;
+}
 
 function bindGeneralAnchorNav(): void {
   document.querySelectorAll<HTMLAnchorElement>('.general-anchor-link').forEach((link) => {
@@ -35,26 +61,34 @@ export async function mountOptions(): Promise<void> {
   mountCopySummarySections();
   refreshDynamicDomRefs();
 
-  bindConfirmDialog();
-  bindOptionsTabs();
-  bindGeneralAnchorNav();
-  initFormDirtyTracking();
-  bindUnsavedBar();
-  bindApiKeyVisibilityToggles();
-  bindSetupChecklist();
-  bindDataPanel();
-  bindOptionsThemeToggle();
-  bindAllOptionsListeners();
-  bindUiModePicker();
-  bindCopySummaryForm();
-  bindNewsSourcesForm();
+  if (!optionsListenersBound) {
+    optionsListenersBound = true;
+    bindConfirmDialog();
+    bindOptionsTabs();
+    onOptionsTabChange((tab) => {
+      if (tab === 'analytics') {
+        void ensureDashboardMounted();
+      }
+    });
+    bindGeneralAnchorNav();
+    initFormDirtyTracking();
+    bindUnsavedBar();
+    bindApiKeyVisibilityToggles();
+    bindSetupChecklist();
+    bindDataPanel();
+    bindOptionsThemeToggle();
+    bindAllOptionsListeners();
+    bindUiModePicker();
+    bindCopySummaryForm();
+    bindNewsSourcesForm();
+  }
 
   try {
     await loadInitialSettings();
     await restoreOptionsTabs();
-  } catch {
-    // storage unavailable
+  } catch (err) {
+    console.error('[SkuldSight:options:storage]', err);
   }
 
-  mountDashboard(document.getElementById('dashboard-root'));
+  await ensureDashboardMounted();
 }

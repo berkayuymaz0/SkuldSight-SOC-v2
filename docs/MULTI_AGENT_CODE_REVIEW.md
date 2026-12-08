@@ -35,7 +35,7 @@ Görevin: **SkuldSight** (Chrome/MV3 + WXT + TypeScript IoC tarama eklentisi) ko
 - Entegrasyonlar: katalog + plugin registry (VT, AbuseIPDB, USOM); rate-limit = `p-queue` + `throttle` + AbortSignal
 - Güvenlik yüzeyi: XSS-safe DOM (`textContent`), URL allowlist, sender-guards, content rate-limit, SW-only API key vault (ADR-012)
 - Chrome-free `src/core` + Vitest; i18n `en.ts`/`tr.ts` anahtarları senkron olmalı
-- Dokümanlar: `docs/MIMARI.md`, `docs/MESAJLASMA.md`, `docs/GUVENLIK.md`, `docs/MODUL_SINIRLARI.md`, `docs/ENTEGRASYONLAR.md`
+- Dokümanlar: `docs/GIRIS.md`, `docs/KATKI.md`, `docs/MIMARI.md`, `docs/MESAJLASMA.md`, `docs/GUVENLIK.md`, `docs/MODUL_SINIRLARI.md`, `docs/ENTEGRASYONLAR.md`
 
 ## Kapsam seçimi
 Varsayılan: **CURRENT UNCOMMITTED CHANGES** (`git status` + `git diff` + untracked).
@@ -177,9 +177,9 @@ Odak: `src/core/schemas/**`, presentation/legacy payload, Protocol tipleri
 
 ## [Agent 16: Dokümantasyon & Regresyon Bekçisi]
 Odak: `docs/**` + davranış değişimi
-- MIMARI / MESAJLASMA / GUVENLIK / ENTEGRASYONLAR / MODUL_SINIRLARI güncel mi?
+- GIRIS / KATKI / MIMARI / MESAJLASMA / GUVENLIK / ENTEGRASYONLAR / MODUL_SINIRLARI / DEPOLAMA güncel mi?
 - Breaking davranış (timeout, pending, prune) dokümanda yoksa flag’le
-- Public API / protocol değişikliklerinde test+doc eksikliği
+- Public API / protocol / wire `errorKey` değişikliklerinde test+doc + `error-keys.ts` eksikliği
 - “Bilinçli olarak flaglenmedi” notları (SRP split vb.) — yanlış pozitif azalt
 
 ---

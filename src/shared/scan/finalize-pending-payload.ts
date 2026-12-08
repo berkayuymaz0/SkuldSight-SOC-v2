@@ -107,10 +107,18 @@ export function finalizePendingScanPayload<T extends PendingFinalizablePayload>(
   }
 
   let presentation = payload.presentation;
-  if (presentation?.cards?.length) {
+  if (presentation) {
+    const cards = Array.isArray(presentation.cards) ? [...presentation.cards] : [];
+    const cardIds = new Set(cards.map((c) => c.id));
+    for (const id of pendingIds) {
+      if (!cardIds.has(id)) {
+        cards.push({ id, status: 'pending' });
+        cardIds.add(id);
+      }
+    }
     presentation = {
       ...presentation,
-      cards: presentation.cards.map((c) =>
+      cards: cards.map((c) =>
         pendingIds.has(c.id) || c.status === 'pending'
           ? demotePendingCard(
               c.status === 'pending' ? c : { ...c, status: 'pending' },
@@ -156,10 +164,18 @@ export function finalizePendingOnUserCancel<T extends PendingFinalizablePayload>
   }
 
   let presentation = payload.presentation;
-  if (presentation?.cards?.length) {
+  if (presentation) {
+    const cards = Array.isArray(presentation.cards) ? [...presentation.cards] : [];
+    const cardIds = new Set(cards.map((c) => c.id));
+    for (const id of pendingIds) {
+      if (!cardIds.has(id)) {
+        cards.push({ id, status: 'pending' });
+        cardIds.add(id);
+      }
+    }
     presentation = {
       ...presentation,
-      cards: presentation.cards.map((c) =>
+      cards: cards.map((c) =>
         pendingIds.has(c.id) || c.status === 'pending'
           ? skipPendingCard(c.status === 'pending' ? c : { ...c, status: 'pending' })
           : c,

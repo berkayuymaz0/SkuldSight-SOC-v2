@@ -1,6 +1,6 @@
 # ADR-002: Presentation hydrate boundary
 
-- Status: Accepted
+- Status: Accepted (partial)
 - Date: 2026-07-21
 - Scope: `shared/scan/presentation.ts`, popup/content render entry
 
@@ -10,22 +10,22 @@
 
 ## Decision
 
-**Balanced:** Hydrate tek sınırda (SW compose / port envelope). UI hydrate’i kaldırılır veya no-op; Radical’de fonksiyon silinir (ADR-010).
+**Balanced (partial):** Hedef hydrate tek sınırda (SW compose / port envelope). Tam UI hydrate kaldırma henüz uygulanmadı — popup/content/history reopen yolları hâlâ `applyPresentationToFlatPayload` çağırır (streaming partial/final, Recent History reopen, content panel). Radical’de fonksiyon silinir (ADR-010).
 
 ## Alternatives considered
 
 - Conservative: Yorum + tek call-site dokümantasyonu.
-- Balanced: (seçildi) UI/content hydrate kaldırma; SW tek yazar.
+- Balanced: (seçildi, kısmen) UI/content hydrate kaldırma; SW tek yazar — UI call-site’lar hâlâ aktif.
 - Radical: Hydrate + flat alanları sil.
 
 ## Consequences
 
-- Positive: Tek yazım noktası.
-- Negative: Eski SW build’lerle kısa süreli alias ihtiyacı.
-- Rollback: UI hydrate geri ekle.
+- Positive: SW compose birincil yazar; UI hydrate geriye dönük/history bridge olarak kalır.
+- Negative: Dual-write riski devam eder; eski SW build’lerle kısa süreli alias ihtiyacı.
+- Rollback: UI hydrate bilinçli olarak korunuyor (partial kabul).
 
 ## Fitness / verification
 
-- [ ] presentation unit tests
-- [ ] streaming partial/final smoke
-- [ ] docs MESAJLASMA
+- [x] presentation unit tests
+- [ ] streaming partial/final smoke (UI hydrate hâlâ gerekli)
+- [x] docs MESAJLASMA

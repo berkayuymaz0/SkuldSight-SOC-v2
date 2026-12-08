@@ -16,18 +16,30 @@ export const otxPlugin: IntegrationPlugin = {
   testConnection: async apiKey => {
     const stored = apiKey?.trim() ? null : await getStoredApiKeyState('otx');
     const key = apiKey?.trim() || (stored?.expired ? '' : stored?.key) || '';
-    if (!key) return { ok: false, error: 'no_api_key', detail: 'errorOtxNoKey' };
+    if (!key) {
+      return { ok: false, error: 'no_api_key', detail: 'errorOtxNoKey', errorKey: 'errorOtxNoKey' };
+    }
     try {
       // Unlike public general lookups, this official SDK endpoint requires authentication.
       const response = await otxRequest('/api/v1/pulses/subscribed?limit=1', key);
       if (!response.ok || !z.object({ results: z.array(z.unknown()) }).safeParse(response.data).success) {
-        return { ok: false, error: 'request_failed', detail: 'errorOtxMalformed' };
+        return {
+          ok: false,
+          error: 'request_failed',
+          detail: 'errorOtxMalformed',
+          errorKey: 'errorOtxMalformed',
+        };
       }
       return { ok: true };
     } catch (error) {
       const { errorKey } = error as { errorKey?: string };
-      return { ok: false, error: errorKey === 'errorOtxUnauthorized' ? 'unauthorized' : 'request_failed',
-        detail: errorKey || 'errorOtxUnavailable' };
+      const keyOrFallback = errorKey || 'errorOtxUnavailable';
+      return {
+        ok: false,
+        error: errorKey === 'errorOtxUnauthorized' ? 'unauthorized' : 'request_failed',
+        detail: keyOrFallback,
+        errorKey: keyOrFallback,
+      };
     }
   },
 };

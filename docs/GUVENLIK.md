@@ -96,6 +96,7 @@ Pre-release: gereksiz permission eklenmediğini doğrulayın.
 
 - `matches`: `https://*/*` (yalnızca HTTPS)
 - `runAt`: `document_idle`
+- `allFrames`: **true** — ana belge + HTTPS iframe’ler (`src/entrypoints/content.ts`); her frame kendi IoC highlight / chip / panel örneğini çalıştırır
 - `web_accessible_resources`: **boş** (asset sızdırma yok)
 
 ## Runtime mesajlaşma güvenliği
@@ -130,7 +131,7 @@ Outbound VT/Abuse/URLScan IP çağrılarından önce `assertPublicRoutableIp()` 
 
 - RFC1918 private range'ler (10.x, 172.16–31.x, 192.168.x)
 - Loopback, link-local, reserved range'ler
-- IPv6 mapped IPv4 desteği
+- IPv6 mapped IPv4 (`::ffff:a.b.c.d`) ve deprecated IPv4-compatible (`::a.b.c.d`, `::7f00:1`) → IPv4 kuralları
 - Uzun/sıfır dolgulu IPv6 yazımları kontrol öncesi canonical biçime çevrilir;
   interface scope (`%eth0`) içeren adresler dış servise gönderilmez.
 
@@ -197,6 +198,7 @@ Release öncesi veya güvenlik değişikliği sonrası:
 ### Private IP guard
 
 - [ ] `10.0.0.1`, `192.168.1.1` gibi IP'ler taramadan önce engelleniyor
+- [ ] IPv4-compatible IPv6 (`::127.0.0.1`, `::10.0.0.1`) de engelleniyor
 
 ### Güvenlik negatif testleri
 

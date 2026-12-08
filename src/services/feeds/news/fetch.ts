@@ -16,7 +16,7 @@ export function assertCatalogFeedUrl(url: string): NewsSourceDefinition {
 
 /** Manifest sürümüyle hizalı RSS User-Agent. */
 export function rssReaderUserAgent(): string {
-  const version = getExtensionVersion() || '2.3.1';
+  const version = getExtensionVersion() || '2.3.2';
   return `SkuldSight-SOC/${version} (RSS reader)`;
 }
 

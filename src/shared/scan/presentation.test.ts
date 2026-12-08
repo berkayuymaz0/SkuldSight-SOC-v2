@@ -117,6 +117,9 @@ describe('applyPresentationToFlatPayload', () => {
       // Stale bags from a prior timeout must not survive hydrate.
       usom: { ok: false, errorKey: 'errorPeerTimeout' },
       abuseipdb: { ok: false, errorKey: 'errorPeerTimeout' },
+      threatLevelAbuse: 'malicious',
+      threatLevelUsom: 'malicious',
+      threatLevelVt: 'clean',
       peerSlots: { usom: { status: 'error', errorKey: 'errorPeerTimeout' } },
     };
     applyPresentationToFlatPayload(payload, presentation);
@@ -127,6 +130,9 @@ describe('applyPresentationToFlatPayload', () => {
     expect(slots.usom?.status).toBe('pending');
     expect(payload.abuseipdb).toBeUndefined();
     expect(payload.usom).toBeUndefined();
+    expect(payload.threatLevelAbuse).toBeUndefined();
+    expect(payload.threatLevelUsom).toBeUndefined();
+    expect(payload.threatLevelVt).toBeUndefined();
   });
 
   it('does not mark vtUnavailable (flat) on vt error — peerSlots only', () => {

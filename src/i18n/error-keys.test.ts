@@ -26,9 +26,16 @@ function walkTsFiles(dir: string, out: string[] = []): string[] {
 
 function extractErrorKeys(source: string): string[] {
   const keys = new Set<string>();
-  const re = /errorKey\s*[:=]\s*['"]([a-zA-Z][a-zA-Z0-9]+)['"]/g;
+  // Property / option fields: errorKey: 'errorFoo' | errorKey = "errorFoo"
+  const reProp = /errorKey\s*[:=]\s*['"]([a-zA-Z][a-zA-Z0-9]+)['"]/g;
+  // Producer helpers / returns / ternary: makeProviderError(..., 'errorFoo'), actionError('errorFoo'), … || 'errorFoo'
+  // Skip field-name false positives (`errorKey`, `errorVars`).
+  const reLit = /['"](error(?!Key\b|Vars\b)[A-Z][a-zA-Z0-9]+)['"]/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(source))) {
+  while ((m = reProp.exec(source))) {
+    keys.add(m[1]!);
+  }
+  while ((m = reLit.exec(source))) {
     keys.add(m[1]!);
   }
   return [...keys];
@@ -39,6 +46,13 @@ describe('error message keys', () => {
     const enKeys = Object.keys(messages.en).sort();
     const trKeys = Object.keys(messages.tr).sort();
     expect(trKeys).toEqual(enKeys);
+  });
+
+  it('TR undetected shorts are not "temiz"/Tem', () => {
+    expect(messages.tr.domainBadgeUndShort).toBe('Ted');
+    expect(messages.tr.statUndShort).toBe('Tesp.');
+    expect(messages.tr.domainBadgeUndShort.toLowerCase()).not.toMatch(/^tem/);
+    expect(messages.tr.statUndShort.toLowerCase()).not.toMatch(/temiz/);
   });
 
   it('ERROR_MESSAGE_KEYS exist in both en and tr tables', () => {
@@ -99,6 +113,49 @@ describe('error message keys', () => {
         errorVars: { status: '400', detail: 'Bad Request' },
       }),
     ).toBe('VirusTotal error (HTTP 400): Bad Request');
+    setLang('en');
+  });
+
+  it('resolveErrorMessage scrubs leftover junk after missing errorVars', () => {
+    setLang('en');
+    expect(resolveErrorMessage({ errorKey: 'errorUrlscanKeyExpired' })).toBe(
+      'URLScan.io API key expired. Set a new key in options.',
+    );
+    expect(resolveErrorMessage({ errorKey: 'errorAbuseKeyExpired' })).toBe(
+      'AbuseIPDB API key expired. Set a new key in options.',
+    );
+    expect(resolveErrorMessage({ errorKey: 'errorVtKeyExpired' })).toBe(
+      'VirusTotal API key expired. Set a new key in options.',
+    );
+    expect(resolveErrorMessage({ errorKey: 'errorUrlscanRequestRejected' })).toBe(
+      'URLScan.io rejected the request (HTTP 400). Service explanation. Check the target address and your URLScan account settings. If it persists, include this explanation when requesting support.',
+    );
+    expect(resolveErrorMessage({ errorKey: 'errorUrlscanKeyExpired' })).not.toMatch(
+      /\(\s*days\s*\)/i,
+    );
+    setLang('tr');
+    expect(resolveErrorMessage({ errorKey: 'errorUrlscanKeyExpired' })).toBe(
+      'URLScan.io API anahtarının süresi doldu. Ayarlardan yeni anahtar girin.',
+    );
+    expect(resolveErrorMessage({ errorKey: 'errorUrlscanKeyExpired' })).not.toMatch(
+      /\(\s*gün\s*\)/i,
+    );
+    setLang('en');
+  });
+
+  it('resolveErrorMessage falls back when scrubbed template stays broken', () => {
+    setLang('en');
+    expect(
+      resolveErrorMessage({
+        errorKey: 'errorVtGeneric',
+      }),
+    ).toBe(t('errorScanFailed'));
+    expect(
+      resolveErrorMessage({
+        errorKey: 'errorVtGeneric',
+        error: 'upstream boom',
+      }),
+    ).toBe('upstream boom');
     setLang('en');
   });
 });

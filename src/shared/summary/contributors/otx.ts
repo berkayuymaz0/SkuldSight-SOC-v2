@@ -19,16 +19,17 @@ export const otxSummaryContributor: SummaryContributor = {
     if (slice.status !== 'ok' || !slice.data) return [];
     const data = slice.data;
     const count = typeof data.pulseCount === 'number' ? data.pulseCount : 0;
-    const lines = [`AlienVault OTX: ${data.found === true ? t('otxPulseCount', { count }) : t('otxNoDataShort')}`, t('otxContextHint')];
+    const detail = data.found === true ? t('otxPulseCount', { count }) : t('otxNoDataShort');
+    const lines = [t('otxSummaryHeader', { detail }), t('otxContextHint')];
     if (Array.isArray(data.pulses)) for (const raw of data.pulses.slice(0, 3)) {
       if (!raw || typeof raw !== 'object') continue;
       const pulse = raw as Record<string, unknown>;
-      if (typeof pulse.name === 'string') lines.push(`OTX — ${pulse.name.slice(0, 200)}`);
+      if (typeof pulse.name === 'string') lines.push(t('otxSummaryPulse', { name: pulse.name.slice(0, 200) }));
       const link = sanitizeOtxReportUrl(pulse.reportUrl);
-      if (link) lines.push(t('summaryReportLink', { label: 'OTX', link }));
+      if (link) lines.push(t('summaryReportLink', { label: t('otxPulse'), link }));
     }
     const link = sanitizeOtxReportUrl(data.reportUrl);
-    if (link) lines.push(t('summaryReportLink', { label: 'AlienVault OTX', link }));
+    if (link) lines.push(t('summaryReportLink', { label: t('optTabOtx'), link }));
     return lines;
   },
 };

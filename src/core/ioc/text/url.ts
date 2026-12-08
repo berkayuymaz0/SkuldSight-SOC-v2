@@ -5,7 +5,7 @@ import { isRegistrableDomain } from '@/core/ioc/validate/domain';
 import { isIpToken, isPublicRoutableIp } from '@/core/ioc/validate/ip';
 
 import type { TextRange } from './hash';
-import { overlapsAny } from './ranges';
+import { insertOccupiedSorted, overlapsAny } from './ranges';
 
 const URL_TEXT_RE = /\b(?:https?:\/\/|hxxps?:\/\/|hxxp:\/\/)[^\s<>"')\]]+/gi;
 
@@ -38,6 +38,26 @@ export function normalizeUrlCandidate(raw: unknown): string {
 }
 
 /**
+ * URL parsers treat leading-zero / hex IPv4 octets as octal/hex (`010.0.0.1` → `8.0.0.1`).
+ * Reject those literals as misleading before trusting the decimalized hostname.
+ */
+function hasNonDecimalIpv4HostLiteral(host: string): boolean {
+  const h = host.replace(/^\[|\]$/g, '');
+  const parts = h.split('.');
+  if (parts.length !== 4) {
+    return false;
+  }
+  return parts.every((p) => /^[0-9a-fxX]+$/.test(p)) &&
+    parts.some((p) => /^0x/i.test(p) || /^0\d/.test(p));
+}
+
+/** Raw authority host from an http(s) URL string (before URL decimalization). */
+function extractRawHttpUrlHost(href: string): string | null {
+  const m = /^https?:\/\/(?:[^/?#]*@)?(\[[^\]]+\]|[^:/?#]+)/i.exec(href);
+  return m?.[1] ?? null;
+}
+
+/**
  * Reject private/loopback/link-local IP hosts, single-label hosts, and `.local`
  * (aligned with bare-IP public guard + registrable domain for names).
  */
@@ -65,6 +85,10 @@ export function isLikelyHttpUrl(
   try {
     const parsed = new URL(u);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    const rawHost = extractRawHttpUrlHost(u);
+    if (rawHost && hasNonDecimalIpv4HostLiteral(rawHost)) {
       return false;
     }
     return isScannableHttpUrlHost(parsed.hostname);
@@ -97,7 +121,7 @@ export function findUrlsInText(text: unknown): TextRange[] {
     if (overlapsAny(range, occupied)) {
       continue;
     }
-    occupied.push(range);
+    insertOccupiedSorted(occupied, range);
     out.push(range);
   }
   return out;

@@ -202,7 +202,7 @@ function createShell(renderer: PeerCardRenderer): MountedPeerSlot {
 
   const summaryEl = document.createElement('span');
   summaryEl.className = 'result-peer-cell-summary';
-  summaryEl.setAttribute('aria-live', 'polite');
+  // Avoid per-chip aria-live — many peers announce simultaneously on stream updates.
 
   cell.appendChild(dot);
   cell.appendChild(nameEl);
@@ -498,10 +498,6 @@ export function selectPeerSlot(peerId: string): void {
 
 export function getMountedPeerIds(): string[] {
   return [...mounted.keys()];
-}
-
-export function getSelectedPeerId(): string | null {
-  return selectedPeerId;
 }
 
 export function getPeerGridGroupsForPayload(payload: ScanResultPayload) {

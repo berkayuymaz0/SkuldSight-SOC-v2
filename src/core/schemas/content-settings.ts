@@ -2,11 +2,6 @@
 
 import { z } from 'zod';
 
-import {
-  CONTENT_PANEL_SCALE_MAX,
-  CONTENT_PANEL_SCALE_MIN,
-} from '@/shared/content-panel-scale';
-
 export const contentIocKindsSchema = z
   .object({
     ip: z.boolean(),
@@ -17,28 +12,28 @@ export const contentIocKindsSchema = z
   .partial()
   .optional();
 
+/**
+ * Wire/storage may carry unnormalized prefs (string scale, unknown enum).
+ * Content apply path normalizes via page-ioc prefs helpers — keep Zod soft.
+ */
 export const contentSettingsSchema = z.object({
   vtUiLang: z.string().optional(),
   vtDomainBadgeBlacklist: z.string().optional(),
   vtDomainBadgeWhitelist: z.string().optional(),
-  vtContentIocListMode: z.enum(['blacklist', 'whitelist']).optional(),
+  vtContentIocListMode: z.string().optional(),
   vtPopupTheme: z.string().optional(),
   vtContentIocBadges: z.boolean().optional(),
   vtContentIocKinds: contentIocKindsSchema,
-  vtContentIocDensity: z.enum(['subtle', 'normal', 'strong']).optional(),
-  vtContentIocChip: z.enum(['hover', 'off']).optional(),
-  vtContentPanelScale: z
-    .number()
-    .finite()
-    .min(CONTENT_PANEL_SCALE_MIN)
-    .max(CONTENT_PANEL_SCALE_MAX)
-    .optional(),
+  vtContentIocDensity: z.string().optional(),
+  vtContentIocChip: z.string().optional(),
+  // Prefer number; accept string/out-of-range — normalizeContentPanelScale clamps.
+  vtContentPanelScale: z.union([z.number(), z.string()]).optional(),
   vtCopySummaryFields: z.unknown().optional(),
   vtCopySummaryConfig: z.unknown().optional(),
 });
 
 export type ContentSettings = z.infer<typeof contentSettingsSchema>;
-export type ContentIocListMode = NonNullable<ContentSettings['vtContentIocListMode']>;
+export type ContentIocListMode = 'blacklist' | 'whitelist';
 
 /** Content script broadcast mesajı (G4) — messaging/content ortak. */
 export const CONTENT_SETTINGS_UPDATED_TYPE = 'CONTENT_SETTINGS_UPDATED' as const;

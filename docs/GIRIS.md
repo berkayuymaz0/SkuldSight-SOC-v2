@@ -15,7 +15,7 @@ Sunucu tarafı yoktur; tüm iş mantığı tarayıcı içinde çalışır. Kayna
 | On-page IoC | HTTPS sayfalarda CSS Highlight ile IoC vurgusu ve hover chip ile tarama |
 | VirusTotal | Birincil tehdit istihbaratı kaynağı (v3 API) |
 | AbuseIPDB | IP zenginleştirme (isteğe bağlı, API key gerekir) |
-| URLScan.io | IP / domain / URL geçmiş tarama araması (isteğe bağlı, API key; yeni scan submit yok) |
+| URLScan.io | IP / domain / URL geçmiş tarama araması + kullanıcı onaylı `unlisted` scan submit/poll (isteğe bağlı, API key) |
 | Haber feed'leri | Cyberscoop, BleepingComputer, The Hacker News, vb. |
 | USOM | `siberguvenlik.gov.tr` — News kaynağı + tarama zenginleştirmesi |
 | Heimdall scoring | Birleşik verdict katmanı (`customVerdict`; genişletilebilir) — **stub**: `isHeimdallEnabled()` şu an her zaman `false` döner, `backfillCustomVerdictOnPayload()` no-op ([`src/shared/heimdall/index.ts`](../src/shared/heimdall/index.ts)); motor henüz devreye alınmadı |
@@ -25,7 +25,7 @@ Sunucu tarafı yoktur; tüm iş mantığı tarayıcı içinde çalışır. Kayna
 | Katman | Teknoloji |
 |--------|-----------|
 | Dil | TypeScript 6.0 (strict, `noUncheckedIndexedAccess`) |
-| Build | WXT 0.20 (Vite tabanlı extension bundler) |
+| Build | WXT 0.21 (Vite tabanlı extension bundler) |
 | Runtime | Chrome MV3 (service worker, content scripts) |
 | UI | Popup/sidepanel: vanilla TS; Options Dashboard: React island (ECharts/Tailwind v4) |
 | Mesajlaşma | `@webext-core/messaging` + Zod |
@@ -43,7 +43,7 @@ Bağımlılıklar: [`package.json`](../package.json)
 | Background (service worker) | `src/entrypoints/background.ts` | Mesaj hub, tarama, feed, bildirim |
 | Popup | `src/entrypoints/popup/` | Ana analist arayüzü |
 | Side panel | `src/entrypoints/sidepanel.html` | Popup ile aynı UI (`popup/main.ts`) |
-| Options | `src/entrypoints/options/` | Sekmeli ayarlar: Analytics, Integrations (VT/Abuse/URLScan/USOM), General, Copy summary, On-page IOC, News sources, Data |
+| Options | `src/entrypoints/options/` | Sekmeli ayarlar: Analytics, Integrations (VT/Abuse/URLScan/USOM/abuse.ch/OTX), General, Copy summary, On-page IOC, News sources, Data |
 | Content script | `src/entrypoints/content.ts` | HTTPS sayfalarda IoC highlight + hover chip |
 
 Minimum Chrome sürümü: **105** (`wxt.config.ts`).
@@ -54,7 +54,7 @@ Minimum Chrome sürümü: **105** (`wxt.config.ts`).
 |--------|----------|
 | VirusTotal v3 | `https://www.virustotal.com` — peer IoC tarama (sync) |
 | AbuseIPDB | `https://api.abuseipdb.com` — IP zenginleştirme |
-| URLScan.io | `https://urlscan.io` — historical search (sync; ip/domain/url) |
+| URLScan.io | `https://urlscan.io` — historical search (sync; ip/domain/url) + kullanıcı onaylı `unlisted` submit/poll |
 | RSS feed'ler | Cyberscoop, BleepingComputer, FeedBurner, The Hacker News, SecurityWeek, KrebsOnSecurity |
 | USOM | `https://siberguvenlik.gov.tr` — resmi uyarılar (News) + zararlı adres zenginleştirmesi |
 

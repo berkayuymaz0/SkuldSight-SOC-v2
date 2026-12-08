@@ -106,4 +106,24 @@ describe('buildSummaryFacts', () => {
     } });
     expect(bag.core.peerLevels.usom).toBe('malicious');
   });
+
+  it('rejects VT/Abuse permalinks with userinfo or non-default port', () => {
+    const bag = buildSummaryFacts({
+      iocKind: 'ip',
+      permalink: 'https://user:pass@www.virustotal.com/gui/ip-address/1.2.3.4',
+      peerSlots: {
+        abuse: {
+          status: 'ok',
+          detail: {
+            abuseipdb: {
+              ok: true,
+              abuseLink: 'https://www.abuseipdb.com:8443/check/1.2.3.4',
+            },
+          },
+        },
+        vt: { status: 'ok' },
+      },
+    });
+    expect(bag.core.links).toEqual([]);
+  });
 });

@@ -65,6 +65,12 @@ npm run build
 - [ ] `src/background/handlers/messages.ts` — handler kaydı
 - [ ] [MESAJLASMA.md](./MESAJLASMA.md) güncellendi (gerekirse)
 
+### Wire `errorKey` / kullanıcıya görünen hata
+
+- [ ] Yeni wire `errorKey` → `src/i18n/error-keys.ts` (`ERROR_MESSAGE_KEYS`) + `messages/en.ts` / `messages/tr.ts` aynı anahtar
+- [ ] `npm test -- src/i18n/error-keys.test.ts` geçiyor (producer literal ↔ katalog)
+- [ ] Ham İngilizce fallback yerine `errorKey` (+ isteğe `errorVars`) tercih edilir
+
 ### Yeni HTTP endpoint / entegrasyon
 
 - [ ] [`.cursor/skills/skuldsight-add-integration/`](../.cursor/skills/skuldsight-add-integration/) checklist (catalog + `registerIntegrationKit` + `PEER_TO_FLAT` + Options `mount-bindings`)

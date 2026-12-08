@@ -39,7 +39,12 @@ export function pageMatchesRules(
     }
     if (rule.indexOf('://') >= 0) {
       if (href.indexOf(rule) === 0) {
-        return true;
+        const next = href.charAt(rule.length);
+        // Require a URL boundary after the rule so
+        // https://soc.example.com does not match https://soc.example.com.evil.com/...
+        if (rule.endsWith('/') || !next || next === '/' || next === '?' || next === '#') {
+          return true;
+        }
       }
       continue;
     }

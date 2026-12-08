@@ -76,4 +76,4 @@ PR / `main` CI `npm run fitness` çalıştırır (ripgrep `rg` gerekir). Detay: 
 
 ## Kök README
 
-Proje kökündeki [README.md](../README.md) İngilizce ürün sayfasıdır (özellikler, kurulum, yapılandırma); bu `docs/` klasörü ise Türkçe yazılım ekibi referansıdır. Tek paket yükseltme notları (2.0.1 → 2.1.2) ekip bilgilendirmesinde / release açıklamasında tutulur.
+Proje kökündeki [README.md](../README.md) İngilizce ürün sayfasıdır (özellikler, kurulum, yapılandırma); bu `docs/` klasörü ise Türkçe yazılım ekibi referansıdır. Paket sürüm notları: [SURUM_NOTLARI.md](./SURUM_NOTLARI.md).

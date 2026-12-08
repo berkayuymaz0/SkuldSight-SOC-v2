@@ -80,6 +80,7 @@ import { invalidateVtStatusCache } from '@/ui/popup/helpers/vt-status-cache';
 
 /** Feed sekmelerinde visibilitychange ile yeniden yükleme arası minimum süre. */
 const FEED_VISIBILITY_REFETCH_MS = 60_000;
+let popupEventListenersBound = false;
 
 function shouldRefetchFeedOnVisible(lastFetchAt: number): boolean {
   return !lastFetchAt || Date.now() - lastFetchAt >= FEED_VISIBILITY_REFETCH_MS;
@@ -141,6 +142,10 @@ async function initLangAndUi(): Promise<void> {
 }
 /** Tarama, sekme, haber feed'leri ve storage değişikliklerini handler'lara bağlar. */
 function wireEventListeners(): void {
+  if (popupEventListenersBound) {
+    return;
+  }
+  popupEventListenersBound = true;
   dom.input?.addEventListener('input', () => {
     hideError();
     setFileImportStatus(null);

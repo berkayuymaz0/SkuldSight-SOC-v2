@@ -70,6 +70,7 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `APPLY_UI_MODE` | popup, options | `{ mode }` | `{ ok, mode }` | Popup ↔ side panel modu |
 | `CLEAR_SCAN_CACHE` | **options only** | — | `{ ok }` | In-memory scan cache temizle; content'e `SCAN_CACHE_CLEARED` yayınlar |
 | `OPEN_UI` | **content** | — | `{ ok, mode?, error? }` | Sayfa içi panelden popup/side panel aç |
+| `SET_CONTENT_PANEL_SCALE` | **content** | `{ scale: 0.75–2 }` | `{ ok }` | Sayfa içi skor kartı ölçeğini kalıcı yaz (`vtContentPanelScale`) |
 
 Matris kaynağı: `MESSAGE_CONTEXT_MATRIX` in `sender-guards.ts`.
 
@@ -150,7 +151,9 @@ Background: `batchUseAbuse === false` → `skipIntegrationIds: ['abuse']`. Prefe
 
 **Wire (ADR-010):** Default wire = presentation view (`cards`/`status`) + meta (`ioc`, `ok`, `pendingPeers`, `asyncPeersPending`, isteğe `asyncPeersFailed` / `persistError`). `scanResult` (byIntegration) SW-internal'dır; postMessage öncesi `toWireScanPayload` ile strip edilir. Flat peer alanları (`abuseipdb`/`usom`/`stats`) history/CSV içindir; runtime wire'a yalnız `LEGACY_FLAT_BRIDGE=1` ile yayılır.
 
-**Non-streaming Phase B hata yolu:** `completeAsyncScanPeers` throw + non-abort → `finalizePendingScanPayload` pending'i terminalize eder ve `asyncPeersFailed: true` set eder (streaming path ayrı kalır; stuck spinner önlenir). Streaming final öncesi history persist fail → `persistError: true` (UI toast; tarama `ok` kalır).
+**Non-streaming Phase B hata yolu:** `completeAsyncScanPeers` throw + non-abort → orchestrator pending'i `finalizePendingScanPayload` ile terminalize eder **ve ayrıca** `asyncPeersFailed: true` set eder (streaming path ayrı kalır; stuck spinner önlenir). Streaming final öncesi history persist fail → `persistError: true` (UI toast; tarama `ok` kalır).
+
+**Caller notu:** `finalizePendingScanPayload` yalnız pending peer/card slot’larını terminal `error` yapar; `asyncPeersFailed` bayrağını **yazmaz**. Bayrak yalnızca sync Phase B caller’ında (`runScanPrepared` / orchestrator) set edilir. Popup/content soft-timeout / disconnect yolları `finalizePendingScanPayload` (veya user cancel için `finalizePendingOnUserCancel`) çağırır — bu UI çağrıları `asyncPeersFailed` üretmez.
 
 ### Timeout matrisi (`src/shared/scan/timeouts.ts`)
 
@@ -249,9 +252,8 @@ background tarafından `chrome.storage.local` içine yazılır.
 
 | Sabit | Değer | Açıklama |
 |-------|-------|----------|
-| `MAX_MESSAGE_TYPE_LEN` | 64 | Port mesaj tipi uzunluğu |
 | `MAX_SCAN_PAYLOAD_LEN` | 4096 | Tekil scan payload |
-| `MAX_BATCH_LINES` | 250 | Batch satır sayısı |
+| `MAX_BATCH_LINES` | 250 | Batch satır sayısı (min 1) |
 | `MAX_BATCH_LINE_LEN` | 4096 | Batch satır uzunluğu |
 
 ## İlgili dokümanlar

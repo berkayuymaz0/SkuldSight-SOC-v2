@@ -114,6 +114,18 @@ describe('lookupUsomForIoc IP matching', () => {
     expect(result.listed).toBe(true);
     expect(result.match?.id).toBe(2);
   });
+
+  it('rejects private IPs before network access', async () => {
+    vi.mocked(integrationRequest).mockClear();
+    const result = await lookupUsomForIoc('10.0.0.1', 'ip');
+    expect(result).toMatchObject({
+      ok: false,
+      applicable: true,
+      listed: false,
+      errorKey: 'errorPrivateIp',
+    });
+    expect(integrationRequest).not.toHaveBeenCalled();
+  });
 });
 
 describe('usomAddressMatchesIoc URL matching', () => {

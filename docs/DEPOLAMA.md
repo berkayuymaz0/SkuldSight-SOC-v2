@@ -71,16 +71,24 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `copySummaryConfig` | `vtCopySummaryConfig` | Özet kopyalama profili (triage/report + section flags, v2) |
 | `copySummaryFields` | `vtCopySummaryFields` | (legacy) v1 alan matrisi — yoksa config buradan migrate edilir; v2 kayıtta silinir |
 | `newsReadMap` | `vtNewsReadMap` | Okunmuş haber işaretleri |
-| `skuldsightScanIntent` | (session) | Scan session intent — BG yazar; popup/sidepanel Stop UI port disconnect ile iptal eder ([ADR-011](./adr/011-single-streaming-pipeline.md) B5) |
 | `newsCache` | `vtNewsCache` | RSS cache |
 | `newsFetchedAt` | `vtNewsFetchedAt` | RSS son fetch zamanı |
 | `newsSourcePrefs` | `vtNewsSourcePrefs` | Aktif/sıralı haber kaynak tercihleri |
 | `popupActiveTab` | `vtPopupActiveTab` | Popup aktif sekme |
-| `analytics` | `vtAnalytics` | Kullanım istatistikleri |
+| `analytics` | `vtAnalytics` | Kullanım istatistikleri (`byDay` günlük sayaç; **60 gün** prune — `DEFAULT_ANALYTICS_DAYS_KEEP`) |
 | `scanEvents` | `vtScanEvents` | Per-scan event log (Options dashboard) |
 | `uiMode` | `vtUiMode` | `popup` veya `sidepanel` |
 | `apiKeyTtlDays` | `vtApiKeyTtlDays` | API key saklama süresi (gün: 7/14/30/60/90; varsayılan 14) |
 | `scanFullUrls` | `vtScanFullUrls` | Tam URL tarama tercihi |
+| `heimdallEnabled` | `vtHeimdallEnabled` | Heimdall scoring tercihi (stub; motor henüz bağlı değil) |
+| `batchUseAbuse` | `vtBatchUseAbuse` | Batch’te AbuseIPDB kullanılsın mı |
+| `optionsActiveTab` | `vtOptionsActiveTab` | Options ana sekme |
+| `optionsIntegrationTab` | `vtOptionsIntegrationTab` | Integrations alt sekmesi |
+| `optionsSetupDismissed` | `vtOptionsSetupDismissed` | Kurulum checklist kapatıldı mı |
+| `optionsSetupPresetsVisited` | `vtOptionsSetupPresetsVisited` | Kurulum — preset adımı ziyaret |
+| `contentPanelScale` | `vtContentPanelScale` | Sayfa içi skor kartı ölçeği (`0.75`–`2`; ayrıca `CONTENT_SETTINGS_KEYS`) |
+
+**Sync notları:** Tablo `src/shared/storage-keys.ts` → `STORAGE_KEYS` ile hizalı tutulmalı. Session-only `skuldsightScanIntent` bu registry’de değildir (aşağıda). Options UI tercihleri hem burada hem “Options UI tercihleri” bölümünde aynı anahtarlara işaret eder.
 
 ### Copy summary (v2)
 
@@ -92,7 +100,7 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 
 ## Ek storage anahtarları
 
-`storage.ts` içinde tanımlı, `STORAGE_KEYS` dışında kalan anahtarlar:
+`storage.ts` / session içinde tanımlı, `STORAGE_KEYS` dışında kalan anahtarlar:
 
 | Anahtar | Açıklama |
 |---------|----------|
@@ -101,6 +109,7 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `vtNotifyQueued` | Kuyruk bildirimi tercihi |
 | `vtNotifyNews` | Haber bildirimi tercihi |
 | `vtNotifyContext` | Context menu tarama bildirimi |
+| `skuldsightScanIntent` | (session) Scan session intent — BG yazar; popup/sidepanel Stop UI port disconnect ile iptal eder ([ADR-011](./adr/011-single-streaming-pipeline.md) B5) |
 
 ## Options UI tercihleri (yalnızca options sayfası)
 
@@ -109,7 +118,7 @@ API key içermez; content script'e gönderilmez.
 | Anahtar | Açıklama |
 |---------|----------|
 | `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `general` / `copy-summary` / `page-badges` / `news-sources` / `data`) |
-| `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse` / `urlscan` / `usom`) |
+| `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse` / `urlscan` / `usom` / `abusech` / `otx`) |
 | `vtOptionsSetupDismissed` | Kurulum checklist banner'ı kapatıldı mı |
 | `vtOptionsSetupPresetsVisited` | Kurulum checklist — tarama şablonları adımı ziyaret edildi mi |
 
@@ -144,10 +153,14 @@ Defaults: `defaultRateLimitsFromCatalog()` (`src/shared/integrations/catalog.ts`
 
 ```typescript
 {
-  vt:     { enabled: true,  intervalMs: 16000, intervalCap: 1 },
-  abuse:  { enabled: false, intervalMs: 5000,  intervalCap: 1 },
-  urlscan:{ enabled: true,  intervalMs: 2000,  intervalCap: 1 },
-  usom:   { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
+  vt:            { enabled: true,  intervalMs: 16000, intervalCap: 1 },
+  abuse:         { enabled: false, intervalMs: 5000,  intervalCap: 1 },
+  urlscan:       { enabled: true,  intervalMs: 2000,  intervalCap: 1 },
+  usom:          { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
+  threatfox:     { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
+  urlhaus:       { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
+  malwarebazaar: { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
+  otx:           { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
 }
 ```
 
@@ -191,6 +204,7 @@ yönetilir (`NEWS_AUTO_REFRESH_ALARM`, `NEWS_AUTO_REFRESH_INTERVAL_MINUTES = 60`
 | Context scan sonucu | `vtContextScanResult` | Live overwrite; mount + onChanged consume; abort/`!ok` terminalize pending | Popup mount / side panel onChanged |
 | History | `vtRecentHistory` / `vtBatchHistory` | max **100** / max **10** (+ CSV **100_000**); ayrıca kullanıcı silme | analytics slice + `CLEAR_HISTORY_SECTION` |
 | Scan events | `vtScanEvents` | max **5000** + **180 gün**; `CLEAR_HISTORY_SECTION` (`general` tümü; `batch` yalnız `source:'batch'`) | `services/scan-events` + history clear |
+| Analytics `byDay` | `vtAnalytics.byDay` | **60 gün** (`DEFAULT_ANALYTICS_DAYS_KEEP` / `ANALYTICS_DAYS_KEEP`) | `shared/analytics.pruneByDay` + `services/analytics` |
 
 ## Storage access level
 

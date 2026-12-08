@@ -19,15 +19,27 @@ export const abusechPlugins: IntegrationPlugin[] = ABUSECH_SOURCES.map(({ id }) 
     testConnection: async apiKey => {
       const stored = apiKey?.trim() ? null : await getStoredApiKeyState(id);
       const key = apiKey?.trim() || (stored?.expired ? '' : stored?.key) || '';
-      if (!key) return { ok: false, error: 'no_api_key' };
+      if (!key) {
+        return {
+          ok: false,
+          error: 'no_api_key',
+          detail: 'errorAbusechNoKey',
+          errorKey: 'errorAbusechNoKey',
+        };
+      }
       try {
         await queryAbusech(id, id === 'malwarebazaar' ? '0'.repeat(64) : 'example.com',
           id === 'malwarebazaar' ? 'file' : 'domain', key, { useThrottle: true });
         return { ok: true };
       } catch (error) {
         const row = error as { errorKey?: string };
-        return { ok: false, error: row.errorKey === 'errorAbusechUnauthorized' ? 'unauthorized' : 'request_failed',
-          detail: row.errorKey || 'errorAbusechUnavailable' };
+        const keyOrFallback = row.errorKey || 'errorAbusechUnavailable';
+        return {
+          ok: false,
+          error: row.errorKey === 'errorAbusechUnauthorized' ? 'unauthorized' : 'request_failed',
+          detail: keyOrFallback,
+          errorKey: keyOrFallback,
+        };
       }
     },
   };

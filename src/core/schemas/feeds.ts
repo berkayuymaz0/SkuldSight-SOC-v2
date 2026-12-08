@@ -2,10 +2,11 @@
 
 import { z } from 'zod';
 
-import { NEWS_SOURCE_CATEGORIES } from '@/shared/news-sources';
-
 /** Kart özeti için düz metin üst sınırı (parse + Zod ortak). */
 export const NEWS_SUMMARY_MAX_CHARS = 280;
+
+/** Keep in sync with `@/shared/news-sources` NEWS_SOURCE_CATEGORIES (core must not import shared). */
+export const FEED_SOURCE_CATEGORIES = ['general', 'vendor', 'research', 'government'] as const;
 
 export const feedItemSchema = z.object({
   title: z.string().trim().min(1),
@@ -13,7 +14,7 @@ export const feedItemSchema = z.object({
   pubDate: z.string().default(''),
   source: z.string().default(''),
   summary: z.string().max(NEWS_SUMMARY_MAX_CHARS).optional(),
-  category: z.enum(NEWS_SOURCE_CATEGORIES).optional(),
+  category: z.enum(FEED_SOURCE_CATEGORIES).optional(),
 });
 
 export const newsFeedResponseSchema = z.object({

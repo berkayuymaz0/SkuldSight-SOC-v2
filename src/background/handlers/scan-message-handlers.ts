@@ -183,7 +183,7 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
       return {
         ok: false,
         error: mapped.error || 'lookup_failed',
-        errorKey: mapped.errorKey,
+        errorKey: mapped.errorKey || 'errorScanFailed',
         ...(mapped.errorVars ? { errorVars: mapped.errorVars } : {}),
         integrationId: id,
       } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;

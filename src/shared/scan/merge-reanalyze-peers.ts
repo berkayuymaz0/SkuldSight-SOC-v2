@@ -25,7 +25,10 @@ export function mergePreservedPeersAfterVtReanalyze<T extends Record<string, unk
   const restoreLegacyUsom = !nextIds.has('usom') && !prevCards.some((c) => c.id === 'usom');
   const restoreLegacyAbuse = !nextIds.has('abuse') && !prevCards.some((c) => c.id === 'abuse');
 
-  const preservedCards = prevCards.filter((c) => c.id !== VT_PEER_ID && !nextIds.has(c.id));
+  const preservedCards: ScanPresentationCardView[] = prevCards.filter(
+    (c) => c.id !== VT_PEER_ID && !nextIds.has(c.id),
+  );
+  const preservedIds = new Set(preservedCards.map((c) => c.id));
 
   const prevSlots = (previous.peerSlots || {}) as Record<string, unknown>;
   const nextSlots: Record<string, unknown> = {
@@ -33,6 +36,29 @@ export function mergePreservedPeersAfterVtReanalyze<T extends Record<string, unk
   };
   for (const card of [...nextCards, ...preservedCards]) {
     nextSlots[card.id] = { ...card };
+  }
+  // Slot-only peers (no presentation card) must become cards — hydrate rebuilds slots from cards.
+  for (const [id, slot] of Object.entries(prevSlots)) {
+    if (id === VT_PEER_ID) continue;
+    if (nextIds.has(id) || preservedIds.has(id)) continue;
+    if (slot == null || typeof slot !== 'object') continue;
+    const s = slot as Record<string, unknown>;
+    const synthesized: ScanPresentationCardView = {
+      id,
+      status: typeof s.status === 'string' ? s.status : 'ok',
+      detail: s.detail ?? null,
+      ...(s.signals && typeof s.signals === 'object'
+        ? { signals: s.signals as ScanPresentationCardView['signals'] }
+        : {}),
+      ...(typeof s.error === 'string' ? { error: s.error } : {}),
+      ...(typeof s.errorKey === 'string' ? { errorKey: s.errorKey } : {}),
+      ...(s.errorVars && typeof s.errorVars === 'object'
+        ? { errorVars: s.errorVars as ScanPresentationCardView['errorVars'] }
+        : {}),
+    };
+    preservedCards.push(synthesized);
+    preservedIds.add(id);
+    nextSlots[id] = { ...synthesized };
   }
   for (const [id, slot] of Object.entries(prevSlots)) {
     if (id === VT_PEER_ID) continue;

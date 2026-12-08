@@ -57,10 +57,10 @@ export function refangTextWithMap(original: string): RefangMap {
   while (i < original.length) {
     let matched = false;
     for (const rule of REFANG_RULES) {
-      rule.pattern.lastIndex = 0;
-      const slice = original.slice(i);
-      const m = rule.pattern.exec(slice);
-      if (m && m.index === 0) {
+      // Avoid per-char `original.slice(i)` (O(n²)); seek on the full string instead.
+      rule.pattern.lastIndex = i;
+      const m = rule.pattern.exec(original);
+      if (m && m.index === i) {
         const raw = m[0];
         const replacement = ruleReplacement(rule, raw);
         for (let j = 0; j < replacement.length; j++) {

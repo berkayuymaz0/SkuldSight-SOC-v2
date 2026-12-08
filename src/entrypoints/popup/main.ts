@@ -3,4 +3,6 @@
 
 import { initPopup } from '@/ui/popup/init';
 
-void initPopup();
+void initPopup().catch((err) => {
+  console.error('[SkuldSight:popup:boot]', err);
+});

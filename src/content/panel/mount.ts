@@ -27,8 +27,14 @@ export function isPanelDismissedForCurrentScan(): boolean {
   return panelDismissedForGeneration === cs.inlineScanGeneration;
 }
 
-/** Disconnects the live inline-scan port; safe if already gone. */
+/** Disconnects the live inline-scan port and finishes its session; safe if already gone. */
 export function disconnectInlineScanPort(): void {
+  const cleanup = cs.inlineScanSessionCleanup;
+  if (cleanup) {
+    cs.inlineScanSessionCleanup = null;
+    cleanup();
+    return;
+  }
   if (!cs.inlineScanPort) {
     return;
   }

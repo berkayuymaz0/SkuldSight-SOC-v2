@@ -43,7 +43,7 @@ export function showUiToast(opts: UiToastOptions): void {
   if (opts.inline) {
     root.classList.add('toast--inline', 'visible');
     opts.onShow?.(root);
-    const duration = opts.duration ?? 0;
+    const duration = opts.duration ?? 2200;
     if (duration > 0) {
       const fadeTimerId = window.setTimeout(() => {
         root.classList.remove('visible');

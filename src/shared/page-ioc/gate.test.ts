@@ -42,8 +42,24 @@ describe('pageMatchesRules', () => {
 
   it('matches url and path prefixes', () => {
     expect(pageMatchesRules(loc, ['https://app.evil.io/'])).toBe(true);
+    expect(pageMatchesRules(loc, ['https://app.evil.io'])).toBe(true);
     expect(pageMatchesRules(loc, ['/path'])).toBe(true);
     expect(pageMatchesRules(loc, ['/other'])).toBe(false);
+  });
+
+  it('rejects URL-prefix host spoof (boundary required after rule)', () => {
+    const spoof = {
+      href: 'https://soc.example.com.evil.com/alerts',
+      host: 'soc.example.com.evil.com',
+      path: '/alerts',
+    };
+    expect(pageMatchesRules(spoof, ['https://soc.example.com'])).toBe(false);
+    expect(
+      pageMatchesRules(
+        { href: 'https://soc.example.com/alerts', host: 'soc.example.com', path: '/alerts' },
+        ['https://soc.example.com'],
+      ),
+    ).toBe(true);
   });
 });
 

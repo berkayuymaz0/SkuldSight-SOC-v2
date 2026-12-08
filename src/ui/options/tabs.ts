@@ -34,6 +34,14 @@ function validIntegrationTabs(): IntegrationTabId[] {
 let activeTab: OptionsTabId = 'analytics';
 let activeIntegrationTab: IntegrationTabId = 'vt';
 
+type OptionsTabChangeListener = (tab: OptionsTabId) => void;
+const tabChangeListeners: OptionsTabChangeListener[] = [];
+
+/** Subscribe to main options tab changes (e.g. lazy-mount analytics dashboard). */
+export function onOptionsTabChange(listener: OptionsTabChangeListener): void {
+  tabChangeListeners.push(listener);
+}
+
 function normalizeTabId(value: unknown): OptionsTabId {
   return VALID_TABS.includes(value as OptionsTabId) ? (value as OptionsTabId) : 'analytics';
 }
@@ -121,6 +129,7 @@ export function applyOptionsHash(hash?: string): void {
 /** Ana options sekmesini değiştirir. */
 export function setActiveOptionsTab(nextTab: string, persist = true): void {
   const next = normalizeTabId(nextTab);
+  const changed = next !== activeTab;
   activeTab = next;
 
   VALID_TABS.forEach((tabId) => {
@@ -137,6 +146,12 @@ export function setActiveOptionsTab(nextTab: string, persist = true): void {
   if (persist) {
     void storageSet({ [OPTIONS_ACTIVE_TAB_KEY]: next });
     syncOptionsHash();
+  }
+
+  if (changed) {
+    for (const listener of tabChangeListeners) {
+      listener(next);
+    }
   }
 }
 

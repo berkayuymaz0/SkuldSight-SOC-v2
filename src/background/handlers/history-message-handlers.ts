@@ -1,23 +1,40 @@
 // Geçmiş ve batch özet mesaj handler kayıtları.
 
 import type { MessageHandlerRegistrar } from './message-handler-registry';
+import { historyResponseSchema, type HistoryResponse } from '@/messaging/protocol';
 import { appendBatchHistoryAndRecent, enqueueLocalDataWrite } from '@/services/analytics';
 import { BATCH_HISTORY_KEY, RECENT_HISTORY_KEY, storageGet, storageSet } from '@/services/storage';
 import { logBackgroundError } from '@/shared/log-background-error';
 import { normalizeScanEvents } from '@/shared/scan-events';
 import { STORAGE_KEYS } from '@/shared/storage-keys';
 
+function toHistoryResponse(list: unknown[]): HistoryResponse {
+  const parsed = historyResponseSchema.safeParse({ entries: list });
+  if (parsed.success) {
+    return parsed.data;
+  }
+  // Drop corrupt rows; keep wire contract even when storage is partially stale.
+  const entries = list.filter((row) => {
+    if (!row || typeof row !== 'object') {
+      return false;
+    }
+    return typeof (row as { ts?: unknown }).ts === 'number';
+  });
+  const retry = historyResponseSchema.safeParse({ entries });
+  return retry.success ? retry.data : { entries: [] };
+}
+
 export function registerHistoryMessageHandlers(register: MessageHandlerRegistrar): void {
   register('GET_RECENT_HISTORY', async () => {
     const data = await storageGet([RECENT_HISTORY_KEY]);
     const list = Array.isArray(data[RECENT_HISTORY_KEY]) ? data[RECENT_HISTORY_KEY] : [];
-    return { entries: list };
+    return toHistoryResponse(list);
   });
 
   register('GET_BATCH_HISTORY', async () => {
     const data = await storageGet([BATCH_HISTORY_KEY]);
     const list = Array.isArray(data[BATCH_HISTORY_KEY]) ? data[BATCH_HISTORY_KEY] : [];
-    return { entries: list };
+    return toHistoryResponse(list);
   });
 
   register('SAVE_BATCH_HISTORY', async (data) => {

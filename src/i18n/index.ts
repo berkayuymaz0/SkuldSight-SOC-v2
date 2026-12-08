@@ -1,6 +1,7 @@
 // Eklenti genelinde çeviri: dil seçimi, metin çözümleme ve hata mesajı üretimi.
 
 import { messages, type LangCode, type MessageKey } from './messages';
+import { isErrorMessageKey, type ErrorMessageKey } from './error-keys';
 
 export { messages, type LangCode, type MessageKey, type MessageTable } from './messages';
 export {
@@ -20,12 +21,20 @@ export interface ApplyI18nOptions {
 }
 
 export interface ErrorSource {
-  errorKey?: string;
+  /** Prefer ErrorMessageKey; unknown keys fall through to `error` / default. */
+  errorKey?: ErrorMessageKey | string;
   errorVars?: I18nVars;
   error?: string;
 }
 
+type LocaleTable = (typeof messages)[LangCode];
+
 let currentLang: LangCode = 'en';
+/** Active locale table pointer — refreshed only in setLang (hot-path cache). */
+let activeTable: LocaleTable = messages.en;
+const fallbackTable: LocaleTable = messages.en;
+
+const UNRESOLVED_PLACEHOLDER_RE = /\{[a-zA-Z_]+\}/;
 
 /** Seçili arayüz dilini döndürür (en veya tr). */
 export function lang(): LangCode {
@@ -35,6 +44,7 @@ export function lang(): LangCode {
 /** Arayüz dilini ayarlar; yalnızca en ve tr kabul edilir. */
 export function setLang(code: string): void {
   currentLang = code === 'tr' ? 'tr' : 'en';
+  activeTable = messages[currentLang] ?? messages.en;
 }
 
 function interpolate(str: string, vars: I18nVars): string {
@@ -45,13 +55,52 @@ function interpolate(str: string, vars: I18nVars): string {
 
 /** Mesaj anahtarına göre seçili dilde metin döndürür; {değişken} yer tutucularını doldurur. */
 export function t(key: MessageKey | string, vars?: I18nVars): string {
-  const table = messages[currentLang] ?? messages.en;
-  const fallback = messages.en;
-  let s: string | undefined = table[key as MessageKey] ?? fallback[key as MessageKey];
+  let s: string | undefined = activeTable[key as MessageKey] ?? fallbackTable[key as MessageKey];
   if (s === undefined) {
     return key;
   }
   return vars ? interpolate(s, vars) : s;
+}
+
+/**
+ * After unresolved {vars} are removed, scrub leftover junk such as
+ * `( days)`, `(HTTP )`, trailing `:` / `: .` fragments.
+ */
+function scrubUnresolvedErrorTemplate(msg: string): string {
+  return msg
+    .replace(/\{[a-zA-Z_]+\}/g, '')
+    // (), ( ), (HTTP), (HTTP ), (HTTP:), (HTTP :) — not "(HTTP 400)"
+    .replace(/\(\s*(?:HTTP\s*)?:?\s*\)/gi, '')
+    // ( days), (gün), (d) — letter-only unit leftovers (digits keep real codes)
+    .replace(/\(\s*[A-Za-zÀ-ÖØ-öø-ÿ.]+\s*\)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+:/g, ':')
+    .replace(/:\s*\./g, '.')
+    .replace(/:\s*$/g, '')
+    .replace(/\s+\./g, '.')
+    .replace(/\.\s*\./g, '.')
+    .trim();
+}
+
+/** True when scrub still left a broken / empty user-facing fragment. */
+function isBrokenScrubbedError(msg: string): boolean {
+  if (!msg) {
+    return true;
+  }
+  if (UNRESOLVED_PLACEHOLDER_RE.test(msg)) {
+    return true;
+  }
+  if (/\(\s*(?:HTTP\s*)?:?\s*\)/i.test(msg)) {
+    return true;
+  }
+  if (/:\s*\.?$/.test(msg)) {
+    return true;
+  }
+  // Truncated payload fragments like "VirusTotal error" after losing (HTTP {status}): {detail}
+  if (!/[.!?…]/.test(msg) && msg.split(/\s+/).filter(Boolean).length <= 3) {
+    return true;
+  }
+  return false;
 }
 
 /** Arka plan veya tarama hata yükünden kullanıcıya gösterilecek metni üretir. */
@@ -59,20 +108,20 @@ export function resolveErrorMessage(
   source: ErrorSource | string | null | undefined,
 ): string {
   if (source && typeof source === 'object') {
-    if (source.errorKey) {
-      const msg = t(source.errorKey, source.errorVars ?? {});
+    if (isErrorMessageKey(source.errorKey)) {
+      const vars = source.errorVars;
+      const msg = vars ? t(source.errorKey, vars) : t(source.errorKey);
       if (msg && msg !== source.errorKey) {
-        // errorVars eksikse {status}/{detail} sızmasın — ham error veya temiz metin
-        if (/\{[a-zA-Z_]+\}/.test(msg)) {
+        // errorVars eksikse {status}/{detail} sızmasın — ham error, scrub, veya güvenli fallback
+        if (UNRESOLVED_PLACEHOLDER_RE.test(msg)) {
           if (source.error && String(source.error).trim()) {
             return String(source.error);
           }
-          return msg
-            .replace(/\{[a-zA-Z_]+\}/g, '')
-            .replace(/\(\s*\)/g, '')
-            .replace(/\s{2,}/g, ' ')
-            .replace(/\s+:/g, ':')
-            .trim() || t('errorScanFailed');
+          const cleaned = scrubUnresolvedErrorTemplate(msg);
+          if (!isBrokenScrubbedError(cleaned)) {
+            return cleaned;
+          }
+          return t('errorScanFailed');
         }
         return msg;
       }

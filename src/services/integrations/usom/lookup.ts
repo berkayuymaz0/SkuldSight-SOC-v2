@@ -7,6 +7,7 @@ import {
   usomThreatFromCriticality,
 } from '@/shared/feeds/usom-address';
 
+import { assertPublicRoutableIp } from '@/core/ioc/detect';
 import { integrationRequest } from '@/services/http-client';
 import { getCatalogEntry } from '@/shared/integrations/catalog';
 import { toLookupError } from '@/core/integrations/provider-error';
@@ -308,6 +309,9 @@ export async function lookupUsomForIoc(
   }
 
   try {
+    if (kind === 'ip') {
+      assertPublicRoutableIp(q);
+    }
     const result = await searchUsomAddresses({ q, type: addressType }, { signal: opts.signal });
     if (!result.ok) {
       return {

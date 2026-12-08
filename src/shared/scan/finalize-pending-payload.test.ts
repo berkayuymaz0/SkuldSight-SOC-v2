@@ -69,6 +69,20 @@ describe('finalizePendingScanPayload', () => {
     expect(out.peerSlots?.vt?.status).toBe('ok');
   });
 
+  it('synthesizes a demoted card for a pendingPeers id missing from presentation.cards', () => {
+    const payload: PendingFinalizablePayload = {
+      pendingPeers: ['usom'],
+      peerSlots: { vt: { status: 'ok' } },
+      presentation: {
+        cards: [{ id: 'vt', status: 'ok' }],
+      },
+    };
+    const out = finalizePendingScanPayload(payload);
+    const usom = out.presentation?.cards?.find((c) => c.id === 'usom');
+    expect(usom).toMatchObject({ status: 'error', errorKey: 'errorPeerTimeout' });
+    expect(out.peerSlots?.usom).toMatchObject({ status: 'error', errorKey: 'errorPeerTimeout' });
+  });
+
   it('leaves non-pending slots and cards untouched even when peerSlots exist', () => {
     const out = finalizePendingScanPayload({
       pendingPeers: [],

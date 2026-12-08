@@ -59,6 +59,7 @@ export function isIpv6(raw: unknown): boolean {
   return head + tail <= 7;
 }
 
+/** Strict dotted-decimal only — reject hex/exponent/sign forms Number() would accept (`0x10`, `1e2`, `+1`). */
 function parseIpv4Octets(ip: unknown): number[] | null {
   const parts = String(ip ?? '').trim().split('.');
   if (parts.length !== 4) {
@@ -66,7 +67,11 @@ function parseIpv4Octets(ip: unknown): number[] | null {
   }
   const out: number[] = [];
   for (let i = 0; i < 4; i++) {
-    const n = Number(parts[i]);
+    const part = parts[i] ?? '';
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(part)) {
+      return null;
+    }
+    const n = Number(part);
     if (!Number.isInteger(n) || n < 0 || n > 255) {
       return null;
     }
@@ -90,20 +95,37 @@ function normalizeIpv6ForCheck(raw: unknown): string {
   }
 }
 
+function ipv4FromHexPair(hiHex: string, loHex: string): string | null {
+  const hi = parseInt(hiHex, 16);
+  const lo = parseInt(loHex, 16);
+  if (!Number.isFinite(hi) || !Number.isFinite(lo)) {
+    return null;
+  }
+  return [(hi >> 8) & 255, hi & 255, (lo >> 8) & 255, lo & 255].join('.');
+}
+
+/** IPv4-mapped (`::ffff:a.b.c.d`) and deprecated IPv4-compatible (`::a.b.c.d`) → dotted IPv4. */
 function ipv4FromMappedIpv6(raw: unknown): string | null {
   const s = normalizeIpv6ForCheck(raw);
-  const dotted = s.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i);
-  if (dotted) {
-    return dotted[1] ?? null;
+  if (!s) {
+    return null;
   }
-  const hexPair = s.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
-  if (hexPair) {
-    const hi = parseInt(hexPair[1] ?? '', 16);
-    const lo = parseInt(hexPair[2] ?? '', 16);
-    if (!Number.isFinite(hi) || !Number.isFinite(lo)) {
-      return null;
-    }
-    return [(hi >> 8) & 255, hi & 255, (lo >> 8) & 255, lo & 255].join('.');
+  const mappedDotted = s.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i);
+  if (mappedDotted) {
+    return mappedDotted[1] ?? null;
+  }
+  const mappedHex = s.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+  if (mappedHex) {
+    return ipv4FromHexPair(mappedHex[1] ?? '', mappedHex[2] ?? '');
+  }
+  // IPv4-compatible (RFC 4291 deprecated): ::a.b.c.d or ::HHHH:LLLL (only last 32 bits set).
+  const compatDotted = s.match(/^::(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  if (compatDotted) {
+    return compatDotted[1] ?? null;
+  }
+  const compatHex = s.match(/^::([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+  if (compatHex) {
+    return ipv4FromHexPair(compatHex[1] ?? '', compatHex[2] ?? '');
   }
   return null;
 }
@@ -162,7 +184,8 @@ function isPublicRoutableIpv6(ip: unknown): boolean {
   }
   const parts = s.split(':');
   const head = parts[0] ?? '';
-  if (/^fe[89ab][0-9a-f]{0,2}$/i.test(head)) {
+  // fe80::/10 link-local + deprecated fec0::/10 site-local (fe80–feff).
+  if (/^fe[89a-f][0-9a-f]{0,2}$/i.test(head)) {
     return false;
   }
   if (/^f[cd][0-9a-f]{0,2}$/i.test(head)) {

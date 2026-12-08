@@ -31,15 +31,18 @@ export function renderAbusechBlock(payload: ScanResultPayload, id: AbusechSource
   const detail = resolvePeerDetail(payload, id);
   const note = document.createElement('p');
   note.className = 'result-threat-empty';
-  if (isPeerPending(payload, id)) {
+  const pending = isPeerPending(payload, id);
+  const error = peerSlotStatus(payload, id) === 'error' || detail?.ok === false;
+  if (pending) {
     note.textContent = t('resultProvStatusPending');
-  } else if (peerSlotStatus(payload, id) === 'error' || detail?.ok === false) {
+  } else if (error) {
     note.textContent = peerErrorMessage(detail, { fallbackKey: 'errorAbusechUnavailable' });
   } else {
     note.textContent = t(detail?.found === true ? 'abusechMatch' : 'abusechNoData');
   }
   host.appendChild(note);
-  if (detail?.ok !== true || !Array.isArray(detail.matches)) return;
+  // Pending/error must not paint stale matches from a prior ok detail (OTX parity).
+  if (pending || error || detail?.ok !== true || !Array.isArray(detail.matches)) return;
   for (const value of detail.matches.slice(0, 10)) {
     if (!value || typeof value !== 'object') continue;
     const match = value as Record<string, unknown>;

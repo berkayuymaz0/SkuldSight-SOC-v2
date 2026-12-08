@@ -8,15 +8,16 @@ export const MAX_HISTORY_REL_STR = 200;
 export const MAX_HISTORY_ENGINE_ROWS = 40;
 export const MAX_HISTORY_MITRE_IDS = 40;
 
+/** Align with Zod `vtStatsSchema` — extra counters optional (default 0 at compose/Heimdall). */
 export interface VtStats {
   malicious: number;
   suspicious: number;
   undetected: number;
   harmless: number;
-  timeout: number;
-  failure: number;
-  confirmedTimeout: number;
-  typeUnsupported: number;
+  timeout?: number;
+  failure?: number;
+  confirmedTimeout?: number;
+  typeUnsupported?: number;
 }
 
 export type { ThreatLevel };

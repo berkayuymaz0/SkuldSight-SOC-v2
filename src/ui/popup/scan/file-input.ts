@@ -94,11 +94,6 @@ function parseFileToIocLines(text: string): string[] {
   return out;
 }
 
-/** @deprecated Input card is load-only; kept for call-site compatibility. */
-export function fileActionMode(): 'load' {
-  return 'load';
-}
-
 /** Input kartı file btn her zaman load — download yalnız #btn-batch-download. */
 export function setFileActionMode(_mode?: 'load' | 'download'): void {
   if (!dom.btnFileAction) {

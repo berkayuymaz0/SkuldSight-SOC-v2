@@ -26,7 +26,7 @@ describe('OTX summary contributor', () => {
     } } } };
     const slice = source.contribute(payload, { kind: 'domain' });
     const lines = source.renderSection('otx.context', slice, key => key, payload, { profile: 'triage' });
-    expect(lines).toContain('OTX — Research context');
+    expect(lines).toContain('otxSummaryPulse');
     expect(lines).toContain('otxContextHint');
     expect(lines.join('\n')).not.toContain('evil.com');
   });

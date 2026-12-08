@@ -103,6 +103,16 @@ describe('port-protocol', () => {
         }).success,
       ).toBe(false);
     });
+
+    it('rejects empty lines array', () => {
+      expect(
+        safeParseScanBatchRequest({
+          type: 'SCAN_BATCH',
+          lines: [],
+        }).success,
+      ).toBe(false);
+      expect(isValidBatchScanMessage({ type: 'SCAN_BATCH', lines: [] })).toBe(false);
+    });
   });
 
   describe('SCAN_RESULT phase', () => {

@@ -6,7 +6,7 @@ import {
   type IntegrationRequestResult,
 } from '@/services/integrations/http';
 import { getStoredApiKeyState } from '@/services/storage';
-import type { IocKindId } from '@/shared/integrations/catalog';
+import { getCatalogEntry, type IocKindId } from '@/shared/integrations/catalog';
 
 import {
   emptyUrlscanResult,
@@ -18,6 +18,14 @@ import {
 
 const URLSCAN_SEARCH_ENDPOINT = 'https://urlscan.io/api/v1/search';
 const URLSCAN_RESULT_LIMIT = 10;
+
+function urlscanHttpTimeoutMs(): number {
+  const fromCatalog = getCatalogEntry('urlscan')?.httpTimeoutMs;
+  if (typeof fromCatalog === 'number' && fromCatalog > 0) {
+    return fromCatalog;
+  }
+  return 12_000;
+}
 
 export class UrlscanHttpError extends Error {
   readonly status: number;
@@ -119,7 +127,7 @@ async function fetchUrlscanVerdict(
       headers: { Accept: 'application/json' },
       authHeader: { name: 'API-Key', value: apiKey },
       signal,
-      timeoutMs: 12_000,
+      timeoutMs: urlscanHttpTimeoutMs(),
     });
   } catch (error) {
     if (signal?.aborted || (error as Error | undefined)?.name === 'AbortError') throw error;
@@ -181,7 +189,7 @@ export async function searchUrlscan(
       headers: { Accept: 'application/json' },
       authHeader: { name: 'API-Key', value: key },
       signal: opts?.signal,
-      timeoutMs: 12_000,
+      timeoutMs: urlscanHttpTimeoutMs(),
       useThrottle: opts?.useThrottle,
     });
   } catch (error) {

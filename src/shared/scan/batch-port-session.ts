@@ -6,6 +6,7 @@ import type {
   BatchErrorMessage,
   BatchLineMessage,
 } from '@/core/schemas/scan-port-wire';
+import { logBackgroundError } from '@/shared/log-background-error';
 
 export type BatchPortMessage = BatchLineMessage | BatchDoneMessage | BatchErrorMessage;
 
@@ -65,6 +66,7 @@ export function createBatchScanPortSession(
       return;
     }
     opts.onDisconnect?.();
+    finished = true;
   });
 
   return {
@@ -78,7 +80,7 @@ export function createBatchScanPortSession(
           batchUseAbuse: msg.batchUseAbuse,
         });
       } catch (err) {
-        console.error('[SkuldSight:ports:vt-batch:postBatch]', err);
+        logBackgroundError('ports:vt-batch:postBatch', err);
         if (finished || opts.isStale?.()) {
           return;
         }

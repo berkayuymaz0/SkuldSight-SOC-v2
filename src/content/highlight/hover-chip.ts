@@ -51,7 +51,7 @@ export function ensureHoverChip(): HTMLButtonElement {
   btn.className = 'vt-ioc-chip';
   btn.hidden = true;
   btn.setAttribute('data-vt-theme', cs.contentTheme);
-  btn.setAttribute('aria-label', 'Scan indicator');
+  btn.setAttribute('aria-label', t('scanIndicatorAriaLabel'));
   btn.addEventListener(
     'click',
     (ev) => {

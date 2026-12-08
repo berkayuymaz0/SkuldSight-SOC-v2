@@ -182,6 +182,24 @@ describe('createSingleScanPortSession', () => {
     expect(onDisconnect).toHaveBeenCalledTimes(1);
   });
 
+  it('still calls onDisconnect once when stale so clients can clear timers', () => {
+    installPort();
+    const onDecision = vi.fn();
+    const onDisconnect = vi.fn();
+    const onPhaseBTimeout = vi.fn();
+    createSingleScanPortSession({
+      isStale: () => true,
+      onDecision,
+      onDisconnect,
+      onPhaseBTimeout,
+    });
+
+    port.onDisconnect._emit();
+
+    expect(onDisconnect).toHaveBeenCalledTimes(1);
+    expect(onPhaseBTimeout).not.toHaveBeenCalled();
+  });
+
   it('onDisconnect after finish is a no-op', () => {
     installPort();
     const onDecision = vi.fn();

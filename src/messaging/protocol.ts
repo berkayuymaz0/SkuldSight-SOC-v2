@@ -54,13 +54,16 @@ export const vtReanalyzePayloadSchema = z.object({
   waitForCompletion: z.boolean().optional(),
 });
 
-export const apiKeyPayloadSchema = z.object({
-  apiKey: z.string().optional(),
-});
+/** Optional override key — nullish so GET_VT_QUOTAS may omit data entirely. */
+export const apiKeyPayloadSchema = z
+  .object({
+    apiKey: z.string().max(512).optional(),
+  })
+  .nullish();
 
 export const testIntegrationConnectionPayloadSchema = z.object({
   integrationId: z.string().min(1),
-  apiKey: z.string().optional(),
+  apiKey: z.string().max(512).optional(),
 });
 
 export const saveApiKeyPayloadSchema = z.object({
@@ -207,6 +210,8 @@ export const testConnectionResponseSchema = z.object({
   username: z.string().optional(),
   error: z.string().optional(),
   detail: z.string().optional(),
+  /** Prefer over detail-as-MessageKey for Options i18n lookup. */
+  errorKey: z.string().optional(),
 });
 
 export const hasApiKeyResponseSchema = z.object({

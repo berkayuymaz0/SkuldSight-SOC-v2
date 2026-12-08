@@ -377,12 +377,65 @@ export async function getContentSettings(): Promise<ContentSettings> {
   return settings;
 }
 
+/**
+ * Resolve one vault key from a shared storage snapshot (1× IPC for getApiKeys).
+ * Mirrors getStoredApiKeyState expiry wipe semantics without extra gets when possible.
+ */
+async function apiKeyStateFromSnapshot(
+  id: 'vt' | 'abuse' | 'urlscan',
+  data: Record<string, unknown>,
+  ttlMs: number,
+): Promise<ApiKeyState> {
+  const { key: keyName, savedAt: savedAtName } = API_KEY_STORAGE[id];
+  const key = String(data[keyName] ?? '').trim();
+  let savedAt = Number(data[savedAtName]);
+  if (key && (!Number.isFinite(savedAt) || savedAt <= 0)) {
+    savedAt = Date.now();
+    void storageSet({ [savedAtName]: savedAt });
+  }
+  const expired = !!(
+    Number.isFinite(savedAt) &&
+    savedAt > 0 &&
+    isApiKeyExpired(savedAt, ttlMs)
+  );
+  if (!expired) {
+    return { key, expired: false };
+  }
+  if (key) {
+    // TOCTOU: re-read before wipe so a concurrent SAVE_API_KEY is not deleted.
+    const latest = await readStoredKey(keyName, savedAtName, ttlMs);
+    if (!latest.expired || latest.savedAtMs !== savedAt) {
+      return latest.expired
+        ? { key: '', expired: true }
+        : { key: latest.key, expired: false };
+    }
+    const patch: Record<string, string> = { [keyName]: '' };
+    if (id === 'vt') {
+      patch[VT_USER_HANDLE] = '';
+    }
+    await storageSet(patch);
+  }
+  return { key: '', expired: true };
+}
+
 // Provider API anahtarlarını okur; süresi dolanları storage'dan temizleyip expired bayrağı döner.
+// Single storageGet for the three vault peers (avoids N+1 IPC via Promise.all of getStoredApiKeyState).
 export async function getApiKeys(): Promise<ApiKeys> {
+  await ensureTrustedStorageAccess();
+  const data = await storageGet([
+    VT_API_KEY,
+    VT_API_KEY_SAVED_AT,
+    ABUSE_API_KEY,
+    ABUSE_API_KEY_SAVED_AT,
+    URLSCAN_API_KEY,
+    URLSCAN_API_KEY_SAVED_AT,
+    API_KEY_TTL_DAYS_KEY,
+  ]);
+  const ttlMs = apiKeyTtlMs(normalizeApiKeyTtlDays(data[API_KEY_TTL_DAYS_KEY]));
   const [vt, abuse, urlscan] = await Promise.all([
-    getStoredApiKeyState('vt'),
-    getStoredApiKeyState('abuse'),
-    getStoredApiKeyState('urlscan'),
+    apiKeyStateFromSnapshot('vt', data, ttlMs),
+    apiKeyStateFromSnapshot('abuse', data, ttlMs),
+    apiKeyStateFromSnapshot('urlscan', data, ttlMs),
   ]);
   return { vt, abuse, urlscan };
 }
