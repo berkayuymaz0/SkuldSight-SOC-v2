@@ -79,7 +79,7 @@ export default defineConfig({
   },
   manifest: {
     name: 'SkuldSight SOC',
-    version: '2.3.2',
+    version: '2.3.3',
     minimum_chrome_version: '105',
     description:
       'SOC analysts: scan IPs, domains, URLs & hashes via VirusTotal, with AbuseIPDB, batch scans & on-page IOC highlights.',
