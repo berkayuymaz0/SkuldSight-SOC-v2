@@ -15,6 +15,7 @@ import {
 } from '@/shared/news-sources';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 
+import { logPopupError } from '@/ui/popup/helpers/safe-log';
 import { dom, NEWS_READ_MAP_KEY, popupState, type FeedPayload } from '@/ui/popup/state';
 
 import {
@@ -83,7 +84,7 @@ function saveNewsReadMap(): void {
   const snapshot = { ...popupState.newsReadMap };
   newsReadMapWriteChain = newsReadMapWriteChain
     .catch((err) => {
-      console.error('[SkuldSight:popup:newsReadMapWrite]', err);
+      logPopupError('popup:newsReadMapWrite', err);
     })
     .then(() => storageSet({ [NEWS_READ_MAP_KEY]: snapshot }));
 }
@@ -252,6 +253,8 @@ export function wireNewsCategoryFilters(): void {
   syncNewsFilterBarUi(0);
 }
 
+let lastNewsRenderKeySig = '';
+
 /** Siber haber listesini kaynak/kategori filtresi, arama ve okundu/yeni durumuyla çizer. */
 export function renderNews(payload: FeedPayload | null): void {
   if (!dom.newsList || !dom.newsEmpty || !dom.newsUpdatedAt) {
@@ -286,7 +289,12 @@ export function renderNews(payload: FeedPayload | null): void {
     return title.includes(q) || summary.includes(q);
   });
   const filtering = hasActiveNewsFilters();
+  const keySig = items.map((item) => uniqueNewsKey(item)).join('\0');
+  const sameItemSet = keySig.length > 0 && keySig === lastNewsRenderKeySig;
+  lastNewsRenderKeySig = keySig;
   dom.newsList.classList.toggle('is-filtering', filtering);
+  // Same keys on refresh — skip enter animation storm.
+  dom.newsList.classList.toggle('is-same-set', sameItemSet && !filtering);
   clearElement(dom.newsList);
   syncNewsFilterBarUi(items.length);
   if (!items.length) {
@@ -392,6 +400,7 @@ export async function loadNews(forceRefresh: boolean, autoRefresh = false): Prom
   popupState.newsLoading = true;
   if (dom.btnNewsRefresh) {
     dom.btnNewsRefresh.disabled = true;
+    dom.btnNewsRefresh.setAttribute('aria-busy', 'true');
   }
   setNewsStatus(t('newsLoading'), false);
   try {
@@ -422,12 +431,13 @@ export async function loadNews(forceRefresh: boolean, autoRefresh = false): Prom
     renderNews(res);
     popupState.lastNewsFetchAt = Date.now();
   } catch (err) {
-    console.error('[SkuldSight:popup:newsLoad]', err);
+    logPopupError('popup:newsLoad', err);
     setNewsStatus(t('newsErrorLoad'), true);
   } finally {
     popupState.newsLoading = false;
     if (dom.btnNewsRefresh) {
       dom.btnNewsRefresh.disabled = false;
+      dom.btnNewsRefresh.removeAttribute('aria-busy');
     }
   }
 }

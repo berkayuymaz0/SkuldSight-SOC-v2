@@ -18,9 +18,21 @@ import {
 import { catalogEntriesForResultCards } from '@/shared/integrations/catalog';
 import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
 import { hasOtxContext } from '@/shared/integrations/otx';
-import { hasAnyPendingPeer, isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
+import {
+  genericPeerSummaryI18nKey,
+  resolvePeerSummaryKindForPeer,
+} from '@/shared/scan/peer-summary';
+import { hasAnyPendingPeer, peerSlotStatus } from '@/shared/scan/peer-status';
+import { abuseThreatFromScore } from '@/shared/threat-level';
 import { ct } from '@/content/page-ioc';
 import { cs, type ContentIocKind, type ContentScanResult } from '@/content/state';
+
+function peerToneClass(
+  ...tones: Array<'is-mal' | 'is-susp' | 'is-clean' | 'is-context' | 'is-error' | 'is-pending' | 'is-note' | ''>
+): string {
+  const parts = tones.filter(Boolean);
+  return parts.length ? ` ${parts.join(' ')}` : '';
+}
 
 /** AbuseIPDB rapor linkini yalnızca güvenilir https://www.abuseipdb.com/check/ URL'lerine izin vererek doğrular. */
 function sanitizeAbuseReportUrl(rawUrl: unknown): string {
@@ -194,6 +206,7 @@ function appendResultHero(
 
 /** Tarama devam ederken panelde yükleme durumu gösterir. */
 export function renderPanelLoading(panel: HTMLElement, domain: string): void {
+  panel.removeAttribute(PANEL_RESULT_SIG_ATTR);
   clearPanel(panel);
   appendPanelHead(panel, domain);
   panel.appendChild(el('div', 'vt-domain-panel-status', ct('domainBadgeScanning')));
@@ -216,6 +229,7 @@ export function renderPanelError(panel: HTMLElement, domain: string, error: unkn
       ? (error as { errorKey?: string; errorVars?: Record<string, string | number>; error?: string })
       : { error: String(error || ct('domainBadgeScanFailed')) },
   );
+  panel.removeAttribute(PANEL_RESULT_SIG_ATTR);
   clearPanel(panel);
   appendPanelHead(panel, domain);
   const status = el('div', 'vt-domain-panel-status is-error', String(msg).slice(0, 180));
@@ -252,6 +266,17 @@ function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
   if (slotStatus === 'disabled' || slotStatus === 'skipped') {
     return;
   }
+  const kind = resolvePeerSummaryKindForPeer(res, 'abuse');
+  if (kind === 'pending') {
+    host.appendChild(
+      el(
+        'div',
+        `vt-panel-peer vt-panel-abuse-compact${peerToneClass('is-pending', 'is-note')}`,
+        ct('abuseChecking'),
+      ),
+    );
+    return;
+  }
   const abuse = resolveAbuseDetail(res) as
     | {
         ok?: boolean;
@@ -265,17 +290,15 @@ function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
   if (!abuse || abuse.ok !== true) {
     if (abuse && abuse.error === 'not_configured') {
       host.appendChild(
-        el('div', 'vt-panel-peer vt-panel-abuse-compact is-note', ct('abuseNotConfigured')),
+        el(
+          'div',
+          `vt-panel-peer vt-panel-abuse-compact${peerToneClass('is-note')}`,
+          ct('abuseNotConfigured'),
+        ),
       );
       return;
     }
-    if (isPeerPending(res, 'abuse')) {
-      host.appendChild(
-        el('div', 'vt-panel-peer vt-panel-abuse-compact is-note', ct('abuseChecking')),
-      );
-      return;
-    }
-    if (slotStatus === 'error' || (abuse && abuse.ok === false)) {
+    if (kind === 'error' || slotStatus === 'error' || (abuse && abuse.ok === false)) {
       const abuseSlot = res.peerSlots?.abuse;
       const msg = resolveErrorMessage({
         errorKey: (abuse as { errorKey?: string } | undefined)?.errorKey || abuseSlot?.errorKey,
@@ -287,7 +310,7 @@ function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
       host.appendChild(
         el(
           'div',
-          'vt-panel-peer vt-panel-abuse-compact is-note',
+          `vt-panel-peer vt-panel-abuse-compact${peerToneClass('is-error', 'is-note')}`,
           msg || ct('abuseLookupFailed'),
         ),
       );
@@ -326,8 +349,17 @@ function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
       })
       .join(' · ');
   }
-  const block = el('div', 'vt-panel-peer vt-panel-abuse-compact');
-  block.appendChild(el('span', 'vt-panel-abuse-tag', 'ABU'));
+  const level = abuseThreatFromScore(abuse.score);
+  const tone =
+    level === 'malicious'
+      ? peerToneClass('is-mal')
+      : level === 'suspicious'
+        ? peerToneClass('is-susp')
+        : level === 'clean'
+          ? peerToneClass('is-clean')
+          : '';
+  const block = el('div', `vt-panel-peer vt-panel-abuse-compact${tone}`);
+  block.appendChild(el('span', 'vt-panel-peer-tag vt-panel-abuse-tag', 'ABU'));
   if (summary) {
     block.appendChild(el('span', 'vt-panel-abuse-sum', summary));
   }
@@ -343,9 +375,13 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
     return;
   }
   // Pending wins over any stale flat/error detail so timeout text cannot flash mid-stream.
-  if (isPeerPending(res, 'usom')) {
+  if (resolvePeerSummaryKindForPeer(res, 'usom') === 'pending') {
     host.appendChild(
-      el('div', 'vt-panel-peer vt-panel-peer-compact is-note', ct('usomChecking')),
+      el(
+        'div',
+        `vt-panel-peer vt-panel-peer-compact${peerToneClass('is-pending', 'is-note')}`,
+        ct('usomChecking'),
+      ),
     );
     return;
   }
@@ -363,7 +399,7 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
       host.appendChild(
         el(
           'div',
-          'vt-panel-peer vt-panel-peer-compact is-note',
+          `vt-panel-peer vt-panel-peer-compact${peerToneClass('is-error', 'is-note')}`,
           msg || ct('usomLookupFailed'),
         ),
       );
@@ -379,7 +415,7 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
     host.appendChild(
       el(
         'div',
-        'vt-panel-peer vt-panel-peer-compact is-note',
+        `vt-panel-peer vt-panel-peer-compact${peerToneClass('is-error', 'is-note')}`,
         msg || ct('usomLookupFailed'),
       ),
     );
@@ -392,9 +428,9 @@ function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
         ? ct('usomNotListedShort')
         : ct('usomLookupPending');
   const level = usomThreatFromLookup(usom);
-  const tone = level === 'malicious' ? ' is-mal' : '';
+  const tone = level === 'malicious' ? peerToneClass('is-mal') : '';
   const block = el('div', `vt-panel-peer vt-panel-peer-compact${tone}`);
-  block.appendChild(el('span', 'vt-panel-usom-tag', 'USOM'));
+  block.appendChild(el('span', 'vt-panel-peer-tag', 'USOM'));
   block.appendChild(el('span', 'vt-panel-abuse-sum', line));
   host.appendChild(block);
 }
@@ -418,17 +454,31 @@ function appendAdditionalPeerSections(host: HTMLElement, res: ContentScanResult)
     if (['vt', 'abuse', 'usom'].includes(entry.id)) continue;
     const status = peerSlotStatus(res, entry.id);
     if (!status || status === 'disabled' || status === 'skipped') continue;
+    const kind = resolvePeerSummaryKindForPeer(res, entry.id);
     const detail = resolvePeerDetail(res, entry.id);
     let text: string;
     let tone = '';
-    if (isPeerPending(res, entry.id)) {
+    const genericKey = genericPeerSummaryI18nKey(kind);
+    if (genericKey === 'resultProvStatusPending') {
       text = ct('resultProvStatusPending');
-    } else if (status === 'error') {
+      tone = peerToneClass('is-pending', 'is-note');
+    } else if (kind === 'error' || genericKey === 'resultProvStatusError') {
       text = resolveErrorMessage(getPeerSlot(res, entry.id) || {}) || ct('resultProvStatusError');
+      tone = peerToneClass('is-error', 'is-note');
     } else {
       const risk = payloadToBadgeRisk({ ok: true, threatLevel: peerSignals(res, entry.id)?.threatLevel });
-      tone = entry.id === 'otx' ? hasOtxContext(detail) ? ' is-context' : ''
-        : risk === 'malicious' ? ' is-mal' : risk === 'clean' ? ' is-clean' : '';
+      tone =
+        entry.id === 'otx'
+          ? hasOtxContext(detail)
+            ? peerToneClass('is-context')
+            : ''
+          : risk === 'malicious'
+            ? peerToneClass('is-mal')
+            : risk === 'suspicious'
+              ? peerToneClass('is-susp')
+              : risk === 'clean'
+                ? peerToneClass('is-clean')
+                : '';
       text = entry.id === 'urlscan'
         ? ct(detail?.found !== true ? 'urlscanNoDataShort' : detail.classification === 'malicious'
           ? 'urlscanClassificationMalicious' : detail.classification === 'legitimate'
@@ -438,10 +488,105 @@ function appendAdditionalPeerSections(host: HTMLElement, res: ContentScanResult)
           : ct(detail?.found === true ? 'abusechMatchShort' : 'abusechNoDataShort');
     }
     const block = el('div', `vt-panel-peer vt-panel-peer-compact${tone}`);
-    block.appendChild(el('span', 'vt-panel-usom-tag', ct(entry.displayNameKey)));
+    block.appendChild(el('span', 'vt-panel-peer-tag', ct(entry.displayNameKey)));
     block.appendChild(el('span', 'vt-panel-abuse-sum', text));
     host.appendChild(block);
   }
+}
+
+const PANEL_RESULT_SIG_ATTR = 'data-vt-panel-result-sig';
+
+/** Cheap signature so identical mid-stream payloads skip DOM rebuild. */
+export function panelResultSignature(
+  label: string,
+  res: ContentScanResult,
+  iocKind: ContentIocKind,
+): string {
+  const s = resolveVtStats(res) ?? {};
+  const parts: string[] = [
+    label,
+    iocKind,
+    String(res.threatLevel ?? ''),
+    String(s.malicious ?? ''),
+    String(s.suspicious ?? ''),
+    String(s.harmless ?? ''),
+    String(s.undetected ?? ''),
+    resolveVtUiField(res, 'vtNotFound') === true ? '1' : '0',
+    hasAnyPendingPeer(res) ? '1' : '0',
+  ];
+  const permalink = String(
+    resolveVtUiField<string>(res, 'permalink') ?? res.permalink ?? '',
+  );
+  const threatContext = resolveVtUiField<{ suggestedLabel?: string }>(res, 'threatContext');
+  const threatSeverity = resolveVtUiField<{ level?: string }>(res, 'threatSeverity');
+  const freshness = resolveVtUiField<{ days?: number; stale?: boolean }>(
+    res,
+    'analysisFreshness',
+  );
+  parts.push(
+    permalink,
+    String(threatContext?.suggestedLabel ?? ''),
+    String(threatSeverity?.level ?? ''),
+    String(resolveVtUiField(res, 'reputation') ?? ''),
+    String(freshness?.days ?? ''),
+    freshness?.stale === true ? '1' : '0',
+  );
+  const pushPeerDigest = (
+    id: string,
+    status: string,
+    threat: string,
+    detail: Record<string, unknown> | null | undefined,
+    errorKey = '',
+  ) => {
+    parts.push(
+      id,
+      status,
+      threat,
+      errorKey,
+      String(detail?.found ?? ''),
+      String(detail?.score ?? detail?.abuseConfidenceScore ?? ''),
+      String(detail?.listed ?? ''),
+      String(detail?.pulseCount ?? ''),
+      String(detail?.classification ?? ''),
+      String(Array.isArray(detail?.categoryBreakdown) ? detail.categoryBreakdown.length : ''),
+    );
+  };
+  const cards = res.presentation?.cards;
+  if (Array.isArray(cards) && cards.length > 0) {
+    const sorted = [...cards].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    for (const card of sorted) {
+      const id = String(card.id || '');
+      if (!id) continue;
+      const detail = resolvePeerDetail(res, id) as Record<string, unknown> | null | undefined;
+      pushPeerDigest(
+        id,
+        String(card.status ?? peerSlotStatus(res, id) ?? ''),
+        String(
+          (card.signals as { threatLevel?: string } | undefined)?.threatLevel ??
+            peerSignals(res, id)?.threatLevel ??
+            '',
+        ),
+        detail,
+        String(card.errorKey ?? ''),
+      );
+    }
+  }
+  const slots = res.peerSlots;
+  if (slots && typeof slots === 'object') {
+    const ids = Object.keys(slots).sort();
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i]!;
+      const detail = resolvePeerDetail(res, id) as Record<string, unknown> | null | undefined;
+      pushPeerDigest(
+        `slot:${id}`,
+        String(peerSlotStatus(res, id) ?? ''),
+        String(peerSignals(res, id)?.threatLevel ?? ''),
+        detail,
+        String(slots[id]?.errorKey ?? ''),
+      );
+    }
+  }
+  return parts.join('\u001f');
 }
 
 /** Başarılı VT tarama sonucunu panel DOM'una yazar. */
@@ -451,6 +596,11 @@ export function renderPanelResult(
   res: ContentScanResult,
   iocKind: ContentIocKind,
 ): void {
+  const sig = panelResultSignature(label, res, iocKind);
+  if (panel.getAttribute(PANEL_RESULT_SIG_ATTR) === sig) {
+    return;
+  }
+  panel.setAttribute(PANEL_RESULT_SIG_ATTR, sig);
   clearPanel(panel);
   const s = resolveVtStats(res) ?? {};
   const permalink = sanitizePermalink(
@@ -495,7 +645,9 @@ export function renderPanelResult(
       const message = status === 'pending' ? ct('resultProvStatusPending')
         : status === 'error' ? resolveErrorMessage(getPeerSlot(res, 'vt') || {})
           : ct('resultVtNoStats');
-      panel.appendChild(el('div', 'vt-domain-panel-status is-note', `VirusTotal: ${message}`));
+      panel.appendChild(
+        el('div', 'vt-domain-panel-status is-note', `${ct('optTabVt')}: ${message}`),
+      );
     }
   }
 

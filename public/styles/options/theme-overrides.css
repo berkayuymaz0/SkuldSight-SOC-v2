@@ -110,6 +110,26 @@ html[data-theme="light"] .setting-icon--abuse {
   background: rgba(248, 113, 113, 0.14);
 }
 
+html[data-theme="light"] .setting-icon--urlscan {
+  color: #6d28d9;
+  background: rgba(167, 139, 250, 0.14);
+}
+
+html[data-theme="light"] .setting-icon--abusech {
+  color: #c2410c;
+  background: rgba(251, 146, 60, 0.14);
+}
+
+html[data-theme="light"] .setting-icon--otx {
+  color: #be185d;
+  background: rgba(244, 114, 182, 0.14);
+}
+
+html[data-theme="light"] .setting-icon--usom {
+  color: #0369a1;
+  background: rgba(56, 189, 248, 0.14);
+}
+
 html[data-theme="light"] .setting-icon--queue {
   color: #6d28d9;
   background: rgba(167, 139, 250, 0.14);
@@ -281,10 +301,6 @@ html[data-theme="light"] .general-anchor-link:focus-visible {
 
 html[data-theme="light"] .setup-checklist,
 html[data-theme="light"] .page-ioc-requirement-callout,
-html[data-theme="light"] .integration-status-strip,
-html[data-theme="light"] .feature-callout,
-html[data-theme="light"] .opt-hint-box,
-html[data-theme="light"] .heimdall-wip,
 html[data-theme="light"] .card-head .sub {
   color: #475569;
 }
@@ -322,6 +338,21 @@ html[data-theme="light"] .wrap {
   color: #0f172a;
 }
 
+html[data-theme="light"] .conn-status-muted {
+  color: #64748b;
+  background: rgba(100, 116, 139, 0.1);
+  border-color: rgba(100, 116, 139, 0.22);
+}
+
+html[data-theme="light"] .data-action-row {
+  background: rgba(248, 250, 252, 0.92);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="light"] .data-action-hint,
+html[data-theme="light"] .data-action-count {
+  color: #64748b;
+}
 
 html[data-theme="light"] .topbar,
 html[data-theme="light"] .options-tab-nav {

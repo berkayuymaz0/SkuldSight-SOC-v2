@@ -36,7 +36,6 @@ Onaylı RSS haber kaynakları `src/shared/news-sources.ts` içinde tanımlıdır
 | `crowdstrike` | CrowdStrike | Vendor |
 | `thedfirreport` | The DFIR Report | Research |
 | `eset` | ESET WeLiveSecurity | Vendor |
-| `huntress` | Huntress | Vendor |
 | `rapid7` | Rapid7 | Vendor |
 | `sentinel-labs` | SentinelLabs | Research |
 | `proofpoint` | Proofpoint | Vendor |
@@ -50,6 +49,7 @@ RSS endpoint doğrulaması başarısız, HTML/403 döndü veya RSS olmayan kayna
 
 | Kaynak adı | Neden eklenmedi |
 |------------|-----------------|
+| Huntress Blog | Chrome/extension UA → HTTP 403 (bot wall); UA override MV3’te yasaklı header |
 | ReliaQuest Blog | RSS 404 |
 | SonicWall News | Incapsula/WAF; HTML döndü |
 | BlackBerry Blog | RSS yerine HTML sayfa |

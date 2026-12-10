@@ -9,7 +9,11 @@ import {
 describe('safeParseBatchPortMessage', () => {
   it('accepts BATCH_LINE / DONE / ERROR', () => {
     expect(
-      safeParseBatchPortMessage({ type: 'BATCH_LINE', index: 0, ok: true, ioc: '1.2.3.4' }).success,
+      safeParseBatchPortMessage({
+        type: 'BATCH_LINE',
+        index: 0,
+        result: { ok: true, ioc: '1.2.3.4' },
+      }).success,
     ).toBe(true);
     expect(safeParseBatchPortMessage({ type: 'BATCH_DONE' }).success).toBe(true);
     expect(
@@ -35,11 +39,47 @@ describe('safeParseBatchPortMessage', () => {
   });
 
   it('prefers LINE over DONE when type is LINE', () => {
-    const parsed = safeParseBatchPortMessage({ type: 'BATCH_LINE', index: 2, ok: false });
+    const parsed = safeParseBatchPortMessage({
+      type: 'BATCH_LINE',
+      index: 2,
+      result: { ok: false },
+    });
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.type).toBe('BATCH_LINE');
+      if (parsed.data.type === 'BATCH_LINE') {
+        expect(parsed.data.result?.ok).toBe(false);
+      }
     }
+  });
+
+  it('folds legacy flat presentation/peerSlots/pendingPeers into result', () => {
+    const parsed = batchLineMessageSchema.safeParse({
+      type: 'BATCH_LINE',
+      index: 0,
+      ok: true,
+      ioc: '1.2.3.4',
+      iocKind: 'ip',
+      pendingPeers: ['abuse'],
+      peerSlots: { abuse: { status: 'pending' } },
+      presentation: {
+        ioc: '1.2.3.4',
+        iocKind: 'ip',
+        ok: true,
+        cards: [{ id: 'abuse', status: 'pending', detail: {} }],
+      },
+    });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.result?.ok).toBe(true);
+    expect(parsed.data.result?.ioc).toBe('1.2.3.4');
+    expect(parsed.data.result?.pendingPeers).toEqual(['abuse']);
+    expect(parsed.data.result?.peerSlots?.abuse).toMatchObject({ status: 'pending' });
+    expect(parsed.data.result?.presentation?.cards?.[0]?.id).toBe('abuse');
+    expect(
+      (parsed.data as { pendingPeers?: unknown; peerSlots?: unknown; presentation?: unknown })
+        .pendingPeers,
+    ).toBeUndefined();
   });
 });
 

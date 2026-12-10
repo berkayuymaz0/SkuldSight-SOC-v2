@@ -26,9 +26,12 @@ function presentationHasPeer(
 /** Which peer dots to show for a history entry. */
 export function recentPeerPresence(entry: Record<string, unknown>): RecentPeerPresence {
   const presentation = entry.presentation as ScanPresentationView | undefined;
-  const abuseFlat = entry.abuseipdb != null;
-  const usomFlat = entry.usom != null;
-  const vtFlat =
+  const slots = entry.peerSlots as Record<string, unknown> | undefined;
+  // Prefer presentation/peerSlots; flat bags only for pre-presentation history rows.
+  const abusePresent = slots?.abuse != null || entry.abuseipdb != null;
+  const usomPresent = slots?.usom != null || entry.usom != null;
+  const vtPresent =
+    slots?.vt != null ||
     entry.stats != null ||
     !!entry.permalink ||
     !!entry.threatLevelVt ||
@@ -36,9 +39,9 @@ export function recentPeerPresence(entry: Record<string, unknown>): RecentPeerPr
     !!entry.vtObjectId;
 
   return {
-    vt: presentationHasPeer(presentation, 'vt') || vtFlat,
-    abuse: presentationHasPeer(presentation, 'abuse') || abuseFlat,
-    usom: presentationHasPeer(presentation, 'usom') || usomFlat,
+    vt: presentationHasPeer(presentation, 'vt') || vtPresent,
+    abuse: presentationHasPeer(presentation, 'abuse') || abusePresent,
+    usom: presentationHasPeer(presentation, 'usom') || usomPresent,
   };
 }
 

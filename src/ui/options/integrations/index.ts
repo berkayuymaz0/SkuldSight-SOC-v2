@@ -6,7 +6,6 @@ export {
   optionsIntegrationEntries,
   optionsIntegrationTabIds,
   readEnabledFromForm,
-  saveIntegrationEnabledMap,
   setIntegrationEnabledToForm,
   withUpdatedEnabledFlag,
 } from './enabled';

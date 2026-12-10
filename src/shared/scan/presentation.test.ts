@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyPresentationToFlatPayload,
+  needsPresentationSync,
   shouldShowPeerCard,
+  syncPresentationToRuntimePayload,
   type ScanPresentationView,
 } from './presentation';
 
@@ -167,5 +169,61 @@ describe('applyPresentationToFlatPayload', () => {
     const payload: Record<string, unknown> = { vtUnavailable: true };
     applyPresentationToFlatPayload(payload, presentation);
     expect(payload.vtUnavailable).toBeUndefined();
+  });
+});
+
+describe('needsPresentationSync', () => {
+  const presentation: ScanPresentationView = {
+    ioc: '1.2.3.4',
+    iocKind: 'ip',
+    ok: true,
+    aggregateThreat: 'clean',
+    cards: [
+      { id: 'vt', status: 'ok', detail: {}, signals: { threatLevel: 'clean' } },
+      { id: 'abuse', status: 'ok', detail: {}, signals: { score: 0 } },
+    ],
+  };
+
+  it('is false when peerSlots already match presentation cards', () => {
+    const payload: Record<string, unknown> = {
+      presentation,
+      peerSlots: {
+        vt: { status: 'ok', detail: {}, signals: { threatLevel: 'clean' } },
+        abuse: { status: 'ok', detail: {}, signals: { score: 0 } },
+      },
+    };
+    expect(needsPresentationSync(payload)).toBe(false);
+  });
+
+  it('is true when peerSlots missing or id set stale', () => {
+    expect(needsPresentationSync({ presentation })).toBe(true);
+    expect(
+      needsPresentationSync({
+        presentation,
+        peerSlots: { vt: { status: 'ok' } },
+      }),
+    ).toBe(true);
+  });
+
+  it('is true when residual flat peer bags remain', () => {
+    expect(
+      needsPresentationSync({
+        presentation,
+        peerSlots: {
+          vt: { status: 'ok' },
+          abuse: { status: 'ok' },
+        },
+        abuseipdb: { ok: false },
+      }),
+    ).toBe(true);
+  });
+
+  it('second sync is idempotent for slot ids', () => {
+    const payload: Record<string, unknown> = { presentation };
+    syncPresentationToRuntimePayload(payload, presentation);
+    expect(needsPresentationSync(payload)).toBe(false);
+    const slotsBefore = JSON.stringify(payload.peerSlots);
+    syncPresentationToRuntimePayload(payload, presentation);
+    expect(JSON.stringify(payload.peerSlots)).toBe(slotsBefore);
   });
 });

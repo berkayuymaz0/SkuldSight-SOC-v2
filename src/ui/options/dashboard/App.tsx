@@ -1,9 +1,10 @@
-import type { ReactElement } from 'react';
+import { useMemo, type ReactElement } from 'react';
 import { RefreshCw } from 'lucide-react';
 
 import { ActivityHeatmap } from './charts/ActivityHeatmap';
 import { KindDonut } from './charts/KindDonut';
 import { ThreatTrend } from './charts/ThreatTrend';
+import { DeferMount } from './components/DeferMount';
 import { LoadingShell } from './components/LoadingShell';
 import { Button } from './components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card';
@@ -33,20 +34,26 @@ export function App(): ReactElement {
   const { loading, hasLoaded, selectors, news, refresh, rangeId, setRangeId } =
     useDashboardData();
 
-  const kindLabels = {
-    ip: t('optDashKindIp'),
-    domain: t('optDashKindDomain'),
-    url: t('optDashKindUrl'),
-    file: t('optDashKindFile'),
-  };
+  const kindLabels = useMemo(
+    () => ({
+      ip: t('optDashKindIp'),
+      domain: t('optDashKindDomain'),
+      url: t('optDashKindUrl'),
+      file: t('optDashKindFile'),
+    }),
+    [t],
+  );
 
-  const verdictLabels = {
-    malicious: t('optDashVerdictMalicious'),
-    suspicious: t('optDashVerdictSuspicious'),
-    clean: t('optDashVerdictClean'),
-    unknown: t('optDashVerdictUnknown'),
-    error: t('optDashVerdictError'),
-  };
+  const verdictLabels = useMemo(
+    () => ({
+      malicious: t('optDashVerdictMalicious'),
+      suspicious: t('optDashVerdictSuspicious'),
+      clean: t('optDashVerdictClean'),
+      unknown: t('optDashVerdictUnknown'),
+      error: t('optDashVerdictError'),
+    }),
+    [t],
+  );
 
   return (
     <section
@@ -133,54 +140,64 @@ export function App(): ReactElement {
           between them. Each column's trailing card absorbs the slack instead. */}
       <div className="tw:grid tw:gap-4 tw:lg:grid-cols-3">
         <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-4 tw:lg:col-span-2">
-          <RecentScansTable
-            events={selectors.filtered}
-            hasEvents={selectors.hasEvents}
-            t={t}
-          />
-          <TopLists
-            topDomains={selectors.topDomains}
-            topRiskyIps={selectors.topRiskyIps}
-            topRepeats={selectors.topRepeats}
-            hasEvents={selectors.hasEvents}
-            t={t}
-          />
+          <DeferMount>
+            <RecentScansTable
+              events={selectors.filtered}
+              hasEvents={selectors.hasEvents}
+              t={t}
+            />
+          </DeferMount>
+          <DeferMount>
+            <TopLists
+              topDomains={selectors.topDomains}
+              topRiskyIps={selectors.topRiskyIps}
+              topRepeats={selectors.topRepeats}
+              hasEvents={selectors.hasEvents}
+              t={t}
+            />
+          </DeferMount>
         </div>
         <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-4">
           <IntegrationHealth peerStats={selectors.peerStats} t={t} />
           {/* The calendar only spans ~10 week columns, so it stays in the
               narrow column to keep its cells square instead of stretching flat. */}
-          <Card className="tw:flex tw:flex-1 tw:flex-col">
-            <CardHeader>
-              <CardTitle>{t('optDashHeatmap')}</CardTitle>
-              <CardDescription>{t('optDashHeatmapSub')}</CardDescription>
-            </CardHeader>
-            <CardContent className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col">
-              <LoadingShell
-                loading={loading}
-                hasLoaded={hasLoaded}
-                variant="chart"
-                className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col"
-              >
-                <ActivityHeatmap cells={selectors.heatmap} emptyLabel={t('optDashNoData')} />
-              </LoadingShell>
-            </CardContent>
-          </Card>
+          <DeferMount className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col">
+            <Card className="tw:flex tw:flex-1 tw:flex-col">
+              <CardHeader>
+                <CardTitle>{t('optDashHeatmap')}</CardTitle>
+                <CardDescription>{t('optDashHeatmapSub')}</CardDescription>
+              </CardHeader>
+              <CardContent className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col">
+                <LoadingShell
+                  loading={loading}
+                  hasLoaded={hasLoaded}
+                  variant="chart"
+                  className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col"
+                >
+                  <ActivityHeatmap cells={selectors.heatmap} emptyLabel={t('optDashNoData')} />
+                </LoadingShell>
+              </CardContent>
+            </Card>
+          </DeferMount>
         </div>
       </div>
 
       <div className="tw:grid tw:gap-4 tw:lg:grid-cols-3">
         <div className="tw:min-w-0 tw:lg:col-span-2">
-          <BatchPanel
-            batches={selectors.batches}
-            labels={verdictLabels}
-            loading={loading}
-            hasLoaded={hasLoaded}
-            t={t}
-          />
+          <DeferMount>
+            <BatchPanel
+              batches={selectors.batches}
+              labels={verdictLabels}
+              loading={loading}
+              hasLoaded={hasLoaded}
+              t={t}
+            />
+          </DeferMount>
         </div>
         <div className="tw:min-w-0">
-          <NewsDigest items={news} t={t} />
+          <DeferMount>
+            <NewsDigest items={news} t={t} />
+          </DeferMount>
         </div>
       </div>
     </section>

@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { trimPayloadForHistory } from '@/shared/scan/history-trim';
+import { trimPayloadForHistory } from '@/shared/scan';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
 import { renderOtxBlock, shouldShowOtxCard, otxCardRenderer } from './render-otx';
 import { clearMountedPeers, mountPeerSlots, openPeerSlot } from './peer-shell';

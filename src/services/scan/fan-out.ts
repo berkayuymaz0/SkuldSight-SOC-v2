@@ -27,6 +27,12 @@ import {
   type ScanResult,
 } from './result';
 import { isLookupTimeoutError, toLookupError } from '@/core/integrations/provider-error';
+import {
+  getProviderDegradeReason,
+  isProviderDegraded,
+  markProviderDegraded,
+} from '@/services/integrations/provider-health';
+import { bindThrottlePriority } from '@/services/rate-limiter/request-priority';
 
 export type FanOutPhase = 'sync' | 'async' | 'all';
 
@@ -53,6 +59,35 @@ export interface FanOutOptions {
   settings?: Record<string, unknown>;
   /** Orchestrator önceden okuduysa tekrar storageGet yok. */
   enabledMap?: Record<string, boolean>;
+  /** Ignore in-memory provider-health TTL (force all peers). */
+  ignoreProviderHealth?: boolean;
+  /**
+   * Rate-limiter queue priority for peer HTTP (interactive 10, batch 0).
+   * Bound to peer AbortSignal for concurrent scans.
+   */
+  throttlePriority?: number;
+}
+
+function shouldSkipDegradedProvider(
+  pluginId: string,
+  opts: FanOutOptions,
+): boolean {
+  if (opts.ignoreProviderHealth) {
+    return false;
+  }
+  // Single-peer retry: clearProviderDegraded (RUN_INTEGRATION_LOOKUP) is the live path.
+  return isProviderDegraded(pluginId);
+}
+
+function degradedLookupStamp(pluginId: string): IntegrationLookupResult {
+  const reason = getProviderDegradeReason(pluginId) || 'degraded';
+  return {
+    integrationId: pluginId,
+    status: 'error',
+    error: 'Provider temporarily degraded',
+    errorKey: 'errorProviderDegraded',
+    errorVars: { reason },
+  };
 }
 
 export async function readEnabledMap(): Promise<Record<string, boolean>> {
@@ -145,6 +180,14 @@ async function runPluginLookup(
   if (ctx.signal?.aborted) throw ctx.signal.reason;
   const timeoutMs = peerLookupTimeoutMs(plugin.id, ctx);
   const { signal, dispose, abortTimeout } = composePeerSignal(ctx.signal, timeoutMs);
+  const priority =
+    typeof ctx.settings?.throttlePriority === 'number' &&
+    Number.isFinite(ctx.settings.throttlePriority)
+      ? (ctx.settings.throttlePriority as number)
+      : undefined;
+  if (priority != null) {
+    bindThrottlePriority(signal, priority);
+  }
   const peerCtx: LookupContext = { ...ctx, signal };
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
   const timeoutResult = new Promise<IntegrationLookupResult>((resolve) => {
@@ -152,6 +195,7 @@ async function runPluginLookup(
       timeoutId = null;
       // Abort in-flight lookup (cooperative plugins) before settling the race.
       abortTimeout();
+      markProviderDegraded(plugin.id, 'timeout');
       resolve({
         integrationId: plugin.id,
         status: 'error',
@@ -211,6 +255,9 @@ export async function runPeerLookups(
   const phase: FanOutPhase = opts.phase ?? 'sync';
   const skip = new Set(opts.skipIntegrationIds ?? []);
   const settings = await resolveLookupSettings(detected, opts);
+  if (opts.throttlePriority != null) {
+    settings.throttlePriority = opts.throttlePriority;
+  }
   const resolved = await resolveDetectedForPeers(detected, settings);
 
   const plugins = getPluginsForKind(resolved.kind, { phase }).filter((p) => {
@@ -218,6 +265,9 @@ export async function runPeerLookups(
       return false;
     }
     if (enabled[p.id] === false) {
+      return false;
+    }
+    if (shouldSkipDegradedProvider(p.id, opts)) {
       return false;
     }
     return true;
@@ -251,7 +301,7 @@ export async function runPeerLookups(
     };
   });
 
-  // Disabled peer'ları faz (sync/async) fark etmeksizin damgala — UI/Phase B için.
+  // Disabled / degraded peer'ları faz (sync/async) fark etmeksizin damgala — UI/Phase B için.
   for (const p of getPlugins()) {
     if (lookups.some((l) => l.integrationId === p.id)) {
       continue;
@@ -264,6 +314,10 @@ export async function runPeerLookups(
     }
     if (enabled[p.id] === false) {
       lookups.push({ integrationId: p.id, status: 'disabled' });
+      continue;
+    }
+    if (shouldSkipDegradedProvider(p.id, opts)) {
+      lookups.push(degradedLookupStamp(p.id));
     }
   }
 
@@ -299,6 +353,9 @@ export async function runPeerLookupsStreaming(
   const enabled = opts.enabledMap ?? (await readEnabledMap());
   const skip = new Set(opts.skipIntegrationIds ?? []);
   const settings = await resolveLookupSettings(detected, opts);
+  if (opts.throttlePriority != null) {
+    settings.throttlePriority = opts.throttlePriority;
+  }
   const resolved = await resolveDetectedForPeers(detected, settings);
 
   const plugins = getPluginsForKind(resolved.kind, { phase: 'all' }).filter((p) => {
@@ -306,6 +363,9 @@ export async function runPeerLookupsStreaming(
       return false;
     }
     if (enabled[p.id] === false) {
+      return false;
+    }
+    if (shouldSkipDegradedProvider(p.id, opts)) {
       return false;
     }
     return true;
@@ -321,6 +381,10 @@ export async function runPeerLookupsStreaming(
     }
     if (enabled[p.id] === false) {
       initialLookups.push({ integrationId: p.id, status: 'disabled' });
+      continue;
+    }
+    if (shouldSkipDegradedProvider(p.id, opts)) {
+      initialLookups.push(degradedLookupStamp(p.id));
     }
   }
 

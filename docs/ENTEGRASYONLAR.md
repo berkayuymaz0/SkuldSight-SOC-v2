@@ -62,15 +62,29 @@ detectIoc
   → birincil yüzeyler (vt-single / context-menu / batch): runPeerLookupsStreaming (phase=all)
     → her peer bitince SCAN_RESULT phase=partial + pendingPeers (batch: progress no-op)
     → son peer / cache: phase=final
-  → reanalyze sync-only: Phase A + skipAsyncPeers (completeAsyncScanPeers yok)
+  → reanalyze: Phase A sync-only (`scanIoc` + `skipAsyncPeers`; prod caller yok — ADR-011)
 ```
+
+Canlı reanalyze ve batch hızlı satır yolu **async peer'ları atlar** (`skipAsyncPeers` → async plugin id'leri `skipIntegrationIds`'e genişletilir). `completeAsyncScanPeers` yalnız test / legacy export; **production yüzeyi yok** — async tamamlama streaming core ile yapılır ([ADR-011](./adr/011-single-streaming-pipeline.md)).
 
 - Canonical sonuç: [`src/services/scan/result.ts`](../src/services/scan/result.ts)
 - Envelope (kanonik): [`src/core/integrations/peer-data.ts`](../src/core/integrations/peer-data.ts) — `{ signals?, detail }`  
   UI re-export: [`src/shared/integrations/peer-data.ts`](../src/shared/integrations/peer-data.ts)
 - Compose: [`src/services/scan/compose.ts`](../src/services/scan/compose.ts)
 - Legacy düz payload (history/CSV): [`src/services/scan/payload.ts`](../src/services/scan/payload.ts)
-- Fan-out: [`src/services/scan/fan-out.ts`](../src/services/scan/fan-out.ts) — streaming primary; sync Phase A/B secondary (reanalyze); peer hang = `AbortSignal` + **`Promise.race`** (`errorPeerTimeout`). Plugin `lookup` **must** honour `LookupContext.signal`.
+- Fan-out: [`src/services/scan/fan-out.ts`](../src/services/scan/fan-out.ts) — streaming primary; sync Phase A yalnız reanalyze (`skipAsyncPeers`); peer hang = `AbortSignal` + **`Promise.race`** (`errorPeerTimeout`). Plugin `lookup` **must** honour `LookupContext.signal`.
+
+### Provider health (in-memory degrade)
+
+Kaynak: [`src/services/integrations/provider-health.ts`](../src/services/integrations/provider-health.ts) — SW process belleği; yeniden başlayınca sıfırlanır.
+
+| Davranış | Açıklama |
+|----------|----------|
+| Tetikleyici | Peer timeout / HTTP 429 / 5xx (retry sonrası) → `markProviderDegraded` |
+| Varsayılan TTL | **~2 dk** (`DEFAULT_TTL_MS`); 429/5xx için kısa özel TTL'ler |
+| Fan-out | Degrade süresince peer otomatik atlanır → `status: error`, `errorKey: errorProviderDegraded` |
+| `ignoreProviderHealth` | Fan-out seçeneği; policy’de `bypassCache`’ten ayrı. PopupLive/ContextFull/reanalyze: true; BatchFast: false (IOC cache bypass, health korunur). Orchestrator: `opts.ignoreProviderHealth ?? !!opts.bypassCache` |
+| Kullanıcı retry | `RUN_INTEGRATION_LOOKUP` handler başında `clearProviderDegraded(integrationId)` — tek peer yeniden deneme health kilidini kaldırır |
 - Registry: [`src/services/integrations/registry.ts`](../src/services/integrations/registry.ts)
 - One-off peer API: `RUN_INTEGRATION_LOOKUP` (history enrich vb.; tarama Phase B değil)
 
@@ -104,7 +118,7 @@ src/services/integrations/<id>/
 | `TEST_INTEGRATION_CONNECTION` | `{ integrationId, apiKey? }` — key yoksa SW storage |
 | `SAVE_API_KEY` / `CLEAR_API_KEY` | SW-only secret vault (**options only** — ADR-012 / MESAJLASMA) |
 | `HAS_API_KEY` | Presence-only DTO (options + popup; raw key yok) |
-| `RUN_INTEGRATION_LOOKUP` | Tek peer one-off; cevap `{ status, data: PeerLookupData }` — tarama Phase B değil |
+| `RUN_INTEGRATION_LOOKUP` | Tek peer one-off; cevap `{ status, data: PeerLookupData }` — tarama Phase B değil; çağrı öncesi `clearProviderDegraded` |
 | `GET_URLSCAN_SCREENSHOT` | Popup-only; `{ uuid }` → güvenli boyut/mime kontrolüyle data URL (URLScan result screenshot) |
 | `SUBMIT_URLSCAN_SCAN` | Popup-only; `{ ioc, iocKind: domain\|url }` → kullanıcı onayıyla `unlisted` scan UUID'si |
 | `GET_URLSCAN_SCAN_RESULT` | Popup-only; `{ uuid }` → `pending` veya normalize edilmiş URLScan sonucu |

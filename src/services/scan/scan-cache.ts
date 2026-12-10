@@ -88,8 +88,21 @@ export function getCachedScanResult(key: string): ScanResult | null {
   return entry.result;
 }
 
+function hasProviderDegradedStamp(result: ScanResult): boolean {
+  const by = result.byIntegration;
+  if (!by) return false;
+  for (const entry of Object.values(by)) {
+    if (entry && entry.errorKey === 'errorProviderDegraded') return true;
+  }
+  return false;
+}
+
 export function setCachedScanResult(key: string, result: ScanResult): void {
   if (!result.ok || !key.startsWith(`${cacheGeneration}|`)) {
+    return;
+  }
+  // Health TTL is shorter than scan-cache TTL — don't persist degrade stamps.
+  if (hasProviderDegradedStamp(result)) {
     return;
   }
   if (scanCache.has(key)) {

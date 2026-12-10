@@ -165,10 +165,14 @@ export function isMarkTopmostAtPoint(mark: IocMark, x: number, y: number): boole
   return false;
 }
 
+/** Dense pages: skip full-array getClientRects sweep after caret miss. */
+export const MARK_AT_POINT_DENSE_THRESHOLD = 120;
+/** Cap geometry candidates that call getClientRects (cheapen dense fallback). */
+export const MARK_AT_POINT_MAX_GEOMETRY = 32;
+
 /**
  * Hit-test IoC marks under a viewport point.
- * Prefer geometry (reliable on nested SPA markup); trust caret only when it
- * returns a real Text node (skip Element-caret heuristics as primary hit).
+ * Prefer caret Text hits; geometry fallback is capped on dense mark sets.
  */
 export function markAtPoint(x: number, y: number): IocMark | null {
   if (cs.iocMarks.length === 0) {
@@ -186,8 +190,24 @@ export function markAtPoint(x: number, y: number): IocMark | null {
     }
   }
 
-  // Geometry fallback: bounding-box coarse filter then topmost check.
+  // Parent-first: when caret landed on an Element, resolve text before geometry.
+  if (caret && !isTextNode(caret.offsetNode)) {
+    const resolved = resolveCaretToText(caret);
+    if (resolved) {
+      const byIndex =
+        findIndexedMarkAtOffset(resolved.textNode, resolved.offset) ||
+        findMarkAtTextOffset(resolved.textNode, resolved.offset);
+      if (byIndex && isMarkTopmostAtPoint(byIndex, x, y)) {
+        return byIndex;
+      }
+    }
+  }
+
+  // Geometry fallback: coarse bbox, nearest-first on dense pages, then topmost.
+  const dense = cs.iocMarks.length >= MARK_AT_POINT_DENSE_THRESHOLD;
   const PAD = 2;
+  type Candidate = { mark: IocMark; dist2: number; inBox: boolean };
+  const candidates: Candidate[] = [];
   for (let i = 0; i < cs.iocMarks.length; i++) {
     const mark = cs.iocMarks[i]!;
     try {
@@ -202,9 +222,30 @@ export function markAtPoint(x: number, y: number): IocMark | null {
       ) {
         continue;
       }
+      const inBox =
+        x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+      const cx = box.left + box.width / 2;
+      const cy = box.top + box.height / 2;
+      const dx = cx - x;
+      const dy = cy - y;
+      candidates.push({ mark, dist2: dx * dx + dy * dy, inBox });
     } catch {
-      // Coarse filter unavailable — still try client-rect hit test.
+      candidates.push({ mark, dist2: Number.POSITIVE_INFINITY, inBox: false });
     }
+  }
+  if (dense && candidates.length > MARK_AT_POINT_MAX_GEOMETRY) {
+    // Prefer true point-in-bbox hits so large overlapping marks aren't dropped
+    // when their center ranks below nearer PAD-only / center-distance candidates.
+    candidates.sort((a, b) => {
+      if (a.inBox !== b.inBox) {
+        return a.inBox ? -1 : 1;
+      }
+      return a.dist2 - b.dist2;
+    });
+    candidates.length = MARK_AT_POINT_MAX_GEOMETRY;
+  }
+  for (let i = 0; i < candidates.length; i++) {
+    const mark = candidates[i]!.mark;
     if (!pointHitsMarkRect(mark, x, y)) {
       continue;
     }
@@ -214,17 +255,5 @@ export function markAtPoint(x: number, y: number): IocMark | null {
     return mark;
   }
 
-  // Last resort: Element-caret heuristic after geometry miss.
-  if (caret && !isTextNode(caret.offsetNode)) {
-    const resolved = resolveCaretToText(caret);
-    if (resolved) {
-      const byIndex =
-        findIndexedMarkAtOffset(resolved.textNode, resolved.offset) ||
-        findMarkAtTextOffset(resolved.textNode, resolved.offset);
-      if (byIndex && isMarkTopmostAtPoint(byIndex, x, y)) {
-        return byIndex;
-      }
-    }
-  }
   return null;
 }

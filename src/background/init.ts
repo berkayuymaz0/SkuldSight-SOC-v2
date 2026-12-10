@@ -5,10 +5,11 @@ import { registerContentSettingsBroadcast } from '@/messaging/broadcast';
 import { registerContentScanRateLimitCleanup } from '@/messaging/sender-guards';
 import { initAnalytics } from '@/services/analytics';
 import { registerScanCacheInvalidation } from '@/services/scan/cache-invalidation';
-import '@/services/integrations/register-all';
+import { ensurePluginsRegistered } from '@/services/integrations/register-all';
 import { registerQueueNotifyHandler } from '@/services/rate-limiter';
 import { initSettingsUiMode } from '@/services/settings/uimode';
 import { logBackgroundError } from '@/shared/log-background-error';
+import { reclaimOrphanScanIntent } from '@/shared/scan/session-intent';
 import { maybeNotifyIntegrationQueued } from '@/background/notifications';
 
 import { registerFeedAlarms } from './handlers/alarms';
@@ -23,7 +24,9 @@ import { registerPortHandlers } from './handlers/ports';
 
 // Extension açıldığında veya güncellendiğinde tüm background bileşenlerini sırayla hazırlar.
 export async function initBackground(): Promise<void> {
+  ensurePluginsRegistered();
   void ensureTrustedStorageAccessLevel().catch((err) => logBackgroundError('storage:accessLevel', err));
+  void reclaimOrphanScanIntent().catch((err) => logBackgroundError('scan:reclaimIntent', err));
   registerQueueNotifyHandler(maybeNotifyIntegrationQueued);
 
   registerMessageHandlers();

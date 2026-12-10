@@ -17,6 +17,7 @@ import {
   applyNewsSourceFilterPrefs,
   invalidateNewsSourceFilterCache,
 } from '@/ui/popup/feeds';
+import { logPopupError } from '@/ui/popup/helpers/safe-log';
 import {
   consumePendingContextScan,
   handleVtReanalyzeClick,
@@ -137,8 +138,12 @@ async function initLangAndUi(): Promise<void> {
   } else {
     setActiveTab(savedTab, false);
   }
-  await runAutoConnectionTest();
-  await loadNewsSourceFilterPrefs();
+  // Post-paint: VT connection must not block first input focus.
+  void runAutoConnectionTest();
+  // News prefs only needed when opening the news tab (or already on it).
+  if (popupState.activeTab === 'news') {
+    void loadNewsSourceFilterPrefs();
+  }
 }
 /** Tarama, sekme, haber feed'leri ve storage değişikliklerini handler'lara bağlar. */
 function wireEventListeners(): void {
@@ -215,7 +220,7 @@ function wireEventListeners(): void {
         showCopyToast(t('copySummaryDoneProfile', { profile: profileLabel }));
       })
       .catch((err) => {
-        console.error('[SkuldSight:popup:copySummary]', err);
+        logPopupError('popup:copySummary', err);
         showCopyToast(t('copySummaryFailed'));
       });
   });
@@ -229,9 +234,13 @@ function wireEventListeners(): void {
       return;
     }
     void sendToBackground('CLEAR_HISTORY_SECTION', { section })
-      .then(() => (section === 'batch' ? loadBatchHistoryList() : loadRecentList()))
+      .then(() =>
+        section === 'batch'
+          ? loadBatchHistoryList({ force: true })
+          : loadRecentList({ force: true }),
+      )
       .catch((err) => {
-        console.error('[SkuldSight:popup:clearHistory]', err);
+        logPopupError('popup:clearHistory', err);
         showCopyToast(t('toastErrHistoryClear'));
       });
   });
@@ -287,36 +296,53 @@ function wireEventListeners(): void {
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    // Prefer savedAt / presence — avoid depending on raw vtApiKey newValue (ADR-012).
-    if (area === 'local' && (changes.vtApiKeySavedAt || changes.vtApiKey)) {
+    // Prefer savedAt / vaultEpoch — never depend on raw vtApiKey newValue (ADR-012).
+    if (
+      area === 'local' &&
+      (changes.vtApiKeySavedAt ||
+        changes[STORAGE_KEYS.vaultEpoch] ||
+        changes.abuseipdbApiKeySavedAt ||
+        changes.urlscanApiKeySavedAt ||
+        changes.otxApiKeySavedAt ||
+        changes.abusechApiKeySavedAt)
+    ) {
       invalidateVtStatusCache();
       void checkKeyAndHint();
       void runAutoConnectionTest(true);
     }
+    if (area === 'local' && changes[STORAGE_KEYS.apiKeyTtlDays]) {
+      invalidateVtStatusCache();
+      void checkKeyAndHint();
+    }
     if (area === 'local' && changes.vtRecentHistory) {
-      void loadRecentList();
+      void loadRecentList({ force: true });
     }
     if (area === 'local' && changes.vtBatchHistory) {
-      void loadBatchHistoryList();
+      void loadBatchHistoryList({ force: true });
     }
     if (area === 'local' && changes.vtUiLang) {
       const next = changes.vtUiLang.newValue === 'tr' ? 'tr' : 'en';
       setLang(next);
       document.documentElement.lang = next;
       syncLangToggleLabel();
-      void applyPopupLang().then(async () => {
-        syncFileActionButtonLabel();
-        invalidateNewsSourceFilterCache();
-        await updateQueueBadge();
-        if (popupState.lastResultPayload && (!dom.batchWrap || dom.batchWrap.hidden)) {
-          renderResult(popupState.lastResultPayload, { preserveScroll: true });
-        }
-        if (popupState.lastNewsPayload) {
-          renderNews(popupState.lastNewsPayload);
-        }
-        await loadBatchHistoryList();
-        await loadRecentList();
-      });
+      void applyPopupLang()
+        .then(async () => {
+          syncFileActionButtonLabel();
+          invalidateNewsSourceFilterCache();
+          await updateQueueBadge();
+          if (popupState.lastResultPayload && (!dom.batchWrap || dom.batchWrap.hidden)) {
+            renderResult(popupState.lastResultPayload, { preserveScroll: true });
+          }
+          if (popupState.lastNewsPayload) {
+            renderNews(popupState.lastNewsPayload);
+          }
+          await loadBatchHistoryList({ force: true });
+          await loadRecentList({ force: true });
+        })
+        .catch((err) => {
+          // i18n refresh failed — keep prior labels until next storage event.
+          logPopupError('popup:applyPopupLang', err);
+        });
     }
     if (area === 'local' && changes.vtPopupTheme) {
       setPopupTheme(changes.vtPopupTheme.newValue === 'light' ? 'light' : 'dark', false);
@@ -332,7 +358,7 @@ function wireEventListeners(): void {
           );
         })
         .catch((err) => {
-          console.error('[SkuldSight:popup:copySummaryStorage]', err);
+          logPopupError('popup:copySummaryStorage', err);
         });
     }
     if (area === 'local' && changes[SCAN_PRESETS_KEY]) {
@@ -385,8 +411,9 @@ function wireEventListeners(): void {
         void runAutoConnectionTest(true);
       }
       void updateQueueBadge();
-      void loadRecentList();
-      void loadBatchHistoryList();
+      // Side panel stays alive — force refresh on become-visible.
+      void loadRecentList({ force: true });
+      void loadBatchHistoryList({ force: true });
       if (popupState.activeTab === 'news' && shouldRefetchFeedOnVisible(popupState.lastNewsFetchAt)) {
         void loadNews(false);
       }
@@ -402,8 +429,8 @@ export async function mountPopup(): Promise<void> {
   wireEventListeners();
   await initLangAndUi();
   setFileActionMode('load');
-  await loadRecentList();
-  await loadBatchHistoryList();
   setActiveRecentTab('general');
   ensureScanInputExpandedAndFocus('input');
+  // History must not block first paint / input focus.
+  void Promise.all([loadRecentList({ force: true }), loadBatchHistoryList({ force: true })]);
 }

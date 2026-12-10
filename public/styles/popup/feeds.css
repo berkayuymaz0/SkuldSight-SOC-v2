@@ -351,7 +351,8 @@
   animation: news-item-enter 0.22s ease both;
 }
 
-.news-list.is-filtering .news-item {
+.news-list.is-filtering .news-item,
+.news-list.is-same-set .news-item {
   animation: none;
 }
 

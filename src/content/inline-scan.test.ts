@@ -17,10 +17,22 @@ vi.mock('./panel/index', () => ({
   panelDisplayLabel: (_kind: string, value: string) => value, positionPanelNearMark: vi.fn(),
   renderPanelError: vi.fn(), renderPanelLoading: vi.fn(), renderPanelResult: mocks.render,
 }));
+const bumpSession = vi.hoisted(() => vi.fn());
+vi.mock('@/shared/scan/port-session-cancel', () => ({
+  bumpSessionAndDisconnect: (opts: {
+    bumpSession: () => void;
+    takePort: () => { disconnect: () => void } | null | undefined;
+  }) => {
+    bumpSession();
+    opts.bumpSession();
+    const port = opts.takePort();
+    port?.disconnect();
+  },
+}));
 import { showCachedOrScanPanel } from './inline-scan';
 
 describe('cached panel navigation', () => {
-  beforeEach(() => { vi.clearAllMocks(); cs.inlineScanGeneration = 0; });
+  beforeEach(() => { vi.clearAllMocks(); cs.inlineScanGeneration = 0; cs.inlineScanSessionCleanup = null; cs.inlineScanPort = null; });
 
   it('invalidates a previous live scan when opening another cached IOC', () => {
     const cached = { ok: true, ioc: 'cached.example' };
@@ -28,7 +40,7 @@ describe('cached panel navigation', () => {
     const generation = cs.inlineScanGeneration;
     showCachedOrScanPanel({ kind: 'domain', value: 'cached.example' } as IocMark);
     expect(cs.inlineScanGeneration).toBeGreaterThan(generation);
-    expect(mocks.disconnect).toHaveBeenCalledOnce();
+    expect(bumpSession).toHaveBeenCalledOnce();
     expect(cs.panelLastScanResult).toBe(cached);
     expect(mocks.render).toHaveBeenCalledWith(expect.anything(), 'cached.example', cached, 'domain');
   });

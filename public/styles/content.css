@@ -90,7 +90,7 @@ button.vt-ioc-chip:focus {
 }
 
 button.vt-ioc-chip:focus-visible {
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+  box-shadow: var(--vt-focus-ring, 0 0 0 2px rgba(56, 189, 248, 0.45));
 }
 
 button.vt-ioc-chip .vt-badge-glyph {
@@ -136,6 +136,7 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
 
 .vt-domain-panel {
   --vt-panel-scale: 1;
+  --vt-focus-ring: 0 0 0 2px rgba(56, 189, 248, 0.45);
 
   position: fixed;
   z-index: 2147483647;
@@ -150,7 +151,7 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
     rgba(15, 23, 42, 0.95) 100%
   );
   color: var(--vt-text);
-  font: 11px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font: 11px/1.4 var(--vt-font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.05) inset,
     0 10px 28px rgba(0, 0, 0, 0.36);
@@ -198,7 +199,7 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
 }
 
 .vt-domain-panel-resize:focus-visible {
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+  box-shadow: var(--vt-focus-ring, 0 0 0 2px rgba(56, 189, 248, 0.45));
 }
 
 .vt-domain-panel-head {
@@ -561,10 +562,28 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   color: #fecaca;
 }
 
+.vt-panel-peer.is-susp {
+  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(234, 179, 8, 0.1);
+  color: #fde68a;
+}
+
 .vt-panel-peer.is-clean {
   border-color: rgba(74, 222, 128, 0.28);
   background: rgba(34, 197, 94, 0.08);
   color: #bbf7d0;
+}
+
+.vt-panel-peer.is-error {
+  border-color: color-mix(in srgb, var(--vt-panel-error, #f87171) 40%, transparent);
+  background: color-mix(in srgb, var(--vt-panel-error, #f87171) 12%, transparent);
+  color: var(--vt-panel-error, #f87171);
+}
+
+.vt-panel-peer.is-pending {
+  border-color: rgba(56, 189, 248, 0.28);
+  background: rgba(14, 165, 233, 0.08);
+  color: #7dd3fc;
 }
 
 .vt-panel-peer.is-context {
@@ -574,7 +593,10 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
 }
 
 .vt-panel-peer.is-context .vt-panel-abuse-sum,
-.vt-panel-peer.is-mal .vt-panel-abuse-sum {
+.vt-panel-peer.is-mal .vt-panel-abuse-sum,
+.vt-panel-peer.is-susp .vt-panel-abuse-sum,
+.vt-panel-peer.is-error .vt-panel-abuse-sum,
+.vt-panel-peer.is-pending .vt-panel-abuse-sum {
   color: inherit;
 }
 
@@ -584,6 +606,7 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   font-style: italic;
 }
 
+.vt-panel-peer-tag,
 .vt-panel-abuse-tag,
 .vt-panel-usom-tag {
   flex: 0 0 auto;
@@ -592,18 +615,9 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   font-size: 8px;
   font-weight: 800;
   letter-spacing: 0.05em;
-}
-
-.vt-panel-abuse-tag {
   background: rgba(148, 163, 184, 0.12);
   border: 1px solid rgba(148, 163, 184, 0.22);
   color: var(--vt-muted);
-}
-
-.vt-panel-usom-tag {
-  background: rgba(56, 189, 248, 0.12);
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  color: #7dd3fc;
 }
 
 .vt-panel-abuse-sum {
@@ -789,8 +803,29 @@ button.vt-ioc-chip[data-vt-theme='light'][data-vt-state='unknown'] {
   color: color-mix(in srgb, var(--vt-danger) 65%, var(--vt-bg));
 }
 
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-susp {
+  border-color: rgba(217, 119, 6, 0.35);
+  background: rgba(245, 158, 11, 0.1);
+  color: #b45309;
+}
+
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-error {
+  border-color: rgba(185, 28, 28, 0.3);
+  background: rgba(239, 68, 68, 0.08);
+  color: #b91c1c;
+}
+
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-pending {
+  border-color: rgba(2, 132, 199, 0.28);
+  background: rgba(14, 165, 233, 0.08);
+  color: #0369a1;
+}
+
 .vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-context .vt-panel-abuse-sum,
-.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-mal .vt-panel-abuse-sum {
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-mal .vt-panel-abuse-sum,
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-susp .vt-panel-abuse-sum,
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-error .vt-panel-abuse-sum,
+.vt-domain-panel[data-vt-theme='light'] .vt-panel-peer.is-pending .vt-panel-abuse-sum {
   color: inherit;
 }
 
@@ -883,7 +918,7 @@ button.vt-ioc-chip[data-vt-theme='light'][data-vt-state='unknown'] {
 .vt-domain-panel-copy:focus-visible,
 .vt-domain-panel-open-ui:focus-visible,
 .vt-domain-panel-link:focus-visible {
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+  box-shadow: var(--vt-focus-ring, 0 0 0 2px rgba(56, 189, 248, 0.45));
 }
 
 @media (prefers-reduced-motion: reduce) {

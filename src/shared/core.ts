@@ -7,7 +7,7 @@ export const MIN_RATE_INTERVAL_SEC = 15;
 export const MAX_RATE_INTERVAL_SEC = 20;
 
 /** Allowed API-key retention periods (days) selectable in Options → General. */
-export const API_KEY_TTL_DAY_CHOICES = [7, 14, 30, 60, 90] as const;
+export const API_KEY_TTL_DAY_CHOICES = [7, 14, 30, 60, 90, 180, 360] as const;
 export type ApiKeyTtlDays = (typeof API_KEY_TTL_DAY_CHOICES)[number];
 export const DEFAULT_API_KEY_TTL_DAYS: ApiKeyTtlDays = 14;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;

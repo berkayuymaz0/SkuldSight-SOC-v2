@@ -3,7 +3,7 @@
 import type { GetReturnType } from '@webext-core/messaging';
 
 import type { ProtocolMap } from '@/messaging/protocol';
-import '@/services/integrations/register-all';
+import { ensurePluginsRegistered } from '@/services/integrations/register-all';
 import { getPlugin } from '@/services/integrations/registry';
 import { detectIoc } from '@/core/ioc/detect';
 import { fetchVtQuotas } from '@/services/integrations/vt';
@@ -26,6 +26,7 @@ import {
 } from '@/shared/scan/timeouts';
 
 export function registerScanMessageHandlers(register: MessageHandlerRegistrar): void {
+  ensurePluginsRegistered();
   register('VT_REANALYZE', async (data) => {
     try {
       return (await requestVtReanalysis(data as VtReanalyzeMessage)) as GetReturnType<
@@ -73,6 +74,8 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
 
   register('SAVE_API_KEY', async (data) => {
     await saveStoredApiKey(String(data.integrationId), String(data.apiKey ?? ''));
+    const { bumpVaultEpoch } = await import('@/services/settings/integration-settings');
+    await bumpVaultEpoch();
     clearScanCache();
     broadcastScanCacheCleared();
     return { ok: true as const };
@@ -80,8 +83,21 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
 
   register('CLEAR_API_KEY', async (data) => {
     await saveStoredApiKey(String(data.integrationId), '');
+    const { bumpVaultEpoch } = await import('@/services/settings/integration-settings');
+    await bumpVaultEpoch();
     clearScanCache();
     broadcastScanCacheCleared();
+    return { ok: true as const };
+  });
+
+  register('SET_INTEGRATION_SETTINGS', async (data) => {
+    const { setIntegrationSettings } = await import('@/services/settings/integration-settings');
+    await setIntegrationSettings({
+      integrationId: String(data.integrationId),
+      rateLimit: data.rateLimit,
+      enabled: data.enabled,
+      extras: data.extras as Record<string, unknown> | undefined,
+    });
     return { ok: true as const };
   });
 
@@ -100,6 +116,10 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
         integrationId: id,
       } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
     }
+
+    // User-initiated single-peer retry must bypass Wave 9 health TTL.
+    const { clearProviderDegraded } = await import('@/services/integrations/provider-health');
+    clearProviderDegraded(id);
 
     const enabled = await readEnabledMap();
     if (enabled[id] === false) {

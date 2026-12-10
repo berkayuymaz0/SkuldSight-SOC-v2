@@ -1,6 +1,6 @@
 # ADR-004: Dual pipeline coexistence (streaming vs sync+B)
 
-- Status: Superseded by ADR-011 (pending)
+- Status: Superseded by ADR-011
 - Date: 2026-07-21
 - Scope: `orchestrator`, `with-side-effects`, batch/context-menu
 

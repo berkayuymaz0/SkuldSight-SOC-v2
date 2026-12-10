@@ -201,4 +201,57 @@ describe('result UI consistency', () => {
     expect(cell('vt').dataset.sev).toBe('clean');
     expect(dom.resultFootLinks?.querySelector(`a[href="${resultUrl}"]`)).not.toBeNull();
   });
+
+  it('leaves the in-progress URLScan card when a submitted scan completes as unknown', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    const uuid = '0196d976-07f6-7aae-8a57-aa019145f31d';
+    send
+      .mockResolvedValueOnce({
+        ok: true,
+        uuid,
+        resultUrl: `https://urlscan.io/result/${uuid}/`,
+        visibility: 'unlisted',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 'complete',
+        result: {
+          ok: true,
+          found: true,
+          classification: 'unknown',
+          total: 1,
+          latest: { uuid, score: 12, domain: 'example.com' },
+        },
+      });
+    render(
+      payload([
+        vt(),
+        {
+          id: 'urlscan',
+          status: 'ok',
+          signals: { threatLevel: 'unknown' },
+          detail: { urlscan: { ok: true, found: false } },
+        },
+      ]),
+    );
+    (dom.resultUrlscanBlock?.querySelector('.result-urlscan-submit-button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(dom.resultUrlscanBlock?.querySelector('.is-progress')).not.toBeNull();
+    // Same threatLevel + nested-only field changes used to skip the body paint.
+    render(
+      payload([
+        vt(),
+        {
+          id: 'urlscan',
+          status: 'ok',
+          signals: { threatLevel: 'unknown' },
+          detail: { urlscan: { ok: true, found: false } },
+        },
+      ]),
+    );
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(dom.resultUrlscanBlock?.querySelector('.is-progress')).toBeNull();
+    expect(dom.resultUrlscanBlock?.textContent).toContain('12');
+    expect(cell('urlscan').textContent).toMatch(/12/);
+  });
 });

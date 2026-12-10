@@ -221,6 +221,21 @@
   background: rgba(56, 189, 248, 0.12);
 }
 
+.integration-tab-icon--urlscan {
+  color: rgba(167, 139, 250, 0.95);
+  background: rgba(167, 139, 250, 0.12);
+}
+
+.integration-tab-icon--abusech {
+  color: rgba(251, 146, 60, 0.95);
+  background: rgba(251, 146, 60, 0.12);
+}
+
+.integration-tab-icon--otx {
+  color: rgba(244, 114, 182, 0.95);
+  background: rgba(244, 114, 182, 0.12);
+}
+
 .integration-tab:hover {
   color: var(--text);
   background: rgba(148, 163, 184, 0.08);
@@ -255,6 +270,21 @@
 .integration-tab.is-active .integration-tab-icon--usom {
   color: #7dd3fc;
   background: rgba(56, 189, 248, 0.2);
+}
+
+.integration-tab.is-active .integration-tab-icon--urlscan {
+  color: #c4b5fd;
+  background: rgba(167, 139, 250, 0.2);
+}
+
+.integration-tab.is-active .integration-tab-icon--abusech {
+  color: #fdba74;
+  background: rgba(251, 146, 60, 0.2);
+}
+
+.integration-tab.is-active .integration-tab-icon--otx {
+  color: #f9a8d4;
+  background: rgba(244, 114, 182, 0.2);
 }
 
 /* Panels */

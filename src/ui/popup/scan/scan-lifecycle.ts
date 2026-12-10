@@ -2,6 +2,7 @@
 
 import { finalizePendingOnUserCancel } from '@/shared/scan/finalize-pending-payload';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
+import { bumpSessionAndDisconnect } from '@/shared/scan/port-session-cancel';
 import { setLoading } from '@/ui/popup/helpers';
 import { renderResult } from '@/ui/popup/result';
 import { dom, popupState, type ScanResultPayload } from '@/ui/popup/state';
@@ -92,9 +93,18 @@ export function cancelInFlightScans(): void {
   const last = popupState.lastResultPayload;
   const needsSoftFinalize = !!(last && hasAnyPendingPeer(last));
 
-  popupState.scanSessionId += 1;
   popupState.singleUserCancelled = true;
-  disconnectActiveSingleScanPort();
+  // bump session ⇒ disconnect both ports (shared cancel façade).
+  bumpSessionAndDisconnect({
+    bumpSession: () => {
+      popupState.scanSessionId += 1;
+    },
+    takePort: () => {
+      const single = popupState.singleScanPort;
+      clearSingleScanPort();
+      return single;
+    },
+  });
   disconnectActiveBatchPort(() => {
     syncBatchStopButtonHidden();
   });

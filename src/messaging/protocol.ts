@@ -113,6 +113,30 @@ export const setContentPanelScalePayloadSchema = z.object({
 export const clearScanCachePayloadSchema = z.undefined().optional();
 export const openUiPayloadSchema = z.undefined().optional();
 
+/** Allowlisted extras for SET_INTEGRATION_SETTINGS (vault / INTEGRATION_* forbidden). */
+const INTEGRATION_SETTINGS_EXTRAS_KEYS = ['vtScanFullUrls', 'vtBatchUseAbuse'] as const;
+
+export const setIntegrationSettingsPayloadSchema = z.object({
+  integrationId: z.enum(INTEGRATION_IDS),
+  rateLimit: z
+    .object({
+      enabled: z.boolean(),
+      intervalMs: z.number().finite().positive(),
+      intervalCap: z.number().finite().positive(),
+    })
+    .optional(),
+  enabled: z.boolean().optional(),
+  extras: z
+    .record(z.string(), z.unknown())
+    .refine(
+      (obj) => Object.keys(obj).every((k) =>
+        (INTEGRATION_SETTINGS_EXTRAS_KEYS as readonly string[]).includes(k),
+      ),
+      { message: 'extras keys must be allowlisted' },
+    )
+    .optional(),
+});
+
 // ── Response schemas ─────────────────────────────────────────────────────────
 
 export { contentSettingsSchema } from '@/core/schemas/content-settings';
@@ -165,7 +189,7 @@ export const historyEntrySchema = z
           .array(
             z
               .object({
-                id: z.string().optional(),
+                id: z.string(),
                 status: z.string().optional(),
               })
               .passthrough(),
@@ -318,6 +342,7 @@ export type GetQueueResponse = z.infer<typeof getQueueResponseSchema>;
 export type NewsFeedResponse = z.infer<typeof newsFeedResponseSchema>;
 export type HistoryResponse = z.infer<typeof historyResponseSchema>;
 export type OkResponse = z.infer<typeof okResponseSchema>;
+export type SetIntegrationSettingsPayload = z.infer<typeof setIntegrationSettingsPayloadSchema>;
 export type GetVtQuotasResponse = z.infer<typeof getVtQuotasResponseSchema>;
 export type VtReanalyzeResponse = z.infer<typeof vtReanalyzeResponseSchema>;
 export type TestConnectionResponse = z.infer<typeof testConnectionResponseSchema>;
@@ -357,6 +382,7 @@ export interface ProtocolMap {
   APPLY_UI_MODE(data: ApplyUiModePayload): ApplyUiModeResponse;
   SET_CONTENT_PANEL_SCALE(data: SetContentPanelScalePayload): OkResponse;
   CLEAR_SCAN_CACHE(): OkResponse;
+  SET_INTEGRATION_SETTINGS(data: SetIntegrationSettingsPayload): OkResponse;
   OPEN_UI(): OpenUiResponse;
 }
 
@@ -385,6 +411,7 @@ export const payloadSchemas = {
   APPLY_UI_MODE: applyUiModePayloadSchema,
   SET_CONTENT_PANEL_SCALE: setContentPanelScalePayloadSchema,
   CLEAR_SCAN_CACHE: clearScanCachePayloadSchema,
+  SET_INTEGRATION_SETTINGS: setIntegrationSettingsPayloadSchema,
   OPEN_UI: openUiPayloadSchema,
 } as const satisfies Record<BackgroundMessageType, z.ZodTypeAny>;
 

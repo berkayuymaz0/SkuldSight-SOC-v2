@@ -25,7 +25,7 @@ export const BATCH_HISTORY_KEY = 'vtBatchHistory';
 export const NOTIFY_QUEUED_KEY = 'vtNotifyQueued';
 export const NOTIFY_NEWS_KEY = 'vtNotifyNews';
 export const NOTIFY_CONTEXT_KEY = 'vtNotifyContext';
-/** API key retention period in days (7|14|30|60|90); default 14. */
+/** API key retention period in days (7|14|30|60|90|180|360); default 14. */
 export const API_KEY_TTL_DAYS_KEY = 'vtApiKeyTtlDays';
 export const CONTENT_PANEL_SCALE_KEY = 'vtContentPanelScale';
 
@@ -58,6 +58,8 @@ export const STORAGE_KEYS = {
   newsCache: 'vtNewsCache',
   newsFetchedAt: 'vtNewsFetchedAt',
   newsSourcePrefs: 'vtNewsSourcePrefs',
+  /** Last chrome news notification timestamp (ms); hourly throttle SoT. */
+  newsLastNotifyAt: 'vtNewsLastNotifyAt',
   popupActiveTab: 'vtPopupActiveTab',
   analytics: 'vtAnalytics',
   scanEvents: 'vtScanEvents',
@@ -71,6 +73,12 @@ export const STORAGE_KEYS = {
   optionsSetupDismissed: 'vtOptionsSetupDismissed',
   optionsSetupPresetsVisited: 'vtOptionsSetupPresetsVisited',
   contentPanelScale: CONTENT_PANEL_SCALE_KEY,
+  /** Peer enable map — canonical string also exported as INTEGRATION_ENABLED_KEY. */
+  integrationEnabled: 'integrationEnabled',
+  /** Peer rate-limit intervals — canonical string also exported as INTEGRATION_RATE_LIMITS_KEY. */
+  integrationRateLimits: 'integrationRateLimits',
+  /** Bumped by SW when vault keys change — UI listens without reading secret newValue (ADR-012). */
+  vaultEpoch: 'vtVaultEpoch',
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

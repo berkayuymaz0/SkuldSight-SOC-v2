@@ -1,17 +1,53 @@
 // abuse.ch source metadata shared by SW and UI; no secrets or Chrome dependencies.
-export const ABUSECH_SOURCES = [
-  { id: 'threatfox', name: 'ThreatFox', labelKey: 'optTabThreatfox', kinds: ['ip', 'domain', 'url', 'file'], order: 40 },
-  { id: 'urlhaus', name: 'URLhaus', labelKey: 'optTabUrlhaus', kinds: ['ip', 'domain', 'url'], order: 50 },
-  { id: 'malwarebazaar', name: 'MalwareBazaar', labelKey: 'optTabMalwarebazaar', kinds: ['file'], order: 60 },
-] as const;
+// Derived from INTEGRATION_CATALOG (optionsTabId === 'abusech') — drift-tested.
 
-export type AbusechSourceId = (typeof ABUSECH_SOURCES)[number]['id'];
+import { INTEGRATION_CATALOG, type IocKindId } from '@/shared/integrations/catalog';
+
+/** English short labels for cards/chips (i18n keys live on catalog.displayNameKey). */
+const ABUSECH_DISPLAY_NAMES = {
+  threatfox: 'ThreatFox',
+  urlhaus: 'URLhaus',
+  malwarebazaar: 'MalwareBazaar',
+} as const;
+
+type AbusechCatalogId = keyof typeof ABUSECH_DISPLAY_NAMES;
+
+function isAbusechCatalogId(id: string): id is AbusechCatalogId {
+  return id in ABUSECH_DISPLAY_NAMES;
+}
+
+export type AbusechSource = {
+  id: AbusechCatalogId;
+  name: string;
+  labelKey: string;
+  kinds: readonly [IocKindId, ...IocKindId[]];
+  order: number;
+};
+
+export const ABUSECH_SOURCES: readonly AbusechSource[] = INTEGRATION_CATALOG.filter(
+  (entry) => entry.optionsTabId === 'abusech' && isAbusechCatalogId(entry.id),
+).map((entry) => {
+  const id = entry.id as AbusechCatalogId;
+  const kinds = entry.capabilities.iocKinds;
+  if (kinds.length === 0) {
+    throw new Error(`catalog ${id} missing iocKinds`);
+  }
+  return {
+    id,
+    name: ABUSECH_DISPLAY_NAMES[id],
+    labelKey: entry.displayNameKey,
+    kinds: kinds as unknown as readonly [IocKindId, ...IocKindId[]],
+    order: entry.resultCardOrder ?? 0,
+  };
+});
+
+export type AbusechSourceId = AbusechSource['id'];
 
 /** Representative peer ID for existing generic vault messages; all three IDs share one key. */
 export const ABUSECH_VAULT_ID: AbusechSourceId = 'threatfox';
 
 export function isAbusechSourceId(id: string): id is AbusechSourceId {
-  return ABUSECH_SOURCES.some(source => source.id === id);
+  return ABUSECH_SOURCES.some((source) => source.id === id);
 }
 
 export interface AbusechMatch {

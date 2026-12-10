@@ -4,7 +4,7 @@ import { storageSet } from '@/shared/storage-gateway';
 
 import { dom, POPUP_ACTIVE_TAB_KEY, popupState } from '@/ui/popup/state';
 
-import { loadNews } from './news';
+import { loadNews, loadNewsSourceFilterPrefs } from './news';
 import { syncNewsSearchExpanded } from './news-search-ui';
 
 /** Kayıtlı sekme değerini scan|news'e indirger (eski usom → news). */
@@ -76,7 +76,7 @@ export function setActiveTab(nextTab: string, persist = true): void {
   }
   if (popupState.activeTab === 'news') {
     syncNewsSearchExpanded();
-    void loadNews(false);
+    void loadNewsSourceFilterPrefs().then(() => loadNews(false));
   }
   if (persist) {
     void storageSet({ [POPUP_ACTIVE_TAB_KEY]: popupState.activeTab });

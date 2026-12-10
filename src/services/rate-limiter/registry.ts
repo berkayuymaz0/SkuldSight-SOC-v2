@@ -9,6 +9,7 @@ import {
 import { storageGet } from '@/services/storage';
 import { clampIntervalMs } from './configs';
 import { maybeNotifyQueueDepth } from './notify-hook';
+import { peekThrottlePriority } from './request-priority';
 import type { IntegrationId, IntegrationRateLimitConfig, IntegrationRateLimits } from './types';
 
 export { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
@@ -110,7 +111,7 @@ export async function applyStorageConfig(): Promise<void> {
 export async function throttle<T>(
   id: IntegrationId,
   fn: () => Promise<T>,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; priority?: number },
 ): Promise<T> {
   const config = currentConfig[id];
   if (!config?.enabled) {
@@ -129,12 +130,14 @@ export async function throttle<T>(
   const signal = options?.signal
     ? AbortSignal.any([options.signal, controller.signal])
     : controller.signal;
+  const priority =
+    options?.priority ?? peekThrottlePriority(options?.signal) ?? 0;
   try {
     return await queue.add(async () => {
       // Once started, only the caller's signal may cancel this request.
       waiting.delete(controller);
       return fn();
-    }, { signal }) as T;
+    }, { signal, priority }) as T;
   } finally {
     waiting.delete(controller);
   }

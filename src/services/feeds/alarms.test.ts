@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store: Record<string, unknown> = {};
 const getNewsPayload = vi.fn();
+const notifyNewNewsItems = vi.fn();
 
 vi.mock('@/services/storage', () => ({
   localStorage: {
@@ -19,6 +20,7 @@ vi.mock('./rss', async () => {
   return {
     ...actual,
     getNewsPayload: (...args: unknown[]) => getNewsPayload(...args),
+    notifyNewNewsItems: (...args: unknown[]) => notifyNewNewsItems(...args),
   };
 });
 
@@ -34,7 +36,7 @@ describe('refreshNewsWithOptionalNotification', () => {
     vi.unstubAllGlobals();
   });
 
-  it('skips network when autoRefresh and cache is still fresh', async () => {
+  it('skips network when autoRefresh and cache is still within the hourly window', async () => {
     const { NEWS_CACHE_AT_KEY, NEWS_CACHE_KEY } = await import('./rss');
     store[NEWS_CACHE_KEY] = [
       {
@@ -52,6 +54,67 @@ describe('refreshNewsWithOptionalNotification', () => {
     expect(getNewsPayload).not.toHaveBeenCalled();
     expect(payload.cached).toBe(true);
     expect(payload.items).toHaveLength(1);
+  });
+
+  it('throttles news notifications to at most once per hour', async () => {
+    const { NEWS_CACHE_AT_KEY, NEWS_CACHE_KEY } = await import('./rss');
+    const oldItem = {
+      title: 'Old',
+      link: 'https://example.com/old',
+      pubDate: '2026-01-01',
+      source: 'Test',
+    };
+    const newItem = {
+      title: 'New',
+      link: 'https://example.com/new',
+      pubDate: '2026-01-02',
+      source: 'Test',
+    };
+    store[NEWS_CACHE_KEY] = [oldItem];
+    store[NEWS_CACHE_AT_KEY] = Date.now() - 2 * 60 * 60 * 1000;
+    getNewsPayload.mockResolvedValue({
+      ok: true,
+      items: [oldItem, newItem],
+      fetchedAt: Date.now(),
+      cached: false,
+    });
+
+    const {
+      refreshNewsWithOptionalNotification,
+      NEWS_LAST_NOTIFY_AT_KEY,
+    } = await import('./alarms');
+
+    await refreshNewsWithOptionalNotification(true);
+    expect(notifyNewNewsItems).toHaveBeenCalledTimes(1);
+    expect(store[NEWS_LAST_NOTIFY_AT_KEY]).toEqual(expect.any(Number));
+
+    store[NEWS_CACHE_AT_KEY] = Date.now() - 2 * 60 * 60 * 1000;
+    await refreshNewsWithOptionalNotification(true);
+    expect(notifyNewNewsItems).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not notify when auto refresh finds zero new items', async () => {
+    const { NEWS_CACHE_AT_KEY, NEWS_CACHE_KEY } = await import('./rss');
+    const item = {
+      title: 'Same',
+      link: 'https://example.com/same',
+      pubDate: '2026-01-01',
+      source: 'Test',
+    };
+    store[NEWS_CACHE_KEY] = [item];
+    store[NEWS_CACHE_AT_KEY] = Date.now() - 2 * 60 * 60 * 1000;
+    getNewsPayload.mockResolvedValue({
+      ok: true,
+      items: [item],
+      fetchedAt: Date.now(),
+      cached: false,
+    });
+
+    const { refreshNewsWithOptionalNotification } = await import('./alarms');
+    await refreshNewsWithOptionalNotification(true);
+
+    expect(getNewsPayload).toHaveBeenCalledWith(true);
+    expect(notifyNewNewsItems).not.toHaveBeenCalled();
   });
 
   it('force-refreshes when autoRefresh is false', async () => {

@@ -17,9 +17,19 @@ import {
   type PeerGridBucket,
   type PeerGridEntry,
 } from './peer-grid-group';
+import {
+  clearPeerOpenPolicy,
+  initPeerOpenPolicy,
+  markUserOpenTouched,
+  scanIocKey,
+  syncPeerOpenPolicyIocKey,
+} from './peer-open-policy';
+import { clearPeerBodyRenderSignatures } from './cards';
 import { getPeerCardRenderer, type PeerCardRenderer } from './peer-registry';
 import { applySevClassList, normalizeUiThreatLevel } from './render-context-shared';
 import { syncSelectedPeerReportLink } from '../peer-footer';
+
+export { applyDominantPeerOpenPolicy } from './peer-open-policy';
 
 type MountedPeerSlot = {
   id: string;
@@ -40,22 +50,15 @@ type ShellChrome = {
   detailTitle: HTMLElement;
   detailBodies: HTMLElement;
   detailActions: HTMLElement;
+  detailRetry: HTMLElement;
   detailReport: HTMLElement;
 };
 
 const mounted = new Map<string, MountedPeerSlot>();
 
-/** Kullanıcı peer seçtiyse open-policy bir daha zorlamaz. */
-let userOpenTouched = false;
-let lastPolicyIocKey = '';
-let lastAppliedPolicySig = '';
 let selectedPeerId: string | null = null;
 let chrome: ShellChrome | null = null;
 let lastPayload: ScanResultPayload | null = null;
-
-function scanIocKey(payload: ScanResultPayload): string {
-  return `${String(payload.iocKind || '')}|${String(payload.ioc || '')}`;
-}
 
 function buildGenericBody(body: HTMLElement, id: string): void {
   const root = document.createElement('div');
@@ -154,11 +157,17 @@ function ensureChrome(host: HTMLElement): ShellChrome {
   detailActions.className = 'result-peer-detail-actions';
   detailActions.id = 'result-peer-detail-actions';
 
+  const detailRetry = document.createElement('div');
+  detailRetry.className = 'result-peer-detail-retry';
+  detailRetry.id = 'result-peer-detail-retry';
+  detailRetry.hidden = true;
+
   const detailReport = document.createElement('div');
   detailReport.className = 'result-peer-detail-report';
   detailReport.id = 'result-peer-detail-report';
   detailReport.hidden = true;
 
+  detailActions.appendChild(detailRetry);
   detailActions.appendChild(detailReport);
 
   detail.appendChild(detailHead);
@@ -178,6 +187,7 @@ function ensureChrome(host: HTMLElement): ShellChrome {
     detailTitle,
     detailBodies,
     detailActions,
+    detailRetry,
     detailReport,
   };
   return chrome;
@@ -289,16 +299,29 @@ function applyCellTone(
 
 function closePeerDetail(): void {
   const trigger = selectedPeerId ? mounted.get(selectedPeerId)?.cell : undefined;
-  userOpenTouched = true;
+  markUserOpenTouched();
   setSelectedPeer(null);
   trigger?.focus({ preventScroll: true });
 }
 
 function setSelectedPeer(
   peerId: string | null,
-  opts: { expandClean?: boolean; scroll?: boolean } = {},
+  opts: { expandClean?: boolean; scroll?: boolean; forceBody?: boolean } = {},
 ): void {
   const wasHidden = !chrome || chrome.detail.hidden;
+  const sameSelection = peerId === selectedPeerId;
+  const wantOpen = !!peerId && mounted.has(peerId);
+  const detailOpen = !!chrome && !chrome.detail.hidden;
+  // Mid-stream remount re-selects the same open peer — chip sync only, skip imports.
+  if (sameSelection && wantOpen === detailOpen && !opts.forceBody && !opts.expandClean) {
+    for (const [id, slot] of mounted) {
+      const selected = id === peerId;
+      slot.cell.classList.toggle('is-selected', selected);
+      slot.cell.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      slot.body.hidden = !selected;
+    }
+    return;
+  }
   selectedPeerId = peerId;
   for (const [id, slot] of mounted) {
     const selected = id === peerId;
@@ -322,21 +345,41 @@ function setSelectedPeer(
       if (opts.scroll !== false && wasHidden) {
         chrome.detail.scrollIntoView({ block: 'nearest' });
       }
-      if (lastPayload) {
-        syncSelectedPeerReportLink(lastPayload, peerId!, chrome.detailReport);
+      const payloadAtOpen = lastPayload;
+      if (payloadAtOpen) {
+        syncSelectedPeerReportLink(payloadAtOpen, peerId!, chrome.detailReport);
+        void import('./peer-retry').then(({ syncPeerRetryButtons }) => {
+          if (!payloadAtOpen) return;
+          syncPeerRetryButtons(payloadAtOpen);
+        });
+        // Mid-stream may have skipped non-selected bodies — paint on open.
+        void import('./cards').then(({ renderPeerThreatCards }) => {
+          if (!payloadAtOpen) return;
+          renderPeerThreatCards(payloadAtOpen, { bodies: 'selected' });
+        });
       } else {
         clearElement(chrome.detailReport);
         chrome.detailReport.hidden = true;
+        clearElement(chrome.detailRetry);
+        chrome.detailRetry.hidden = true;
       }
-      // Yalnız rapor linki; yoksa boş action şeridi gösterme.
-      chrome.detailActions.hidden = chrome.detailReport.hidden;
+      // Report and/or retry keep the action strip visible.
+      chrome.detailActions.hidden =
+        chrome.detailReport.hidden && chrome.detailRetry.hidden;
     } else {
       chrome.detailTitle.textContent = '';
       clearElement(chrome.detailReport);
       chrome.detailReport.hidden = true;
+      clearElement(chrome.detailRetry);
+      chrome.detailRetry.hidden = true;
       chrome.detailActions.hidden = true;
     }
   }
+}
+
+/** Currently open peer detail id (null when closed). */
+export function getSelectedPeerId(): string | null {
+  return selectedPeerId;
 }
 
 function pickDominantPeerId(payload: ScanResultPayload): string | null {
@@ -445,43 +488,8 @@ function buildGridEntries(
   });
 }
 
-/**
- * En fazla bir peer otomatik seçilir (registry dominanceScore).
- * Kullanıcı seçtiyse zorlamaz; yeni IoC veya yeni peer setinde yeniden uygular.
- * All-clean: VT (yoksa ilk peer) açılır — rapor / reanalyze detayda kalsın diye.
- */
-export function applyDominantPeerOpenPolicy(payload: ScanResultPayload): void {
-  const key = scanIocKey(payload);
-  if (key !== lastPolicyIocKey) {
-    lastPolicyIocKey = key;
-    userOpenTouched = false;
-    lastAppliedPolicySig = '';
-  }
-  if (userOpenTouched) {
-    return;
-  }
-
-  const wanted = resolveWantedRenderers(payload);
-  const groups = groupPeersForGrid(buildGridEntries(wanted, payload));
-  let winner: string | null;
-  if (groups.allClean) {
-    winner = mounted.has('vt') ? 'vt' : ([...mounted.keys()][0] ?? null);
-  } else {
-    winner = pickDominantPeerId(payload);
-  }
-  const sig = `${key}|${winner || ''}|${[...mounted.keys()].sort().join(',')}|allClean:${groups.allClean}`;
-  if (sig === lastAppliedPolicySig) {
-    return;
-  }
-  lastAppliedPolicySig = sig;
-  setSelectedPeer(winner, {
-    expandClean: !!winner && groups.cleanGroupIds.includes(winner),
-    scroll: false,
-  });
-}
-
 export function openPeerSlot(peerId: string): void {
-  userOpenTouched = true;
+  markUserOpenTouched();
   if (selectedPeerId === peerId) {
     setSelectedPeer(null);
     return;
@@ -492,7 +500,7 @@ export function openPeerSlot(peerId: string): void {
 /** An explicit provider action keeps its panel selected across streaming updates. */
 export function selectPeerSlot(peerId: string): void {
   if (!mounted.has(peerId)) return;
-  userOpenTouched = true;
+  markUserOpenTouched();
   setSelectedPeer(peerId, { scroll: false });
 }
 
@@ -514,11 +522,10 @@ export function mountPeerSlots(payload: ScanResultPayload): void {
 
   lastPayload = payload;
   const key = scanIocKey(payload);
-  if (key !== lastPolicyIocKey) {
-    lastPolicyIocKey = key;
-    userOpenTouched = false;
-    lastAppliedPolicySig = '';
+  if (syncPeerOpenPolicyIocKey(key)) {
     selectedPeerId = null;
+    clearPeerBodyRenderSignatures();
+    // VT chart sig cleared from renderThreatDashboard to avoid peer-shell↔render-context cycle.
   }
 
   const shell = ensureChrome(host);
@@ -601,15 +608,25 @@ export function mountPeerSlots(payload: ScanResultPayload): void {
 
 export function clearMountedPeers(): void {
   mounted.clear();
-  userOpenTouched = false;
-  lastPolicyIocKey = '';
-  lastAppliedPolicySig = '';
+  clearPeerOpenPolicy();
   selectedPeerId = null;
   chrome = null;
   lastPayload = null;
+  clearPeerBodyRenderSignatures();
   if (dom.resultPeerSlots) {
     clearElement(dom.resultPeerSlots);
     dom.resultPeerSlots.hidden = true;
     dom.resultPeerSlots.classList.remove('result-peer-slots--grid');
   }
 }
+
+initPeerOpenPolicy({
+  getMountedIds: () => [...mounted.keys()],
+  hasMounted: (id) => mounted.has(id),
+  pickDominantPeerId,
+  resolveGroups: (payload) => {
+    const wanted = resolveWantedRenderers(payload);
+    return groupPeersForGrid(buildGridEntries(wanted, payload));
+  },
+  setSelectedPeer,
+});

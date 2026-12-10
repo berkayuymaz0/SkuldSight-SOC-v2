@@ -3,7 +3,7 @@
 Background service worker ile UI yüzeyleri arasındaki iletişim iki kanaldan yapılır:
 
 1. **`sendMessage` / `onMessage`** — Typed background mesajları (`@webext-core/messaging` + Zod)
-2. **Long-lived port** — Tekil ve batch tarama (`vt-single`, `vt-batch`)
+2. **Long-lived port** — Tekil ve batch tarama (`vt-single`, `vt-batch`; isimler VT-legacy, akış çoklu peer generic — [ADR-017](./adr/017-vt-port-names.md))
 
 Kaynak dosyalar:
 
@@ -71,6 +71,20 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `CLEAR_SCAN_CACHE` | **options only** | — | `{ ok }` | In-memory scan cache temizle; content'e `SCAN_CACHE_CLEARED` yayınlar |
 | `OPEN_UI` | **content** | — | `{ ok, mode?, error? }` | Sayfa içi panelden popup/side panel aç |
 | `SET_CONTENT_PANEL_SCALE` | **content** | `{ scale: 0.75–2 }` | `{ ok }` | Sayfa içi skor kartı ölçeğini kalıcı yaz (`vtContentPanelScale`) |
+| `SET_INTEGRATION_SETTINGS` | **options only** | Aşağıda | `{ ok }` | SW-serialized RMW: peer enable + rate limit (+ isteğe bağlı `extras`) |
+
+`SET_INTEGRATION_SETTINGS` payload (`setIntegrationSettingsPayloadSchema`):
+
+```typescript
+{
+  integrationId: IntegrationId,  // INTEGRATION_IDS enum
+  rateLimit?: { enabled: boolean; intervalMs: number; intervalCap: number },
+  enabled?: boolean,
+  extras?: Record<string, unknown>,  // aynı transaction'da ek local anahtarlar
+}
+```
+
+Handler: `setIntegrationSettings()` (`src/services/settings/integration-settings.ts` → `enqueueLocalDataWrite`). Çoklu Options sekmesi kayıp güncellemesini önler; legacy `vtIntegrationEnabled` yazımda silinir. UI: `src/ui/options/integrations/save-integration-settings.ts`.
 
 Matris kaynağı: `MESSAGE_CONTEXT_MATRIX` in `sender-guards.ts`.
 
@@ -96,6 +110,8 @@ Response şemaları da `protocol.ts` içinde tanımlıdır (`hasApiKeyResponseSc
 ## Port tabanlı tarama
 
 ### İzin verilen port adları
+
+Port adları tarihsel VT adlandırmasıdır; sözleşme tüm enabled peer'lar için generic streaming taramadır ([ADR-017](./adr/017-vt-port-names.md)).
 
 | Port | İzinli gönderen | Mesaj tipleri |
 |------|-----------------|---------------|
@@ -160,21 +176,40 @@ Background: `batchUseAbuse === false` → `skipIntegrationIds: ['abuse']`. Prefe
 | Sabit | ms | Kullanım |
 |-------|-----|----------|
 | `PEER_LOOKUP_TIMEOUT_MS` | 45_000 | Peer hang bulkhead (`fan-out` `composePeerSignal` + `Promise.race`) |
-| `VT_PEER_LOOKUP_TIMEOUT_MS` | 180_000 | VT URL poll hang budget (`skipPolling` değilken) |
+| `VT_PEER_LOOKUP_TIMEOUT_MS` | 180_000 | VT URL poll hang budget (`skipPolling` değilken; `BatchFast` / reanalyze `skipPolling: true` → PEER budget) |
 | `PHASE_B_TIMEOUT_MS` | 180_000 | Popup/content Phase B watchdog — `max(PEER, VT)` hiyerarşisi |
 | `INLINE_SCAN_TIMEOUT_MS` | 180_000 | Content overall soft timeout — `= PHASE_B_TIMEOUT_MS` (max(PEER, VT), aligned with longest peer hang) |
 | `SINGLE_SCAN_TIMEOUT_MS` | 180_000 | Popup overall soft timeout |
 | `INTEGRATION_LOOKUP_TIMEOUT_MS` | 45_000 | `RUN_INTEGRATION_LOOKUP` message path |
 | Batch wall (popup) | `min(lines × PEER_LOOKUP_TIMEOUT_MS, PHASE_B_TIMEOUT_MS × 4)` | `batchWallTimeoutMs` / `port-client.runBatchScan` — soft disconnect + interrupted finalize |
 
-Phase A (sync|either) + Phase B (`completeAsyncScanPeers`) yalnız **reanalyze** gibi sync-only ikincil yollarda kalır. **batch** ve **context-menu** streaming core kullanır (batch progress no-op / final only).
+Reanalyze canlı yolu: Phase A sync-only (`scanIoc` + `skipAsyncPeers`) — `completeAsyncScanPeers` prod caller yok (test/legacy API; ADR-011). **batch** ve **context-menu** streaming core kullanır (batch progress no-op / final only).
+
 **BATCH_LINE / BATCH_DONE / BATCH_ERROR** (background → client, `vt-batch`)
 
-Satır sonucu, tamamlanma veya toplu hata.
+Satır sonucu, tamamlanma veya toplu hata. `BATCH_LINE` envelope `SCAN_RESULT` ile hizalı — scan payload `result` altında nested:
 
-Doğrulama: Zod SoT `src/core/schemas/scan-port-wire.ts` → messaging re-export (`src/messaging/port-protocol.ts`) + `isValidSingleScanMessage()` / `isValidBatchScanMessage()`. Batch client: `src/shared/scan/batch-port-session.ts`; single: `src/shared/scan/port-session.ts`.
+```typescript
+{
+  type: 'BATCH_LINE',
+  index: number,
+  total?: number,
+  status?: 'empty',   // boş satır
+  raw?: string,       // empty satırın orijinal metni
+  line?: string,      // normalize edilmiş IoC
+  result?: WireScanRunResult  // satır tarama sonucu (empty'de yok)
+}
+```
+
+Doğrulama: Zod SoT `src/core/schemas/scan-port-wire.ts` → messaging re-export (`src/messaging/port-protocol.ts`) + outbound encode (`src/messaging/port-encode.ts` `encodeScanResult` / `encodeBatchLine`) + `isValidSingleScanMessage()` / `isValidBatchScanMessage()`. Batch client: `src/shared/scan/batch-port-session.ts`; single: `src/shared/scan/port-session.ts`.
 
 ### İptal / abort sözleşmesi
+
+**Ownership:** client bumps generation (`scanSessionId` / `inlineScanGeneration`) **then** disconnects the port (`bumpSessionAndDisconnect` in `src/shared/scan/port-session-cancel.ts`); BG owns `AbortController.abort()` on `onDisconnect`. Soft finalize of pending peers is UI-only. Invariant: bump session ⇒ disconnect — never leave SW work alive after a bump.
+
+**BG terminal ownership:** Background is the sole owner of terminal wire emission for abort / hang-timeout / Phase-B fail paths (`finalizeContextOnAbort`, orchestrator `finalizePendingScanPayload` + `asyncPeersFailed`, streaming final). UI only renders what arrives and soft-finalizes when there is no live port / stale context row — it must not invent a second terminal ledger.
+
+**Deferred — durable scan-run ledger:** A full `chrome.storage.session` reclaim ledger (`{scanId, startedAt, source, pendingPeers}` → `running|aborted|final|orphaned` + onStartup reclaim) is **not** shipped in this Balanced slice. Existing `skuldsightScanIntent` (`src/shared/scan/session-intent.ts`) remains the cancel/overlap signal only. Reclaim-on-SW-wake stays a follow-up.
 
 Port `disconnect` olduğunda background `AbortController.abort()` çağırır ve `signal` tarama kuyruğu / VT / Abuse HTTP'ye iletilir:
 
@@ -182,10 +217,11 @@ Port `disconnect` olduğunda background `AbortController.abort()` çağırır ve
 - Aborted batch erken çıkar; tamamlanan satırların event/analytics flush'ı yapılır, `BATCH_DONE` gönderilmez
 - Popup UI `scanSessionId` + [`scan-lifecycle.ts`](../src/ui/popup/scan/scan-lifecycle.ts) `cancelInFlightScans()` / `stopSingleScan()` / `stopBatchScan()` ile stale sonuçları yok sayar; tekil Stop `#btn-single-stop` port disconnect ile iptal eder
 - **User cancel** (`stopSingleScan` / `cancelInFlightScans`): `finalizePendingOnUserCancel` → pending peer'ler `skipped` (error değil)
-- Soft-timeout / unexpected disconnect: `finalizePendingScanPayload` → pending peer'ler `error` + `errorPeerTimeout` / `errorPortDisconnected`
+- Soft-timeout / unexpected disconnect: shared policy `src/shared/scan/port-terminal.ts` → `finalizePendingScanPayload` + `errorPeerTimeout` / `errorPortDisconnected` / `errorNoResponse`
 - SW streaming abort (`signal`): `finalizeContextOnAbort` → pending → skipped + `persistContextScanResult` (sticky terminalize)
 - `!ok` final (popup/content): context sticky'ye de yazılır (pending temizliği; history değil)
 - `safePortPost` fail: `disconnected` + `AbortController.abort()` — DONE/RESULT yok; in-flight HTTP kesilir
+- **Encode-null path** (`postEncodedOrAbort`): outbound Zod encode `null` dönerse → `ports:encodeFail` log → minimal `errorNoResponse` terminal post (`encodeScanResult` / `encodeBatchError`) → başarılıysa da `disconnect`; fallback encode/post da başarısızsa yalnız `disconnect`
 - Popup `vt-single` / `vt-batch` taramaları `bypassCache: true` ile in-memory scan cache'i atlar; content inline cache ayrıdır
 - Pending semantiği: terminal `peerSlots`/`cards` status global `asyncPeersPending` / `pendingPeers` flag'ini ezer (`hasAnyPendingPeer` → `isPeerPending`)
 

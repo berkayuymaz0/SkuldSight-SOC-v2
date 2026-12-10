@@ -83,6 +83,7 @@ export function hideDomainPanel(): void {
   panelDismissedForGeneration = cs.inlineScanGeneration;
   disconnectInlineScanPort();
   cs.domainPanel.hidden = true;
+  cs.domainPanel.removeAttribute('data-vt-panel-result-sig');
   cs.domainPanel.replaceChildren();
   cs.panelLastScanResult = null;
   cs.panelAnchorMark = null;

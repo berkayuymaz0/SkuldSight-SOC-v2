@@ -8,7 +8,6 @@ import {
 } from '@/content/page-ioc';
 import {
   attachPanelHandlers,
-  disconnectInlineScanPort,
   ensureDomainPanel,
   inlineScanCacheSet,
   inlineScanCacheGet,
@@ -22,8 +21,9 @@ import {
 import { cs, type ContentScanResult, type IocMark } from '@/content/state';
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
+import { bumpSessionAndDisconnect } from '@/shared/scan/port-session-cancel';
 import { createSingleScanPortSession } from '@/shared/scan/port-session';
-import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
+import { decidePortInterrupt, softTerminalErrorKeyFor } from '@/shared/scan/port-terminal';
 import { INLINE_SCAN_TIMEOUT_MS, PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
 import { moveMarksForValue } from '@/content/highlight/marks';
 
@@ -47,8 +47,24 @@ export function showCachedOrScanPanel(mark: IocMark): void {
   const cached = inlineScanCacheGet(cacheKey);
   if (cached?.ok) {
     // Cached navigation also supersedes a live scan (including its delayed SW wake).
-    cs.inlineScanGeneration += 1;
-    disconnectInlineScanPort();
+    // bump session ⇒ disconnect (shared cancel façade).
+    bumpSessionAndDisconnect({
+      bumpSession: () => {
+        cs.inlineScanGeneration += 1;
+      },
+      takePort: () => {
+        // Prefer session cleanup (clears timers) when registered; else raw port.
+        const cleanup = cs.inlineScanSessionCleanup;
+        if (cleanup) {
+          cs.inlineScanSessionCleanup = null;
+          cleanup();
+          return null;
+        }
+        const port = cs.inlineScanPort;
+        cs.inlineScanPort = null;
+        return port;
+      },
+    });
     cs.panelLastScanResult = cached;
     const panel = ensureDomainPanel();
     const label = panelDisplayLabel(iocKind, value);
@@ -65,8 +81,23 @@ export function showCachedOrScanPanel(mark: IocMark): void {
 function runInlineScan(mark: IocMark): void {
   const iocKind = mark.kind;
   const value = mark.value;
-  disconnectInlineScanPort();
-  cs.inlineScanGeneration += 1;
+  // bump session ⇒ disconnect prior in-flight inline scan.
+  bumpSessionAndDisconnect({
+    bumpSession: () => {
+      cs.inlineScanGeneration += 1;
+    },
+    takePort: () => {
+      const cleanup = cs.inlineScanSessionCleanup;
+      if (cleanup) {
+        cs.inlineScanSessionCleanup = null;
+        cleanup();
+        return null;
+      }
+      const port = cs.inlineScanPort;
+      cs.inlineScanPort = null;
+      return port;
+    },
+  });
   const generation = cs.inlineScanGeneration;
 
   const panel = ensureDomainPanel();
@@ -192,11 +223,9 @@ function runInlineScan(mark: IocMark): void {
     if (isStale()) {
       return;
     }
-    const normalized = { ...res } as ContentScanResult & Record<string, unknown>;
-    if (res.presentation) {
-      applyPresentationToFlatPayload(normalized, res.presentation);
-    }
-    const finalRes = normalized as ContentScanResult;
+    // Presentation-first: panel dual-reads peerSlots/presentation (ADR-021 / Wave 6).
+    // No applyPresentationToFlatPayload on the streaming content path.
+    const finalRes = { ...res } as ContentScanResult;
     cs.panelLastScanResult = finalRes;
     if (phase === 'final' && opts?.cache !== false) {
       inlineScanCacheSet(inlineCacheKey(iocKind, value), finalRes);
@@ -219,7 +248,7 @@ function runInlineScan(mark: IocMark): void {
         isStale,
         phaseBTimeoutMs: PHASE_B_TIMEOUT_MS,
         onPhaseBTimeout: () => {
-          finalizePartialAsTerminal('errorPeerTimeout');
+          finalizePartialAsTerminal(softTerminalErrorKeyFor('phase_b_timeout'));
         },
         onInvalidMessage: () => {
           if (handled || isStale()) {
@@ -231,11 +260,15 @@ function runInlineScan(mark: IocMark): void {
           if (cs.inlineScanPort === sessionHandle?.port) {
             cs.inlineScanPort = null;
           }
-          if (awaitingFinal && cs.panelLastScanResult) {
-            finalizePartialAsTerminal('errorNoResponse');
+          const decision = decidePortInterrupt({
+            reason: 'invalid_message',
+            hasPartialProgress: !!(awaitingFinal && cs.panelLastScanResult),
+          });
+          if (decision.kind === 'soft_finalize') {
+            finalizePartialAsTerminal(decision.errorKey);
             return;
           }
-          finishWithError(ct('errorNoResponse'));
+          finishWithError(ct(decision.errorKey as 'errorNoResponse'));
         },
         onDisconnect: () => {
           if (cs.inlineScanPort === sessionHandle?.port) {
@@ -245,11 +278,15 @@ function runInlineScan(mark: IocMark): void {
             finishPort();
             return;
           }
-          if (awaitingFinal && cs.panelLastScanResult) {
-            finalizePartialAsTerminal('errorPortDisconnected');
+          const decision = decidePortInterrupt({
+            reason: 'disconnect',
+            hasPartialProgress: !!(awaitingFinal && cs.panelLastScanResult),
+          });
+          if (decision.kind === 'soft_finalize') {
+            finalizePartialAsTerminal(decision.errorKey);
             return;
           }
-          finishWithError(ct('errorExtension'));
+          finishWithError(ct(decision.errorKey as 'errorExtension'));
         },
         onDecision: (decision) => {
           if (handled || isStale()) {
@@ -260,17 +297,23 @@ function runInlineScan(mark: IocMark): void {
           }
 
           if (decision.kind === 'error_missing_result') {
-            finishWithError(ct('errorNoResponse'));
+            const interrupt = decidePortInterrupt({
+              reason: 'missing_result',
+              hasPartialProgress: false,
+            });
+            finishWithError(ct(interrupt.errorKey as 'errorNoResponse'));
             return;
           }
 
           if (decision.kind === 'error_finish') {
-            if (awaitingFinal && cs.panelLastScanResult) {
-              finalizePartialAsTerminal(
-                typeof (decision.result as { errorKey?: string } | null)?.errorKey === 'string'
-                  ? (decision.result as { errorKey: string }).errorKey
-                  : 'errorScanFailed',
-              );
+            const result = decision.result as { errorKey?: unknown } | null;
+            const interrupt = decidePortInterrupt({
+              reason: 'error_finish',
+              hasPartialProgress: !!(awaitingFinal && cs.panelLastScanResult),
+              result,
+            });
+            if (interrupt.kind === 'soft_finalize') {
+              finalizePartialAsTerminal(interrupt.errorKey);
               return;
             }
             handled = true;
@@ -288,7 +331,9 @@ function runInlineScan(mark: IocMark): void {
             renderPanelError(
               panel,
               label,
-              (decision.result as ContentScanResult) || { errorKey: 'errorScanFailed' },
+              (decision.result as ContentScanResult) || {
+                errorKey: softTerminalErrorKeyFor('error_finish'),
+              },
             );
             attachPanelHandlers(value);
             positionPanelNearMark(mark);
@@ -320,7 +365,12 @@ function runInlineScan(mark: IocMark): void {
           }
         },
       });
-    } catch {
+    } catch (err) {
+      // Port connect threw — tear down loading UI (timer already registered).
+      console.error(
+        '[SkuldSight:content:inlineScan:connect]',
+        err instanceof Error ? err.name : 'Error',
+      );
       finishWithError(ct('errorExtension'));
       return;
     }

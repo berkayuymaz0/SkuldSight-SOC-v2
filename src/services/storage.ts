@@ -5,7 +5,13 @@ import { ensureTrustedStorageAccess } from './storage-access';
 
 import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import type { IntegrationRateLimits } from '@/shared/rate-limits';
-import { STORAGE_KEYS, apiKeyTtlMs, isApiKeyExpired, normalizeApiKeyTtlDays } from '@/shared/core';
+import {
+  STORAGE_KEYS,
+  apiKeyTtlMs,
+  isApiKeyExpired,
+  normalizeApiKeyTtlDays,
+  type ApiKeyTtlDays,
+} from '@/shared/core';
 import type { Analytics } from '@/shared/analytics';
 import type { ScanEvent } from '@/shared/scan-events';
 import { CONTENT_SETTINGS_KEYS, type ContentSettingsKey } from '@/shared/storage-keys';
@@ -129,11 +135,12 @@ export interface StorageSchema {
   [STORAGE_KEYS.newsCache]: FeedItem[];
   [STORAGE_KEYS.newsFetchedAt]: number;
   [STORAGE_KEYS.newsSourcePrefs]: NewsSourcePrefs;
+  [STORAGE_KEYS.newsLastNotifyAt]: number;
   [STORAGE_KEYS.popupActiveTab]: string;
   [STORAGE_KEYS.analytics]: Analytics;
   [STORAGE_KEYS.scanEvents]: ScanEvent[];
   [STORAGE_KEYS.uiMode]: 'popup' | 'sidepanel';
-  [STORAGE_KEYS.apiKeyTtlDays]: number;
+  [STORAGE_KEYS.apiKeyTtlDays]: ApiKeyTtlDays;
   [STORAGE_KEYS.scanFullUrls]: boolean;
   [STORAGE_KEYS.heimdallEnabled]: boolean;
   [STORAGE_KEYS.batchUseAbuse]: boolean;
@@ -141,6 +148,9 @@ export interface StorageSchema {
   [STORAGE_KEYS.optionsIntegrationTab]: string;
   [STORAGE_KEYS.optionsSetupDismissed]: boolean;
   [INTEGRATION_RATE_LIMITS_KEY]: IntegrationRateLimits;
+  [STORAGE_KEYS.integrationEnabled]: Record<string, boolean>;
+  [STORAGE_KEYS.vaultEpoch]: number;
+  [STORAGE_KEYS.optionsSetupPresetsVisited]: boolean;
   [VT_API_KEY]: string;
   [VT_API_KEY_SAVED_AT]: number;
   [VT_USER_HANDLE]: string;
@@ -348,10 +358,12 @@ async function readVaultKeyState(id: VaultStorageId): Promise<ApiKeyState> {
           : { key: latest.key, expired: false };
       }
       // Wipe secrets but keep savedAt so parallel HAS_API_KEY callers still see expired.
-      const patch: Record<string, string> = { [key]: '' };
+      const patch: Record<string, string | number> = { [key]: '' };
       if (id === 'vt') {
         patch[VT_USER_HANDLE] = '';
       }
+      // Signal UI without shipping secret newValue (ADR-012).
+      patch[STORAGE_KEYS.vaultEpoch] = Date.now();
       await storageSet(patch);
     }
     return { key: '', expired: true };
@@ -409,10 +421,11 @@ async function apiKeyStateFromSnapshot(
         ? { key: '', expired: true }
         : { key: latest.key, expired: false };
     }
-    const patch: Record<string, string> = { [keyName]: '' };
+    const patch: Record<string, string | number> = { [keyName]: '' };
     if (id === 'vt') {
       patch[VT_USER_HANDLE] = '';
     }
+    patch[STORAGE_KEYS.vaultEpoch] = Date.now();
     await storageSet(patch);
   }
   return { key: '', expired: true };

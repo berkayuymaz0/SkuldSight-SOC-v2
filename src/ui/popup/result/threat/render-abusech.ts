@@ -1,6 +1,7 @@
 import { t } from '@/i18n';
 import { ABUSECH_SOURCES, sanitizeAbusechReportUrl, type AbusechSourceId } from '@/shared/integrations/abusech';
 import { peerHasRenderableData, peerSignals, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
+import { resolvePeerSummaryKindForPeer } from '@/shared/scan/peer-summary';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { shouldShowPeerCard } from '@/shared/scan/presentation';
 import { applySafeExternalLink } from '@/ui/popup/helpers';
@@ -70,7 +71,14 @@ export const abusechCardRenderers: PeerCardRenderer[] = ABUSECH_SOURCES.map(({ i
   id, order, shortId: name, displayTitle: () => name,
   applies: payload => shouldShowAbusechCard(payload, id),
   hasData: payload => peerHasRenderableData(payload, id),
-  chipSummary: payload => t(resolvePeerDetail(payload, id)?.found === true ? 'abusechMatchShort' : 'abusechNoDataShort'),
+  chipSummary: payload => {
+    const kind = resolvePeerSummaryKindForPeer(payload, id);
+    if (kind === 'pending') return '…';
+    if (kind === 'error') return t('resultProvStatusError');
+    return t(kind === 'ok' || resolvePeerDetail(payload, id)?.found === true
+      ? 'abusechMatchShort'
+      : 'abusechNoDataShort');
+  },
   chipLevel: payload => peerSlotStatus(payload, id) === 'ok' ? peerSignals(payload, id)?.threatLevel || 'neutral' : 'neutral',
   isHostile: payload => peerSlotStatus(payload, id) === 'ok' && peerSignals(payload, id)?.listed === true,
   dominanceScore: payload => peerSignals(payload, id)?.listed === true ? 260 : null,

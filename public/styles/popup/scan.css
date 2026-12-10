@@ -121,7 +121,7 @@
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(167, 243, 208, 0.85);
+  color: color-mix(in srgb, var(--success, #4ade80) 55%, var(--muted));
 }
 
 .scan-input-surface-hint {
@@ -457,13 +457,6 @@ html[data-surface='sidepanel'] .ioc-textarea {
   border-top: 1px solid var(--soc-edge);
 }
 
-.result-actions-sep {
-  color: rgba(148, 163, 184, 0.45);
-  font-size: 0.72rem;
-  line-height: 1;
-  user-select: none;
-}
-
 .result-foot-link {
   display: inline-flex;
   align-items: center;
@@ -735,6 +728,14 @@ html[data-surface='sidepanel'] .ioc-textarea {
   border-radius: 4px;
   background: rgba(148, 163, 184, 0.1);
   border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.recent-item-kind {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .recent-item-meta {

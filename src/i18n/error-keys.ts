@@ -38,6 +38,7 @@ export const ERROR_MESSAGE_KEYS = [
   'errorNoProvider',
   'errorNoResponse',
   'errorPeerTimeout',
+  'errorProviderDegraded',
   'errorPortDisconnected',
   'errorPrivateIp',
   'errorRateLimited',

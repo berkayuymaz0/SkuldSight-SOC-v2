@@ -1,8 +1,8 @@
-// Options — Data sekmesi: yerel geçmiş sayaçları.
+// Options — Data sekmesi: yerel geçmiş sayaçları + scan cache clear.
 
 import { sendMessage } from '@/messaging/protocol';
 
-import { t } from './settings/shared';
+import { showToast, t } from './settings/shared';
 
 function countEntries(payload: { entries?: unknown[] } | undefined): number {
   return Array.isArray(payload?.entries) ? payload.entries.length : 0;
@@ -37,7 +37,17 @@ export async function refreshDataPanelCounts(): Promise<void> {
   }
 }
 
-/** Data panel sayaçlarını mount sırasında yükler. */
+/** Data panel sayaçlarını mount sırasında yükler + cache clear. */
 export function bindDataPanel(): void {
   void refreshDataPanelCounts();
+  document.getElementById('btn-clear-scan-cache')?.addEventListener('click', () => {
+    void (async () => {
+      try {
+        await sendMessage('CLEAR_SCAN_CACHE');
+        showToast(t('toastScanCacheCleared'), 'success');
+      } catch {
+        showToast(t('toastErrGeneric'), 'error');
+      }
+    })();
+  });
 }

@@ -190,11 +190,12 @@ export function bindDomRefs(): void {
   dom.btnVtReanalyze = document.getElementById('btn-vt-reanalyze') as HTMLButtonElement | null;
   dom.vtReanalyzeStatus = document.getElementById('result-vt-reanalyze-status');
   dom.resultAbuseCard = document.getElementById('result-abuse-card');
-  dom.resultAbusePill = document.getElementById('result-abuse-pill');
+  // Legacy collapsible pills removed from shell; peer-shell remounts detail hosts.
+  dom.resultAbusePill = null;
   dom.resultAbuseInlineSummary = document.getElementById('result-abuse-inline-summary');
   dom.resultUrlscanCard = document.getElementById('result-urlscan-card');
   dom.resultUsomCard = document.getElementById('result-usom-card');
-  dom.resultUsomPill = document.getElementById('result-usom-pill');
+  dom.resultUsomPill = null;
   dom.resultUsomInlineSummary = document.getElementById('result-usom-inline-summary');
   dom.resultEngineBlock = document.getElementById('result-engine-block');
   dom.resultEngineSummary = document.getElementById('result-engine-summary');

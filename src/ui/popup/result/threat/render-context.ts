@@ -5,6 +5,7 @@ import { t } from '@/i18n';
 import { vtThreatFromStats } from '@/shared/threat-level';
 import {
   getPeerSlot,
+  isVtUnavailable,
   resolveVtStats,
   resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
@@ -28,6 +29,7 @@ import {
   normalizeUiThreatLevel,
   threatLabelFromLevel,
 } from './render-context-shared';
+import { scanIocKey } from './peer-open-policy';
 import {
   applyDominantPeerOpenPolicy,
   getMountedPeerIds,
@@ -39,6 +41,10 @@ import {
   renderTrustHint,
 } from './provenance-rail';
 export { threatLabelFromLevel } from './render-context-shared';
+
+export function peerBodiesForStream(streamPartial?: boolean): 'all' | 'selected' {
+  return streamPartial ? 'selected' : 'all';
+}
 export {
   canVtReanalyze,
   clearVtReanalyzeStatus,
@@ -47,6 +53,7 @@ export {
 } from './render-vt-reanalyze';
 export { renderEngineThreatBlock, renderHeroFromPayload } from './render-hero-engine';
 import { syncVtReanalyzeButton } from './render-vt-reanalyze';
+import { syncPeerRetryButtons } from './peer-retry';
 
 function updateHybridVerdict(payload: ScanResultPayload): void {
   if (!dom.resultVerdict) {
@@ -116,7 +123,7 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   if (!dom.resultVtInlineSummary) {
     return;
   }
-  if (payload.vtUnavailable) {
+  if (isVtUnavailable(payload)) {
     dom.resultVtInlineSummary.textContent = t('vtNotConfiguredShort');
     return;
   }
@@ -148,6 +155,37 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   dom.resultVtInlineSummary.textContent = `${t('chartRatioLine', { d: totals.detected, sum: totals.sum })} · ${threatLabelFromLevel(vtLevel)}`;
 }
 
+let lastVtChartSig = '';
+
+/** Drop VT chart skip-cache on IoC / lang remount. */
+export function clearVtChartSignature(): void {
+  lastVtChartSig = '';
+}
+
+function vtChartSignature(
+  stats: Record<string, number | undefined> | undefined,
+  payload: ScanResultPayload,
+): string {
+  const totals = engineTotals(stats);
+  const fresh = resolveVtUiField<{ stale?: boolean; days?: number }>(
+    payload,
+    'analysisFreshness',
+  );
+  return [
+    String(payload.iocKind || ''),
+    String(payload.ioc || ''),
+    peerSlotStatus(payload, 'vt') ?? '',
+    totals.sum,
+    totals.mal,
+    totals.susp,
+    totals.und,
+    totals.other,
+    resolveVtUiField(payload, 'vtNotFound') === true ? '1' : '0',
+    fresh?.stale === true ? '1' : '0',
+    String(fresh?.days ?? ''),
+  ].join('|');
+}
+
 function renderResultChart(
   stats: Record<string, number | undefined> | undefined,
   payload: ScanResultPayload,
@@ -156,6 +194,11 @@ function renderResultChart(
   if (!dom.resultChart || !dom.resultChartBar) {
     return false;
   }
+  const chartSig = vtChartSignature(stats, payload);
+  if (chartSig === lastVtChartSig && totals.sum > 0 && !dom.resultChart.hidden) {
+    return true;
+  }
+  lastVtChartSig = chartSig;
   if (totals.sum <= 0) {
     dom.resultChart.hidden = true;
     clearElement(dom.resultChartBar);
@@ -247,17 +290,31 @@ function renderResultChart(
   return true;
 }
 
+let lastDashboardIocKey = '';
+
 /** VT grafiği, peer kartları (catalog sırası) ve özel kararı birleştiren ana tehdit paneli. */
-export function renderThreatDashboard(payload: ScanResultPayload): void {
+export function renderThreatDashboard(
+  payload: ScanResultPayload,
+  opts: { streamPartial?: boolean } = {},
+): void {
   ensurePeerCardRenderersRegistered();
+  const iocKey = scanIocKey(payload);
+  if (iocKey !== lastDashboardIocKey) {
+    lastDashboardIocKey = iocKey;
+    clearVtChartSignature();
+  }
   const caption = dom.resultPeerSlots?.querySelector('.result-chart-caption');
   if (caption) caption.textContent = t('resultVtEnginesCaption');
   const showUsom = shouldShowUsomCard(payload);
+  // Body sig cache cleared sync inside mountPeerSlots on IoC change.
   mountPeerSlots(payload);
-  renderPeerThreatCards(payload);
+  renderPeerThreatCards(payload, {
+    bodies: peerBodiesForStream(opts.streamPartial),
+  });
+  syncPeerRetryButtons(payload);
   syncVtReanalyzeButton(payload);
   const hasVt = renderResultChart(resolveVtStats(payload), payload);
-  const hasVtPanel = hasVt || !!payload.vtUnavailable;
+  const hasVtPanel = hasVt || isVtUnavailable(payload);
   const hasAbuseData = shouldShowAbuseCard(payload);
   const hasUsomPanel = showUsom;
   renderProvenanceRail(payload);

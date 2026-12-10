@@ -5,8 +5,13 @@ import ky, { type KyResponse, type Options as KyOptions } from 'ky';
 import { RETRY_CONFIGS } from './rate-limiter/configs';
 import { throttle } from './rate-limiter';
 import type { IntegrationId, RetryConfig } from './rate-limiter/types';
+import { peekThrottlePriority } from './rate-limiter/request-priority';
 import { getCatalogEntry } from '@/shared/integrations/catalog';
 import { readProviderResponseText } from './http-response';
+import {
+  markProviderDegraded,
+  markProviderDegradedFromHttpStatus,
+} from './integrations/provider-health';
 
 // Retry döngüsünde bekleme süresi kadar askıya alır.
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -212,6 +217,8 @@ export interface IntegrationRequestOptions {
   timeoutMs?: number;
   /** false ise çağıran zaten throttle içinde. Varsayılan true. */
   useThrottle?: boolean;
+  /** Optional PQueue priority (interactive > batch). Falls back to signal-bound priority. */
+  priority?: number;
   /** Optional for keyless calls; authenticated requests always reject redirects. */
   redirect?: 'error';
 }
@@ -267,12 +274,22 @@ export async function integrationRequest<T = unknown>(
     } catch (error) {
       // ky errors retain Request/options (including auth); never forward that object.
       const name = error instanceof Error ? error.name : '';
+      if (name === 'TimeoutError') {
+        markProviderDegraded(opts.id, 'timeout');
+      }
       const safe = new Error(name === 'TimeoutError' ? 'Provider request timed out' :
         name === 'AbortError' ? 'Provider request aborted' : 'Provider request failed');
       safe.name = name === 'TimeoutError' || name === 'AbortError' ? name : 'Error';
       throw safe;
     }
     const { response } = fetched;
+    if (!response.ok) {
+      markProviderDegradedFromHttpStatus(
+        opts.id,
+        response.status,
+        parseRetryAfterSec(response.headers.get('retry-after')),
+      );
+    }
     // An upstream error may echo a submitted credential in its body.
     const text = !response.ok && opts.authHeader?.value
       ? fetched.text.split(opts.authHeader.value).join('[REDACTED]') : fetched.text;
@@ -293,8 +310,10 @@ export async function integrationRequest<T = unknown>(
     };
   };
 
+  const priority =
+    opts.priority ?? peekThrottlePriority(opts.signal);
   if (opts.useThrottle === false) {
     return run();
   }
-  return throttle(opts.id, run, { signal: opts.signal });
+  return throttle(opts.id, run, { signal: opts.signal, priority });
 }

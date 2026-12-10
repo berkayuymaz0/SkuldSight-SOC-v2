@@ -2,7 +2,8 @@
 // Popup DOM'unu ve etkileşimlerini başlatmak için initPopup çağrılır.
 
 import { initPopup } from '@/ui/popup/init';
+import { logPopupError } from '@/ui/popup/helpers/safe-log';
 
 void initPopup().catch((err) => {
-  console.error('[SkuldSight:popup:boot]', err);
+  logPopupError('popup:boot', err);
 });

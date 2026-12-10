@@ -49,7 +49,34 @@ const CHECKS = [
       'src/ui',
     ],
   },
+  {
+    name: 'relative cross-layer (ui|content ↛ services|background)',
+    args: [
+      '-n',
+      String.raw`from ['"]\.\./(\.\./)*(services|background)/`,
+      'src/ui',
+      'src/content',
+    ],
+  },
 ];
+
+/** Tip-only fences: value imports of core/schemas (ui) or core/schemas|ioc (content). */
+const TIP_ONLY_CHECKS = [
+  {
+    name: 'ui ↛ value-import core/schemas (tip-only)',
+    args: ['-n', String.raw`from ['"]@/core/schemas`, 'src/ui'],
+  },
+  {
+    name: 'content ↛ value-import core/schemas|ioc (tip-only)',
+    args: ['-n', String.raw`from ['"]@/core/(schemas|ioc)`, 'src/content'],
+  },
+];
+
+function isTypeOnlyImportLine(line) {
+  // rg line format: path:lineno:content
+  const content = line.replace(/^[^:]+:\d+:/, '');
+  return /^\s*import\s+type\b/.test(content) || /^\s*export\s+type\b/.test(content);
+}
 
 function loadAllowlist() {
   if (!existsSync(ALLOWLIST_PATH)) return [];
@@ -85,6 +112,18 @@ const allowlist = loadAllowlist();
 
 for (const check of CHECKS) {
   const hits = runRg(check.args).filter((line) => !isAllowlisted(line, allowlist));
+  if (hits.length > 0) {
+    failed = true;
+    console.error(`fitness:layer-imports FAILED — ${check.name}:\n`);
+    console.error(hits.join('\n'));
+    console.error('');
+  }
+}
+
+for (const check of TIP_ONLY_CHECKS) {
+  const hits = runRg(check.args).filter(
+    (line) => !isAllowlisted(line, allowlist) && !isTypeOnlyImportLine(line),
+  );
   if (hits.length > 0) {
     failed = true;
     console.error(`fitness:layer-imports FAILED — ${check.name}:\n`);

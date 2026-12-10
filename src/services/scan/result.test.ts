@@ -2,7 +2,9 @@
 
 import { describe, expect, it } from 'vitest';
 
-import '@/services/integrations/register-all';
+import { ensurePluginsRegistered } from '@/services/integrations/register-all';
+
+ensurePluginsRegistered();
 
 import { composeAggregateThreat } from './compose';
 import { fromLegacyScanPayload, toLegacyScanPayload } from './payload';

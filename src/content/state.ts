@@ -62,6 +62,12 @@ export const INLINE_SCAN_CACHE_MAX = 50;
 export const INLINE_SCAN_CACHE_TTL_MS = 5 * 60 * 1000;
 // Debounce for mutation-driven domain scans.
 export const DOMAIN_SCAN_DEBOUNCE_MS = 120;
+/** Heavier debounce when mutation backlog / full viewport pass is pending. */
+export const DOMAIN_SCAN_DEBOUNCE_HEAVY_MS = 250;
+/** Backlog size at which scheduleDomainScan uses the heavy debounce. */
+export const DOMAIN_SCAN_DEBOUNCE_HEAVY_ROOTS = 40;
+/** Idle-callback deadline slack after the debounce delay. */
+export const DOMAIN_SCAN_IDLE_TIMEOUT_SLACK_MS = 50;
 // Debounce for scroll-triggered rescan scheduling.
 export const SCROLL_SCAN_DEBOUNCE_MS = 180;
 export const HOVER_CHIP_GRACE_MS = 350;

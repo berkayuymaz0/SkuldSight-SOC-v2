@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeFeedLink, parseFeedItems } from '@/services/feeds/news/parse';
+import { isCatalogFeedDocument, normalizeFeedLink, parseFeedItems } from '@/services/feeds/news/parse';
 
 const SAMPLE_RSS = `<?xml version="1.0"?>
 <rss version="2.0">
@@ -95,5 +95,26 @@ describe('news parse', () => {
     const items = parseFeedItems(rss, 'https://www.bleepingcomputer.com/feed/');
     expect(items[0]?.summary?.length).toBeLessThanOrEqual(280);
     expect(items[0]?.summary?.endsWith('…')).toBe(true);
+  });
+
+  it('decodes common and double-encoded HTML entities in titles', () => {
+    const rss = `<?xml version="1.0"?>
+<rss version="2.0">
+  <channel>
+    <item>
+      <title>CrowdStrike&amp;rsquo;s Report &amp; the Gartner&amp;reg; List</title>
+      <link>https://example.com/entity</link>
+    </item>
+  </channel>
+</rss>`;
+    const items = parseFeedItems(rss, 'https://www.crowdstrike.com/en-us/blog/feed');
+    expect(items[0]?.title).toBe('CrowdStrike\u2019s Report & the Gartner\u00AE List');
+  });
+
+  it('accepts feed documents with trailing HTML comments after the root close', () => {
+    const body =
+      '<?xml version="1.0"?><rss><channel><item><title>A</title><link>https://example.com/a</link></item></channel></rss>\n<!-- Served by W3 Total Cache -->';
+    expect(isCatalogFeedDocument(body)).toBe(true);
+    expect(isCatalogFeedDocument('<html><body>login</body></html>')).toBe(false);
   });
 });

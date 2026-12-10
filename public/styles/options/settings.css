@@ -153,26 +153,13 @@
 }
 
 .news-source-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 0.85rem;
-  border: 1px solid var(--soc-inset-border, var(--border));
-  border-radius: 0.75rem;
-  background: var(--soc-inset-bg, rgba(15, 23, 42, 0.35));
-  box-shadow: none;
-}
-
-.news-source-main {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  min-width: 0;
-  flex: 1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .news-source-enable-toggle {
-  flex-shrink: 0;
+  width: 100%;
   margin: 0;
 }
 
@@ -181,6 +168,7 @@
   flex-direction: column;
   gap: 0.2rem;
   min-width: 0;
+  flex: 1;
 }
 
 .news-source-name {
@@ -675,6 +663,21 @@ textarea.blacklist-input:focus {
 .setting-icon--abuse {
   color: #fca5a5;
   background: rgba(248, 113, 113, 0.14);
+}
+
+.setting-icon--urlscan {
+  color: #c4b5fd;
+  background: rgba(167, 139, 250, 0.14);
+}
+
+.setting-icon--abusech {
+  color: #fdba74;
+  background: rgba(251, 146, 60, 0.14);
+}
+
+.setting-icon--otx {
+  color: #f9a8d4;
+  background: rgba(244, 114, 182, 0.14);
 }
 
 .setting-icon--usom {
@@ -1336,8 +1339,14 @@ textarea.blacklist-input:focus {
     justify-content: stretch;
   }
 
+  .actions-end {
+    width: 100%;
+    margin-left: 0;
+  }
+
   .actions .btn,
   .actions-split .btn,
+  .actions-end .btn,
   .data-actions .btn,
   .data-action-row .btn {
     width: 100%;

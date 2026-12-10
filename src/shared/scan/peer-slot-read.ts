@@ -247,6 +247,28 @@ export function resolveVtDetail(payload: PeerReadPayload): Record<string, unknow
 }
 
 /**
+ * VT unavailable — prefer peerSlots/presentation status; flat `vtUnavailable` only when
+ * no terminal/pending slot exists yet. Threat cards / reanalyze should call this instead
+ * of reading `payload.vtUnavailable` alone.
+ */
+export function isVtUnavailable(payload: PeerReadPayload): boolean {
+  const status = peerSlotStatus(payload, 'vt');
+  if (status === 'disabled') {
+    return true;
+  }
+  // Live slot wins over a stale flat flag (history reopen / dual-truth).
+  if (
+    status === 'ok' ||
+    status === 'error' ||
+    status === 'skipped' ||
+    status === 'pending'
+  ) {
+    return false;
+  }
+  return payload?.vtUnavailable === true;
+}
+
+/**
  * VT UI field — prefer peerSlots/presentation detail[key], else flat payload[key].
  * Used for details/hero/rel/permalink/etc. after hydrate stopped spreading VT flat bags.
  */
@@ -300,7 +322,7 @@ export function peerHasRenderableData(payload: PeerReadPayload, id: string): boo
     return !!(
       resolveVtStats(payload) ||
       resolveVtUiField(payload, 'vtNotFound') === true ||
-      payload?.vtUnavailable ||
+      isVtUnavailable(payload) ||
       status === 'ok' ||
       status === 'error' ||
       status === 'pending'

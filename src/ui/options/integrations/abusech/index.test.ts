@@ -12,8 +12,6 @@ vi.mock('../../form-dirty', () => ({
 vi.mock('../../settings/shared', () => ({ t: (key: string) => key, showToast: vi.fn(), setButtonBusy: vi.fn() }));
 
 import { bindAbusechOptions, loadAbusechApiKeys } from './index';
-import { INTEGRATION_ENABLED_KEY } from '@/shared/integrations/catalog';
-import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import { parseOptionsHash } from '../../tabs';
 import { optionsIntegrationTabIds } from '../enabled';
 
@@ -78,16 +76,20 @@ describe('abuse.ch Options forms', () => {
     }
   });
 
-  it('persists enable and rate settings without overwriting other providers', async () => {
-    await chrome.storage.local.set({ [INTEGRATION_ENABLED_KEY]: { vt: false }, [INTEGRATION_RATE_LIMITS_KEY]: { vt: { enabled: true, intervalMs: 16_000, intervalCap: 1 } } });
+  it('persists enable and rate settings via SET_INTEGRATION_SETTINGS (SW RMW)', async () => {
     document.querySelector<HTMLInputElement>('#integration-enabled-urlhaus')!.checked = false;
     document.querySelector<HTMLInputElement>('#rate-urlhaus-enabled')!.checked = true;
     document.querySelector<HTMLInputElement>('#rate-urlhaus-interval')!.value = '7';
     document.querySelector('#urlhaus-integration-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    await vi.waitFor(async () => {
-      const stored = await chrome.storage.local.get([INTEGRATION_ENABLED_KEY, INTEGRATION_RATE_LIMITS_KEY]);
-      expect(stored[INTEGRATION_ENABLED_KEY]).toMatchObject({ vt: false, urlhaus: false });
-      expect(stored[INTEGRATION_RATE_LIMITS_KEY]).toMatchObject({ vt: { intervalMs: 16_000 }, urlhaus: { enabled: true, intervalMs: 7_000 } });
+    await vi.waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith(
+        'SET_INTEGRATION_SETTINGS',
+        expect.objectContaining({
+          integrationId: 'urlhaus',
+          enabled: false,
+          rateLimit: expect.objectContaining({ enabled: true, intervalMs: 7_000 }),
+        }),
+      );
     });
   });
 });

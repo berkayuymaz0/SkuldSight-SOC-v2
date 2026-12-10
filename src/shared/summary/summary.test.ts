@@ -7,7 +7,7 @@ import {
   ensureSummaryContributorsRegistered,
   resetSummaryContributorRegistrationForTests,
 } from './contributors/register-all';
-import { buildSummaryLine } from './build-line';
+import { buildSummaryLine } from './render';
 import { formatReputationSummary, resolveSignatureState } from './fields';
 
 describe('shared summary helpers', () => {

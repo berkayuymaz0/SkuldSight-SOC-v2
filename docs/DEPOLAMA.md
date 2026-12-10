@@ -47,7 +47,7 @@ mesajlarında üç source id de aynı ortak kayda gider; UI yalnız temsilci `th
 
 ### TTL (Time To Live)
 
-- Kullanıcı tercihi: `vtApiKeyTtlDays` — Options → General (`7 | 14 | 30 | 60 | 90`); varsayılan **14** (`DEFAULT_API_KEY_TTL_DAYS` / `normalizeApiKeyTtlDays`)
+- Kullanıcı tercihi: `vtApiKeyTtlDays` — Options → General (`7 | 14 | 30 | 60 | 90 | 180 | 360`); varsayılan **14** (`DEFAULT_API_KEY_TTL_DAYS` / `normalizeApiKeyTtlDays`)
 - Varsayılan ms sabiti: `API_KEY_TTL_MS` = 14 gün (`src/shared/core.ts`); runtime `apiKeyTtlMs(normalizeApiKeyTtlDays(...))`
 - **Tek secret wipe sahibi:** `src/services/storage.ts` — `getStoredApiKeyState()` / `getApiKeys()`
 - `isApiKeyExpired(savedAt, ttlMs)` ile kontrol edilir
@@ -56,6 +56,8 @@ mesajlarında üç source id de aynı ortak kayda gider; UI yalnız temsilci `th
 - **Legacy:** key var, `savedAt` yok/≤0 → one-time `savedAt = Date.now()`
 - UI (popup/options) süresi dolmuş anahtarı forma yazmaz; popup `errorVtKeyExpired`, Options `optStatusKeyExpired`
 - VT/Abuse/URLScan, OTX ve abuse.ch istemcileri TTL wipe için `getStoredApiKeyState` / `getApiKeys()` çağırır (yerel wipe yok)
+
+**Vault epoch (`vtVaultEpoch`):** SW, vault kayıtları değişince (save/clear/migration/TTL wipe) monoton bir Unix ms damgası yazar. Trusted UI `chrome.storage.onChanged` içinde raw `vtApiKey.newValue` okumadan enable/test banner'larını yeniler (`savedAt` + `vtVaultEpoch`; [ADR-012](./adr/012-sw-only-secrets.md)). Yazarlar: `bumpVaultEpoch()` (`src/services/settings/integration-settings.ts`) **ve** `storage.ts` TTL wipe yolları (inline `Date.now()` patch).
 
 **Güvenlik:** API key'ler content script'e gönderilmez. Content yalnızca `getContentSettings()` ile UI tercihlerini alır. HTTP header'lara ekleme yalnızca service worker'da yapılır. **SW-only vault (ADR-012 Accepted):** trusted UI raw `storageGet(vtApiKey|…)` yapmaz; persist/presence `SAVE_API_KEY` / `CLEAR_API_KEY` / `HAS_API_KEY` mesajları ile SW üzerinden yapılır. Ayrıntı: [ADR-012](./adr/012-sw-only-secrets.md), [GUVENLIK.md](./GUVENLIK.md).
 
@@ -78,7 +80,11 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `analytics` | `vtAnalytics` | Kullanım istatistikleri (`byDay` günlük sayaç; **60 gün** prune — `DEFAULT_ANALYTICS_DAYS_KEEP`) |
 | `scanEvents` | `vtScanEvents` | Per-scan event log (Options dashboard) |
 | `uiMode` | `vtUiMode` | `popup` veya `sidepanel` |
-| `apiKeyTtlDays` | `vtApiKeyTtlDays` | API key saklama süresi (gün: 7/14/30/60/90; varsayılan 14) |
+| `apiKeyTtlDays` | `vtApiKeyTtlDays` | API key saklama süresi (gün: 7/14/30/60/90/180/360; varsayılan 14) |
+| `integrationEnabled` | `integrationEnabled` | Peer enable haritası (`Record<integrationId, boolean>`); legacy `vtIntegrationEnabled` okunur, yazımda kaldırılır |
+| `integrationRateLimits` | `integrationRateLimits` | Peer rate-limit yapılandırması (`INTEGRATION_RATE_LIMITS_KEY`) |
+| `vaultEpoch` | `vtVaultEpoch` | Vault değişikliği sinyali (ms); UI yenileme, secret `newValue` okumadan |
+| `newsLastNotifyAt` | `vtNewsLastNotifyAt` | Son haber chrome bildirimi zamanı (ms); saatlik bildirim throttle SoT |
 | `scanFullUrls` | `vtScanFullUrls` | Tam URL tarama tercihi |
 | `heimdallEnabled` | `vtHeimdallEnabled` | Heimdall scoring tercihi (stub; motor henüz bağlı değil) |
 | `batchUseAbuse` | `vtBatchUseAbuse` | Batch’te AbuseIPDB kullanılsın mı |
@@ -189,15 +195,20 @@ Temizleme: `CLEAR_HISTORY_SECTION` mesajı (`section: 'batch' | 'general'`).
 | `vtNewsSourcePrefs` | Aktif/devre dışı haber kaynak tercihleri |
 
 Auto-refresh Chrome alarm'ları `services/feeds/alarms.ts` üzerinden saatte bir çalışacak şekilde
-yönetilir (`NEWS_AUTO_REFRESH_ALARM`, `NEWS_AUTO_REFRESH_INTERVAL_MINUTES = 60`). Haber cache TTL'i
-10 dakika olarak ayrı kalır.
+yönetilir (`NEWS_AUTO_REFRESH_ALARM`, `NEWS_AUTO_REFRESH_INTERVAL_MINUTES = 60`). Auto-refresh
+freshness kontrolü `NEWS_NOTIFY_MIN_INTERVAL_MS` (**60 dk**) kullanır; manuel / popup
+yenileme hâlâ `NEWS_CACHE_TTL_MS` (**10 dk**) ile cache'e bakar (`rss.ts` `getNewsPayload`).
+
+**Haber bildirimi throttle:** `vtNotifyNews` açıkken yalnız `REFRESH_NEWS` + `{ autoRefresh: true }` (alarm yolu) yeni öğe sayımı yapar. `vtNewsLastNotifyAt` ile en fazla **saatte bir** chrome bildirimi (`NEWS_NOTIFY_MIN_INTERVAL_MS` = 60 dk); damga bildirimden hemen önce yazılır (paralel alarm tick spam önleme). Manuel `REFRESH_NEWS` / popup yenileme bildirim göstermez.
 
 ## TTL matrisi
 
 | Veri | Anahtar / konum | TTL / limit | Temizleyen |
 |------|-----------------|-------------|------------|
-| VT / Abuse / URLScan API key | `vtApiKey` + `*SavedAt`, `abuseipdbApiKey` + `*SavedAt`, `urlscanApiKey` + `*SavedAt` | Kullanıcı `vtApiKeyTtlDays` (7–90; varsayılan **14**); TTL wipe secret’ı siler, `savedAt` marker bırakır | `getStoredApiKeyState` / `getApiKeys` (TTL); `clearStoredKey` (explicit clear) |
-| News RSS+USOM cache | `vtNewsCache` / `vtNewsFetchedAt` | **10 dk** (`NEWS_CACHE_TTL_MS`) | `services/feeds/rss` (stale → refetch) |
+| VT / Abuse / URLScan / OTX / abuse.ch API key | vault anahtarları + `*SavedAt` | Kullanıcı `vtApiKeyTtlDays` (7/14/30/60/90/180/360; varsayılan **14**); TTL wipe secret’ı siler, `savedAt` marker bırakır | `getStoredApiKeyState` / `getApiKeys` (TTL); `clearStoredKey` (explicit clear) |
+| News bildirim throttle | `vtNewsLastNotifyAt` | **60 dk** minimum aralık (alarm auto-refresh) | `services/feeds/alarms.ts` `notifyNewNewsItemsHourly` |
+| News RSS+USOM cache (manuel/popup) | `vtNewsCache` / `vtNewsFetchedAt` | **10 dk** (`NEWS_CACHE_TTL_MS`) | `services/feeds/rss` (stale → refetch) |
+| News auto-refresh freshness | aynı cache anahtarları | **60 dk** (`NEWS_NOTIFY_MIN_INTERVAL_MS`; alarm yolu) | `services/feeds/alarms.ts` `refreshNewsWithOptionalNotification` |
 | News okundu map | `vtNewsReadMap` | TTL yok; **max 500** (insertion order) | Popup `pruneNewsReadMap` (load + save) |
 | Scan sonucu cache | in-memory `scan-cache` | **5 dk** (`SCAN_CACHE_TTL_MS`) | `services/scan/scan-cache` |
 | Popup VT status cache | in-memory `vt-status-cache` | **5 dk** (`VT_STATUS_CACHE_TTL_MS`) | Popup invalidate / TTL |

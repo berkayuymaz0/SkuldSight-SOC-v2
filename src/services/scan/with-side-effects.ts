@@ -198,6 +198,10 @@ export async function persistPartialScanResult(
   await publishContextResult(result, ioc || String(result.ioc ?? ''), opts.contextRunId);
 }
 
+/**
+ * @deprecated Prefer `handleScanInputStreaming`. No production callers (ADR-011);
+ * retained for messages.test regression coverage until sync path is deleted.
+ */
 export async function runScanWithSideEffects(
   prepared: string,
   source: ScanSource,
@@ -248,6 +252,9 @@ export async function runScanWithSideEffects(
   return result;
 }
 
+/**
+ * @deprecated Prefer `handleScanInputStreaming`. No production callers (ADR-011).
+ */
 export async function handleScanInputWithSource(
   raw: string,
   source: ScanSource,

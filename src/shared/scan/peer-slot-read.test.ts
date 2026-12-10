@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   getPeerSlot,
+  isVtUnavailable,
   peerSignals,
   resolveAbuseDetail,
   resolveUsomDetail,
@@ -176,5 +177,14 @@ describe('peer-slot-read', () => {
     expect(
       resolveVtDetails({ details: [{ id: 'detailAsn', value: 'AS13335' }] })?.[0]?.value,
     ).toBe('AS13335');
+  });
+
+  it('isVtUnavailable prefers disabled slot over flat flag', () => {
+    expect(isVtUnavailable({ peerSlots: { vt: { status: 'disabled' } } })).toBe(true);
+    expect(isVtUnavailable({ peerSlots: { vt: { status: 'ok' } }, vtUnavailable: true })).toBe(
+      false,
+    );
+    expect(isVtUnavailable({ vtUnavailable: true })).toBe(true);
+    expect(isVtUnavailable({ peerSlots: { vt: { status: 'ok' } } })).toBe(false);
   });
 });

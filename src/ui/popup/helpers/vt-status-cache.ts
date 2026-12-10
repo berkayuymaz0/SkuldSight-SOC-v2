@@ -7,6 +7,7 @@ import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 import { storageGet } from '@/shared/storage-gateway';
 import { dom, popupState } from '@/ui/popup/state';
 
+import { logPopupError } from './safe-log';
 import { sendToBackground } from './messaging';
 import { clearVtQuotaHintParts, setVtQuotaHintParts } from './quota-hint-combine';
 
@@ -116,7 +117,7 @@ export async function loadVtApiKeyState(): Promise<{ hasKey: boolean; expired: b
     );
     return { hasKey: !!res?.hasKey, expired: !!res?.expired };
   } catch (err) {
-    console.error('[SkuldSight:popup:hasApiKey]', err);
+    logPopupError('popup:hasApiKey', err);
     // Unknown — do not pretend "no key" (applyNoKeyHint would show a false config error).
     return { hasKey: true, expired: false };
   }
@@ -220,7 +221,7 @@ export async function refreshVtQuotaHint(force = false): Promise<void> {
       vtStatusCache = { ...vtStatusCache, quota, fetchedAt: Date.now() };
     }
   } catch (err) {
-    console.error('[SkuldSight:popup:vtQuota]', err);
+    logPopupError('popup:vtQuota', err);
     clearVtQuotaHintParts();
   }
 }
@@ -281,7 +282,7 @@ export async function refreshVtConnectionUi(force = false): Promise<void> {
     };
     applyCachedVtStatus(vtStatusCache);
   } catch (err) {
-    console.error('[SkuldSight:popup:vtConn]', err);
+    logPopupError('popup:vtConn', err);
     applyConnStatusToDom(false);
     clearVtQuotaHintParts();
   }

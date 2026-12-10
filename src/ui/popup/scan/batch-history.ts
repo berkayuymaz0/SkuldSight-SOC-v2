@@ -5,6 +5,7 @@ import { createDownloadIcon } from '@/shared/ui-icons';
 import { vtThreatFromStats } from '@/shared/threat-level';
 
 import { setActiveTab } from '@/ui/popup/feeds';
+import { logPopupError } from '@/ui/popup/helpers/safe-log';
 
 import { renderResult, stopQueuePoll, threatLabelFromLevel } from '@/ui/popup/result';
 
@@ -50,8 +51,8 @@ export async function saveBatchSummary(rows: BatchSummaryRow[], exportRows: Batc
     summary.csvFileName = `vt-batch-${new Date(summary.ts as number).toISOString().replace(/[:.]/g, '-')}.csv`;
   }
   await sendToBackground('SAVE_BATCH_HISTORY', { summary });
-  await loadRecentList();
-  await loadBatchHistoryList();
+  await loadRecentList({ force: true });
+  await loadBatchHistoryList({ force: true });
 }
 
 // Geçmiş kaydındaki alanları tekrar gösterilebilir tarama sonucu nesnesine dönüştürür.
@@ -103,6 +104,10 @@ export function payloadFromRecentEntry(e: Record<string, unknown>): ScanResultPa
   }
   const presentation = e.presentation as ScanPresentationView | undefined;
   if (presentation?.cards?.length) {
+    // History reopen only (ADR-021): Recent entries still store VT-rich fields on the
+    // flat bag + stubbed presentation. Hydrate rebuilds peerSlots and drops stale flat
+    // peer bags so dual-read matches the live streaming path. Do not remove until
+    // history v2 is presentation-only.
     applyPresentationToFlatPayload(
       payload as unknown as Record<string, unknown>,
       presentation,
@@ -264,8 +269,27 @@ function buildGeneralRecentItem(e: Record<string, unknown>): HTMLLIElement {
 
 let recentLoadId = 0;
 let batchHistoryLoadId = 0;
+/** Skip full history rebuilds when visibility/storage storms within this window. */
+export const HISTORY_COALESCE_MS = 10_000;
+let lastRecentListOkAt = 0;
+let lastBatchHistoryOkAt = 0;
 
-export async function loadRecentList(): Promise<void> {
+/** Test helper: clear coalesce timestamps so loads are not skipped. */
+export function resetHistoryLoadCoalesceForTests(): void {
+  lastRecentListOkAt = 0;
+  lastBatchHistoryOkAt = 0;
+}
+
+export type HistoryLoadOptions = { force?: boolean };
+
+export async function loadRecentList(opts: HistoryLoadOptions = {}): Promise<void> {
+  if (
+    !opts.force &&
+    lastRecentListOkAt > 0 &&
+    Date.now() - lastRecentListOkAt < HISTORY_COALESCE_MS
+  ) {
+    return;
+  }
   const requestId = ++recentLoadId;
   clearElement(dom.recentList);
   setRecentStatus('loading', t('recentLoading'));
@@ -282,6 +306,7 @@ export async function loadRecentList(): Promise<void> {
     clearElement(dom.recentList);
     if (entries.length === 0) {
       setRecentStatus('empty', t('recentEmpty'));
+      lastRecentListOkAt = Date.now();
       return;
     }
     setRecentStatus('hidden', '');
@@ -289,7 +314,9 @@ export async function loadRecentList(): Promise<void> {
       dom.recentList,
       entries.map((e) => buildGeneralRecentItem(e)),
     );
-  } catch {
+    lastRecentListOkAt = Date.now();
+  } catch (err) {
+    logPopupError('popup:recentLoad', err);
     if (requestId !== recentLoadId) return;
     clearElement(dom.recentList);
     setRecentStatus('error', t('recentLoadError'));
@@ -347,7 +374,8 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
       }
       applyPeerLookupResponse(payload as Record<string, unknown>, res);
     } catch (err) {
-      console.error('[SkuldSight:popup:batchHistory:abuseLookup]', err);
+      // Abuse enrich is optional — keep history row without peer detail.
+      logPopupError('popup:batchHistory:abuseLookup', err);
     }
     finish();
     return;
@@ -443,7 +471,14 @@ export function downloadBatchHistoryCsv(entry: BatchHistoryEntry): void {
 
 // Toplu tarama geçmişini background'dan çekip geçmiş paneline yansıtır.
 
-export async function loadBatchHistoryList(): Promise<void> {
+export async function loadBatchHistoryList(opts: HistoryLoadOptions = {}): Promise<void> {
+  if (
+    !opts.force &&
+    lastBatchHistoryOkAt > 0 &&
+    Date.now() - lastBatchHistoryOkAt < HISTORY_COALESCE_MS
+  ) {
+    return;
+  }
   const requestId = ++batchHistoryLoadId;
   clearElement(dom.batchHistoryList);
   setBatchHistoryStatus('loading', t('batchHistoryLoading'));
@@ -455,7 +490,9 @@ export async function loadBatchHistoryList(): Promise<void> {
       return;
     }
     renderBatchHistory(res.entries);
-  } catch {
+    lastBatchHistoryOkAt = Date.now();
+  } catch (err) {
+    logPopupError('popup:batchHistoryLoad', err);
     if (requestId !== batchHistoryLoadId) return;
     clearElement(dom.batchHistoryList);
     setBatchHistoryStatus('error', t('batchHistoryLoadError'));

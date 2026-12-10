@@ -12,6 +12,8 @@ const updateQueueBadge = vi.fn();
 const setLoading = vi.fn();
 const mountPeerSlots = vi.fn();
 const renderPeerThreatCards = vi.fn();
+const renderThreatDashboard = vi.fn();
+const renderHeroFromPayload = vi.fn();
 
 vi.mock('@/ui/popup/helpers', () => ({
   appendFragment: vi.fn(),
@@ -39,8 +41,8 @@ vi.mock('@/ui/popup/result', () => ({
 vi.mock('@/ui/popup/result/threat', () => ({
   mountPeerSlots: (...args: unknown[]) => mountPeerSlots(...args),
   renderPeerThreatCards: (...args: unknown[]) => renderPeerThreatCards(...args),
-  renderHeroFromPayload: vi.fn(),
-  renderThreatDashboard: vi.fn(),
+  renderHeroFromPayload: (...args: unknown[]) => renderHeroFromPayload(...args),
+  renderThreatDashboard: (...args: unknown[]) => renderThreatDashboard(...args),
 }));
 
 vi.mock('./batch-csv', () => ({
@@ -191,8 +193,12 @@ describe('stopSingleScan', () => {
 
     onMessage?.({ type: 'SCAN_RESULT', phase: 'partial', result: partial });
     expect(renderResult).toHaveBeenCalledTimes(1);
-    expect(mountPeerSlots).toHaveBeenCalledExactlyOnceWith(partial);
-    expect(renderPeerThreatCards).toHaveBeenCalledExactlyOnceWith(partial);
+    expect(mountPeerSlots).not.toHaveBeenCalled();
+    expect(renderPeerThreatCards).not.toHaveBeenCalled();
+    expect(renderThreatDashboard).toHaveBeenCalledExactlyOnceWith(partial, {
+      streamPartial: true,
+    });
+    expect(renderHeroFromPayload).toHaveBeenCalled();
 
     const final = { ...partial, pendingPeers: [], asyncPeersPending: false, peerSlots: { threatfox: partial.peerSlots.threatfox, usom: { status: 'ok' } } };
     onMessage?.({ type: 'SCAN_RESULT', phase: 'final', result: final });

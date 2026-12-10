@@ -23,7 +23,10 @@ vi.mock('@/core/ioc/detect', () => ({
   detectIoc: (raw: string) => detectIoc(raw),
 }));
 
-vi.mock('@/services/integrations/register-all', () => ({}));
+vi.mock('@/services/integrations/register-all', () => ({
+  ensurePluginsRegistered: () => undefined,
+  resetPluginRegistrationFlagForTests: () => undefined,
+}));
 
 vi.mock('@/services/storage', () => ({
   storageGet: (...args: unknown[]) => storageGet(...args),

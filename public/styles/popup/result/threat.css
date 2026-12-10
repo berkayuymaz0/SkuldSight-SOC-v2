@@ -2,7 +2,6 @@
   margin-bottom: 0;
 }
 
-.result-trust-hint,
 .result-freshness-l0 {
   margin: 0;
   font-size: 0.68rem;
@@ -318,6 +317,18 @@
   border-top: 1px solid rgba(148, 163, 184, 0.12);
 }
 
+.result-peer-detail-retry {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.btn-peer-retry[aria-busy='true'],
+.btn-peer-retry:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
 .result-peer-detail-bodies {
   min-width: 0;
 }
@@ -544,7 +555,7 @@
 }
 
 .result-usom-note.is-error {
-  color: #f87171;
+  color: var(--danger, #f87171);
 }
 
 .result-usom-inner {
@@ -693,10 +704,6 @@
   color: #fbbf24;
 }
 
-.vt-quota-hint.is-quota-low {
-  color: #fbbf24;
-}
-
 .result-rel-pivot {
   all: unset;
   cursor: pointer;
@@ -788,15 +795,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.38rem;
-}
-
-/* Score shown in meter — hide duplicate header pill when expanded. */
-.result-threat-card--abuse[open] #result-abuse-pill {
-  display: none !important;
-}
-
-.result-threat-card--usom[open] #result-usom-pill {
-  display: none !important;
 }
 
 .abuse-score-meter {
@@ -965,7 +963,7 @@
 }
 
 .result-abuse-note.is-error {
-  color: #f87171;
+  color: var(--danger, #f87171);
 }
 
 .result-abuse-loading {

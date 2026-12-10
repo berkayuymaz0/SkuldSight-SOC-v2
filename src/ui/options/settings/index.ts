@@ -32,18 +32,15 @@ export {
 export {
   readIntegrationRateLimitsFromForm,
   readRateLimitsForIntegration,
-  readVtRateLimitsFromForm,
-  readAbuseRateLimitsFromForm,
-  mergeVtRateLimits,
-  mergeAbuseRateLimits,
-  mergeUsomRateLimits,
   mergeIntegrationRateLimits,
-  saveIntegrationRateLimits,
   setIntegrationRateLimitsToForm,
   updateAllRateLimitLabels,
   updateRateLimitLabel,
-  readUsomRateLimitsFromForm,
 } from './rate-limits';
+export {
+  saveIntegrationForm,
+  type SaveIntegrationFormOptions,
+} from './integration-form-save';
 export {
   applyOptionsLang,
   applyOptionsTheme,

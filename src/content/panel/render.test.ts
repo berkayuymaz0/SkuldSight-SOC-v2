@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  panelResultSignature,
   renderPanelLoading,
   renderPanelResult,
 } from '@/content/panel/render';
@@ -197,5 +198,109 @@ describe('content panel render', () => {
       stats: { malicious: 1, suspicious: 0, undetected: 50, confirmedTimeout: 2, typeUnsupported: 3 },
     }), 'domain');
     expect(panel.querySelector('.vt-panel-verdict-ratio')?.textContent).toBe('1 / 56');
+  });
+
+  it('skips identical mid-stream payload rebuilds via signature', () => {
+    const res = baseResult({
+      peerSlots: {
+        vt: { status: 'ok', signals: { threatLevel: 'malicious' } },
+        urlscan: { status: 'pending' },
+      },
+    });
+    renderPanelResult(panel, 'example.com', res, 'domain');
+    const firstHero = panel.querySelector('.vt-panel-hero');
+    expect(firstHero).toBeTruthy();
+    renderPanelResult(panel, 'example.com', res, 'domain');
+    expect(panel.querySelector('.vt-panel-hero')).toBe(firstHero);
+
+    renderPanelResult(
+      panel,
+      'example.com',
+      {
+        ...res,
+        peerSlots: {
+          vt: { status: 'ok', signals: { threatLevel: 'malicious' } },
+          urlscan: {
+            status: 'ok',
+            signals: { threatLevel: 'malicious' },
+            detail: { urlscan: { ok: true, found: true, classification: 'malicious' } },
+          },
+        },
+      },
+      'domain',
+    );
+    expect(panel.querySelector('.vt-panel-hero')).not.toBe(firstHero);
+    expect(panel.textContent).toContain('URLScan');
+  });
+
+  it('rebuilds when peer detail fields change without status change', () => {
+    const base = baseResult({
+      peerSlots: {
+        otx: {
+          status: 'ok',
+          signals: { threatLevel: 'unknown' },
+          detail: { ok: true, found: true, pulseCount: 1 },
+        },
+      },
+    });
+    renderPanelResult(panel, 'example.com', base, 'domain');
+    const first = panel.querySelector('.vt-panel-hero');
+    renderPanelResult(
+      panel,
+      'example.com',
+      {
+        ...base,
+        peerSlots: {
+          otx: {
+            status: 'ok',
+            signals: { threatLevel: 'unknown' },
+            detail: { ok: true, found: true, pulseCount: 9 },
+          },
+        },
+      },
+      'domain',
+    );
+    expect(panel.querySelector('.vt-panel-hero')).not.toBe(first);
+  });
+
+  it('panelResultSignature tracks suggestedLabel, freshness, and presentation cards', () => {
+    const base = baseResult({
+      threatContext: { suggestedLabel: 'malware' },
+      threatSeverity: { level: 'SEVERITY_HIGH' },
+      reputation: 12,
+      analysisFreshness: { days: 3, stale: true },
+      presentation: {
+        ioc: 'evil.example',
+        iocKind: 'domain',
+        ok: true,
+        cards: [{ id: 'urlscan', status: 'pending', detail: {} }],
+      },
+    } as Partial<ContentScanResult>);
+    const a = panelResultSignature('evil.example', base, 'domain');
+    const b = panelResultSignature(
+      'evil.example',
+      {
+        ...base,
+        threatContext: { suggestedLabel: 'phishing' },
+      } as ContentScanResult,
+      'domain',
+    );
+    const c = panelResultSignature(
+      'evil.example',
+      {
+        ...base,
+        presentation: {
+          ioc: 'evil.example',
+          iocKind: 'domain',
+          ok: true,
+          cards: [{ id: 'urlscan', status: 'ok', detail: { found: true } }],
+        },
+      } as ContentScanResult,
+      'domain',
+    );
+    expect(a).not.toBe(b);
+    expect(a).not.toBe(c);
+    expect(a).toContain('malware');
+    expect(b).toContain('phishing');
   });
 });

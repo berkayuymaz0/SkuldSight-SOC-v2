@@ -12,27 +12,69 @@ export const NEWS_MAX_ITEMS_PER_FEED = 8;
 /** Strip öncesi ham etiket içeriği üst sınırı (content:encoded vb.). */
 export const NEWS_SUMMARY_RAW_MAX_CHARS = 2000;
 
+const NAMED_XML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  rsquo: '\u2019',
+  lsquo: '\u2018',
+  rdquo: '\u201D',
+  ldquo: '\u201C',
+  mdash: '\u2014',
+  ndash: '\u2013',
+  hellip: '\u2026',
+  reg: '\u00AE',
+  copy: '\u00A9',
+  trade: '\u2122',
+};
+
 // RSS/Atom XML metnindeki entity ve CDATA bölümlerini düz metne çevirir.
+// Double-encoded titles (e.g. CrowdStrike `&amp;rsquo;`) need a second pass.
 function decodeXmlEntities(text: unknown): string {
   if (text == null) {
     return '';
   }
-  return String(text)
-    .replace(/<!\[CDATA\[(.*?)\]\]>/gs, '$1')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&#8217;/g, "'")
-    .replace(/&#8216;/g, "'")
-    .replace(/&#8220;/g, '"')
-    .replace(/&#8221;/g, '"')
-    .replace(/&#8230;/g, '...')
-    .replace(/&#(\d+);/g, (_, n: string) => {
-      const num = Number(n);
-      return Number.isFinite(num) ? String.fromCharCode(num) : '';
-    });
+  let value = String(text).replace(/<!\[CDATA\[(.*?)\]\]>/gs, '$1');
+  for (let pass = 0; pass < 3; pass++) {
+    const next = value
+      .replace(/&([a-z]+);/gi, (match, name: string) => NAMED_XML_ENTITIES[name.toLowerCase()] ?? match)
+      .replace(/&#(\d+);/g, (_, n: string) => {
+        const num = Number(n);
+        return Number.isFinite(num) ? String.fromCharCode(num) : '';
+      })
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
+        const num = Number.parseInt(hex, 16);
+        return Number.isFinite(num) ? String.fromCharCode(num) : '';
+      });
+    if (next === value) {
+      break;
+    }
+    value = next;
+  }
+  return value;
+}
+
+/**
+ * True when the body is an RSS/Atom/RDF document (not an HTML challenge page).
+ * Trailing HTML comments are allowed (W3 Total Cache footers, etc.).
+ */
+export function isCatalogFeedDocument(text: string): boolean {
+  const document = String(text || '')
+    .trim()
+    .replace(/^(?:<\?[\s\S]*?\?>\s*|<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)+/i, '');
+  const root = document.match(/^<(rss|feed|rdf:RDF)\b[^>]*>/i);
+  if (!root) {
+    return false;
+  }
+  if (root[0].endsWith('/>')) {
+    return true;
+  }
+  const tag = root[1]!;
+  const withoutTrailingComments = document.replace(/(?:\s*<!--[\s\S]*?-->)+\s*$/i, '').trimEnd();
+  return new RegExp(`</${tag}>\\s*$`, 'i').test(withoutTrailingComments);
 }
 
 // RSS item bloğundan belirtilen etiketin iç metnini ayıklar.

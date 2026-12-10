@@ -42,6 +42,12 @@ export {
   scanResultMessageSchema,
   scanSingleRequestSchema,
 } from '@/messaging/port-protocol';
+export {
+  encodeBatchDone,
+  encodeBatchError,
+  encodeBatchLine,
+  encodeScanResult,
+} from '@/messaging/port-encode';
 export type {
   BatchDoneMessage,
   BatchErrorMessage,

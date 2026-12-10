@@ -176,4 +176,28 @@ describe('scan cache', () => {
       getCachedScanResult(key)?.byIntegration.urlscan?.data?.detail,
     ).toMatchObject({ urlscan: { found: true, total: 1 } });
   });
+
+  it('does not cache results that contain errorProviderDegraded peer stamps', () => {
+    const detected = { kind: 'domain' as const, value: 'example.com' };
+    const key = buildScanCacheKey(detected, null, {});
+    setCachedScanResult(key, {
+      ok: true,
+      ioc: detected.value,
+      iocKind: detected.kind,
+      byIntegration: {
+        vt: {
+          integrationId: 'vt',
+          status: 'ok',
+          data: { detail: {}, signals: { threatLevel: 'clean' } },
+        },
+        abuse: {
+          integrationId: 'abuse',
+          status: 'error',
+          error: 'Provider temporarily degraded',
+          errorKey: 'errorProviderDegraded',
+        },
+      },
+    });
+    expect(getCachedScanResult(key)).toBeNull();
+  });
 });

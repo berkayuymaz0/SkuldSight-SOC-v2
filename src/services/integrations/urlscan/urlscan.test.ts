@@ -218,6 +218,15 @@ describe('URLScan.io Search API', () => {
     await expect(promise).rejects.not.toThrow(/super-secret/);
   });
 
+  it('maps search TimeoutError to errorPeerTimeout', async () => {
+    const timeout = new Error('URLScan.io request timed out');
+    timeout.name = 'TimeoutError';
+    vi.mocked(integrationRequest).mockRejectedValue(timeout);
+    await expect(searchUrlscan('example.com', 'domain', 'secret')).rejects.toMatchObject({
+      errorKey: 'errorPeerTimeout',
+    });
+  });
+
   it('escapes query-string syntax in URL indicators', () => {
     const query = buildUrlscanQuery('https://example.com/a?x=1&y=2', 'url');
     expect(query).toContain('page.url.keyword');

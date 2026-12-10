@@ -1,6 +1,6 @@
 {
   "name": "skuldsight-soc",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -19,7 +19,9 @@
     "fitness:ui-flat-peers": "node scripts/fitness-ui-flat-peers.mjs",
     "fitness:layer-imports": "node scripts/fitness-layer-imports.mjs",
     "fitness:catalog-drift": "vitest run src/services/integrations/registry.drift.test.ts",
-    "fitness": "npm run fitness:chrome-core && npm run fitness:layer-imports && npm run fitness:ui-flat-peers && npm run fitness:catalog-drift",
+    "fitness:ui-vault-writes": "node scripts/fitness-ui-vault-writes.mjs",
+    "fitness:shared-scan-barrel": "node scripts/fitness-shared-scan-barrel.mjs",
+    "fitness": "npm run fitness:chrome-core && npm run fitness:layer-imports && npm run fitness:ui-flat-peers && npm run fitness:catalog-drift && npm run fitness:ui-vault-writes && npm run fitness:shared-scan-barrel",
     "store:probe": "node store-assets/probe.mjs",
     "store:capture": "node store-assets/capture.mjs",
     "store:compose": "node store-assets/compose.mjs",

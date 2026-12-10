@@ -51,6 +51,7 @@ export const MESSAGE_CONTEXT_MATRIX: Record<string, SenderContext[]> = {
   APPLY_UI_MODE: ['popup', 'options'],
   SET_CONTENT_PANEL_SCALE: ['content'],
   CLEAR_SCAN_CACHE: ['options'],
+  SET_INTEGRATION_SETTINGS: ['options'],
   OPEN_UI: ['content'],
 };
 

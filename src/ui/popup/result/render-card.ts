@@ -16,7 +16,10 @@ import {
   sendToBackground,
   syncScanResultOpenClass,
 } from '@/ui/popup/helpers';
-import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
+import {
+  needsPresentationSync,
+  syncPresentationToRuntimePayload,
+} from '@/shared/scan/presentation';
 import { mergePreservedPeersAfterVtReanalyze } from '@/shared/scan/merge-reanalyze-peers';
 import { resolveVtDetails, resolveVtUiField } from '@/shared/scan/peer-slot-read';
 import { syncResultFooterLinks } from './peer-footer';
@@ -221,11 +224,9 @@ export async function handleVtReanalyzeClick(): Promise<void> {
 /** Tek IoC tarama sonucunu hero, tehdit paneli, ilişki ve detay bloklarıyla çizer. */
 export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?: boolean } = {}): void {
   hideError();
-  if (payload.presentation) {
-    applyPresentationToFlatPayload(
-      payload as unknown as Record<string, unknown>,
-      payload.presentation,
-    );
+  const runtime = payload as unknown as Record<string, unknown>;
+  if (needsPresentationSync(runtime) && payload.presentation) {
+    syncPresentationToRuntimePayload(runtime, payload.presentation);
   }
   popupState.lastResultPayload = payload;
   setUrlscanCompletedResultHandler((result) => {

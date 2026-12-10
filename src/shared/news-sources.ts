@@ -103,13 +103,6 @@ export const NEWS_SOURCE_CATALOG: readonly NewsSourceDefinition[] = [
     defaultEnabled: false,
   },
   {
-    id: 'huntress',
-    name: 'Huntress',
-    url: 'https://www.huntress.com/blog/rss.xml',
-    category: 'vendor',
-    defaultEnabled: false,
-  },
-  {
     id: 'rapid7',
     name: 'Rapid7',
     url: 'https://blog.rapid7.com/rss.xml',

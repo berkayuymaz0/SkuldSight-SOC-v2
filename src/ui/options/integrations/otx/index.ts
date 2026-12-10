@@ -1,14 +1,9 @@
 // OTX uses the existing SW vault messages and Options form/write queue.
 import { sendMessage } from '@/messaging/protocol';
 import { isErrorMessageKey } from '@/i18n/error-keys';
-import { OTX_API_KEY_SAVED_AT, API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
-import { INTEGRATION_ENABLED_KEY, INTEGRATION_ENABLED_KEY_LEGACY } from '@/shared/integrations/catalog';
-import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
-import { storageGet, storageSet, storageRemove } from '@/shared/storage-gateway';
+import { OTX_API_KEY_SAVED_AT, API_KEY_TTL_DAYS_KEY, STORAGE_KEYS } from '@/shared/storage-keys';
 import { resetFormDirtyState, withFormSubmit } from '../../form-dirty';
-import { enqueueOptionsWrite } from '../../storage-write-queue';
-import { readEnabledFromForm, withUpdatedEnabledFlag } from '../enabled';
-import { mergeIntegrationRateLimits, readRateLimitsForIntegration } from '../../settings/rate-limits';
+import { saveIntegrationForm } from '../../settings/integration-form-save';
 import { setButtonBusy, showToast, t } from '../../settings/shared';
 import { setOtxIntegrationHealth, type IntegrationHealth } from '../../integration-status';
 
@@ -104,7 +99,8 @@ export function bindOtxOptions(): void {
           : isErrorMessageKey(result?.detail) ? result!.detail! : 'errorOtxUnavailable';
         status(key, result?.ok ? 'ok' : 'bad');
         showToast(t(key), result?.ok ? 'success' : 'error');
-      }).catch(() => {
+      }).catch((err) => {
+        console.error('[SkuldSight:options:otxTest]', err instanceof Error ? err.name : 'Error');
         status('errorOtxUnavailable', 'bad');
         showToast(t('errorOtxUnavailable'), 'error');
       }).finally(() => setButtonBusy(test, false));
@@ -121,7 +117,10 @@ export function bindOtxOptions(): void {
       resetFormDirtyState('otx-key-form');
       await loadOtxApiKey(true);
       showToast(t('toastSaved'));
-    }).catch(() => showToast(t('toastErrBehaviorSave'), 'error'))
+    }).catch((err) => {
+      console.error('[SkuldSight:options:otxClear]', err instanceof Error ? err.name : 'Error');
+      showToast(t('toastErrBehaviorSave'), 'error');
+    })
       .finally(() => setButtonBusy(clear, false));
   });
   field?.addEventListener('input', () => {
@@ -138,18 +137,17 @@ export function bindOtxOptions(): void {
   form?.addEventListener('submit', event => {
     event.preventDefault();
     void withFormSubmit(form.id, form.querySelector('button[type="submit"]'), async () => {
-      await enqueueOptionsWrite(async () => {
-        const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
-        const current = data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined;
-        const limits = mergeIntegrationRateLimits(current || DEFAULT_RATE_LIMITS, 'otx', readRateLimitsForIntegration('otx'));
-        const enabled = await withUpdatedEnabledFlag('otx', readEnabledFromForm('otx'));
-        await storageSet({ [INTEGRATION_RATE_LIMITS_KEY]: limits, [INTEGRATION_ENABLED_KEY]: enabled });
-        await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
-      });
-    }, { successToastKey: 'toastSaved', errToastKey: 'toastErrBehaviorSave', logTag: 'otxSettingsSave' });
+      await saveIntegrationForm('otx');
+    }, { successToastKey: 'toastSaved', errToastKey: 'toastErrSettingsSave', logTag: 'otxSettingsSave' });
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && (changes[OTX_API_KEY_SAVED_AT] || changes[API_KEY_TTL_DAYS_KEY] || changes.vtUiLang)) {
+    if (
+      area === 'local' &&
+      (changes[OTX_API_KEY_SAVED_AT] ||
+        changes[API_KEY_TTL_DAYS_KEY] ||
+        changes.vtUiLang ||
+        changes[STORAGE_KEYS.vaultEpoch])
+    ) {
       void loadOtxApiKey(true);
     }
   });

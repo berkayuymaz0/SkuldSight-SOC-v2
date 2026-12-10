@@ -19,7 +19,7 @@ import { uniqueNewsKey } from '@/shared/news-key';
 
 import { buildSeenKeyMap } from './cache';
 import { fetchCatalogFeedText } from './news/fetch';
-import { NEWS_MAX_ITEMS_PER_FEED, parseFeedItems } from './news/parse';
+import { isCatalogFeedDocument, NEWS_MAX_ITEMS_PER_FEED, parseFeedItems } from './news/parse';
 import { getNewsSourcePrefs, resolveActiveNewsSources } from './news/preferences';
 import { readSanitizedNewsCache, sanitizeFeedItems } from './news/storage';
 import {
@@ -37,7 +37,7 @@ export {
   sanitizeNewsSourcePrefs,
 } from './news/preferences';
 export { NEWS_SOURCE_CATALOG, feedSourceNameFromUrl };
-export { parseFeedItems, normalizeFeedLink } from './news/parse';
+export { isCatalogFeedDocument, parseFeedItems, normalizeFeedLink } from './news/parse';
 export type { NewsSourceDefinition, NewsSourcePrefs, NewsSourceCategory };
 
 export const NEWS_CACHE_KEY = STORAGE_KEYS.newsCache;
@@ -114,9 +114,7 @@ async function fetchSourceFeedItems(source: NewsSourceDefinition): Promise<FeedI
   }
   const text = await fetchCatalogFeedText(source);
   // A 200 login/challenge/error page is a provider failure, not an empty feed.
-  const document = text.trim().replace(/^(?:<\?[\s\S]*?\?>\s*|<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)+/i, '');
-  const root = document.match(/^<(rss|feed|rdf:RDF)\b[^>]*>/i);
-  if (!root || (!root[0].endsWith('/>') && !new RegExp(`</${root[1]}>\\s*$`, 'i').test(document))) {
+  if (!isCatalogFeedDocument(text)) {
     throw new Error(`[${source.name}] invalid RSS/Atom response`);
   }
   return parseFeedItems(text, source.url).map((item) => ({

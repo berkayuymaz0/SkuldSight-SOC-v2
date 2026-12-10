@@ -2,14 +2,9 @@
 import { sendMessage } from '@/messaging/protocol';
 import { isErrorMessageKey } from '@/i18n/error-keys';
 import { ABUSECH_SOURCES, ABUSECH_VAULT_ID, type AbusechSourceId } from '@/shared/integrations/abusech';
-import { ABUSECH_API_KEY_SAVED_AT } from '@/shared/storage-keys';
-import { INTEGRATION_ENABLED_KEY, INTEGRATION_ENABLED_KEY_LEGACY } from '@/shared/integrations/catalog';
-import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
-import { storageGet, storageSet, storageRemove } from '@/shared/storage-gateway';
+import { ABUSECH_API_KEY_SAVED_AT, STORAGE_KEYS } from '@/shared/storage-keys';
 import { isFormDirty, resetFormDirtyState, withFormSubmit } from '../../form-dirty';
-import { enqueueOptionsWrite } from '../../storage-write-queue';
-import { readEnabledFromForm, withUpdatedEnabledFlag } from '../enabled';
-import { mergeIntegrationRateLimits, readRateLimitsForIntegration } from '../../settings/rate-limits';
+import { saveIntegrationForm } from '../../settings/integration-form-save';
 import { setButtonBusy, showToast, t } from '../../settings/shared';
 import { setAbusechIntegrationHealth, type IntegrationHealth } from '../../integration-status';
 
@@ -45,6 +40,35 @@ function worstAbusechHealth(): IntegrationHealth {
   return abusechToneBySource.size === 0 ? 'not_configured' : worst;
 }
 
+function syncHubStatus(): void {
+  const hub = document.getElementById('abusech-integration-status');
+  if (!hub) return;
+  const health = worstAbusechHealth();
+  const tone =
+    health === 'ok'
+      ? 'ok'
+      : health === 'bad'
+        ? 'bad'
+        : health === 'expired'
+          ? 'warn'
+          : health === 'checking'
+            ? 'checking'
+            : 'muted';
+  const key =
+    health === 'ok'
+      ? 'popupConnOk'
+      : health === 'bad'
+        ? 'optAbusechTestPartial'
+        : health === 'expired'
+          ? 'optStatusKeyExpired'
+          : health === 'checking'
+            ? 'popupConnChecking'
+            : 'optStatusAbusechOptional';
+  hub.hidden = false;
+  hub.className = 'conn-status conn-status-' + tone;
+  hub.textContent = t(key);
+}
+
 function status(id: AbusechSourceId, key: string, tone = 'muted'): void {
   const node = document.getElementById(id + '-integration-status');
   if (!node) return;
@@ -53,6 +77,7 @@ function status(id: AbusechSourceId, key: string, tone = 'muted'): void {
   node.textContent = t(key);
   abusechToneBySource.set(id, tone);
   setAbusechIntegrationHealth(worstAbusechHealth());
+  syncHubStatus();
 }
 
 function syncToggle(): void {
@@ -110,7 +135,11 @@ export function bindAbusechOptions(): void {
           : 'errorAbusechUnavailable';
         status(id, key, result?.ok ? 'ok' : 'bad');
         return result?.ok === true;
-      } catch {
+      } catch (err) {
+        console.error(
+          '[SkuldSight:options:abusechTest]',
+          err instanceof Error ? err.name : 'Error',
+        );
         status(id, 'errorAbusechUnavailable', 'bad');
         return false;
       }
@@ -127,7 +156,13 @@ export function bindAbusechOptions(): void {
       resetFormDirtyState('abusech-key-form');
       await loadAbusechApiKeys(true);
       showToast(t('toastSaved'));
-    }).catch(() => showToast(t('toastErrBehaviorSave'), 'error'))
+    }).catch((err) => {
+      console.error(
+        '[SkuldSight:options:abusechClear]',
+        err instanceof Error ? err.name : 'Error',
+      );
+      showToast(t('toastErrBehaviorSave'), 'error');
+    })
       .finally(() => setButtonBusy(clear, false));
   });
 
@@ -143,19 +178,17 @@ export function bindAbusechOptions(): void {
     form?.addEventListener('submit', event => {
       event.preventDefault();
       void withFormSubmit(id + '-integration-form', form.querySelector('button[type="submit"]'), async () => {
-        await enqueueOptionsWrite(async () => {
-          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
-          const current = data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined;
-          const limits = mergeIntegrationRateLimits(current || DEFAULT_RATE_LIMITS, id, readRateLimitsForIntegration(id));
-          const enabled = await withUpdatedEnabledFlag(id, readEnabledFromForm(id));
-          await storageSet({ [INTEGRATION_RATE_LIMITS_KEY]: limits, [INTEGRATION_ENABLED_KEY]: enabled });
-          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
-        });
-      }, { successToastKey: 'toastSaved', errToastKey: 'toastErrBehaviorSave', logTag: id + 'SettingsSave' });
+        await saveIntegrationForm(id);
+      }, { successToastKey: 'toastSaved', errToastKey: 'toastErrSettingsSave', logTag: id + 'SettingsSave' });
     });
   }
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes[ABUSECH_API_KEY_SAVED_AT]) void loadAbusechApiKeys(true);
+    if (
+      area === 'local' &&
+      (changes[ABUSECH_API_KEY_SAVED_AT] || changes[STORAGE_KEYS.vaultEpoch])
+    ) {
+      void loadAbusechApiKeys(true);
+    }
   });
 }
 

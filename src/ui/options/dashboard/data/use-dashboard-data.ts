@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { feedItemSchema } from '@/core/schemas/feeds';
+import { parseFeedItem } from '@/shared/feeds/parse-feed-item';
 import { BATCH_HISTORY_KEY } from '@/shared/storage-keys';
 import { storageGet } from '@/shared/storage-gateway';
 import { normalizeExternalHttpUrl } from '@/shared/safe-external-url';
 import { SCAN_EVENTS_KEY } from '@/shared/scan-events';
 import { STORAGE_KEYS } from '@/shared/core';
+import { getActiveOptionsTab, onOptionsTabChange } from '../../tabs';
+import { shouldHandleDashboardStorage } from './dashboard-storage-gate';
 import { buildDashboardSelectors, type DashboardSelectors } from './selectors';
 import { resolveTimeRange, type TimeRangeId } from './time-range';
 
@@ -49,20 +51,20 @@ function parseNews(raw: unknown): Array<{ title: string; link: string; pubDate: 
   if (!Array.isArray(raw)) return [];
   return raw
     .flatMap((item) => {
-      const parsed = feedItemSchema.safeParse(item);
-      if (!parsed.success) {
+      const parsed = parseFeedItem(item);
+      if (!parsed) {
         return [];
       }
-      const link = normalizeExternalHttpUrl(parsed.data.link);
+      const link = normalizeExternalHttpUrl(parsed.link);
       if (!link || link === '#') {
         return [];
       }
       return [
         {
-          title: parsed.data.title,
+          title: parsed.title,
           link,
-          pubDate: parsed.data.pubDate,
-          source: parsed.data.source,
+          pubDate: parsed.pubDate,
+          source: parsed.source,
         },
       ];
     })
@@ -135,6 +137,8 @@ export function useDashboardData(): DashboardDataState {
       area: string,
     ) => {
       if (area !== 'local') return;
+      // Pause storage churn while Analytics tab is hidden.
+      if (!shouldHandleDashboardStorage(getActiveOptionsTab())) return;
       if (
         changes[SCAN_EVENTS_KEY] ||
         changes[STORAGE_KEYS.analytics] ||
@@ -148,10 +152,16 @@ export function useDashboardData(): DashboardDataState {
       }
     };
     chrome.storage.onChanged.addListener(onChanged);
+    const offTab = onOptionsTabChange((tab) => {
+      if (!cancelled && tab === 'analytics') {
+        load();
+      }
+    });
     return () => {
       cancelled = true;
       if (debounceTimer) clearTimeout(debounceTimer);
       chrome.storage.onChanged.removeListener(onChanged);
+      offTab();
     };
   }, []);
 

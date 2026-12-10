@@ -1,6 +1,7 @@
 import { t } from '@/i18n';
 import { hasOtxContext, sanitizeOtxReportUrl } from '@/shared/integrations/otx';
 import { peerHasRenderableData, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
+import { resolvePeerSummaryKindForPeer } from '@/shared/scan/peer-summary';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { shouldShowPeerCard } from '@/shared/scan/presentation';
 import { applySafeExternalLink } from '@/ui/popup/helpers';
@@ -78,8 +79,13 @@ export const otxCardRenderer: PeerCardRenderer = {
   id: 'otx', order: 70, shortId: 'OTX', displayTitle: () => t('optTabOtx'),
   applies: shouldShowOtxCard, hasData: payload => peerHasRenderableData(payload, 'otx'),
   chipSummary: payload => {
+    const kind = resolvePeerSummaryKindForPeer(payload, 'otx');
+    if (kind === 'pending') return '…';
+    if (kind === 'error') return t('resultProvStatusError');
     const detail = resolvePeerDetail(payload, 'otx');
-    return detail?.found === true ? t('otxPulseCount', { count: Number(detail.pulseCount) || 0 }) : t('otxNoDataShort');
+    return kind === 'ok' || detail?.found === true
+      ? t('otxPulseCount', { count: Number(detail?.pulseCount) || 0 })
+      : t('otxNoDataShort');
   },
   chipLevel: () => 'neutral', isHostile: () => false,
   buildBody: body => {

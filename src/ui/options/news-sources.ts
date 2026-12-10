@@ -90,11 +90,22 @@ function buildSourceRow(id: string): HTMLLIElement {
   li.className = 'news-source-row';
   li.dataset.sourceId = id;
 
-  const main = document.createElement('div');
-  main.className = 'news-source-main';
-
   const toggleLabel = document.createElement('label');
-  toggleLabel.className = 'news-source-enable-toggle mini-toggle';
+  toggleLabel.className = 'pro-mode-toggle mini-toggle mini-toggle--has-hint news-source-enable-toggle';
+
+  const copy = document.createElement('span');
+  copy.className = 'pro-mode-copy news-source-copy';
+  const title = document.createElement('span');
+  title.className = 'pro-mode-title news-source-name';
+  title.textContent = source?.name ?? id;
+  const meta = document.createElement('span');
+  meta.className = 'field-hint news-source-meta';
+  meta.textContent = source
+    ? `${newsSourceCategoryLabel(source.category)} · ${source.url}`
+    : '';
+  copy.appendChild(title);
+  copy.appendChild(meta);
+
   const toggle = document.createElement('input');
   toggle.type = 'checkbox';
   toggle.checked = isSourceEnabled(id);
@@ -109,25 +120,10 @@ function buildSourceRow(id: string): HTMLLIElement {
   track.appendChild(thumb);
   switchWrap.appendChild(toggle);
   switchWrap.appendChild(track);
+
+  toggleLabel.appendChild(copy);
   toggleLabel.appendChild(switchWrap);
-
-  const copy = document.createElement('div');
-  copy.className = 'news-source-copy';
-  const title = document.createElement('span');
-  title.className = 'news-source-name';
-  title.textContent = source?.name ?? id;
-  const meta = document.createElement('span');
-  meta.className = 'news-source-meta';
-  meta.textContent = source
-    ? `${newsSourceCategoryLabel(source.category)} · ${source.url}`
-    : '';
-  copy.appendChild(title);
-  copy.appendChild(meta);
-
-  main.appendChild(toggleLabel);
-  main.appendChild(copy);
-
-  li.appendChild(main);
+  li.appendChild(toggleLabel);
   return li;
 }
 
@@ -190,8 +186,12 @@ export async function saveNewsSourcePrefsFromForm(): Promise<void> {
         [STORAGE_KEYS.newsCache]: [],
         [STORAGE_KEYS.newsFetchedAt]: 0,
       });
-      void sendMessage('REFRESH_NEWS', undefined).catch(() => {
+      void sendMessage('REFRESH_NEWS', undefined).catch((err) => {
         // background refresh is best-effort after save
+        console.error(
+          '[SkuldSight:options:news:refresh]',
+          err instanceof Error ? err.name : 'Error',
+        );
       });
     },
     {

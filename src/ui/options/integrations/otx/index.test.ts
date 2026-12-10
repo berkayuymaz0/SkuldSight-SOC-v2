@@ -9,8 +9,6 @@ vi.mock('../../form-dirty', () => ({ resetFormDirtyState: vi.fn(), withFormSubmi
 vi.mock('../../settings/shared', () => ({ t: (key: string) => key, showToast: vi.fn(), setButtonBusy: vi.fn() }));
 
 import { bindOtxOptions, loadOtxApiKey } from './index';
-import { INTEGRATION_ENABLED_KEY } from '@/shared/integrations/catalog';
-import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import { optionsIntegrationTabIds } from '../enabled';
 
 const html = readFileSync('src/entrypoints/options/index.html', 'utf8');
@@ -109,17 +107,20 @@ describe('OTX Options forms', () => {
     expect(field.value).toBe('new-draft');
     expect(document.getElementById('otx-integration-status')?.textContent).toBe('optOtxKeyDraft');
   });
-  it('saves enable/rate settings while retaining other provider preferences', async () => {
-    await chrome.storage.local.set({ [INTEGRATION_ENABLED_KEY]: { vt: false },
-      [INTEGRATION_RATE_LIMITS_KEY]: { vt: { enabled: true, intervalMs: 16_000, intervalCap: 1 } } });
+  it('persists enable and rate settings via SET_INTEGRATION_SETTINGS (SW RMW)', async () => {
     document.querySelector<HTMLInputElement>('#integration-enabled-otx')!.checked = false;
     document.querySelector<HTMLInputElement>('#rate-otx-enabled')!.checked = true;
     document.querySelector<HTMLInputElement>('#rate-otx-interval')!.value = '7';
     document.querySelector('#otx-integration-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    await vi.waitFor(async () => {
-      const stored = await chrome.storage.local.get([INTEGRATION_ENABLED_KEY, INTEGRATION_RATE_LIMITS_KEY]);
-      expect(stored[INTEGRATION_ENABLED_KEY]).toMatchObject({ vt: false, otx: false });
-      expect(stored[INTEGRATION_RATE_LIMITS_KEY]).toMatchObject({ vt: { intervalMs: 16_000 }, otx: { enabled: true, intervalMs: 7_000 } });
+    await vi.waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith(
+        'SET_INTEGRATION_SETTINGS',
+        expect.objectContaining({
+          integrationId: 'otx',
+          enabled: false,
+          rateLimit: expect.objectContaining({ enabled: true, intervalMs: 7_000 }),
+        }),
+      );
     });
   });
 });

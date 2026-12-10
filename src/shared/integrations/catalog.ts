@@ -35,6 +35,7 @@ export interface IntegrationCatalogEntry {
   enabledByDefault: boolean;
 }
 
+/** Enable-map key — keep in sync with STORAGE_KEYS.integrationEnabled. */
 export const INTEGRATION_ENABLED_KEY = 'integrationEnabled';
 /** @deprecated Eski storage anahtarı — normalize okurken migrasyon. */
 export const INTEGRATION_ENABLED_KEY_LEGACY = 'vtIntegrationEnabled';

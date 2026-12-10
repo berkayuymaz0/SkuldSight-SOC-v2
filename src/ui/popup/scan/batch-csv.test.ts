@@ -6,7 +6,14 @@ import { popupState } from '@/ui/popup/state';
 describe('batch unknown verdicts', () => {
   it('does not turn a successful no-data response into a clean summary row', () => {
     popupState.lastBatchSummaryRows = [];
-    appendBatchSummaryRowFromMessage({ type: 'BATCH_LINE', ok: true, ioc: 'example.com', iocKind: 'domain' });
+    // Client flattens nested wire `result` before summary rows (batch-port-controller).
+    appendBatchSummaryRowFromMessage({
+      type: 'BATCH_LINE',
+      index: 0,
+      ok: true,
+      ioc: 'example.com',
+      iocKind: 'domain',
+    } as Parameters<typeof appendBatchSummaryRowFromMessage>[0]);
     expect(popupState.lastBatchSummaryRows[0]?.threat).toBe('unknown');
   });
   it('keeps unknown separate from explicit clean, error and empty counts', () => {

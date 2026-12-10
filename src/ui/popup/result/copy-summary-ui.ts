@@ -1,6 +1,7 @@
 // Özet kopyalama ve sonuç paneli yaşam döngüsü — kuyruk rozeti, kapatma ve bekleyen context taraması.
 
 import { t } from '@/i18n';
+import { logPopupError } from '@/ui/popup/helpers/safe-log';
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
 import { isNoMatchScanFailure, promoteNoMatchScanResult } from '@/shared/scan/no-match';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
@@ -56,7 +57,7 @@ export async function updateQueueBadge(): Promise<void> {
       dom.queueBadge.hidden = true;
     }
   } catch (err) {
-    console.error('[SkuldSight:popup:queueBadge]', err);
+    logPopupError('popup:queueBadge', err);
   }
 }
 /** Kuyruk rozetini periyodik olarak güncellemek için interval başlatır. */

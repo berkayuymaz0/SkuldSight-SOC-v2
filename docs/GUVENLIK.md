@@ -118,12 +118,12 @@ Detay: [MESAJLASMA.md](./MESAJLASMA.md)
 | Kural | Uygulama |
 |-------|----------|
 | Loglama | API key'ler loglanmaz |
-| TTL | Kullanıcı `vtApiKeyTtlDays` (7/14/30/60/90; varsayılan 14, `API_KEY_TTL_MS`); TTL’de `getStoredApiKeyState` secret wipe + `savedAt` marker; UI `HAS_API_KEY.expired` / popup–Options expired hint; explicit clear → `clearStoredKey` (`savedAt=0`) — UI wipe yok |
+| TTL | Kullanıcı `vtApiKeyTtlDays` (7/14/30/60/90/180/360; varsayılan 14, `API_KEY_TTL_MS`); TTL’de `getStoredApiKeyState` secret wipe + `savedAt` marker; UI `HAS_API_KEY.expired` / popup–Options expired hint; explicit clear → `clearStoredKey` (`savedAt=0`) — UI wipe yok |
 | Persist / form | SW-only vault (`SAVE_API_KEY` / `CLEAR_API_KEY`); UI presence DTO (`HAS_API_KEY`) |
 | HTTP header | Yalnızca SW (`integrationRequest` authHeader) |
 | Content erişimi | API key content script'e **gönderilmez** |
 | Test mesajları | `TEST_INTEGRATION_CONNECTION` options/popup; keyless peer'larda `testConnection` yok |
-| Storage access | `TRUSTED_CONTEXTS` access level (background startup) |
+| Storage access | `TRUSTED_CONTEXTS` access level (background startup — `ensureTrustedStorageAccessLevel()`); vault okuma/yazma erişim kısıtı uygulanamazsa fail-closed — [ADR-020](./adr/020-trusted-contexts-storage-access.md) |
 
 ## Private IP guard
 

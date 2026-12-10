@@ -2,6 +2,7 @@
 
 import { localStorage } from '@/services/storage';
 import { logBackgroundError } from '@/shared/log-background-error';
+import { STORAGE_KEYS } from '@/shared/storage-keys';
 
 import { sanitizeFeedItems } from './news/storage';
 import {
@@ -10,15 +11,38 @@ import {
   getNewsPayload,
   NEWS_CACHE_AT_KEY,
   NEWS_CACHE_KEY,
-  NEWS_CACHE_TTL_MS,
   notifyNewNewsItems,
   type FeedPayload,
 } from './rss';
 
 export const NEWS_AUTO_REFRESH_ALARM = 'vtNewsAutoRefresh';
+/** Automatic news refresh + notification cadence (Chrome alarms minimum granularity: minutes). */
 export const NEWS_AUTO_REFRESH_INTERVAL_MINUTES = 60;
+export const NEWS_NOTIFY_MIN_INTERVAL_MS =
+  NEWS_AUTO_REFRESH_INTERVAL_MINUTES * 60 * 1000;
+/** Last chrome news notification timestamp (ms) — SoT: STORAGE_KEYS.newsLastNotifyAt. */
+export const NEWS_LAST_NOTIFY_AT_KEY = STORAGE_KEYS.newsLastNotifyAt;
 
-// Haber feed'ini yeniler; alarm tetiklemesinde yeni öğe varsa bildirim gönderir.
+async function notifyNewNewsItemsHourly(
+  count: number,
+  sourceNames: string[],
+): Promise<void> {
+  if (!count || count < 1) {
+    return;
+  }
+  // Serialize check→stamp→notify so parallel autoRefresh ticks cannot double-fire.
+  const { enqueueLocalDataWrite } = await import('@/services/analytics');
+  await enqueueLocalDataWrite(async () => {
+    const lastAt = Number(await localStorage.getItem(NEWS_LAST_NOTIFY_AT_KEY)) || 0;
+    if (lastAt > 0 && Date.now() - lastAt < NEWS_NOTIFY_MIN_INTERVAL_MS) {
+      return;
+    }
+    await localStorage.setItem(NEWS_LAST_NOTIFY_AT_KEY, Date.now());
+    notifyNewNewsItems(count, sourceNames);
+  });
+}
+
+// Haber feed'ini yeniler; alarm tetiklemesinde yeni öğe varsa saatte en fazla bir bildirim gönderir.
 export async function refreshNewsWithOptionalNotification(
   autoRefresh = false,
 ): Promise<FeedPayload> {
@@ -28,8 +52,11 @@ export async function refreshNewsWithOptionalNotification(
 
   const prevItems = sanitizeFeedItems((await localStorage.getItem(NEWS_CACHE_KEY)) ?? []);
   const fetchedAt = Number(await localStorage.getItem(NEWS_CACHE_AT_KEY)) || 0;
+  // Auto path uses the hourly cadence (not the shorter manual-cache TTL).
   const isFresh =
-    prevItems.length > 0 && fetchedAt > 0 && Date.now() - fetchedAt < NEWS_CACHE_TTL_MS;
+    prevItems.length > 0 &&
+    fetchedAt > 0 &&
+    Date.now() - fetchedAt < NEWS_NOTIFY_MIN_INTERVAL_MS;
   if (isFresh) {
     return { ok: true, items: prevItems, fetchedAt, cached: true };
   }
@@ -40,7 +67,7 @@ export async function refreshNewsWithOptionalNotification(
   }
   const newCount = countNewNewsItems(prevItems, payload.items);
   const newSources = collectNewNewsSources(prevItems, payload.items);
-  notifyNewNewsItems(newCount, newSources);
+  await notifyNewNewsItemsHourly(newCount, newSources);
   return payload;
 }
 

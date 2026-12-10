@@ -68,20 +68,58 @@ export function safeParseScanResultMessage(raw: unknown) {
   return scanResultMessageSchema.safeParse(raw);
 }
 
-export const batchLineMessageSchema = z
-  .object({
-    type: z.literal('BATCH_LINE'),
-    index: z.number().int().nonnegative(),
-    total: z.number().optional(),
-    status: z.string().optional(),
-    raw: z.string().optional(),
-    line: z.string().optional(),
-    ok: z.boolean().optional(),
-    error: z.string().optional(),
-    errorKey: z.string().optional(),
-    errorVars: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
-  })
-  .passthrough();
+/** BATCH_LINE — envelope mirrors SCAN_RESULT (`result` nested; line meta at top level). */
+const batchLineEnvelopeSchema = z.object({
+  type: z.literal('BATCH_LINE'),
+  index: z.number().int().nonnegative(),
+  total: z.number().optional(),
+  status: z.string().optional(),
+  raw: z.string().optional(),
+  line: z.string().optional(),
+  result: scanPortResultBodySchema.optional(),
+});
+
+/** Fold legacy flat `ok`/`ioc` into nested `result` (old SW / fixtures). */
+export const batchLineMessageSchema = z.preprocess((raw) => {
+  if (!raw || typeof raw !== 'object') {
+    return raw;
+  }
+  const m = raw as Record<string, unknown>;
+  if (m.result != null && typeof m.result === 'object') {
+    return raw;
+  }
+  if (!('ok' in m) && !('ioc' in m) && !('errorKey' in m)) {
+    return raw;
+  }
+  const {
+    ok,
+    ioc,
+    iocKind,
+    error,
+    errorKey,
+    threatLevel,
+    presentation,
+    peerSlots,
+    pendingPeers,
+    asyncPeersPending,
+    ...rest
+  } = m;
+  return {
+    ...rest,
+    result: {
+      ...(typeof ok === 'boolean' ? { ok } : {}),
+      ...(typeof ioc === 'string' ? { ioc } : {}),
+      ...(typeof iocKind === 'string' ? { iocKind } : {}),
+      ...(typeof error === 'string' ? { error } : {}),
+      ...(typeof errorKey === 'string' ? { errorKey } : {}),
+      ...(typeof threatLevel === 'string' ? { threatLevel } : {}),
+      ...(presentation != null ? { presentation } : {}),
+      ...(peerSlots != null ? { peerSlots } : {}),
+      ...(pendingPeers != null ? { pendingPeers } : {}),
+      ...(asyncPeersPending != null ? { asyncPeersPending } : {}),
+    },
+  };
+}, batchLineEnvelopeSchema);
 
 export const batchDoneMessageSchema = z.object({
   type: z.literal('BATCH_DONE'),

@@ -141,6 +141,23 @@ describe('news fetch coalescing', () => {
     expect(result.items[0]?.title).toBe('Old');
     expect(result.warning).toContain('invalid RSS/Atom response');
   });
+  it('accepts RSS with trailing cache HTML comments after </rss>', async () => {
+    const { getNewsPayload } = await import('./rss');
+    const { NEWS_SOURCE_CATALOG } = await import('@/shared/news-sources');
+    const { getNewsSourcePrefs } = await import('./news/preferences');
+    const prefs = {
+      order: ['krebsonsecurity'],
+      disabled: NEWS_SOURCE_CATALOG.filter((s) => s.id !== 'krebsonsecurity').map((s) => s.id),
+    };
+    vi.mocked(getNewsSourcePrefs).mockResolvedValue(prefs);
+    fetchCatalogFeedText.mockResolvedValue(
+      '<?xml version="1.0"?><rss><channel><item><title>Krebs</title><link>https://krebsonsecurity.com/a</link></item></channel></rss>\n<!--\nServed by W3 Total Cache\n-->',
+    );
+    const result = await getNewsPayload(true);
+    expect(result.warning).toBeFalsy();
+    expect(result.items[0]?.title).toBe('Krebs');
+    expect(result.items[0]?.source).toBe('Krebs on Security');
+  });
   it.each(['<rss><channel/></rss>', '<?xml version="1.0"?><!-- empty --><feed xmlns="http://www.w3.org/2005/Atom"/>'])('accepts an authoritative empty feed: %s', async xml => {
     const { getNewsPayload, NEWS_CACHE_KEY } = await import('./rss');
     store[NEWS_CACHE_KEY] = [{ title: 'Old', link: 'https://example.com/old', pubDate: '', source: 'BleepingComputer' }];

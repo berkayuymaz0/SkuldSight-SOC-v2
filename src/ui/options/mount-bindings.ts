@@ -1,25 +1,22 @@
 // Options sayfası — form olayları, storage dinleyicisi ve preset canlı güncelleme.
 
 import { sendMessage } from '@/messaging/protocol';
-import { bindAbusechOptions, areAbusechFormsClean } from './integrations/abusech';
-import { bindOtxOptions } from './integrations/otx';
+import { bindAbusechOptions, areAbusechFormsClean, loadAbusechApiKeys } from './integrations/abusech';
+import { bindOtxOptions, loadOtxApiKey } from './integrations/otx';
 import {
   INTEGRATION_CATALOG,
   INTEGRATION_ENABLED_KEY,
-  INTEGRATION_ENABLED_KEY_LEGACY,
   normalizeIntegrationEnabledMap,
 } from '@/shared/integrations/catalog';
 import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import {
-  ABUSE_API_KEY,
   ABUSE_API_KEY_SAVED_AT,
   API_KEY_TTL_DAYS_KEY,
   NOTIFY_CONTEXT_KEY,
   NOTIFY_NEWS_KEY,
   NOTIFY_QUEUED_KEY,
-  VT_API_KEY,
+  STORAGE_KEYS,
   VT_API_KEY_SAVED_AT,
-  URLSCAN_API_KEY,
   URLSCAN_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
 import {
@@ -27,7 +24,7 @@ import {
   storagePayloadFromPresets,
 } from '@/shared/presets';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
-import { STORAGE_KEYS, normalizeApiKeyTtlDays } from '@/shared/core';
+import { normalizeApiKeyTtlDays } from '@/shared/core';
 
 import { showConfirm } from './confirm-dialog';
 import { refreshDataPanelCounts } from './data-panel';
@@ -38,7 +35,6 @@ import {
   resetFormDirtyStateIfClean,
   withFormSubmit,
 } from './form-dirty';
-import { enqueueOptionsWrite } from './storage-write-queue';
 import { storageRemove } from '@/shared/storage-gateway';
 import {
   refreshAbuseIntegrationStatus,
@@ -46,9 +42,7 @@ import {
   refreshVtIntegrationStatus,
 } from './integration-status';
 import {
-  readEnabledFromForm,
   setIntegrationEnabledToForm,
-  withUpdatedEnabledFlag,
 } from './integrations';
 import { notifySetupChecklistRefresh } from './onboarding';
 import { applyNewsSourcePrefsFromStorage } from './news-sources';
@@ -90,8 +84,7 @@ import {
   clearApiKeyViaSw,
   loadStoredApiKeys,
   updateRateLimitLabel,
-  mergeIntegrationRateLimits,
-  readRateLimitsForIntegration,
+  saveIntegrationForm,
   getPageIocListPayload,
   setPageIocListsFromStorage,
   refreshPageIocListsI18n,
@@ -176,18 +169,14 @@ function bindStorageListener(): void {
       applyOptionsLang();
       refreshPageIocListsI18n();
     }
-    // Presence/TTL markers only — do not read raw API key newValue (ADR-012).
+    // Presence/TTL/epoch only — never read raw API key newValue (ADR-012).
     if (
       changes[VT_API_KEY_SAVED_AT] ||
       changes[ABUSE_API_KEY_SAVED_AT] ||
-      changes[URLSCAN_API_KEY_SAVED_AT]
+      changes[URLSCAN_API_KEY_SAVED_AT] ||
+      changes[STORAGE_KEYS.vaultEpoch]
     ) {
       void loadStoredApiKeys({ preserveDraft: true });
-      void refreshVtIntegrationStatus();
-      void refreshAbuseIntegrationStatus();
-      void refreshUrlscanIntegrationStatus();
-      notifySetupChecklistRefresh();
-    } else if (changes[VT_API_KEY] || changes[ABUSE_API_KEY] || changes[URLSCAN_API_KEY]) {
       void refreshVtIntegrationStatus();
       void refreshAbuseIntegrationStatus();
       void refreshUrlscanIntegrationStatus();
@@ -246,6 +235,8 @@ function bindStorageListener(): void {
       dom.apiKeyTtlDays.value = String(
         normalizeApiKeyTtlDays(changes[API_KEY_TTL_DAYS_KEY].newValue),
       );
+      void loadOtxApiKey(true);
+      void loadAbusechApiKeys(true);
     }
     if (changes.vtContentIocBadges && dom.contentIocBadges) {
       if (!isFormDirty('page-badges-form')) {
@@ -496,28 +487,15 @@ function bindForms(): void {
       'vt-integration-form',
       submitBtn,
       async () => {
-        await enqueueOptionsWrite(async () => {
-          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
-          const current =
-            (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
-            DEFAULT_RATE_LIMITS;
-          const limits = mergeIntegrationRateLimits(
-            current,
-            'vt',
-            readRateLimitsForIntegration('vt'),
-          );
-          const enabledMap = await withUpdatedEnabledFlag('vt', readEnabledFromForm('vt'));
-          await storageSet({
-            [INTEGRATION_RATE_LIMITS_KEY]: limits,
-            [INTEGRATION_ENABLED_KEY]: enabledMap,
+        await saveIntegrationForm('vt', {
+          extra: {
             [STORAGE_KEYS.scanFullUrls]: dom.scanFullUrls ? dom.scanFullUrls.checked : false,
-          });
-          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
+          },
         });
       },
       {
         successToastKey: 'toastVtSettingsSaved',
-        errToastKey: 'toastErrBehaviorSave',
+        errToastKey: 'toastErrSettingsSave',
         logTag: 'vtIntegrationSave',
       },
     );
@@ -530,28 +508,15 @@ function bindForms(): void {
       'abuse-integration-form',
       submitBtn,
       async () => {
-        await enqueueOptionsWrite(async () => {
-          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
-          const current =
-            (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
-            DEFAULT_RATE_LIMITS;
-          const limits = mergeIntegrationRateLimits(
-            current,
-            'abuse',
-            readRateLimitsForIntegration('abuse'),
-          );
-          const enabledMap = await withUpdatedEnabledFlag('abuse', readEnabledFromForm('abuse'));
-          await storageSet({
-            [INTEGRATION_RATE_LIMITS_KEY]: limits,
-            [INTEGRATION_ENABLED_KEY]: enabledMap,
+        await saveIntegrationForm('abuse', {
+          extra: {
             vtBatchUseAbuse: dom.batchUseAbuse ? dom.batchUseAbuse.checked : true,
-          });
-          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
+          },
         });
       },
       {
         successToastKey: 'toastAbuseSettingsSaved',
-        errToastKey: 'toastErrBehaviorSave',
+        errToastKey: 'toastErrSettingsSave',
         logTag: 'abuseIntegrationSave',
       },
     );
@@ -566,30 +531,11 @@ function bindForms(): void {
       'urlscan-integration-form',
       submitBtn,
       async () => {
-        await enqueueOptionsWrite(async () => {
-          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
-          const current =
-            (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
-            DEFAULT_RATE_LIMITS;
-          const limits = mergeIntegrationRateLimits(
-            current,
-            'urlscan',
-            readRateLimitsForIntegration('urlscan'),
-          );
-          const enabledMap = await withUpdatedEnabledFlag(
-            'urlscan',
-            readEnabledFromForm('urlscan'),
-          );
-          await storageSet({
-            [INTEGRATION_RATE_LIMITS_KEY]: limits,
-            [INTEGRATION_ENABLED_KEY]: enabledMap,
-          });
-          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
-        });
+        await saveIntegrationForm('urlscan');
       },
       {
         successToastKey: 'toastUrlscanSettingsSaved',
-        errToastKey: 'toastErrBehaviorSave',
+        errToastKey: 'toastErrSettingsSave',
         logTag: 'urlscanIntegrationSave',
       },
     );
@@ -604,28 +550,15 @@ function bindForms(): void {
       'usom-integration-form',
       submitBtn,
       async () => {
-        await enqueueOptionsWrite(async () => {
-          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
-          const current =
-            (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
-            DEFAULT_RATE_LIMITS;
-          const limits = mergeIntegrationRateLimits(
-            current,
-            'usom',
-            readRateLimitsForIntegration('usom'),
-          );
-          const enabledMap = await withUpdatedEnabledFlag('usom', readEnabledFromForm('usom'));
-          await storageSet({
-            [INTEGRATION_RATE_LIMITS_KEY]: limits,
-            [INTEGRATION_ENABLED_KEY]: enabledMap,
-          });
-          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
-          notifySetupChecklistRefresh();
+        await saveIntegrationForm('usom', {
+          afterWrite: () => {
+            notifySetupChecklistRefresh();
+          },
         });
       },
       {
         successToastKey: 'toastUsomSettingsSaved',
-        errToastKey: 'toastErrBehaviorSave',
+        errToastKey: 'toastErrSettingsSave',
         logTag: 'usomIntegrationSave',
       },
     );
@@ -649,6 +582,8 @@ function bindForms(): void {
           refreshAbuseIntegrationStatus(),
           refreshUrlscanIntegrationStatus(),
         ]);
+        await loadOtxApiKey(true);
+        await loadAbusechApiKeys(true);
       },
       {
         successToastKey: 'toastBehaviorSaved',

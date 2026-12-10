@@ -205,4 +205,44 @@ describe('rate-limiter registry', () => {
     await expect(waiting).resolves.toBe('second');
     expect(fn).toHaveBeenCalledTimes(1);
   });
+
+  it('runs higher-priority waiters before lower-priority ones', async () => {
+    applyRateLimitConfig({
+      abuse: { enabled: true, intervalMs: 1_000, intervalCap: 1 },
+    });
+
+    let release!: (value: string) => void;
+    const blocker = throttle(
+      'abuse',
+      () => new Promise<string>((resolve) => {
+        release = resolve;
+      }),
+    );
+    await Promise.resolve();
+
+    const order: string[] = [];
+    const low = throttle(
+      'abuse',
+      async () => {
+        order.push('low');
+        return 'low';
+      },
+      { priority: 0 },
+    );
+    const high = throttle(
+      'abuse',
+      async () => {
+        order.push('high');
+        return 'high';
+      },
+      { priority: 10 },
+    );
+
+    release('go');
+    await blocker;
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.runOnlyPendingTimersAsync();
+    await Promise.all([low, high]);
+    expect(order).toEqual(['high', 'low']);
+  });
 });

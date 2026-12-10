@@ -16,7 +16,10 @@ const toLookupError = vi.fn((err: unknown) => {
   return { error: String(e?.message || 'lookup_failed'), errorKey: 'errorUsomGeneric' };
 });
 
-vi.mock('@/services/integrations/register-all', () => ({}));
+vi.mock('@/services/integrations/register-all', () => ({
+  ensurePluginsRegistered: () => undefined,
+  resetPluginRegistrationFlagForTests: () => undefined,
+}));
 vi.mock('@/services/integrations/registry', () => ({
   getPlugin: (...args: unknown[]) => getPlugin(...args),
 }));
@@ -53,9 +56,14 @@ vi.mock('@/messaging/broadcast', () => ({
 vi.mock('@/shared/log-background-error', () => ({
   logBackgroundError: vi.fn(),
 }));
+vi.mock('@/services/integrations/provider-health', () => ({
+  clearProviderDegraded: vi.fn(),
+  markProviderDegraded: vi.fn(),
+  isProviderDegraded: vi.fn(() => false),
+}));
 
 import { registerScanMessageHandlers } from './scan-message-handlers';
-import { VT_PEER_LOOKUP_TIMEOUT_MS } from '@/shared/scan/timeouts';
+import { INTEGRATION_LOOKUP_TIMEOUT_MS, VT_PEER_LOOKUP_TIMEOUT_MS } from '@/shared/scan/timeouts';
 
 describe('RUN_INTEGRATION_LOOKUP', () => {
   const handlers = new Map<string, (data: unknown) => Promise<unknown>>();
@@ -81,7 +89,10 @@ describe('RUN_INTEGRATION_LOOKUP', () => {
         integrationId: 'abuse',
         ioc: '1.1.1.1',
       });
-      await vi.advanceTimersByTimeAsync(45_000);
+      // Flush dynamic import + setTimeout registration before advancing.
+      await Promise.resolve();
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(INTEGRATION_LOOKUP_TIMEOUT_MS);
       const res = (await pending) as { ok: boolean; errorKey?: string };
       expect(res.ok).toBe(false);
       expect(res.errorKey).toBe('errorPeerTimeout');

@@ -38,8 +38,12 @@ type OptionsTabChangeListener = (tab: OptionsTabId) => void;
 const tabChangeListeners: OptionsTabChangeListener[] = [];
 
 /** Subscribe to main options tab changes (e.g. lazy-mount analytics dashboard). */
-export function onOptionsTabChange(listener: OptionsTabChangeListener): void {
+export function onOptionsTabChange(listener: OptionsTabChangeListener): () => void {
   tabChangeListeners.push(listener);
+  return () => {
+    const idx = tabChangeListeners.indexOf(listener);
+    if (idx >= 0) tabChangeListeners.splice(idx, 1);
+  };
 }
 
 function normalizeTabId(value: unknown): OptionsTabId {

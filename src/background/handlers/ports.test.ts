@@ -38,6 +38,7 @@ import {
   checkContentScanRateLimit,
   clearContentScanRateLimit,
 } from '@/messaging/sender-guards';
+import { logBackgroundError } from '@/shared/log-background-error';
 import { registerPortHandlers } from './ports';
 
 type FakePort = {
@@ -250,6 +251,47 @@ describe('registerPortHandlers', () => {
           result: expect.objectContaining({ ok: true, ioc: '1.1.1.1' }),
         }),
       );
+    });
+
+    it('posts errorNoResponse and disconnects when SCAN_RESULT encode returns null', async () => {
+      handleScanInputStreaming.mockImplementation(
+        async (
+          _input: string,
+          _source: string,
+          _opts: unknown,
+          onProgress?: (progress: {
+            result: { ok: boolean; ioc?: string };
+            phase: string;
+            pendingPeers: unknown[];
+          }) => void | Promise<void>,
+        ) => {
+          const result = { ok: true as const, ioc: '1.1.1.1' };
+          // Empty peer id fails Zod → encodeScanResult null → postEncodedOrAbort fallback.
+          if (onProgress) {
+            await onProgress({ result, phase: 'final', pendingPeers: [''] });
+          }
+          return result;
+        },
+      );
+
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const port = connect('vt-single', popupSender);
+      port.onMessage._emit({ type: 'SCAN_SINGLE', payload: '1.1.1.1' });
+      await flushAsync();
+      errSpy.mockRestore();
+
+      expect(logBackgroundError).toHaveBeenCalledWith(
+        'ports:encodeFail',
+        expect.any(Error),
+      );
+      expect(port.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'SCAN_RESULT',
+          phase: 'final',
+          result: expect.objectContaining({ ok: false, errorKey: 'errorNoResponse' }),
+        }),
+      );
+      expect(port.disconnect).toHaveBeenCalled();
     });
 
     it('strips SW-internal scanResult (byIntegration) from the wire payload', async () => {
@@ -477,10 +519,20 @@ describe('registerPortHandlers', () => {
         .filter((msg) => msg.type === 'BATCH_LINE');
       expect(batchLines).toHaveLength(2);
       expect(batchLines[0]).toEqual(
-        expect.objectContaining({ index: 0, total: 2, line: '1.1.1.1', ok: true, ioc: '1.1.1.1' }),
+        expect.objectContaining({
+          index: 0,
+          total: 2,
+          line: '1.1.1.1',
+          result: expect.objectContaining({ ok: true, ioc: '1.1.1.1' }),
+        }),
       );
       expect(batchLines[1]).toEqual(
-        expect.objectContaining({ index: 1, total: 2, line: '1.1.1.1', ok: true, ioc: '1.1.1.1' }),
+        expect.objectContaining({
+          index: 1,
+          total: 2,
+          line: '1.1.1.1',
+          result: expect.objectContaining({ ok: true, ioc: '1.1.1.1' }),
+        }),
       );
       expect(port.postMessage).toHaveBeenCalledWith({ type: 'BATCH_DONE' });
       expect(recordScanStatsMany).toHaveBeenCalledTimes(1);
@@ -500,8 +552,12 @@ describe('registerPortHandlers', () => {
       const batchLine = port.postMessage.mock.calls
         .map(([msg]) => msg)
         .find((msg) => msg.type === 'BATCH_LINE');
-      expect(batchLine).not.toHaveProperty('scanResult');
-      expect(batchLine).toEqual(expect.objectContaining({ ok: true, ioc: '1.1.1.1' }));
+      expect(batchLine?.result).not.toHaveProperty('scanResult');
+      expect(batchLine).toEqual(
+        expect.objectContaining({
+          result: expect.objectContaining({ ok: true, ioc: '1.1.1.1' }),
+        }),
+      );
     });
 
     it('marks empty and whitespace lines without scanning', async () => {
@@ -521,7 +577,12 @@ describe('registerPortHandlers', () => {
         expect.objectContaining({ index: 1, total: 3, status: 'empty', raw: '   ' }),
       );
       expect(batchLines[2]).toEqual(
-        expect.objectContaining({ index: 2, total: 3, line: '1.1.1.1', ok: true }),
+        expect.objectContaining({
+          index: 2,
+          total: 3,
+          line: '1.1.1.1',
+          result: expect.objectContaining({ ok: true }),
+        }),
       );
     });
 

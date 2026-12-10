@@ -7,6 +7,7 @@ import {
   applyUiModePayloadSchema,
   getContentSettingsResponseSchema,
   hasApiKeyResponseSchema,
+  historyEntrySchema,
   historyResponseSchema,
   parseMessagePayload,
   payloadSchemas,
@@ -196,5 +197,20 @@ describe('messaging protocol', () => {
 
   it('allows historyResponseSchema entries with only the required ts field', () => {
     expect(historyResponseSchema.safeParse({ entries: [{ ts: 0 }] }).success).toBe(true);
+  });
+
+  it('requires presentation.cards[].id when cards are present', () => {
+    expect(
+      historyEntrySchema.safeParse({
+        ts: 1,
+        presentation: { cards: [{ status: 'ok' }] },
+      }).success,
+    ).toBe(false);
+    expect(
+      historyEntrySchema.safeParse({
+        ts: 1,
+        presentation: { cards: [{ id: 'vt', status: 'ok' }] },
+      }).success,
+    ).toBe(true);
   });
 });
