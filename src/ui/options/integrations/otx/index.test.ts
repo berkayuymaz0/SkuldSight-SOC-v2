@@ -1,12 +1,16 @@
 /** @vitest-environment happy-dom */
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '@/i18n';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
 const { sendMessage, formSubmit, submitFailure } = vi.hoisted(() => ({ sendMessage: vi.fn(), formSubmit: vi.fn(), submitFailure: vi.fn() }));
 vi.mock('@/messaging/protocol', () => ({ sendMessage }));
 vi.mock('../../form-dirty', () => ({ resetFormDirtyState: vi.fn(), withFormSubmit: (...args: unknown[]) => formSubmit(...args) }));
 vi.mock('../../settings/shared', () => ({ t: (key: string) => key, showToast: vi.fn(), setButtonBusy: vi.fn() }));
+
+const { confirmKeyRemoval } = vi.hoisted(() => ({ confirmKeyRemoval: vi.fn(async () => true) }));
+vi.mock('@/ui/options/confirm-dialog', () => ({ confirmKeyRemoval }));
 
 import { bindOtxOptions, loadOtxApiKey } from './index';
 import { optionsIntegrationTabIds } from '../enabled';
@@ -28,7 +32,7 @@ describe('OTX Options forms', () => {
     const field = document.querySelector<HTMLInputElement>('#otx-api-key')!;
     await loadOtxApiKey();
     expect(field.value).toBe('');
-    expect(field.placeholder).toBe('optApiKeySavedPlaceholder');
+    expect(field.placeholder).toBe(t('optApiKeySavedPlaceholder'));
     field.value = 'draft-key'; await loadOtxApiKey(true);
     expect(field.value).toBe('draft-key');
     expect(sendMessage).toHaveBeenCalledWith('HAS_API_KEY', { integrationId: 'otx' });
@@ -122,5 +126,13 @@ describe('OTX Options forms', () => {
         }),
       );
     });
+  });
+
+  it('keeps the key when the confirmation is declined', async () => {
+    confirmKeyRemoval.mockResolvedValueOnce(false);
+    document.querySelector<HTMLButtonElement>('#btn-clear-otx-key')!.click();
+    await vi.waitFor(() => expect(confirmKeyRemoval).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(sendMessage.mock.calls.some(([type]) => type === 'CLEAR_API_KEY')).toBe(false);
   });
 });

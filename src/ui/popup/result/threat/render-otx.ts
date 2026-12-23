@@ -1,5 +1,6 @@
+import { formatWhen } from '@/ui/popup/result/format-when';
 import { t } from '@/i18n';
-import { hasOtxContext, sanitizeOtxReportUrl } from '@/shared/integrations/otx';
+import { hasOtxContext, otxPulseCountText, sanitizeOtxReportUrl } from '@/shared/integrations/otx';
 import { peerHasRenderableData, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
 import { resolvePeerSummaryKindForPeer } from '@/shared/scan/peer-summary';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
@@ -46,7 +47,7 @@ export function renderOtxBlock(payload: ScanResultPayload, host: HTMLElement): v
   note.classList.toggle('result-otx-context', !pending && !error && hasOtxContext(detail));
   note.textContent = pending ? t('resultProvStatusPending') : error
     ? peerErrorMessage(detail, { fallbackKey: 'errorOtxUnavailable' })
-    : detail?.found === true ? t('otxPulseCount', { count: Number(detail.pulseCount) || 0 }) : t('otxNoData');
+    : detail?.found === true ? t('otxPulseCount', { count: otxPulseCountText(detail) }) : t('otxNoData');
   host.appendChild(note);
   if (pending || error || detail?.ok !== true) return;
   const hint = document.createElement('p');
@@ -67,7 +68,7 @@ export function renderOtxBlock(payload: ScanResultPayload, host: HTMLElement): v
     for (const [key, label] of [
       ['name', 'otxPulse'], ['description', 'otxDescription'], ['author', 'otxAuthor'],
       ['createdAt', 'otxCreated'], ['modifiedAt', 'otxModified'],
-    ]) field(section, label!, pulse[key!]);
+    ]) field(section, label!, key === 'createdAt' || key === 'modifiedAt' ? formatWhen(pulse[key]) : pulse[key!]);
     if (typeof pulse.active === 'boolean') field(section, 'otxAssociation', t(pulse.active ? 'otxActive' : 'otxInactive'));
     if (Array.isArray(pulse.tags)) field(section, 'abusechTags', pulse.tags.filter(v => typeof v === 'string').slice(0, 15).join(', '));
     reportLink(section, pulse.reportUrl);
@@ -84,7 +85,7 @@ export const otxCardRenderer: PeerCardRenderer = {
     if (kind === 'error') return t('resultProvStatusError');
     const detail = resolvePeerDetail(payload, 'otx');
     return kind === 'ok' || detail?.found === true
-      ? t('otxPulseCount', { count: Number(detail?.pulseCount) || 0 })
+      ? t('otxPulseCount', { count: otxPulseCountText(detail) })
       : t('otxNoDataShort');
   },
   chipLevel: () => 'neutral', isHostile: () => false,

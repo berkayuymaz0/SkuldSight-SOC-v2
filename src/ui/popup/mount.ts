@@ -1,6 +1,6 @@
 // Popup ve side panel mount — DOM ref'leri, storage hydrate, sekme geçişleri ve event dinleyicileri.
 
-import { lang, setLang, t } from '@/i18n';
+import { resolveUiLang, setLang, t } from '@/i18n';
 import { STORAGE_KEYS } from '@/shared/core';
 import { storageGet } from '@/shared/storage-gateway';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
@@ -14,7 +14,9 @@ import {
   normalizePopupActiveTab,
   wireNewsSearch,
   wireNewsCategoryFilters,
+  applyNewsReadMapFromStorage,
   applyNewsSourceFilterPrefs,
+  endNewsVisit,
   invalidateNewsSourceFilterCache,
 } from '@/ui/popup/feeds';
 import { logPopupError } from '@/ui/popup/helpers/safe-log';
@@ -30,8 +32,12 @@ import {
   closeResultAndCancel,
   downloadBatchCsv,
   expandScanInput,
+  handleEscape,
   loadBatchHistoryList,
   loadRecentList,
+  refreshRelativeTimes,
+  toggleRecentExpanded,
+  repaintBatchLines,
   runScan,
   setActiveRecentTab,
   setFileActionMode,
@@ -67,16 +73,21 @@ import {
   hideError,
   openOptions,
   refreshMascotBubbleText,
+  repaintScanMessages,
   runAutoConnectionTest,
   sendToBackground,
   setFileImportStatus,
   setPopupTheme,
-  setUiLang,
   showCopyToast,
   syncLangToggleLabel,
+  toggleUiLang,
   updateScanQuotaHint,
 } from '@/ui/popup/helpers';
+import { defangIoc } from '@/core/ioc/defang';
+import { readScanDraft, saveScanDraft } from '@/shared/scan/input-draft';
 import { hydrateUiIcons } from '@/shared/ui-icons';
+import { updateScanCompactPreview } from '@/ui/popup/helpers/scan-form';
+import { closeBatchLineDetail } from '@/ui/popup/scan/batch-line-detail';
 import { invalidateVtStatusCache } from '@/ui/popup/helpers/vt-status-cache';
 
 /** Feed sekmelerinde visibilitychange ile yeniden yükleme arası minimum süre. */
@@ -101,7 +112,7 @@ async function initLangAndUi(): Promise<void> {
     STORAGE_KEYS.batchUseAbuse,
   ]);
 
-  const v = data.vtUiLang === 'tr' ? 'tr' : 'en';
+  const v = resolveUiLang(data.vtUiLang);
   setLang(v);
   document.documentElement.lang = v;
   syncLangToggleLabel();
@@ -130,6 +141,7 @@ async function initLangAndUi(): Promise<void> {
   resetScanPanelOnOpen();
   setFileActionMode('load');
   await applyPopupLang();
+  refreshMascotBubbleText();
   syncFileActionButtonLabel();
   await updateQueueBadge();
   if (pendingRow?.payload) {
@@ -138,6 +150,13 @@ async function initLangAndUi(): Promise<void> {
   } else {
     setActiveTab(savedTab, false);
   }
+  const draft = await readScanDraft().catch(() => '');
+  if (draft && dom.input) {
+    dom.input.value = draft;
+    popupState.inputHasDraft = true;
+    updateScanCompactPreview();
+    void updateScanQuotaHint();
+  }
   // Post-paint: VT connection must not block first input focus.
   void runAutoConnectionTest();
   // News prefs only needed when opening the news tab (or already on it).
@@ -145,6 +164,43 @@ async function initLangAndUi(): Promise<void> {
     void loadNewsSourceFilterPrefs();
   }
 }
+/** Ok, Home ve End ile sekme değiştirir; odak seçilen sekmeye geçer. */
+function wireTablistKeys(
+  refs: Array<HTMLButtonElement | null>,
+  select: (tab: HTMLButtonElement) => void,
+): void {
+  const tabs = refs.filter((tab): tab is HTMLButtonElement => !!tab);
+  tabs[0]?.closest('[role="tablist"]')?.addEventListener('keydown', (e) => {
+    const current = Math.max(0, tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true'));
+    const next = {
+      ArrowRight: (current + 1) % tabs.length,
+      ArrowLeft: (current - 1 + tabs.length) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    }[(e as KeyboardEvent).key];
+    const tab = next === undefined ? undefined : tabs[next];
+    if (!tab) return;
+    e.preventDefault();
+    select(tab);
+    tab.focus();
+  });
+}
+
+function copyShownIoc(safe: boolean): void {
+  const payload = popupState.lastResultPayload;
+  if (!payload?.ioc) return;
+  const text = safe ? defangIoc(payload.ioc, payload.iocKind ?? '') : payload.ioc;
+  void copyToClipboard(text)
+    .then(() => showCopyToast(t('copyIocDone', { value: text.length > 48 ? `${text.slice(0, 45)}…` : text })))
+    .catch((err) => {
+      logPopupError('popup:copyIoc', err);
+      showCopyToast(t('copySummaryFailed'));
+    });
+}
+
+/** "Just now" must not stay on screen for hours in a side panel. */
+const RELATIVE_TIME_REFRESH_MS = 60_000;
+
 /** Tarama, sekme, haber feed'leri ve storage değişikliklerini handler'lara bağlar. */
 function wireEventListeners(): void {
   if (popupEventListenersBound) {
@@ -152,9 +208,11 @@ function wireEventListeners(): void {
   }
   popupEventListenersBound = true;
   dom.input?.addEventListener('input', () => {
+    popupState.inputHasDraft = !!dom.input?.value.trim();
     hideError();
     setFileImportStatus(null);
     void updateScanQuotaHint();
+    void saveScanDraft(dom.input?.value ?? '').catch((err) => logPopupError('popup:draftSave', err));
   });
 
   [
@@ -180,16 +238,19 @@ function wireEventListeners(): void {
   dom.btnOptionsInline?.addEventListener('click', () => openOptions());
   dom.btnResultClose?.addEventListener('click', closeResultAndCancel);
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || e.defaultPrevented) {
-      return;
+    if (e.key === 'Escape' && !e.defaultPrevented && handleEscape()) {
+      e.preventDefault();
     }
-    if (!dom.resultWrap || dom.resultWrap.hidden) {
-      return;
-    }
-    e.preventDefault();
-    expandScanInput();
   });
-  dom.btnLangToggle?.addEventListener('click', () => void setUiLang(lang() === 'tr' ? 'en' : 'tr', true));
+  dom.btnBatchBack?.addEventListener('click', closeBatchLineDetail);
+  dom.btnCopyIoc?.addEventListener('click', () => copyShownIoc(false));
+  dom.btnCopyIocSafe?.addEventListener('click', () => copyShownIoc(true));
+  dom.btnLangToggle?.addEventListener('click', () => {
+    void toggleUiLang().catch((err) => {
+      logPopupError('popup:langSave', err);
+      showCopyToast(t('toastErrLanguageSave'));
+    });
+  });
   // Peer shell her render'da yeniden kurulur — reanalyze delegation.
   dom.resultPeerSlots?.addEventListener('click', (e) => {
     const target = e.target as Element | null;
@@ -224,6 +285,7 @@ function wireEventListeners(): void {
         showCopyToast(t('copySummaryFailed'));
       });
   });
+  dom.recentShowAll?.addEventListener('click', toggleRecentExpanded);
   dom.btnClearRecent?.addEventListener('click', () => {
     const section = popupState.activeRecentTab;
     const title =
@@ -256,29 +318,12 @@ function wireEventListeners(): void {
   ].forEach((tab) => {
     tab.node?.addEventListener('click', () => setActiveTab(tab.name));
   });
+  wireTablistKeys([dom.tabScan, dom.tabNews], (tab) => setActiveTab(tab.dataset.tab ?? 'scan'));
   dom.recentTabGeneral?.addEventListener('click', () => setActiveRecentTab('general'));
   dom.recentTabBatch?.addEventListener('click', () => setActiveRecentTab('batch'));
-  const recentTablist = dom.recentTabGeneral?.closest('[role="tablist"]');
-  recentTablist?.addEventListener('keydown', (e) => {
-    const key = (e as KeyboardEvent).key;
-    if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') {
-      return;
-    }
-    e.preventDefault();
-    const tabs = [dom.recentTabGeneral, dom.recentTabBatch].filter(Boolean) as HTMLButtonElement[];
-    if (!tabs.length) {
-      return;
-    }
-    const currentIdx = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
-    let nextIdx = currentIdx < 0 ? 0 : currentIdx;
-    if (key === 'ArrowRight') nextIdx = (currentIdx + 1) % tabs.length;
-    else if (key === 'ArrowLeft') nextIdx = (currentIdx - 1 + tabs.length) % tabs.length;
-    else if (key === 'Home') nextIdx = 0;
-    else if (key === 'End') nextIdx = tabs.length - 1;
-    const next = tabs[nextIdx]?.dataset.tab === 'batch' ? 'batch' : 'general';
-    setActiveRecentTab(next);
-    tabs[nextIdx]?.focus();
-  });
+  wireTablistKeys([dom.recentTabGeneral, dom.recentTabBatch], (tab) =>
+    setActiveRecentTab(tab.dataset.tab === 'batch' ? 'batch' : 'general'),
+  );
   dom.recentEmptyHint?.addEventListener('click', () => {
     ensureScanInputExpandedAndFocus('input');
   });
@@ -291,7 +336,6 @@ function wireEventListeners(): void {
   wireNewsCategoryFilters();
 
   if (dom.mascotHost && dom.mascotBubble) {
-    refreshMascotBubbleText();
     dom.mascotHost.addEventListener('mouseenter', refreshMascotBubbleText);
   }
 
@@ -321,7 +365,7 @@ function wireEventListeners(): void {
       void loadBatchHistoryList({ force: true });
     }
     if (area === 'local' && changes.vtUiLang) {
-      const next = changes.vtUiLang.newValue === 'tr' ? 'tr' : 'en';
+      const next = resolveUiLang(changes.vtUiLang.newValue);
       setLang(next);
       document.documentElement.lang = next;
       syncLangToggleLabel();
@@ -330,7 +374,11 @@ function wireEventListeners(): void {
           syncFileActionButtonLabel();
           invalidateNewsSourceFilterCache();
           await updateQueueBadge();
-          if (popupState.lastResultPayload && (!dom.batchWrap || dom.batchWrap.hidden)) {
+          refreshMascotBubbleText();
+          repaintScanMessages();
+          repaintBatchLines();
+          // A card hidden behind an error or the batch list must not come back.
+          if (popupState.lastResultPayload && dom.batchWrap?.hidden && !dom.resultWrap?.hidden) {
             renderResult(popupState.lastResultPayload, { preserveScroll: true });
           }
           if (popupState.lastNewsPayload) {
@@ -374,6 +422,9 @@ function wireEventListeners(): void {
     if (area === 'local' && batchUseAbuseChange) {
       popupState.batchUseAbuse = batchUseAbuseChange.newValue !== false;
     }
+    if (area === 'local' && changes[NEWS_READ_MAP_KEY]) {
+      applyNewsReadMapFromStorage(changes[NEWS_READ_MAP_KEY].newValue);
+    }
     if (area === 'local' && changes[STORAGE_KEYS.newsSourcePrefs]) {
       const newsSourcePrefsChange = changes[STORAGE_KEYS.newsSourcePrefs];
       if (newsSourcePrefsChange) {
@@ -386,9 +437,9 @@ function wireEventListeners(): void {
     }
     if (area === 'local' && changes[CONTEXT_SCAN_RESULT_KEY]) {
       const row = changes[CONTEXT_SCAN_RESULT_KEY].newValue as
-        | { payload?: ScanResultPayload; ts?: number }
+        | { payload?: ScanResultPayload; ts?: number; refreshed?: boolean }
         | undefined;
-      if (row?.payload) {
+      if (row?.payload && !row.refreshed) {
         setActiveTab('scan', false);
         consumePendingContextScan(row);
       }
@@ -405,6 +456,10 @@ function wireEventListeners(): void {
     }
   });
 
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible') refreshRelativeTimes();
+  }, RELATIVE_TIME_REFRESH_MS);
+
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       if (dom.connStatus?.classList.contains('conn-status-bad')) {
@@ -417,6 +472,8 @@ function wireEventListeners(): void {
       if (popupState.activeTab === 'news' && shouldRefetchFeedOnVisible(popupState.lastNewsFetchAt)) {
         void loadNews(false);
       }
+    } else {
+      endNewsVisit();
     }
   });
 }

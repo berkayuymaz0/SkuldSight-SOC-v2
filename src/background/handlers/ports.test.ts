@@ -11,6 +11,7 @@ const policyToOptions = vi.fn();
 const resolveLiveScanPolicy = vi.fn();
 const recordScanStatsMany = vi.fn();
 const analyticsEntryFromPayload = vi.fn();
+const appendBatchHistoryAndRecent = vi.fn();
 
 vi.mock('@/services/scan', () => ({
   handleScanInputStreaming: (...args: unknown[]) => handleScanInputStreaming(...args),
@@ -25,8 +26,15 @@ vi.mock('@/services/scan', () => ({
 }));
 
 vi.mock('@/services/analytics', () => ({
+  appendBatchHistoryAndRecent: (...args: unknown[]) => appendBatchHistoryAndRecent(...args),
   recordScanStatsMany: (...args: unknown[]) => recordScanStatsMany(...args),
   analyticsEntryFromPayload: (...args: unknown[]) => analyticsEntryFromPayload(...args),
+}));
+
+const { appendScanEvents } = vi.hoisted(() => ({ appendScanEvents: vi.fn(async (_events: Array<{ ioc: string }>) => {}) }));
+vi.mock('@/services/scan-events', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  appendScanEvents,
 }));
 
 vi.mock('@/shared/log-background-error', () => ({
@@ -499,6 +507,49 @@ describe('registerPortHandlers', () => {
         .map(([msg]) => msg)
         .filter((msg) => msg.type === 'BATCH_LINE');
       expect(batchLines.length).toBeLessThan(2);
+    });
+
+    it('saves the finished lines when the popup goes away mid-batch', async () => {
+      appendBatchHistoryAndRecent.mockClear();
+      handleScanInputStreaming.mockImplementation(async (ioc: string, _s, opts: { signal?: AbortSignal }) => {
+        if (ioc === '9.9.9.9') {
+          await new Promise<void>((resolve) => opts.signal?.addEventListener('abort', () => resolve()));
+        }
+        return { ok: true as const, ioc, iocKind: 'ip', threatLevel: 'malicious' };
+      });
+      const port = connect('vt-batch', popupSender);
+      port.onMessage._emit({
+        type: 'SCAN_BATCH', lines: ['1.1.1.1', '9.9.9.9', '8.8.8.8'], batchId: 'batch-x', fileName: 'iocs.txt',
+      });
+      await flushAsync();
+      expect(appendBatchHistoryAndRecent).not.toHaveBeenCalled();
+      port.onDisconnect._emit();
+      await flushAsync();
+      await vi.waitFor(() => expect(appendBatchHistoryAndRecent).toHaveBeenCalledTimes(1));
+      const saved = appendBatchHistoryAndRecent.mock.calls[0]![0];
+      expect(saved).toMatchObject({
+        id: 'batch-x', fileName: 'iocs.txt', total: 1, planned: 3, counts: { malicious: 1 },
+      });
+      expect(saved.csv.split('\r\n')).toHaveLength(2);
+    });
+
+    it('leaves a run that completed to the popup', async () => {
+      appendBatchHistoryAndRecent.mockClear();
+      const port = connect('vt-batch', popupSender);
+      port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1', '8.8.8.8'], batchId: 'batch-y' });
+      await flushAsync();
+      port.onDisconnect._emit();
+      await flushAsync();
+      expect(appendBatchHistoryAndRecent).not.toHaveBeenCalled();
+    });
+
+    it('logs batch events newest first', async () => {
+      handleScanInputStreaming.mockImplementation(async (ioc: string) => ({ ok: true as const, ioc, iocKind: 'ip' }));
+      appendScanEvents.mockClear();
+      const port = connect('vt-batch', popupSender);
+      port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1', '8.8.8.8'] });
+      await flushAsync();
+      expect(appendScanEvents.mock.calls[0]?.[0].map((e) => e.ioc)).toEqual(['8.8.8.8', '1.1.1.1']);
     });
 
     it('deduplicates identical lines within one batch', async () => {

@@ -20,6 +20,13 @@ export const NEWS_AUTO_REFRESH_ALARM = 'vtNewsAutoRefresh';
 export const NEWS_AUTO_REFRESH_INTERVAL_MINUTES = 60;
 export const NEWS_NOTIFY_MIN_INTERVAL_MS =
   NEWS_AUTO_REFRESH_INTERVAL_MINUTES * 60 * 1000;
+/**
+ * Alarm tikleri tam periyotla gelir ama fetchedAt / son bildirim damgası tikten
+ * birkaç ms SONRA yazılır; tam periyotla karşılaştırınca her ikinci tik "taze"
+ * sayılıp atlanıyordu (fiilen 2 saatte bir yenileme + bildirim). Pay bunu yutar.
+ */
+export const NEWS_AUTO_REFRESH_SLACK_MS = 5 * 60 * 1000;
+const AUTO_WINDOW_MS = NEWS_NOTIFY_MIN_INTERVAL_MS - NEWS_AUTO_REFRESH_SLACK_MS;
 /** Last chrome news notification timestamp (ms) — SoT: STORAGE_KEYS.newsLastNotifyAt. */
 export const NEWS_LAST_NOTIFY_AT_KEY = STORAGE_KEYS.newsLastNotifyAt;
 
@@ -34,7 +41,7 @@ async function notifyNewNewsItemsHourly(
   const { enqueueLocalDataWrite } = await import('@/services/analytics');
   await enqueueLocalDataWrite(async () => {
     const lastAt = Number(await localStorage.getItem(NEWS_LAST_NOTIFY_AT_KEY)) || 0;
-    if (lastAt > 0 && Date.now() - lastAt < NEWS_NOTIFY_MIN_INTERVAL_MS) {
+    if (lastAt > 0 && Date.now() - lastAt < AUTO_WINDOW_MS) {
       return;
     }
     await localStorage.setItem(NEWS_LAST_NOTIFY_AT_KEY, Date.now());
@@ -52,11 +59,11 @@ export async function refreshNewsWithOptionalNotification(
 
   const prevItems = sanitizeFeedItems((await localStorage.getItem(NEWS_CACHE_KEY)) ?? []);
   const fetchedAt = Number(await localStorage.getItem(NEWS_CACHE_AT_KEY)) || 0;
-  // Auto path uses the hourly cadence (not the shorter manual-cache TTL).
+  // Auto path uses the hourly cadence (not the shorter manual-cache TTL), minus slack.
   const isFresh =
     prevItems.length > 0 &&
     fetchedAt > 0 &&
-    Date.now() - fetchedAt < NEWS_NOTIFY_MIN_INTERVAL_MS;
+    Date.now() - fetchedAt < AUTO_WINDOW_MS;
   if (isFresh) {
     return { ok: true, items: prevItems, fetchedAt, cached: true };
   }

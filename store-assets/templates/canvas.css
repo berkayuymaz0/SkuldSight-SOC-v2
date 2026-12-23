@@ -267,6 +267,9 @@ h1 {
 /* ----------------------------------------------------------------- marquee */
 
 .marquee {
+  /* Above the .canvas::before glow, which would otherwise dim the copy. */
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   height: 100%;

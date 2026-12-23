@@ -7,12 +7,11 @@ import type { VaultIntegrationId } from '@/shared/integrations/catalog';
 
 import { dom } from '../state';
 import {
-  finalizeAbuseTestResult,
-  finalizeUrlscanTestResult,
-  finalizeVtTestResult,
+  connectionErrorText,
+  showConnectionTestResult,
+  type ConnectionTestResult,
 } from '../integration-status';
-import { notifySetupChecklistRefresh } from '../onboarding';
-import { refreshApiKeyVisibilityToggles } from '../key-visibility';
+import { refreshApiKeyVisibilityToggles, setKeyPlaceholder } from '../key-visibility';
 import { setButtonBusy, showToast, t } from './shared';
 
 /**
@@ -21,35 +20,21 @@ import { setButtonBusy, showToast, t } from './shared';
  */
 export async function loadStoredApiKeys(opts?: { preserveDraft?: boolean }): Promise<void> {
   const preserveDraft = opts?.preserveDraft === true;
-  const [vt, abuse, urlscan] = await Promise.all([
-    sendMessage('HAS_API_KEY', { integrationId: 'vt' }),
-    sendMessage('HAS_API_KEY', { integrationId: 'abuse' }),
-    sendMessage('HAS_API_KEY', { integrationId: 'urlscan' }),
-  ]);
-  if (dom.apiKey) {
-    if (!preserveDraft || !dom.apiKey.value.trim()) {
-      dom.apiKey.value = '';
-    }
-    dom.apiKey.placeholder = vt?.hasKey
-      ? t('optApiKeySavedPlaceholder')
-      : t('optApiKeyPlaceholder');
-  }
-  if (dom.abuseApiKey) {
-    if (!preserveDraft || !dom.abuseApiKey.value.trim()) {
-      dom.abuseApiKey.value = '';
-    }
-    dom.abuseApiKey.placeholder = abuse?.hasKey
-      ? t('optAbuseApiKeySavedPlaceholder')
-      : t('optAbuseApiKeyPlaceholder');
-  }
-  if (dom.urlscanApiKey) {
-    if (!preserveDraft || !dom.urlscanApiKey.value.trim()) {
-      dom.urlscanApiKey.value = '';
-    }
-    dom.urlscanApiKey.placeholder = urlscan?.hasKey
-      ? t('optUrlscanApiKeySavedPlaceholder')
-      : t('optUrlscanApiKeyPlaceholder');
-  }
+  const fields = [
+    { id: 'vt', el: dom.apiKey, saved: 'optApiKeySavedPlaceholder', none: 'optApiKeyPlaceholder' },
+    { id: 'abuse', el: dom.abuseApiKey, saved: 'optAbuseApiKeySavedPlaceholder', none: 'optAbuseApiKeyPlaceholder' },
+    { id: 'urlscan', el: dom.urlscanApiKey, saved: 'optUrlscanApiKeySavedPlaceholder', none: 'optUrlscanApiKeyPlaceholder' },
+  ] as const;
+  await Promise.all(
+    fields.map(async ({ id, el, saved, none }) => {
+      const presence = await sendMessage('HAS_API_KEY', { integrationId: id });
+      if (!el) return;
+      if (!preserveDraft || !el.value.trim()) {
+        el.value = '';
+      }
+      setKeyPlaceholder(el, presence?.hasKey ? saved : none);
+    }),
+  );
   refreshApiKeyVisibilityToggles();
   await loadAbusechApiKeys(preserveDraft);
   await loadOtxApiKey(preserveDraft);
@@ -78,108 +63,78 @@ export async function clearApiKeyViaSw(integrationId: VaultIntegrationId): Promi
   await sendMessage('CLEAR_API_KEY', { integrationId });
 }
 
-/** VT API anahtarını test eder; başarıda kota bilgisini toast ile gösterir. */
-export async function testVtConnection(apiKey: string): Promise<void> {
-  setButtonBusy(dom.btnTestApi, true);
+type TestedId = 'vt' | 'abuse' | 'urlscan';
+
+/** Tests the typed key, or the saved one when the field is empty, and reports the outcome. */
+async function testConnection(
+  id: TestedId,
+  apiKey: string,
+  button: HTMLButtonElement | null,
+  texts: { ok: string; fail: string },
+  okDetail?: (res: ConnectionTestResult, override: string) => Promise<string>,
+): Promise<void> {
+  const override = String(apiKey || '').trim();
+  setButtonBusy(button, true);
   try {
-    const override = String(apiKey || '').trim();
-    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', {
-      integrationId: 'vt',
-      ...(override ? { apiKey: override } : {}),
-    });
-    if (!res) {
-      showToast(t('toastTestFail'));
-      return;
+    let res: ConnectionTestResult = null;
+    try {
+      res = await sendMessage('TEST_INTEGRATION_CONNECTION', {
+        integrationId: id,
+        ...(override ? { apiKey: override } : {}),
+      });
+    } catch (err) {
+      console.error('[SkuldSight:options:connectionTest]', err instanceof Error ? err.name : 'Error');
     }
-    if (res.ok) {
-      let okMsg = t('toastTestOk');
-      if (res.username) {
-        okMsg += `: ${res.username}`;
-      }
-      try {
-        const q = await sendMessage('GET_VT_QUOTAS', override ? { apiKey: override } : undefined);
-        if (q?.ok && q.daily && (q.daily.allowed ?? 0) > 0) {
-          okMsg += ` · ${t('vtQuotaDaily', {
-            remaining: q.daily.remaining ?? 0,
-            allowed: q.daily.allowed ?? 0,
-          })}`;
-        }
-      } catch {
-        // quota fetch is optional
-      }
-      showToast(okMsg);
-      await finalizeVtTestResult(override || 'saved', res);
-      notifySetupChecklistRefresh();
-      return;
-    }
-    const code = res.error || '';
-    if (code === 'no_api_key') {
-      showToast(t('optTestErrNoKey'));
-    } else if (code === 'unauthorized') {
-      showToast(t('optTestErrUnauthorized'));
-    } else if (res.detail) {
-      showToast(`${t('toastTestFail')}: ${String(res.detail).slice(0, 140)}`);
+    showConnectionTestResult(id, res, !!override);
+    if (res?.ok) {
+      const detail = (await okDetail?.(res, override)) ?? '';
+      if (override) showToast(t('optStatusDraftOk') + detail, 'warn');
+      else showToast(t(texts.ok) + detail);
+    } else if (res?.error === 'no_api_key') {
+      showToast(t('optTestErrNoKey'), 'warn');
     } else {
-      showToast(t('toastTestFail'));
+      const reason = connectionErrorText(id, res);
+      const fail = t(texts.fail);
+      showToast(reason.startsWith(fail) ? reason : `${fail}: ${reason}`, 'error');
     }
-    await finalizeVtTestResult(override || 'saved', res);
-    notifySetupChecklistRefresh();
-  } catch (err) {
-    showToast(`${t('toastTestFail')}: ${String(err)}`);
-    await finalizeVtTestResult('', null);
   } finally {
-    setButtonBusy(dom.btnTestApi, false);
+    setButtonBusy(button, false);
   }
+}
+
+async function vtOkDetail(res: ConnectionTestResult, override: string): Promise<string> {
+  let detail = res?.username ? `: ${res.username}` : '';
+  try {
+    const q = await sendMessage('GET_VT_QUOTAS', override ? { apiKey: override } : undefined);
+    if (q?.ok && q.daily && (q.daily.allowed ?? 0) > 0) {
+      detail += ` · ${t('vtQuotaDaily', {
+        remaining: q.daily.remaining ?? 0,
+        allowed: q.daily.allowed ?? 0,
+      })}`;
+    }
+  } catch {
+    // quota fetch is optional
+  }
+  return detail;
+}
+
+/** VT API anahtarını test eder; başarıda kota bilgisini toast ile gösterir. */
+export function testVtConnection(apiKey: string): Promise<void> {
+  return testConnection('vt', apiKey, dom.btnTestApi, { ok: 'toastTestOk', fail: 'toastTestFail' }, vtOkDetail);
 }
 
 /** AbuseIPDB API anahtarını test isteği ile doğrular. */
-export async function testAbuseConnection(apiKey: string): Promise<void> {
-  setButtonBusy(dom.btnTestAbuseApi, true);
-  try {
-    const override = String(apiKey || '').trim();
-    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', {
-      integrationId: 'abuse',
-      ...(override ? { apiKey: override } : {}),
-    });
-    if (!res?.ok) {
-      const detail = res?.detail ? `: ${res.detail}` : '';
-      showToast(`${t('toastAbuseTestFail')}${detail}`);
-      finalizeAbuseTestResult(res);
-      notifySetupChecklistRefresh();
-      return;
-    }
-    showToast(t('toastAbuseTestOk'));
-    finalizeAbuseTestResult(res);
-    notifySetupChecklistRefresh();
-  } catch (err) {
-    showToast(`${t('toastAbuseTestFail')}: ${String(err)}`);
-    finalizeAbuseTestResult(null);
-  } finally {
-    setButtonBusy(dom.btnTestAbuseApi, false);
-  }
+export function testAbuseConnection(apiKey: string): Promise<void> {
+  return testConnection('abuse', apiKey, dom.btnTestAbuseApi, {
+    ok: 'toastAbuseTestOk',
+    fail: 'toastAbuseTestFail',
+  });
 }
 
 /** URLScan.io API anahtarını küçük bir tarihsel arama ile doğrular. */
-export async function testUrlscanConnection(apiKey: string): Promise<void> {
-  setButtonBusy(dom.btnTestUrlscanApi, true);
-  try {
-    const override = String(apiKey || '').trim();
-    const res = await sendMessage('TEST_INTEGRATION_CONNECTION', {
-      integrationId: 'urlscan',
-      ...(override ? { apiKey: override } : {}),
-    });
-    if (!res?.ok) {
-      const detail = res?.detail ? `: ${String(res.detail).slice(0, 140)}` : '';
-      showToast(`${t('toastUrlscanTestFail')}${detail}`);
-      finalizeUrlscanTestResult(res);
-      return;
-    }
-    showToast(t('toastUrlscanTestOk'));
-    finalizeUrlscanTestResult(res);
-  } catch (error) {
-    showToast(`${t('toastUrlscanTestFail')}: ${String(error)}`);
-    finalizeUrlscanTestResult(null);
-  } finally {
-    setButtonBusy(dom.btnTestUrlscanApi, false);
-  }
+export function testUrlscanConnection(apiKey: string): Promise<void> {
+  return testConnection('urlscan', apiKey, dom.btnTestUrlscanApi, {
+    ok: 'toastUrlscanTestOk',
+    fail: 'toastUrlscanTestFail',
+  });
 }

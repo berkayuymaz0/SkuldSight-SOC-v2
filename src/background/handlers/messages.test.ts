@@ -1,10 +1,10 @@
-// runScanWithSideEffects abort / history yan etki birim testleri.
+// handleScanInputStreaming abort / history yan etki birim testleri.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const persistSingleScanSuccess = vi.fn();
 const recordScanStat = vi.fn();
-const runScanPrepared = vi.fn();
+const runScanPreparedStreaming = vi.fn();
 const detectIoc = vi.fn();
 
 vi.mock('@/core/ioc/detect', () => ({
@@ -18,14 +18,16 @@ vi.mock('@/services/analytics', () => ({
 }));
 
 vi.mock('@/services/scan/orchestrator', () => ({
-  runScanPrepared: (...args: unknown[]) => runScanPrepared(...args),
-  runScanPreparedStreaming: vi.fn(),
-  completeAsyncScanPeers: vi.fn(async (r: unknown) => r),
+  runScanPreparedStreaming: (...args: unknown[]) => runScanPreparedStreaming(...args),
+}));
+
+vi.mock('@/shared/scan/session-intent', () => ({
+  writeScanSessionIntent: vi.fn(async () => undefined),
+  clearScanSessionIntent: vi.fn(async () => undefined),
 }));
 
 vi.mock('@/services/rate-limiter', () => ({
-  getTotalQueueDepth: () => 0,
-  scanQueueDepth: () => 0,
+  waitingScanCount: () => 0,
 }));
 
 vi.mock('@/services/storage', () => ({
@@ -56,17 +58,16 @@ vi.mock('@/shared/log-background-error', () => ({
   logBackgroundError: vi.fn(),
 }));
 
-import { runScanWithSideEffects, scanErrorResult } from '@/services/scan';
+import { handleScanInputStreaming, scanErrorResult } from '@/services/scan';
 
 describe('messages side effects', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     detectIoc.mockReturnValue({ kind: 'domain', value: 'example.com' });
-    runScanPrepared.mockResolvedValue({
-      ok: true,
-      ioc: 'example.com',
-      iocKind: 'domain',
-      threatLevel: 'clean',
+    runScanPreparedStreaming.mockImplementation(async (_prepared, _opts, onProgress) => {
+      const result = { ok: true, ioc: 'example.com', iocKind: 'domain', threatLevel: 'clean' };
+      await onProgress?.({ result, phase: 'final', pendingPeers: [] });
+      return result;
     });
   });
 
@@ -90,19 +91,19 @@ describe('messages side effects', () => {
   it('skips history when signal is already aborted', async () => {
     const controller = new AbortController();
     controller.abort();
-    await runScanWithSideEffects('example.com', 'popup', { signal: controller.signal });
+    await handleScanInputStreaming('example.com', 'popup', { signal: controller.signal });
     expect(persistSingleScanSuccess).not.toHaveBeenCalled();
     expect(recordScanStat).not.toHaveBeenCalled();
   });
 
   it('persists successful popup scans when not aborted', async () => {
-    await runScanWithSideEffects('example.com', 'popup', {});
+    await handleScanInputStreaming('example.com', 'popup', {});
     expect(persistSingleScanSuccess).toHaveBeenCalledTimes(1);
   });
 
   it('returns ok scan result even when persist throws', async () => {
     persistSingleScanSuccess.mockRejectedValueOnce(new Error('quota'));
-    const result = await runScanWithSideEffects('example.com', 'popup', {});
+    const result = await handleScanInputStreaming('example.com', 'popup', {});
     expect(result.ok).toBe(true);
     expect(result.ioc).toBe('example.com');
     expect(result.persistError).toBe(true);

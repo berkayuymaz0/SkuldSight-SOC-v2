@@ -80,6 +80,17 @@ function parseIpv4Octets(ip: unknown): number[] | null {
   return out;
 }
 
+/** Comparable IP spelling: expanded, zero-padded or bracketed IPv6 becomes the compressed form. */
+export function canonicalIp(value: string): string {
+  const s = String(value || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!s.includes(':')) return s;
+  try {
+    return new URL(`http://[${s}]/`).hostname.slice(1, -1);
+  } catch {
+    return s;
+  }
+}
+
 function normalizeIpv6ForCheck(raw: unknown): string {
   let s = String(raw ?? '').trim().toLowerCase();
   if (s.startsWith('[') && s.endsWith(']')) {

@@ -140,6 +140,7 @@ describe('news fetch coalescing', () => {
     const result = await getNewsPayload(true);
     expect(result.items[0]?.title).toBe('Old');
     expect(result.warning).toContain('invalid RSS/Atom response');
+    expect(result.failedSources).toHaveLength(1);
   });
   it('accepts RSS with trailing cache HTML comments after </rss>', async () => {
     const { getNewsPayload } = await import('./rss');

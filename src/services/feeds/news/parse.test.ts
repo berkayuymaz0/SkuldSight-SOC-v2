@@ -117,4 +117,73 @@ describe('news parse', () => {
     expect(isCatalogFeedDocument(body)).toBe(true);
     expect(isCatalogFeedDocument('<html><body>login</body></html>')).toBe(false);
   });
+
+  describe('round-9 regressions', () => {
+    const U = 'https://www.bleepingcomputer.com/feed/';
+    const rss = (inner: string) => `<?xml version="1.0"?><rss><channel><item>${inner}</item></channel></rss>`;
+    const one = (inner: string) => parseFeedItems(rss(inner), U)[0];
+    const L = '<link>https://example.com/1</link>';
+
+    it('treats entity-escaped description HTML as markup', () => {
+      expect(one(`<title>T</title>${L}<description>&lt;p&gt;Hello &lt;b&gt;world&lt;/b&gt;&lt;/p&gt;</description>`)?.summary).toBe('Hello world');
+    });
+
+    it('keeps escaped markup inside CDATA as text', () => {
+      expect(one(`<title>T</title>${L}<description><![CDATA[<p>Use &lt;script&gt; carefully</p>]]></description>`)?.summary)
+        .toBe('Use <script> carefully');
+    });
+
+    it('decodes named, hex and semicolon-less numeric entities in summaries (SANS ISC style)', () => {
+      expect(one(`<title>T</title>${L}<description><![CDATA[&#x5b;Guest&#x5d;&#xd; I&#x27m &rsquo;ok&rsquo; &mdash; done&hellip;]]></description>`)?.summary)
+        .toBe('[Guest] I\'m ’ok’ — done…');
+    });
+
+    it('does not leak a tag cut at the raw-length boundary into the summary', () => {
+      const attr = 'x'.repeat(9000);
+      const summary = one(`<title>T</title>${L}<description><![CDATA[<p>Intro</p><img src="https://cdn/${attr}"><p>Body</p>]]></description>`)?.summary;
+      expect(summary).toBe('Intro');
+    });
+
+    it('keeps escaped angle brackets in titles as text', () => {
+      expect(one(`<title>XSS via &lt;script&gt; tag in Foo &amp; Bar</title>${L}`)?.title).toBe('XSS via <script> tag in Foo & Bar');
+    });
+
+    it('decodes astral code points and drops NUL/control characters', () => {
+      expect(one(`<title>Hi &#128512; &#x1F600; A&#0;B&#x7;C</title>${L}`)?.title).toBe('Hi \u{1F600} \u{1F600} ABC');
+    });
+
+    it('resolves relative item links against the feed URL', () => {
+      expect(one('<title>T</title><link>/2024/post</link>')?.link).toBe('https://www.bleepingcomputer.com/2024/post');
+      expect(one('<title>T</title><link>javascript:alert(1)</link>')).toBeUndefined();
+    });
+
+    it('picks the Atom alternate link, never rel=self', () => {
+      const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>T</title>'
+        + '<link rel="self" href="https://a.com/feed/1"/><link rel="replies" href="https://a.com/c"/>'
+        + '<link href="https://a.com/post"/></entry></feed>';
+      expect(parseFeedItems(atom, U)[0]?.link).toBe('https://a.com/post');
+    });
+
+    it('skips prefix tags like <items> when scanning blocks', () => {
+      const xml = '<rss><channel><items>x</items><item><title>A</title><link>https://a.com/a</link></item></channel></rss>';
+      expect(parseFeedItems(xml, U).map(i => i.title)).toEqual(['A']);
+    });
+
+    it('stays linear on unclosed items and long whitespace tails', () => {
+      const unclosed = `<rss>${'<item><title>x</title>'.repeat(100_000)}</rss>`;
+      const ws = `<rss><channel></channel></rss>${' '.repeat(500_000)}x`;
+      const commentTail = `<rss></rss>${'<!-- c -->\n'.repeat(50_000)}`;
+      const t0 = performance.now();
+      expect(parseFeedItems(unclosed, U)).toEqual([]);
+      expect(isCatalogFeedDocument(ws)).toBe(false);
+      expect(isCatalogFeedDocument(commentTail)).toBe(true);
+      expect(performance.now() - t0).toBeLessThan(1000);
+    });
+
+    it('still accepts prolog, comments and doctype before the root', () => {
+      expect(isCatalogFeedDocument('﻿<?xml version="1.0"?>\n<!-- gen -->\n<!DOCTYPE rss>\n<rss version="2.0"><channel/></rss >')).toBe(true);
+      expect(isCatalogFeedDocument('<?xml version="1.0"?><html><body>challenge</body></html>')).toBe(false);
+      expect(isCatalogFeedDocument('<rss><channel>')).toBe(false);
+    });
+  });
 });

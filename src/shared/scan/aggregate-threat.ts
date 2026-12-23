@@ -1,32 +1,39 @@
 // Shared policy for SW composition and UI one-off provider refreshes.
 import type { PeerSignals } from '@/shared/integrations/peer-data';
-import { combineIpThreatLevel } from '@/shared/threat-level';
 
-type ThreatPeer = { status?: string; signals?: PeerSignals };
+type ThreatPeer = { id?: string; status?: string; signals?: PeerSignals };
 
 function threatRank(level: string | undefined): number {
   return level === 'malicious' ? 3 : level === 'suspicious' ? 2 : level === 'clean' ? 1 : 0;
 }
 
-function maxThreat(...levels: Array<string | undefined>): string | undefined {
+/**
+ * Why a "clean" verdict cannot be stated yet: a provider is still running, or
+ * VirusTotal (the broadest source) failed. Hostile verdicts are never held
+ * back — more evidence can only raise the max, so they are already final.
+ */
+export function cleanVerdictBlocker(peers: readonly ThreatPeer[]): 'pending' | 'vtFailed' | null {
+  if (peers.some(peer => peer.status === 'pending')) return 'pending';
+  if (peers.some(peer => peer.id === 'vt' && peer.status === 'error')) return 'vtFailed';
+  return null;
+}
+
+/**
+ * Highest threat level among providers that answered (malicious > suspicious
+ * > clean > unknown). "clean" is downgraded to "unknown" while coverage is
+ * incomplete — see cleanVerdictBlocker.
+ */
+export function aggregateThreatFromPeers(_iocKind: string, peers: readonly ThreatPeer[]): string | undefined {
   let best: string | undefined;
   let bestRank = -1;
-  for (const level of levels) {
+  for (const peer of peers) {
+    if (peer.status !== 'ok') continue;
+    const level = peer.signals?.threatLevel;
     const rank = threatRank(level);
     if (rank > bestRank) { bestRank = rank; best = level; }
   }
-  return best;
-}
-
-export function aggregateThreatFromPeers(iocKind: string, peers: readonly ThreatPeer[]): string | undefined {
-  const ok = peers.filter(peer => peer.status === 'ok');
-  if (iocKind === 'ip') {
-    const scored = ok.find(peer => typeof peer.signals?.score === 'number');
-    const leveled = ok.find(peer => peer !== scored && typeof peer.signals?.threatLevel === 'string');
-    if (scored?.signals?.score != null && leveled?.signals?.threatLevel) {
-      return maxThreat(combineIpThreatLevel(leveled.signals.threatLevel, scored.signals.score),
-        ...ok.filter(peer => peer !== scored && peer !== leveled).map(peer => peer.signals?.threatLevel));
-    }
+  if (best === 'clean' && cleanVerdictBlocker(peers)) {
+    return 'unknown';
   }
-  return maxThreat(...ok.map(peer => peer.signals?.threatLevel));
+  return best;
 }

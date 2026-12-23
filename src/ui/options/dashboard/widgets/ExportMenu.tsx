@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 
+import { defangText } from '@/core/ioc/defang';
 import { escapeCsvField } from '@/shared/csv-escape';
-import type { ScanEvent, ScanEventKind, ScanEventVerdict } from '@/shared/scan-events';
-import type { DashboardSelectors, TopListItem } from '../data/selectors';
+import { storageGet } from '@/shared/storage-gateway';
+import { STORAGE_KEYS } from '@/shared/storage-keys';
+import { isSectionEnabled, resolveCopySummaryConfigFromStorage } from '@/shared/summary';
+import type { ScanEvent, ScanEventKind } from '@/shared/scan-events';
+import { rankScannedIocs, type DashboardSelectors, type TopListItem } from '../data/selectors';
 import { Button } from '../components/ui/button';
 import type { TranslateFn } from '../lib/i18n';
 
@@ -17,6 +21,13 @@ const KIND_KEYS = {
   domain: 'optDashKindDomain',
   url: 'optDashKindUrl',
   file: 'optDashKindFile',
+} as const;
+
+const RANGE_KEYS = {
+  '24h': 'optDashRange24h',
+  '7d': 'optDashRange7d',
+  '30d': 'optDashRange30d',
+  all: 'optDashRangeAll',
 } as const;
 
 const VERDICT_KEYS = {
@@ -37,42 +48,12 @@ function downloadBlob(filename: string, content: string, mime: string): void {
   URL.revokeObjectURL(url);
 }
 
-const VERDICT_RANK: Record<ScanEventVerdict, number> = {
-  malicious: 4,
-  suspicious: 3,
-  unknown: 2,
-  clean: 1,
-  error: 0,
-};
-
-function worseVerdict(a: ScanEventVerdict | undefined, b: ScanEventVerdict): ScanEventVerdict {
-  if (!a) return b;
-  return VERDICT_RANK[b] > VERDICT_RANK[a] ? b : a;
-}
-
-/**
- * Rank IoCs by scan frequency in the filtered range. Errors are skipped so a
- * flaky lookup does not inflate the "most scanned" report.
- */
+/** Most scanned IoCs in the filtered range, with their worst verdict. */
 export function buildTopScannedIocs(
   events: ScanEvent[],
   limit = EXPORT_TOP_IOC_LIMIT,
 ): TopListItem[] {
-  const counts = new Map<string, TopListItem>();
-  for (const e of events) {
-    if (e.verdict === 'error') continue;
-    const key = `${e.kind}|${e.ioc}`;
-    const cur = counts.get(key);
-    if (cur) {
-      cur.count += 1;
-      cur.verdict = worseVerdict(cur.verdict, e.verdict);
-    } else {
-      counts.set(key, { ioc: e.ioc, kind: e.kind, count: 1, verdict: e.verdict });
-    }
-  }
-  return [...counts.values()]
-    .sort((a, b) => b.count - a.count || a.ioc.localeCompare(b.ioc))
-    .slice(0, limit);
+  return rankScannedIocs(events).slice(0, limit);
 }
 
 function formatTopListBlock(
@@ -80,6 +61,7 @@ function formatTopListBlock(
   items: TopListItem[],
   emptyLabel: string,
   t: TranslateFn,
+  defang: boolean,
 ): string[] {
   if (items.length === 0) return [`${title}: ${emptyLabel}`];
   return [
@@ -90,13 +72,13 @@ function formatTopListBlock(
         ? t(VERDICT_KEYS[item.verdict] ?? VERDICT_KEYS.unknown)
         : '';
       const meta = verdictLabel ? `${kindLabel}, ${verdictLabel}` : kindLabel;
-      return `  ${i + 1}. ${item.ioc} (${meta}) ×${item.count}`;
+      return `  ${i + 1}. ${defang ? defangText(item.ioc, item.kind === 'ip' || item.kind === 'domain' ? [item.ioc] : []) : item.ioc} (${meta}) ×${item.count}`;
     }),
   ];
 }
 
 export function eventsToCsv(selectors: DashboardSelectors): string {
-  const header = ['ts', 'id', 'ioc', 'kind', 'verdict', 'source', 'durationMs', 'errorKey'];
+  const header = ['ts', 'id', 'ioc', 'kind', 'verdict', 'source', 'durationMs', 'errorKey', 'time'];
   const rows = selectors.filtered.map((e) =>
     [
       escapeCsvField(e.ts),
@@ -107,6 +89,8 @@ export function eventsToCsv(selectors: DashboardSelectors): string {
       escapeCsvField(e.source),
       escapeCsvField(e.durationMs ?? ''),
       escapeCsvField(e.errorKey ?? ''),
+      // `ts` is epoch ms, which spreadsheets show as 1.78E+12.
+      escapeCsvField(new Date(e.ts).toISOString()),
     ].join(','),
   );
   return [header.join(','), ...rows].join('\n');
@@ -136,6 +120,7 @@ export function eventsToJson(selectors: DashboardSelectors): string {
   return JSON.stringify(
     {
       exportedAt: Date.now(),
+      range: selectors.rangeId,
       total: selectors.filtered.length,
       kpi: {
         total: selectors.kpi.total.value,
@@ -157,11 +142,24 @@ export function eventsToJson(selectors: DashboardSelectors): string {
   );
 }
 
-export function buildSocSummary(selectors: DashboardSelectors, t: TranslateFn): string {
+/** Same switch as the scan summary: addresses are not clickable unless the user turned it off. */
+async function readDefangPreference(): Promise<boolean> {
+  try {
+    const config = resolveCopySummaryConfigFromStorage(
+      await storageGet([STORAGE_KEYS.copySummaryConfig, STORAGE_KEYS.copySummaryFields]),
+    );
+    return isSectionEnabled(config, config.activeProfile, 'defang');
+  } catch {
+    return true;
+  }
+}
+
+export function buildSocSummary(selectors: DashboardSelectors, t: TranslateFn, defang = true): string {
   const topScanned = buildTopScannedIocs(selectors.filtered, SUMMARY_TOP_IOC_LIMIT);
   const empty = t('optDashNoMatches');
   const lines = [
     t('optDashExportSummaryTitle'),
+    `${t('optDashTimeRange')}: ${t(RANGE_KEYS[selectors.rangeId])}`,
     `${t('optDashKpiTotal')}: ${selectors.kpi.total.value}`,
     `${t('optDashKpiMalicious')}: ${selectors.kpi.malicious.value}`,
     `${t('optDashKpiSuspicious')}: ${selectors.kpi.suspicious.value}`,
@@ -169,13 +167,13 @@ export function buildSocSummary(selectors: DashboardSelectors, t: TranslateFn): 
     `${t('optDashKpiAbuse')}: ${selectors.kpi.abuseLookups.value}`,
     `${t('optDashExportEvents')}: ${selectors.filtered.length}`,
     '',
-    ...formatTopListBlock(t('optDashExportTopScanned'), topScanned, empty, t),
+    ...formatTopListBlock(t('optDashExportTopScanned'), topScanned, empty, t, defang),
     '',
-    ...formatTopListBlock(t('optDashTopDomains'), selectors.topDomains, empty, t),
+    ...formatTopListBlock(t('optDashTopDomains'), selectors.topDomains, empty, t, defang),
     '',
-    ...formatTopListBlock(t('optDashTopRiskyIps'), selectors.topRiskyIps, empty, t),
+    ...formatTopListBlock(t('optDashTopRiskyIps'), selectors.topRiskyIps, empty, t, defang),
     '',
-    ...formatTopListBlock(t('optDashTopRepeats'), selectors.topRepeats, empty, t),
+    ...formatTopListBlock(t('optDashTopRepeats'), selectors.topRepeats, empty, t, defang),
   ];
   return lines.join('\n');
 }
@@ -259,11 +257,13 @@ export function ExportMenu({
             role="menuitem"
             className="dash-menu-item dash-focusable"
             onClick={() => {
-              const text = buildSocSummary(selectors, t);
-              void navigator.clipboard.writeText(text).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
-              });
+              void readDefangPreference()
+                .then((defang) => navigator.clipboard.writeText(buildSocSummary(selectors, t, defang)))
+                .then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
+                })
+                .catch((err) => console.error('[SkuldSight:dashboard:copy]', err));
               setOpen(false);
             }}
           >

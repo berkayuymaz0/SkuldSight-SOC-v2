@@ -189,41 +189,28 @@ export function pruneOffscreenMarks(
   return removeMarksBulk(drop);
 }
 
-/** Remove every mark bound to a specific text node. */
+/**
+ * Remove every mark bound to a specific text node. Marks only enter via addMark, which
+ * indexes them, so an unindexed node has none — no O(marks) fallback scan. (The old
+ * fallback made removing a 20k-node subtree with 600 marks ~5× slower, synchronously
+ * inside the MutationObserver callback.)
+ */
 export function removeMarksForTextNode(textNode: Text): void {
   const byRange = marksIndex.get(textNode);
   if (byRange && byRange.size > 0) {
     removeMarksBulk(new Set(byRange.values()));
-    return;
   }
-  // Fallback for marks registered outside the index (tests / legacy).
-  const drop = new Set<IocMark>();
-  for (let i = 0; i < cs.iocMarks.length; i++) {
-    const mark = cs.iocMarks[i]!;
-    if (mark.textNode === textNode) {
-      drop.add(mark);
-    }
-  }
-  removeMarksBulk(drop);
 }
 
 /** Drop marks on a text node whose snapshot no longer matches. */
 export function removeStaleMarksForTextNode(textNode: Text, snapshot: string): void {
   const byRange = marksIndex.get(textNode);
-  if (byRange && byRange.size > 0) {
-    const drop = new Set<IocMark>();
-    for (const mark of byRange.values()) {
-      if (mark.snapshot !== snapshot) {
-        drop.add(mark);
-      }
-    }
-    removeMarksBulk(drop);
+  if (!byRange || byRange.size === 0) {
     return;
   }
   const drop = new Set<IocMark>();
-  for (let i = 0; i < cs.iocMarks.length; i++) {
-    const mark = cs.iocMarks[i]!;
-    if (mark.textNode === textNode && mark.snapshot !== snapshot) {
+  for (const mark of byRange.values()) {
+    if (mark.snapshot !== snapshot) {
       drop.add(mark);
     }
   }

@@ -20,7 +20,50 @@ function rateLimitIds(): IntegrationId[] {
 
 let currentConfig: IntegrationRateLimits = { ...DEFAULT_RATE_LIMITS };
 const queues = new Map<IntegrationId, PQueue>();
-const waitingTasks = new WeakMap<PQueue, Set<AbortController>>();
+/** A queued job that has not started; `resubmit` re-queues it after a rebuild. */
+interface Waiter {
+  controller: AbortController;
+  resubmit: () => void;
+}
+const waitingTasks = new WeakMap<PQueue, Set<Waiter>>();
+/** Recent request start times per provider — a rebuilt queue must honor them. */
+const recentStarts = new Map<IntegrationId, number[]>();
+const RECENT_STARTS_KEPT = 32;
+/** Pending timers that start a rebuilt queue once the old window has passed. */
+const deferredStarts = new Map<IntegrationId, ReturnType<typeof setTimeout>>();
+/**
+ * Storage config load in progress (null when idle); throttle waits for it so a
+ * cold start uses the user's limits. Not awaited when idle: callers rely on the
+ * job being queued synchronously (queue depth, priority order).
+ */
+let storageConfigLoad: Promise<void> | null = null;
+
+/** Abort reason for waiting jobs moved to a rebuilt queue (never surfaces to callers). */
+class RequeueSignal extends Error {
+  constructor() {
+    super('Rate limit settings changed before request started');
+    this.name = 'AbortError';
+  }
+}
+
+function recordStart(id: IntegrationId): void {
+  const list = recentStarts.get(id) ?? [];
+  list.push(Date.now());
+  if (list.length > RECENT_STARTS_KEPT) {
+    list.splice(0, list.length - RECENT_STARTS_KEPT);
+  }
+  recentStarts.set(id, list);
+}
+
+/** Delay before a new queue may start so that the last `cap` starts fit its window. */
+function startDelayFor(id: IntegrationId, config: IntegrationRateLimitConfig): number {
+  const list = recentStarts.get(id) ?? [];
+  if (list.length < config.intervalCap) {
+    return 0;
+  }
+  const oldestInWindow = list[list.length - config.intervalCap]!;
+  return Math.max(0, oldestInWindow + config.intervalMs - Date.now());
+}
 
 function normalizeConfigEntry(
   stored: Partial<IntegrationRateLimitConfig> | undefined,
@@ -50,7 +93,9 @@ function mergeRateLimitConfig(
 }
 
 function createQueue(id: IntegrationId, config: IntegrationRateLimitConfig): PQueue {
+  const delay = startDelayFor(id, config);
   const queue = new PQueue({
+    autoStart: delay === 0,
     concurrency: Number.POSITIVE_INFINITY,
     interval: config.intervalMs,
     intervalCap: config.intervalCap,
@@ -58,6 +103,17 @@ function createQueue(id: IntegrationId, config: IntegrationRateLimitConfig): PQu
     strict: id === 'vt',
   });
   waitingTasks.set(queue, new Set());
+  const pendingStart = deferredStarts.get(id);
+  if (pendingStart !== undefined) {
+    clearTimeout(pendingStart);
+    deferredStarts.delete(id);
+  }
+  if (delay > 0) {
+    deferredStarts.set(id, setTimeout(() => {
+      deferredStarts.delete(id);
+      queue.start();
+    }, delay));
+  }
   return queue;
 }
 
@@ -71,7 +127,8 @@ function configEntryEqual(
   return a.enabled === b.enabled && a.intervalMs === b.intervalMs && a.intervalCap === b.intervalCap;
 }
 
-function rebuildQueues(config: IntegrationRateLimits): void {
+function rebuildQueues(config: IntegrationRateLimits): Waiter[] {
+  const moved: Waiter[] = [];
   for (const id of rateLimitIds()) {
     const cfg = config[id];
     const existing = queues.get(id);
@@ -80,32 +137,48 @@ function rebuildQueues(config: IntegrationRateLimits): void {
     }
     if (existing) {
       // p-queue.clear() drops waiting jobs without settling their add() promises.
-      // Pause first: aborting one job must not start the next obsolete request.
+      // Pause first so no obsolete job starts, detach every waiter, and let the
+      // caller resubmit them (in order) once the new config is current.
       existing.pause();
-      for (const controller of waitingTasks.get(existing) ?? []) {
-        const error = new Error('Rate limit settings changed before request started');
-        error.name = 'AbortError';
-        controller.abort(error);
-      }
+      const waiters = [...(waitingTasks.get(existing) ?? [])];
       waitingTasks.get(existing)?.clear();
+      for (const waiter of waiters) {
+        waiter.controller.abort(new RequeueSignal());
+      }
+      moved.push(...waiters);
       existing.clear();
     }
     if (cfg) {
       queues.set(id, createQueue(id, cfg));
     }
   }
+  return moved;
 }
 
 export function applyRateLimitConfig(stored: Partial<IntegrationRateLimits> | null | undefined): void {
   const next = mergeRateLimitConfig(stored);
-  rebuildQueues(next);
+  const moved = rebuildQueues(next);
   currentConfig = next;
+  // Synchronous and in original order: requests that were already waiting stay
+  // ahead of ones issued after the settings change.
+  for (const waiter of moved) {
+    waiter.resubmit();
+  }
 }
 
-export async function applyStorageConfig(): Promise<void> {
-  const data = await storageGet(INTEGRATION_RATE_LIMITS_KEY);
-  const stored = data[INTEGRATION_RATE_LIMITS_KEY] as Partial<IntegrationRateLimits> | undefined;
-  applyRateLimitConfig(stored);
+export function applyStorageConfig(): Promise<void> {
+  const load = (async () => {
+    const data = await storageGet(INTEGRATION_RATE_LIMITS_KEY);
+    const stored = data[INTEGRATION_RATE_LIMITS_KEY] as Partial<IntegrationRateLimits> | undefined;
+    applyRateLimitConfig(stored);
+  })();
+  const settled = load.catch(() => {}).finally(() => {
+    if (storageConfigLoad === settled) {
+      storageConfigLoad = null;
+    }
+  });
+  storageConfigLoad = settled;
+  return load;
 }
 
 export async function throttle<T>(
@@ -113,34 +186,61 @@ export async function throttle<T>(
   fn: () => Promise<T>,
   options?: { signal?: AbortSignal; priority?: number },
 ): Promise<T> {
-  const config = currentConfig[id];
-  if (!config?.enabled) {
-    return fn();
+  if (storageConfigLoad) {
+    await storageConfigLoad;
   }
-  const queue = queues.get(id);
-  if (!queue) {
-    throw new Error(`Unknown integration rate limiter: ${id}`);
-  }
-  if (queue.size > 0) {
-    maybeNotifyQueueDepth(id, queue.size);
-  }
-  const controller = new AbortController();
-  const waiting = waitingTasks.get(queue)!;
-  waiting.add(controller);
-  const signal = options?.signal
-    ? AbortSignal.any([options.signal, controller.signal])
-    : controller.signal;
-  const priority =
-    options?.priority ?? peekThrottlePriority(options?.signal) ?? 0;
-  try {
-    return await queue.add(async () => {
-      // Once started, only the caller's signal may cancel this request.
-      waiting.delete(controller);
-      return fn();
-    }, { signal, priority }) as T;
-  } finally {
-    waiting.delete(controller);
-  }
+  const callerSignal = options?.signal;
+  const priority = options?.priority ?? peekThrottlePriority(callerSignal) ?? 0;
+  let notified = false;
+
+  return new Promise<T>((resolve, reject) => {
+    const runDirect = () => {
+      new Promise<T>((r) => r(fn())).then(resolve, reject);
+    };
+    const submit = (): void => {
+      if (callerSignal?.aborted) {
+        reject(callerSignal.reason);
+        return;
+      }
+      const config = currentConfig[id];
+      if (!config?.enabled) {
+        runDirect();
+        return;
+      }
+      const queue = queues.get(id);
+      if (!queue) {
+        reject(new Error(`Unknown integration rate limiter: ${id}`));
+        return;
+      }
+      if (!notified && queue.size > 0) {
+        notified = true;
+        maybeNotifyQueueDepth(id, queue.size, priority);
+      }
+      const controller = new AbortController();
+      const waiting = waitingTasks.get(queue)!;
+      const waiter: Waiter = { controller, resubmit: submit };
+      waiting.add(waiter);
+      const signal = callerSignal
+        ? AbortSignal.any([callerSignal, controller.signal])
+        : controller.signal;
+      queue.add(async () => {
+        // Once started, only the caller's signal may cancel this request.
+        waiting.delete(waiter);
+        recordStart(id);
+        return fn();
+      }, { signal, priority }).then(
+        (value) => resolve(value as T),
+        (err: unknown) => {
+          waiting.delete(waiter);
+          if (controller.signal.reason instanceof RequeueSignal) {
+            return; // moved to the rebuilt queue; the resubmission settles the caller
+          }
+          reject(err);
+        },
+      );
+    };
+    submit();
+  });
 }
 
 export function queueDepth(id: IntegrationId): number {
@@ -171,6 +271,12 @@ export function getRateLimitConfig(): IntegrationRateLimits {
 }
 
 export function resetRateLimiterForTests(): void {
+  for (const timer of deferredStarts.values()) {
+    clearTimeout(timer);
+  }
+  deferredStarts.clear();
+  recentStarts.clear();
+  storageConfigLoad = null;
   applyRateLimitConfig(DEFAULT_RATE_LIMITS);
 }
 

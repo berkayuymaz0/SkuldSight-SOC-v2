@@ -33,6 +33,11 @@ export function peerSlotStatus(
 
 const TERMINAL_PEER_STATUSES = new Set(['ok', 'error', 'disabled', 'skipped']);
 
+/** A finished status beats a leftover entry in `pendingPeers` (e.g. VT still enriching). */
+export function isTerminalPeerStatus(status: string | undefined): boolean {
+  return status != null && TERMINAL_PEER_STATUSES.has(status);
+}
+
 export function isPeerPending(
   payload: {
     peerSlots?: PeerSlotsBag;
@@ -45,7 +50,7 @@ export function isPeerPending(
   const status = peerSlotStatus(payload, id);
   // Terminal slot/card wins — do not re-pending a finished peer under the global flag
   // (e.g. Abuse ok while only USOM remains in Phase B).
-  if (status && TERMINAL_PEER_STATUSES.has(status)) {
+  if (isTerminalPeerStatus(status)) {
     return false;
   }
   if (status === 'pending') {
@@ -62,9 +67,9 @@ export function isPeerPending(
 }
 
 /**
- * True when any peer is still pending.
- * Terminal peerSlots/cards status wins over global asyncPeersPending / pendingPeers
- * (see isPeerPending).
+ * True while the scan stream is incomplete: any peer in `pendingPeers`, or any pending
+ * slot/card. Unlike isPeerPending, a peer that already shows an early verdict (VT still
+ * enriching) counts, otherwise the client would close the port and drop its final result.
  */
 export function hasAnyPendingPeer(
   payload: {
@@ -77,12 +82,10 @@ export function hasAnyPendingPeer(
   if (!payload) {
     return false;
   }
-  const ids = new Set<string>();
-  if (Array.isArray(payload.pendingPeers)) {
-    for (const id of payload.pendingPeers) {
-      ids.add(id);
-    }
+  if (Array.isArray(payload.pendingPeers) && payload.pendingPeers.some(Boolean)) {
+    return true;
   }
+  const ids = new Set<string>();
   const slots = payload.peerSlots;
   if (slots) {
     for (const id of Object.keys(slots)) {

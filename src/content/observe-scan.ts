@@ -28,6 +28,8 @@ import type { IocRange } from '@/content/state';
 export type ScanPassResult = {
   /** Hit text-node or mark budget before finishing the root. */
   incomplete: boolean;
+  /** Stopped at MAX_TEXT_NODES_PER_FLUSH (not mark capacity) — a follow-up pass makes progress. */
+  hitNodeLimit: boolean;
   /** At least one text node was considered under this root. */
   scannedAny: boolean;
 };
@@ -36,6 +38,31 @@ export type ObserveScanHooks = {
   /** Called when an open shadow root is discovered during the walk. */
   onShadowRoot?: (shadow: ShadowRoot) => void;
 };
+
+/**
+ * Text nodes fully scanned while visible in the current viewport epoch (snapshot-keyed).
+ * Skipping them lets a pass that stopped at MAX_TEXT_NODES_PER_FLUSH resume with the
+ * next nodes instead of re-walking the same first 400 forever. Scroll/resize/restart
+ * bump the epoch (new visible window); text edits change the snapshot.
+ */
+let scanEpoch = 0;
+let scannedInEpoch = new WeakMap<Text, { epoch: number; snapshot: string }>();
+
+/** New viewport window (scroll, resize, observer restart): every node is eligible again. */
+export function bumpScanEpoch(): void {
+  scanEpoch += 1;
+}
+
+function wasScannedThisEpoch(node: Text): boolean {
+  const seen = scannedInEpoch.get(node);
+  return !!seen && seen.epoch === scanEpoch && seen.snapshot === (node.nodeValue || '');
+}
+
+/** Test helper: forget every scanned node. */
+export function resetScannedTextNodes(): void {
+  scannedInEpoch = new WeakMap();
+  scanEpoch = 0;
+}
 
 function textNodeSnapshot(textNode: Text): string {
   return String(textNode.nodeValue || '');
@@ -67,20 +94,27 @@ function isIocRangeInViewport(textNode: Text, r: IocRange): boolean {
   return isDomRangeInViewport(range, IOC_VIEWPORT_PAD_PX);
 }
 
-/** Record IoCs for one text node as CSS highlight marks (non-destructive). */
-function recordIocsForTextNode(textNode: Text): boolean {
+/**
+ * Record IoCs for one text node as CSS highlight marks (non-destructive).
+ * - `done`: every IoC in the node was considered (safe to skip for this epoch)
+ * - `partial`: some ranges were outside the viewport / line window (rescan later)
+ * - `capacity`: MAX_MARKS stopped the node part-way
+ */
+type RecordOutcome = 'done' | 'partial' | 'capacity';
+
+function recordIocsForTextNode(textNode: Text): RecordOutcome {
   if (!supportsHighlightApi) {
-    return false;
+    return 'done';
   }
   if (shouldSkipTextNode(textNode)) {
-    return false;
+    return 'done';
   }
   const snapshot = textNodeSnapshot(textNode);
   // Always drop stale ranges first — even when at capacity — so edits do not linger.
   removeStaleMarksForTextNode(textNode, snapshot);
   // Length-only here — flush callers reclaim once; addMark uses ensureMarkBudget.
   if (!canAcceptMoreMarksNow()) {
-    return false;
+    return 'capacity';
   }
 
   // Giant single text nodes (raw CSV / pre): extract only within the viewport's line
@@ -93,18 +127,18 @@ function recordIocsForTextNode(textNode: Text): boolean {
   const scanText =
     isGiant && visibleWindow ? snapshot.slice(visibleWindow.lo, visibleWindow.hi) : snapshot;
   const offset = isGiant && visibleWindow ? visibleWindow.lo : 0;
+  let outcome: RecordOutcome = scanText.length < snapshot.length ? 'partial' : 'done';
   const rawRanges = collectIocRanges(scanText);
   if (!rawRanges.length) {
-    return false;
+    return outcome;
   }
   const ranges = offset > 0
     ? rawRanges.map((r) => ({ ...r, start: r.start + offset, end: r.end + offset }))
     : rawRanges;
 
-  let created = false;
   for (let i = 0; i < ranges.length; i++) {
     if (!canAcceptMoreMarksNow()) {
-      break;
+      return 'capacity';
     }
     const r = ranges[i]!;
     if (!isContentIocKindEnabled(cs.contentIocKinds, r.kind)) {
@@ -116,12 +150,14 @@ function recordIocsForTextNode(textNode: Text): boolean {
     // Cheap overlap when line→rect window mapped; otherwise per-range viewport check.
     if (visibleWindow) {
       if (r.end <= visibleWindow.lo || r.start >= visibleWindow.hi) {
+        outcome = 'partial';
         continue;
       }
     } else if (!isIocRangeInViewport(textNode, r)) {
+      outcome = 'partial';
       continue;
     }
-    const mark = addMark({
+    addMark({
       textNode,
       start: r.start,
       end: r.end,
@@ -130,11 +166,8 @@ function recordIocsForTextNode(textNode: Text): boolean {
       snapshot,
       state: resolveMarkState(r.kind, r.value),
     });
-    if (mark) {
-      created = true;
-    }
   }
-  return created;
+  return outcome;
 }
 
 /**
@@ -177,7 +210,7 @@ export function collectVisibleTextNodes(
         }
         continue;
       }
-      if (!(cur instanceof Text) || shouldSkipTextNode(cur)) {
+      if (!(cur instanceof Text) || wasScannedThisEpoch(cur) || shouldSkipTextNode(cur)) {
         continue;
       }
       if (!textMayContainIoc(cur.nodeValue || '')) {
@@ -201,7 +234,7 @@ export function processVisibleTextIocs(
   hooks: ObserveScanHooks = {},
 ): ScanPassResult {
   if (!supportsHighlightApi) {
-    return { incomplete: false, scannedAny: false };
+    return { incomplete: false, hitNodeLimit: false, scannedAny: false };
   }
   pruneDetachedMarks();
   const base =
@@ -209,7 +242,7 @@ export function processVisibleTextIocs(
       ? root
       : document.body || document.documentElement;
   if (!base) {
-    return { incomplete: false, scannedAny: false };
+    return { incomplete: false, hitNodeLimit: false, scannedAny: false };
   }
   reclaimMarkBudget();
   const { nodes, hitLimit } = collectVisibleTextNodes(base, MAX_TEXT_NODES_PER_FLUSH, hooks);
@@ -220,13 +253,23 @@ export function processVisibleTextIocs(
       incomplete = true;
       break;
     }
-    recordIocsForTextNode(nodes[i]!);
+    const node = nodes[i]!;
+    const outcome = recordIocsForTextNode(node);
+    if (outcome === 'capacity') {
+      incomplete = true;
+      break;
+    }
+    if (outcome === 'done') {
+      scannedInEpoch.set(node, { epoch: scanEpoch, snapshot: node.nodeValue || '' });
+    }
   }
-  return { incomplete, scannedAny };
+  return { incomplete, hitNodeLimit: hitLimit, scannedAny };
 }
 
+/** Removed subtree: drop its marks and scan memory (a re-inserted node is rescanned). */
 export function pruneMarksInSubtree(node: Node): void {
   if (node.nodeType === Node.TEXT_NODE) {
+    scannedInEpoch.delete(node as Text);
     removeMarksForTextNode(node as Text);
     return;
   }
@@ -234,6 +277,7 @@ export function pruneMarksInSubtree(node: Node): void {
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       if (walker.currentNode instanceof Text) {
+        scannedInEpoch.delete(walker.currentNode);
         removeMarksForTextNode(walker.currentNode);
       }
     }

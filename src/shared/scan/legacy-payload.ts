@@ -125,6 +125,7 @@ export interface AbuseHistorySummary {
   windowDays?: unknown;
   overallDays?: unknown;
   includeReports?: boolean;
+  reportsUnavailable?: boolean;
   windowReportTotal?: unknown;
   fetchedReports?: unknown;
   lastReportedAt?: string | null;

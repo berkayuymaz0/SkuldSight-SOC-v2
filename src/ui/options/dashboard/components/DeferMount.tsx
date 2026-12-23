@@ -22,15 +22,14 @@ export function DeferMount({
   className?: string;
 }): ReactElement {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
+  // No IntersectionObserver (old/test envs) → mount immediately.
+  const [visible, setVisible] = useState(
+    () => typeof IntersectionObserver !== 'function',
+  );
 
   useEffect(() => {
     const el = ref.current;
     if (!el || visible) return;
-    if (typeof IntersectionObserver !== 'function') {
-      setVisible(true);
-      return;
-    }
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {

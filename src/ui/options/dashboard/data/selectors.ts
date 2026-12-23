@@ -8,7 +8,7 @@ import {
   type ScanEventKind,
   type ScanEventVerdict,
 } from '@/shared/scan-events';
-import { inRange, type TimeRangeWindow } from './time-range';
+import { inRange, type TimeRangeId, type TimeRangeWindow } from './time-range';
 
 /** Visible heatmap window — kept narrower than SCAN_EVENTS_DAYS_KEEP so square cells fit the narrow column. */
 export const HEATMAP_VISIBLE_DAYS = 60;
@@ -61,7 +61,6 @@ export interface IntegrationPeerStats {
   error: number;
   total: number;
   successRate: number;
-  lastErrorKey?: string;
   rateLimitHits: number;
 }
 
@@ -81,6 +80,7 @@ export interface BatchSummaryView {
 }
 
 export interface DashboardSelectors {
+  rangeId: TimeRangeId;
   filtered: ScanEvent[];
   kpi: KpiView;
   threatTrend: ThreatTrendPoint[];
@@ -95,15 +95,11 @@ export interface DashboardSelectors {
 }
 
 const MS_HOUR = 60 * 60 * 1000;
+const SPARKLINE_BUCKETS = 12;
 
 function dayKey(ts: number): string {
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function hourKey(ts: number): string {
-  const d = new Date(ts);
-  return `${dayKey(ts)}T${String(d.getHours()).padStart(2, '0')}`;
 }
 
 function shortLabel(ts: number): string {
@@ -151,13 +147,14 @@ function countWhere(
   return n;
 }
 
-function sparklineBuckets(events: ScanEvent[], buckets: number, sinceMs: number | null, now: number): number[] {
-  const out = Array.from({ length: buckets }, () => 0);
-  if (!events.length) return out;
-  const start = sinceMs ?? (events[events.length - 1]?.ts ?? now);
+function bucketize(events: ScanEvent[], start: number, now: number): number[] {
+  const out = Array.from({ length: SPARKLINE_BUCKETS }, () => 0);
   const span = Math.max(1, now - start);
   for (const e of events) {
-    const idx = Math.min(buckets - 1, Math.max(0, Math.floor(((e.ts - start) / span) * buckets)));
+    const idx = Math.min(
+      SPARKLINE_BUCKETS - 1,
+      Math.max(0, Math.floor(((e.ts - start) / span) * SPARKLINE_BUCKETS)),
+    );
     out[idx] = (out[idx] ?? 0) + 1;
   }
   return out;
@@ -196,42 +193,33 @@ function normalizeBatches(raw: unknown): BatchSummaryView[] {
   return out.sort((a, b) => b.ts - a.ts).slice(0, 5);
 }
 
+/** Buckets run from the window start to now, so the chart adds up to the KPI total. */
 function buildThreatTrend(events: ScanEvent[], range: TimeRangeWindow, now: number): ThreatTrendPoint[] {
   // 24h uses hourly columns so a single-day line chart does not look empty.
-  if (range.id === '24h') {
-    const points: ThreatTrendPoint[] = [];
-    const byKey = new Map<string, ThreatTrendPoint>();
-    const hourStart = new Date(now);
-    hourStart.setMinutes(0, 0, 0);
-    for (let i = 23; i >= 0; i--) {
-      const ts = hourStart.getTime() - i * MS_HOUR;
-      const key = hourKey(ts);
-      const point = emptyThreatPoint(key, hourLabel(ts));
-      points.push(point);
-      byKey.set(key, point);
-    }
-    for (const e of events) {
-      const p = byKey.get(hourKey(e.ts));
-      if (p) bumpThreatPoint(p, e.verdict);
-    }
-    return points;
-  }
-
-  const days = range.id === '7d' ? 7 : range.id === '30d' ? 30 : SCAN_EVENTS_DAYS_KEEP;
+  const hourly = range.id === '24h';
+  const bucketStart = (ts: number): Date => {
+    const d = new Date(ts);
+    if (hourly) d.setMinutes(0, 0, 0);
+    else d.setHours(0, 0, 0, 0);
+    return d;
+  };
   const points: ThreatTrendPoint[] = [];
-  const byKey = new Map<string, ThreatTrendPoint>();
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(start);
-    d.setDate(start.getDate() - i);
-    const key = dayKey(d.getTime());
-    const point = emptyThreatPoint(key, shortLabel(d.getTime()));
+  const byStart = new Map<number, ThreatTrendPoint>();
+  const cursor = bucketStart(range.sinceMs ?? now - SCAN_EVENTS_DAYS_KEEP * 24 * MS_HOUR);
+  while (cursor.getTime() <= now) {
+    const ts = cursor.getTime();
+    const point = emptyThreatPoint(
+      hourly ? new Date(ts).toISOString() : dayKey(ts),
+      hourly ? hourLabel(ts) : shortLabel(ts),
+    );
     points.push(point);
-    byKey.set(key, point);
+    byStart.set(ts, point);
+    // Calendar days are not always 24 h long; hours always are.
+    if (hourly) cursor.setTime(ts + MS_HOUR);
+    else cursor.setDate(cursor.getDate() + 1);
   }
   for (const e of events) {
-    const p = byKey.get(dayKey(e.ts));
+    const p = byStart.get(bucketStart(e.ts).getTime());
     if (p) bumpThreatPoint(p, e.verdict);
   }
   return points;
@@ -250,12 +238,41 @@ function buildHeatmap(events: ScanEvent[], analytics: Analytics, now: number): H
     const d = new Date(start);
     d.setDate(start.getDate() - i);
     const key = dayKey(d.getTime());
-    // Prefer event log when present; fall back to analytics.byDay aggregates.
-    const fromEvents = byDayFromEvents.get(key);
+    // The log can lose old events of a day (cap/quota) and the counters skip failed
+    // scans, so each may be short: the larger one is the closer count.
+    const fromEvents = byDayFromEvents.get(key) ?? 0;
     const fromAgg = Number(analytics.byDay[key]) || 0;
-    cells.push({ date: key, count: fromEvents != null ? fromEvents : fromAgg });
+    cells.push({ date: key, count: Math.max(fromEvents, fromAgg) });
   }
   return cells;
+}
+
+const VERDICT_RANK: Record<ScanEventVerdict, number> = {
+  malicious: 4,
+  suspicious: 3,
+  unknown: 2,
+  clean: 1,
+  error: 0,
+};
+
+/**
+ * One row per IoC with its scan count and worst verdict, most scanned first.
+ * Errors are skipped so a flaky lookup does not inflate the ranking.
+ */
+export function rankScannedIocs(events: ScanEvent[]): TopListItem[] {
+  const counts = new Map<string, TopListItem & { verdict: ScanEventVerdict }>();
+  for (const e of events) {
+    if (e.verdict === 'error') continue;
+    const key = `${e.kind}|${e.ioc}`;
+    const cur = counts.get(key);
+    if (cur) {
+      cur.count += 1;
+      if (VERDICT_RANK[e.verdict] > VERDICT_RANK[cur.verdict]) cur.verdict = e.verdict;
+    } else {
+      counts.set(key, { ioc: e.ioc, kind: e.kind, count: 1, verdict: e.verdict });
+    }
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.ioc.localeCompare(b.ioc));
 }
 
 function topLists(events: ScanEvent[]): {
@@ -263,55 +280,34 @@ function topLists(events: ScanEvent[]): {
   topRiskyIps: TopListItem[];
   topRepeats: TopListItem[];
 } {
-  const counts = new Map<string, TopListItem>();
-  for (const e of events) {
-    if (e.verdict === 'error') continue;
-    const key = `${e.kind}|${e.ioc}`;
-    const cur = counts.get(key);
-    if (cur) {
-      cur.count += 1;
-      // Keep highest severity verdict seen
-      if (e.verdict === 'malicious' || (e.verdict === 'suspicious' && cur.verdict !== 'malicious')) {
-        cur.verdict = e.verdict;
-      }
-    } else {
-      counts.set(key, { ioc: e.ioc, kind: e.kind, count: 1, verdict: e.verdict });
-    }
-  }
-  const all = [...counts.values()];
-  const topDomains = all
-    .filter((x) => x.kind === 'domain')
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 8);
-  const topRiskyIps = all
-    .filter((x) => x.kind === 'ip' && (x.verdict === 'malicious' || x.verdict === 'suspicious'))
-    .sort((a, b) => {
-      const sev = (v?: ScanEventVerdict) => (v === 'malicious' ? 2 : v === 'suspicious' ? 1 : 0);
-      return sev(b.verdict) - sev(a.verdict) || b.count - a.count;
-    })
-    .slice(0, 8);
-  const topRepeats = all
-    .filter((x) => x.count > 1)
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 8);
-  return { topDomains, topRiskyIps, topRepeats };
+  const all = rankScannedIocs(events);
+  const rank = (x: TopListItem): number => VERDICT_RANK[x.verdict ?? 'error'];
+  return {
+    topDomains: all.filter((x) => x.kind === 'domain').slice(0, 8),
+    // Stable sort: equal severity keeps the most-scanned order.
+    topRiskyIps: all
+      .filter((x) => x.kind === 'ip' && (x.verdict === 'malicious' || x.verdict === 'suspicious'))
+      .sort((a, b) => rank(b) - rank(a))
+      .slice(0, 8),
+    topRepeats: all.filter((x) => x.count > 1).slice(0, 8),
+  };
 }
 
 function peerStats(events: ScanEvent[]): IntegrationPeerStats[] {
   const map = new Map<string, IntegrationPeerStats>();
   for (const e of events) {
     for (const p of e.peers) {
+      // A source that never ran has no success rate; listing it would read "0 %".
+      if (p.status === 'skipped' || p.status === 'disabled' || p.status === 'pending') continue;
       let row = map.get(p.id);
       if (!row) {
         row = { id: p.id, ok: 0, error: 0, total: 0, successRate: 0, rateLimitHits: 0 };
         map.set(p.id, row);
       }
-      if (p.status === 'skipped' || p.status === 'disabled' || p.status === 'pending') continue;
       row.total += 1;
       if (p.status === 'ok') row.ok += 1;
       if (p.status === 'error') {
         row.error += 1;
-        if (p.errorKey) row.lastErrorKey = p.errorKey;
         if (
           p.errorKey &&
           (p.errorKey.toLowerCase().includes('429') ||
@@ -340,10 +336,15 @@ export function buildDashboardSelectors(input: {
   now?: number;
 }): DashboardSelectors {
   const now = input.now ?? Date.now();
-  const events = normalizeScanEvents(input.eventsRaw, { now });
+  // Newest first: earlier versions stored batch scans in reverse order.
+  const events = normalizeScanEvents(input.eventsRaw, { now }).sort((a, b) => b.ts - a.ts);
   const analytics = normalizeAnalytics(input.analyticsRaw);
   const batches = normalizeBatches(input.batchesRaw);
-  const canCompare = input.range.prevSinceMs != null;
+  // Compare only when the log reaches back over the whole previous period; a new
+  // install or a trimmed log would otherwise show invented growth.
+  const oldestTs = events[events.length - 1]?.ts;
+  const canCompare =
+    input.range.prevSinceMs != null && oldestTs != null && oldestTs <= input.range.prevSinceMs;
   const filtered = filterEvents(events, input.range.sinceMs);
   const prev = canCompare
     ? filterEvents(events, input.range.prevSinceMs, input.range.prevUntilMs)
@@ -359,59 +360,39 @@ export function buildDashboardSelectors(input: {
   const prevErr = countWhere(prev, (e) => e.verdict === 'error');
   const errorRate = total > 0 ? (err / total) * 100 : 0;
   const prevErrorRate = prevTotal > 0 ? (prevErr / prevTotal) * 100 : 0;
-  const abuseLookups = countWhere(
-    filtered,
-    (e) => e.kind === 'ip' && e.peers.some((p) => p.id === 'abuse' && p.status === 'ok'),
-  );
-  const prevAbuse = countWhere(
-    prev,
-    (e) => e.kind === 'ip' && e.peers.some((p) => p.id === 'abuse' && p.status === 'ok'),
-  );
 
-  // Event log boşken agregat KPI'lara düş.
-  const useAgg = filtered.length === 0 && events.length === 0;
+  // The aggregate counters are all-time totals, so they may only stand in for "all".
+  const useAgg = input.range.id === 'all' && events.length === 0;
+  const isAbuse = (e: ScanEvent): boolean =>
+    e.kind === 'ip' && e.peers.some((p) => p.id === 'abuse' && p.status === 'ok');
+  const abuseLookups = countWhere(filtered, isAbuse);
+  const prevAbuse = countWhere(prev, isAbuse);
+  // Every sparkline shares one time axis.
+  const sparkStart = input.range.sinceMs ?? filtered[filtered.length - 1]?.ts ?? now;
+  const spark = (pred: (e: ScanEvent) => boolean): number[] =>
+    bucketize(filtered.filter(pred), sparkStart, now);
+  const totalSpark = spark(() => true);
+  const errorSpark = spark((e) => e.verdict === 'error');
   const kpi: KpiView = {
     total: {
-      ...delta(useAgg ? analytics.totalScans : total, prevTotal, canCompare && !useAgg),
-      sparkline: sparklineBuckets(filtered, 12, input.range.sinceMs, now),
+      ...delta(useAgg ? analytics.totalScans : total, prevTotal, canCompare),
+      sparkline: totalSpark,
     },
     malicious: {
-      ...delta(useAgg ? analytics.threats.malicious : mal, prevMal, canCompare && !useAgg),
-      sparkline: sparklineBuckets(
-        filtered.filter((e) => e.verdict === 'malicious'),
-        12,
-        input.range.sinceMs,
-        now,
-      ),
+      ...delta(useAgg ? analytics.threats.malicious : mal, prevMal, canCompare),
+      sparkline: spark((e) => e.verdict === 'malicious'),
     },
     suspicious: {
-      ...delta(useAgg ? analytics.threats.suspicious : susp, prevSusp, canCompare && !useAgg),
-      sparkline: sparklineBuckets(
-        filtered.filter((e) => e.verdict === 'suspicious'),
-        12,
-        input.range.sinceMs,
-        now,
-      ),
+      ...delta(useAgg ? analytics.threats.suspicious : susp, prevSusp, canCompare),
+      sparkline: spark((e) => e.verdict === 'suspicious'),
     },
     errorRate: {
-      ...delta(errorRate, prevErrorRate, canCompare && !useAgg),
-      sparkline: sparklineBuckets(
-        filtered.filter((e) => e.verdict === 'error'),
-        12,
-        input.range.sinceMs,
-        now,
-      ),
+      ...delta(errorRate, prevErrorRate, canCompare),
+      sparkline: errorSpark.map((n, i) => (totalSpark[i] ? (n / totalSpark[i]!) * 100 : 0)),
     },
     abuseLookups: {
-      ...delta(useAgg ? analytics.abuse.lookups : abuseLookups, prevAbuse, canCompare && !useAgg),
-      sparkline: sparklineBuckets(
-        filtered.filter(
-          (e) => e.kind === 'ip' && e.peers.some((p) => p.id === 'abuse' && p.status === 'ok'),
-        ),
-        12,
-        input.range.sinceMs,
-        now,
-      ),
+      ...delta(useAgg ? analytics.abuse.lookups : abuseLookups, prevAbuse, canCompare),
+      sparkline: spark(isAbuse),
     },
   };
 
@@ -430,6 +411,7 @@ export function buildDashboardSelectors(input: {
   const lists = topLists(filtered);
 
   return {
+    rangeId: input.range.id,
     filtered,
     kpi,
     threatTrend: buildThreatTrend(filtered, input.range, now),

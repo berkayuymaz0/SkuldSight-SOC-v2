@@ -105,6 +105,7 @@ export {
 /** @internal Soft-finalize helpers — session cancel path; re-exported for compat. */
 export {
   finalizePendingScanPayload,
+  finalizeWithTerminalResult,
   finalizePendingOnUserCancel,
 } from './finalize-pending-payload';
 export type {

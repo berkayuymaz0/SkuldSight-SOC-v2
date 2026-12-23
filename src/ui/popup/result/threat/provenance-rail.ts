@@ -1,6 +1,6 @@
 // Uyum satırı — zararlı / şüpheli / hata / bekleyen (temiz sayısı yok; all-clean cümlesi ayrı).
 
-import { t } from '@/i18n';
+import { pluralKey, t, uiLocale } from '@/i18n';
 import { isPeerPending } from '@/shared/scan/peer-status';
 import { resolveVtUiField } from '@/shared/scan/peer-slot-read';
 import { clearElement } from '@/ui/popup/helpers';
@@ -130,22 +130,23 @@ export function renderL0Freshness(payload: ScanResultPayload): void {
     payload,
     'analysisFreshness',
   );
-  if (!fresh || fresh.days == null) {
-    el.hidden = true;
-    el.textContent = '';
-    el.className = 'result-freshness-l0';
-    el.removeAttribute('title');
-    return;
-  }
-  el.hidden = false;
+  // A reopened history row says when it was saved, so it is not read as a fresh scan.
+  const saved = payload.savedAt
+    ? t('resultSavedAt', { when: new Date(payload.savedAt).toLocaleString(uiLocale()) })
+    : '';
   const age =
-    fresh.days === 0 ? t('analysisFreshnessToday') : t('analysisFreshnessDays', { n: fresh.days });
-  el.className = `result-freshness-l0${fresh.stale ? ' is-stale' : ''}`;
-  if (fresh.stale) {
-    el.textContent = `${age} · ${t('analysisFreshnessStale')}`;
-    el.title = t('analysisFreshnessStale');
+    fresh?.days == null
+      ? ''
+      : fresh.days === 0
+        ? t('analysisFreshnessToday')
+        : t(pluralKey('analysisFreshnessDays', fresh.days), { n: fresh.days });
+  const stale = age && fresh?.stale ? t('analysisFreshnessStale') : '';
+  el.textContent = [saved, age, stale].filter(Boolean).join(' · ');
+  el.hidden = !el.textContent;
+  el.className = `result-freshness-l0${stale ? ' is-stale' : ''}`;
+  if (stale) {
+    el.title = stale;
   } else {
-    el.textContent = age;
     el.removeAttribute('title');
   }
 }

@@ -1,7 +1,8 @@
 // VirusTotal v3 API istemcisi: anahtar yönetimi, kota, analiz poll ve throttle'lı fetch.
 
-import { sleep } from '@/services/http-client';
+import { parseRetryAfterSec, sleep } from '@/services/http-client';
 import { integrationRequest, type IntegrationRequestResult } from '@/services/integrations/http';
+import { markProviderDegradedFromHttpStatus } from '@/services/integrations/provider-health';
 import { getStoredApiKeyState, storageGet, storageSet } from '@/services/storage';
 import { normalizeApiKeyTtlDays } from '@/shared/core';
 import { API_KEY_TTL_DAYS_KEY, VT_USER_HANDLE } from '@/shared/storage-keys';
@@ -48,6 +49,8 @@ export interface VtAnalysisPollOptions {
   intervalMs?: number;
   iocKind?: string;
   signal?: AbortSignal;
+  /** Epoch ms after which no further poll is started. */
+  deadlineAt?: number;
   onProgress?: (progress: {
     status: string;
     attempt: number;
@@ -64,6 +67,11 @@ export interface VtAnalysisPollResult {
 
 export interface VtFetchMeta {
   iocKind?: string;
+  /**
+   * Enrichment on top of a verdict we already have: a single attempt, and a slow or
+   * failing endpoint does not mark VT degraded. A 429 still does (shared quota).
+   */
+  optional?: boolean;
 }
 
 async function readCachedVtUserHandle(): Promise<string> {
@@ -86,15 +94,17 @@ async function vtUserGet<T>(
   key: string,
   userSegment: string,
   suffix = '',
-  opts?: { useThrottle?: boolean },
 ): Promise<IntegrationRequestResult<T>> {
   return integrationRequest<T>({
     id: 'vt',
     url: vtUserUrl(userSegment, suffix),
     method: 'GET',
     authHeader: { name: 'x-apikey', value: key },
-    // Auth probe may bypass; quotas/handle share the VT scan budget.
-    useThrottle: opts?.useThrottle !== false,
+    // Account endpoints never take a scan slot: VT documents overall_quotas as free of
+    // API quota, and a popup opening must not delay the scan that follows it.
+    useThrottle: false,
+    // Says nothing about lookups, and may be probing a key that is not saved yet.
+    trackHealth: false,
   });
 }
 
@@ -334,9 +344,7 @@ export async function testVtApiConnection(
   if (!key) {
     return { ok: false, error: 'no_api_key' };
   }
-  const me = await vtUserGet<{ data?: VtUserResource }>(key, 'me', '', {
-    useThrottle: false,
-  });
+  const me = await vtUserGet<{ data?: VtUserResource }>(key, 'me');
   if (me.status === 401 || me.status === 403) {
     return { ok: false, error: 'unauthorized' };
   }
@@ -382,9 +390,7 @@ export async function fetchVtQuotas(overrideKey?: string): Promise<VtQuotasResul
     }
   }
 
-  const me = await vtUserGet<{ data?: VtUserResource }>(key, 'me', '', {
-    useThrottle: false,
-  });
+  const me = await vtUserGet<{ data?: VtUserResource }>(key, 'me');
   if (me.status === 401) {
     return { ok: false, error: 'unauthorized' };
   }
@@ -433,6 +439,9 @@ export async function pollVtAnalysis(
       throw err;
     }
     if (attempt > 0) {
+      if (options.deadlineAt != null && Date.now() + intervalMs > options.deadlineAt) {
+        return { ok: false, status: lastStatus || 'timeout', attempts: attempt };
+      }
       await sleep(intervalMs, signal);
     }
     let json: unknown;
@@ -473,7 +482,8 @@ export async function vtFetch(
   meta?: VtFetchMeta,
 ): Promise<unknown> {
   const key = await getApiKey();
-  const { ok, status, text, data } = await integrationRequest<unknown>({
+  const optional = meta?.optional === true;
+  const { ok, status, text, data, response } = await integrationRequest<unknown>({
     id: 'vt',
     url: VT_API + path,
     method: init?.method ?? 'GET',
@@ -483,8 +493,16 @@ export async function vtFetch(
     body: init?.body ?? undefined,
     signal: init?.signal ?? undefined,
     authHeader: { name: 'x-apikey', value: key },
+    ...(optional ? { trackHealth: false, retry: false as const } : {}),
   });
   if (!ok) {
+    if (optional && status === 429) {
+      markProviderDegradedFromHttpStatus(
+        'vt',
+        status,
+        parseRetryAfterSec(response?.headers.get('retry-after')),
+      );
+    }
     throw makeVtApiError(status, text, meta);
   }
   if (data == null && text) {

@@ -12,6 +12,7 @@ export type { FeedPayload } from '@/core/schemas/feeds';
 export const SINGLE_SCAN_TIMEOUT_MS = SHARED_SINGLE_SCAN_TIMEOUT_MS;
 
 export const NEWS_READ_MAP_KEY = STORAGE_KEYS.newsReadMap;
+export const NEWS_SEEN_KEYS_KEY = STORAGE_KEYS.newsSeenKeys;
 export const VT_NEWS_CACHE_KEY = STORAGE_KEYS.newsCache;
 export const VT_NEWS_FETCHED_AT_KEY = STORAGE_KEYS.newsFetchedAt;
 export const POPUP_ACTIVE_TAB_KEY = STORAGE_KEYS.popupActiveTab;
@@ -21,72 +22,29 @@ export const COPY_SUMMARY_CONFIG_KEY = STORAGE_KEYS.copySummaryConfig;
 export const SCAN_PRESET_KEY = STORAGE_KEYS.scanPreset;
 export const SCAN_PRESETS_KEY = STORAGE_KEYS.scanPresets;
 
-export interface BatchExportRow {
-  source_file: string;
-  line_no: number;
-  input_raw: string;
-  input_scanned: string;
-  status: string;
-  ioc: string;
-  type: string;
-  threat: string;
-  mal: string | number;
-  susp: string | number;
-  und: string | number;
-  harmless: string | number;
-  timeout: string | number;
-  failure: string | number;
-  detected_engines: string | number;
-  total_engines: string | number;
-  ratio: string;
-  rep: string | number;
-  permalink: string;
-  error: string;
-  detail_creation_date: string;
-  detail_first_seen: string;
-  detail_last_seen: string;
-  detail_last_analysis: string;
-  detail_registrar: string;
-  detail_country: string;
-  detail_asn: string;
-  detail_as_owner: string;
-  detail_tags: string;
-  suggested_label: string;
-  threat_severity: string;
-  details_summary: string;
-  abuse_enabled: string;
-  abuse_confidence_score: string | number;
-  abuse_total_reports: string | number;
-  abuse_overall_window_days: string | number;
-  abuse_recent_reports: string | number;
-  abuse_top_category: string;
-  abuse_last_reported_utc: string;
-  vt_threat_level: string;
-  abuse_threat_level: string;
-  scanned_at: string;
-}
-
-export interface BatchSummaryRow {
-  status: string;
-  threat: string;
-  ioc: string;
-  type: string;
-}
+export type { BatchExportRow, BatchSummaryRow } from '@/shared/scan/batch-export';
+import type { BatchExportRow, BatchSummaryRow } from '@/shared/scan/batch-export';
 
 export interface BatchHistoryEntry {
   fileName?: string;
   total?: number;
+  /** Set only when the run stopped early: how many lines were requested. */
+  planned?: number;
   ts?: number;
   counts?: Record<string, number>;
   topRiskItems?: Array<{ ioc?: string; threatLevel?: string }>;
   csv?: string;
+  csvGz?: string;
   csvFileName?: string;
   csvTruncated?: boolean;
 }
 
 export interface BatchLineEl extends HTMLLIElement {
+  _buttonEl?: HTMLButtonElement;
   _lineTextEl?: HTMLSpanElement;
   _statusEl?: HTMLSpanElement;
+  /** Builds the status text in the current language. */
+  _label?: () => string;
 }
 
 /** Tekil tarama oturumu, sonuç ve preset durumu. */
@@ -97,7 +55,8 @@ export interface ScanUiState {
   /** Timer'ın ait olduğu scanSessionId; stale sonuçların aktif timer'ı silmesini önler. */
   singleScanTimerSessionId: number;
   scanSessionId: number;
-  recentOpenRequestId: number;
+  /** The input holds text the user typed and has not scanned yet. */
+  inputHasDraft: boolean;
   batchUseAbuse: boolean;
   batchPort: chrome.runtime.Port | null;
   singleScanPort: chrome.runtime.Port | null;
@@ -114,7 +73,15 @@ export interface BatchUiState {
   lastBatchExportRows: BatchExportRow[];
   lastBatchSummaryRows: BatchSummaryRow[];
   lastBatchSourceLines: string[];
+  /** Shared with the background so an interrupted run and a popup save are one history entry. */
+  batchRunId: string;
+  /** Repeated input lines dropped before the current batch started. */
+  batchDuplicates: number;
+  /** A finished batch line is shown in the result card; the list waits behind it. */
+  batchDetailOpen: boolean;
   lastImportedFileName: string;
+  /** Lines produced by the last file import; the file name is kept only while the batch matches them. */
+  lastImportedLinesKey: string;
   activeRecentTab: 'general' | 'batch';
 }
 
@@ -174,6 +141,9 @@ export interface PopupDom {
   batchLinesEl: HTMLUListElement | null;
   resultWrap: HTMLElement | null;
   btnResultClose: HTMLButtonElement | null;
+  btnBatchBack: HTMLButtonElement | null;
+  btnCopyIoc: HTMLButtonElement | null;
+  btnCopyIocSafe: HTMLButtonElement | null;
   resultCard: HTMLElement | null;
   resultKind: HTMLElement | null;
   resultIoc: HTMLElement | null;
@@ -241,6 +211,7 @@ export interface PopupDom {
   noKeyHint: HTMLElement | null;
   queueBadge: HTMLElement | null;
   recentList: HTMLUListElement | null;
+  recentShowAll: HTMLButtonElement | null;
   recentEmpty: HTMLElement | null;
   recentEmptyHint: HTMLButtonElement | null;
   batchEmptyHint: HTMLButtonElement | null;

@@ -78,6 +78,7 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
       totalReports: abuse.totalReports,
       lastReportedAt: abuse.lastReportedAt || '',
       categories: categoryLines(abuse),
+      reportsUnavailable: abuse.reportsUnavailable === true,
       abuseLink: abuse.abuseLink || '',
       threatLevelAbuse:
         payload.threatLevelAbuse || peerSignals(payload, 'abuse')?.threatLevel || '',
@@ -130,6 +131,8 @@ function renderSection(
     const cats = Array.isArray(d.categories) ? (d.categories as string[]) : [];
     if (cats.length) {
       lines.push(t('summaryAbuseCategories', { categories: cats.join(', ') }));
+    } else if (d.reportsUnavailable) {
+      lines.push(`${peerDisplayName('abuse')}: ${t('abuseReportsUnavailable')}`);
     }
     return lines;
   }

@@ -55,6 +55,8 @@ export const STORAGE_KEYS = {
   copySummaryFields: 'vtCopySummaryFields',
   copySummaryConfig: 'vtCopySummaryConfig',
   newsReadMap: 'vtNewsReadMap',
+  /** Items already listed on an earlier visit to the News tab; the rest get the "New" badge. */
+  newsSeenKeys: 'vtNewsSeenKeys',
   newsCache: 'vtNewsCache',
   newsFetchedAt: 'vtNewsFetchedAt',
   newsSourcePrefs: 'vtNewsSourcePrefs',

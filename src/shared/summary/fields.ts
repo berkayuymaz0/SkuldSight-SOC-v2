@@ -48,11 +48,8 @@ export function resolveSignatureState(signatureInfo: unknown): SignatureState {
       : {};
   const raw = sig.verified;
   if (raw === undefined || raw === null || raw === '') {
-    const signers = sig.signers;
-    const hasSigners = Array.isArray(signers)
-      ? signers.some((x) => x)
-      : !!String(signers ?? '').trim();
-    return hasSigners ? 'valid' : 'unknown';
+    // A signer name alone proves nothing: the certificate may be copied, revoked or expired.
+    return 'unknown';
   }
   if (typeof raw === 'boolean') {
     return raw ? 'valid' : 'invalid';
@@ -61,7 +58,8 @@ export function resolveSignatureState(signatureInfo: unknown): SignatureState {
   if (/^(valid|signed|true|yes|ok|verified)$/.test(s)) {
     return 'valid';
   }
-  if (/^(invalid|unsigned|false|no|expired|revoked|not\s*signed|unverified|a\s*problem)/.test(s)) {
+  // Failures arrive as sentences ("A certificate was explicitly revoked by its issuer.").
+  if (/\b(invalid|unsigned|false|no|not|expired|revoked|unverified|untrusted|problem)\b/.test(s)) {
     return 'invalid';
   }
   return 'unknown';

@@ -34,15 +34,23 @@ function upsertPresentationCard(
   }
   const aggregate = aggregateThreatFromPeers(String(payload.iocKind || existing?.iocKind || ''), cards) || 'unknown';
   payload.threatLevel = aggregate;
+  // Partial-success policy: one answering peer makes the scan ok and drops its scan-level error.
+  const answered = card.status === 'ok';
+  if (answered) {
+    payload.ok = true;
+    delete payload.error;
+    delete payload.errorKey;
+    delete payload.errorVars;
+  }
   const next: ScanPresentationView = {
     ioc: String(existing?.ioc ?? payload.ioc ?? ''),
     iocKind: String(existing?.iocKind ?? payload.iocKind ?? ''),
-    ok: existing?.ok !== false && payload.ok !== false,
+    ok: answered || (existing?.ok !== false && payload.ok !== false),
     aggregateThreat: aggregate,
     cards,
-    ...(existing?.error ? { error: existing.error } : {}),
-    ...(existing?.errorKey ? { errorKey: existing.errorKey } : {}),
-    ...(existing?.errorVars ? { errorVars: existing.errorVars } : {}),
+    ...(!answered && existing?.error ? { error: existing.error } : {}),
+    ...(!answered && existing?.errorKey ? { errorKey: existing.errorKey } : {}),
+    ...(!answered && existing?.errorVars ? { errorVars: existing.errorVars } : {}),
   };
   payload.presentation = next;
 

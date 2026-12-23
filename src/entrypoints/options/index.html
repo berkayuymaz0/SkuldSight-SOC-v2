@@ -16,62 +16,32 @@
   <link rel="stylesheet" href="/styles/shared/segments.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/toast.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/theme-light.css" wxt-ignore />
+  <link rel="stylesheet" href="/styles/shared/theme.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/base.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/settings.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/copy-summary.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/status-badges.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/tabs.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/modals.css" wxt-ignore />
-  <link rel="stylesheet" href="/styles/options/theme-overrides.css" wxt-ignore />
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-4Z" />
-            <path d="m9 12 2 2 4-4" />
-          </svg>
+  <header class="options-shell">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-4Z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      </span>
+      <div class="brand-text">
+        <span class="brand-title" data-i18n="popupTitle">SkuldSight SOC</span>
+        <span class="brand-meta">
+          <span class="brand-sub" data-i18n="optSettingsDocTitle">Settings</span>
+          <span class="brand-version" data-extension-version hidden></span>
         </span>
-        <div class="brand-text">
-          <span class="brand-title" data-i18n="popupTitle">SkuldSight SOC</span>
-          <span class="brand-meta">
-            <span class="brand-sub" data-i18n="optSettingsDocTitle">Settings</span>
-            <span class="brand-version" data-extension-version hidden></span>
-          </span>
-        </div>
-      </div>
-      <div class="topbar-actions">
-        <button type="button" id="btn-theme-toggle" class="btn-icon theme-toggle-btn" aria-pressed="false" data-i18n-aria-label="themeSwitchToLight">
-          <svg class="options-theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-          </svg>
-          <svg class="options-theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-            <path d="M20 14.5A7.5 7.5 0 0 1 9.5 4 6 6 0 1 0 20 14.5Z" />
-          </svg>
-        </button>
-        <form id="lang-form" class="lang-form" autocomplete="off">
-        <label class="lang-field" for="ui-lang">
-          <span class="lang-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-            </svg>
-          </span>
-          <select id="ui-lang" class="ui-lang-select" data-i18n-aria-label="language">
-            <option value="en">English</option>
-            <option value="tr">Türkçe</option>
-          </select>
-        </label>
-      </form>
       </div>
     </div>
-  </header>
-
-  <nav class="options-tab-nav" role="tablist" data-i18n-aria-label="optSettingsSectionsAria" aria-label="Settings sections">
-    <div class="options-tab-nav-inner">
+    <nav class="options-tab-nav" role="tablist" data-i18n-aria-label="optSettingsSectionsAria" aria-label="Settings sections">
       <div class="options-tab-rail">
         <button type="button" id="tab-analytics" class="options-tab is-active" role="tab" aria-selected="true" aria-controls="panel-analytics" data-tab="analytics">
           <span class="options-tab-icon" aria-hidden="true">
@@ -119,8 +89,8 @@
         <button type="button" id="tab-page-badges" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-page-badges" data-tab="page-badges">
           <span class="options-tab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="3.25" />
-              <path d="M11 2v2.5M11 17.5V20M2 11h2.5M17.5 11H20M4.4 4.4l1.8 1.8M17.8 17.8l1.8 1.8M4.4 17.6l1.8-1.8M17.8 6.2l1.8-1.8" />
+              <path d="M14.5 4.5l5 5L11 18H6v-5z" />
+              <path d="M4 21h16" />
             </svg>
           </span>
           <span class="options-tab-label" data-i18n="optTabPageBadges">On-page IOC</span>
@@ -147,8 +117,33 @@
           <span class="options-tab-label" data-i18n="optTabData">Data</span>
         </button>
       </div>
+    </nav>
+    <div class="options-shell-tools">
+      <button type="button" id="btn-theme-toggle" class="theme-toggle-btn" aria-pressed="false" data-i18n-aria-label="themeSwitchToLight">
+        <svg class="options-theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+        </svg>
+        <svg class="options-theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 14.5A7.5 7.5 0 0 1 9.5 4 6 6 0 1 0 20 14.5Z" />
+        </svg>
+      </button>
+      <form id="lang-form" class="lang-form" autocomplete="off">
+      <label class="lang-field" for="ui-lang">
+        <span class="lang-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+          </svg>
+        </span>
+        <select id="ui-lang" class="ui-lang-select" data-i18n-aria-label="language">
+          <option value="en">English</option>
+          <option value="tr">Türkçe</option>
+        </select>
+      </label>
+    </form>
     </div>
-  </nav>
+  </header>
 
   <main class="wrap">
     <div id="panel-analytics" class="tab-panel" role="tabpanel" aria-labelledby="tab-analytics">
@@ -162,7 +157,7 @@
           <p class="section-sub" data-i18n="optIntegrationsSub">Manage API connections, rate limits, and scan enrichment per provider.</p>
         </div>
 
-        <aside id="setup-checklist" class="setup-checklist card glass" hidden aria-labelledby="setup-checklist-title">
+        <aside id="setup-checklist" class="setup-checklist card" hidden aria-labelledby="setup-checklist-title">
           <div class="setup-checklist-head">
             <h2 id="setup-checklist-title" class="setup-checklist-title" data-i18n="optSetupTitle">Quick setup</h2>
             <button type="button" id="btn-setup-checklist-dismiss" class="btn btn-secondary btn-sm" data-i18n="optSetupDismiss">Dismiss</button>
@@ -273,7 +268,7 @@
 
         <div id="panel-integration-vt" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-vt">
           <div class="settings-stack">
-            <section class="card glass integration-section" aria-labelledby="title-vt-connection">
+            <section class="card integration-section" aria-labelledby="title-vt-connection">
               <div class="card-head">
                 <h2 id="title-vt-connection" data-i18n="optApiVtHeading">VirusTotal</h2>
                 <p class="sub" data-i18n="optVtIntegrationSub">API key, rate limits, and scan enrichment for VirusTotal lookups.</p>
@@ -301,18 +296,12 @@
               </form>
             </section>
 
-            <section class="card glass integration-section" aria-labelledby="title-vt-settings">
+            <section class="card integration-section" aria-labelledby="title-vt-settings">
               <div class="card-head">
                 <h2 id="title-vt-settings" data-i18n="optVtSettingsTitle">VirusTotal settings</h2>
               </div>
               <form id="vt-integration-form" class="form integration-form">
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-vt">
-                  <span class="setting-icon setting-icon--iocs" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-4Z" />
-                      <path d="m9 12 2 2 4-4" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
                     <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
@@ -327,12 +316,6 @@
                 <article class="rate-limit-card" aria-labelledby="rate-limit-vt-title">
                   <h3 id="rate-limit-vt-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
                   <label class="pro-mode-toggle mini-toggle" for="rate-vt-enabled">
-                    <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 7v5l3 2" />
-                      </svg>
-                    </span>
                     <span class="pro-mode-copy">
                       <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
                     </span>
@@ -343,16 +326,8 @@
                       </span>
                     </span>
                   </label>
-                  <label class="field field--with-icon">
-                    <span class="field-label-row">
-                      <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 7v5l3 2" />
-                        </svg>
-                      </span>
-                      <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
-                    </span>
+                  <label class="field range-field">
+                    <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
                     <div class="slider-row">
                       <input type="range" id="rate-vt-interval" min="1" max="60" step="1" value="16" />
                       <span id="rate-vt-interval-label" class="slider-label" aria-live="polite"></span>
@@ -360,12 +335,6 @@
                   </label>
                 </article>
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="scan-full-urls">
-                  <span class="setting-icon setting-icon--iocs" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M10 13a5 5 0 0 1 0-7l1-1a5 5 0 0 1 7 7l-1 1" />
-                      <path d="M14 11a5 5 0 0 1 0 7l-1 1a5 5 0 0 1-7-7l1-1" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optScanFullUrls">Send full URLs to VirusTotal (include query strings)</span>
                     <span class="field-hint" data-i18n="optScanFullUrlsHint">Off by default: URL query and hash are stripped before external lookup to avoid leaking tokens.</span>
@@ -383,25 +352,25 @@
               </form>
             </section>
 
-            <section class="card glass integration-section card-presets-vt" aria-labelledby="title-vt-presets">
+            <section class="card integration-section card-presets-vt" aria-labelledby="title-vt-presets">
               <div class="card-head">
                 <h2 id="title-vt-presets" data-i18n="optVtPresetsTitle">VirusTotal scan presets</h2>
                 <p class="sub" data-i18n="optVtPresetsSub">Configure VT enrichment for Quick, Detailed, and Analyst modes.</p>
                 <dl class="preset-abbr-legend preset-abbr-legend--vt">
                   <div class="preset-abbr-item">
-                    <dt data-i18n-title="optPresetAbbrRel">REL</dt>
+                    <dt>REL</dt>
                     <dd data-i18n="optPresetAbbrRel">Primary relationship (+1 VT call)</dd>
                   </div>
                   <div class="preset-abbr-item">
-                    <dt data-i18n-title="optPresetAbbrRelPlus">REL+</dt>
+                    <dt>REL+</dt>
                     <dd data-i18n="optPresetAbbrRelPlus">Primary + secondary pivots (+2 VT calls)</dd>
                   </div>
                   <div class="preset-abbr-item">
-                    <dt data-i18n-title="optPresetAbbrStd">STD</dt>
+                    <dt>STD</dt>
                     <dd data-i18n="optPresetAbbrStd">Standard AV labels (max 8, parse only)</dd>
                   </div>
                   <div class="preset-abbr-item">
-                    <dt data-i18n-title="optPresetAbbrExt">EXT</dt>
+                    <dt>EXT</dt>
                     <dd data-i18n="optPresetAbbrExt">Extended AV labels (max 20, parse only)</dd>
                   </div>
                 </dl>
@@ -419,7 +388,7 @@
 
         <div id="panel-integration-abuse" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-abuse" hidden>
           <div class="settings-stack">
-            <section class="card glass integration-section" aria-labelledby="title-abuse-connection">
+            <section class="card integration-section" aria-labelledby="title-abuse-connection">
               <div class="card-head">
                 <h2 id="title-abuse-connection" data-i18n="optApiAbuseHeading">AbuseIPDB</h2>
                 <p class="sub" data-i18n="optAbuseIntegrationSub">API key, rate limits, and IP enrichment settings for AbuseIPDB.</p>
@@ -446,18 +415,12 @@
               </form>
             </section>
 
-            <section class="card glass integration-section" aria-labelledby="title-abuse-settings">
+            <section class="card integration-section" aria-labelledby="title-abuse-settings">
               <div class="card-head">
                 <h2 id="title-abuse-settings" data-i18n="optAbuseSettingsTitle">AbuseIPDB settings</h2>
               </div>
               <form id="abuse-integration-form" class="form integration-form">
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-abuse">
-                  <span class="setting-icon setting-icon--abuse" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6l-8-3z" />
-                      <path d="M9.5 12.2 11 13.7l3.5-3.6" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
                     <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
@@ -472,12 +435,6 @@
                 <article class="rate-limit-card" aria-labelledby="rate-limit-abuse-title">
                   <h3 id="rate-limit-abuse-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
                   <label class="pro-mode-toggle mini-toggle" for="rate-abuse-enabled">
-                    <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 7v5l3 2" />
-                      </svg>
-                    </span>
                     <span class="pro-mode-copy">
                       <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
                     </span>
@@ -488,16 +445,8 @@
                       </span>
                     </span>
                   </label>
-                  <label class="field field--with-icon">
-                    <span class="field-label-row">
-                      <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 7v5l3 2" />
-                        </svg>
-                      </span>
-                      <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
-                    </span>
+                  <label class="field range-field">
+                    <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
                     <div class="slider-row">
                       <input type="range" id="rate-abuse-interval" min="1" max="60" step="1" value="5" />
                       <span id="rate-abuse-interval-label" class="slider-label" aria-live="polite"></span>
@@ -505,12 +454,6 @@
                   </label>
                 </article>
                 <label class="pro-mode-toggle mini-toggle" for="batch-use-abuse">
-                  <span class="setting-icon setting-icon--abuse" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6l-8-3z" />
-                      <path d="M9.5 12.2 11 13.7l3.5-3.6" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optBatchUseAbuse">Enable AbuseIPDB enrichment during batch scans (IP only)</span>
                   </span>
@@ -527,17 +470,17 @@
               </form>
             </section>
 
-            <section class="card glass integration-section card-presets-abuse" aria-labelledby="title-abuse-presets">
+            <section class="card integration-section card-presets-abuse" aria-labelledby="title-abuse-presets">
               <div class="card-head">
                 <h2 id="title-abuse-presets" data-i18n="optAbusePresetsTitle">AbuseIPDB scan presets</h2>
                 <p class="sub" data-i18n="optAbusePresetsSub">Configure AbuseIPDB enrichment for IP scans in each preset mode.</p>
                 <dl class="preset-abbr-legend preset-abbr-legend--abuse">
                   <div class="preset-abbr-item">
-                    <dt data-i18n-title="optPresetAbbrAbu">ABU</dt>
+                    <dt>ABU</dt>
                     <dd data-i18n="optPresetAbbrAbu">AbuseIPDB for IP: CHK = check only; CHK+30d/90d = check + category reports</dd>
                   </div>
                   <div class="preset-abbr-item">
-                    <dt data-i18n-title="optPresetAbbrAbuseScore">ABU+</dt>
+                    <dt>ABU+</dt>
                     <dd data-i18n="optPresetAbbrAbuseScore">Threat vs visual score tiers (see README)</dd>
                   </div>
                 </dl>
@@ -555,7 +498,7 @@
 
         <div id="panel-integration-abusech" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-abusech" hidden>
           <div class="settings-stack">
-            <section class="card glass integration-section" aria-labelledby="title-abusech-connection">
+            <section class="card integration-section" aria-labelledby="title-abusech-connection">
               <div class="card-head">
                 <h2 id="title-abusech-connection" data-i18n="optTabAbusech">abuse.ch</h2>
                 <p class="sub" data-i18n="optAbusechSub">abuse.ch Community API. Read-only lookups; no sample downloads or submissions.</p>
@@ -581,7 +524,7 @@
                 </div>
               </form>
             </section>
-            <section class="card glass integration-section" aria-labelledby="title-threatfox-settings">
+            <section class="card integration-section" aria-labelledby="title-threatfox-settings">
               <div class="card-head">
                 <h2 id="title-threatfox-settings" data-i18n="optTabThreatfox">ThreatFox</h2>
                 <p class="sub" data-i18n="optAbusechQuotaHint">Community access follows fair use; no fixed daily query quota is published. No data does not mean clean.</p>
@@ -591,13 +534,6 @@
               </div>
               <form id="threatfox-integration-form" class="form integration-form">
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-threatfox">
-                  <span class="setting-icon setting-icon--abusech" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 3 4 7v5c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V7l-8-4Z" />
-                      <path d="M9 12h6" />
-                      <path d="M12 9v6" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optAbusechEnable">Enable this source</span>
                     <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
@@ -610,12 +546,6 @@
                 <article class="rate-limit-card" aria-labelledby="rate-limit-threatfox-title">
                   <h3 id="rate-limit-threatfox-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
                   <label class="pro-mode-toggle mini-toggle" for="rate-threatfox-enabled">
-                    <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 7v5l3 2" />
-                      </svg>
-                    </span>
                     <span class="pro-mode-copy">
                       <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
                     </span>
@@ -624,16 +554,8 @@
                       <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
                     </span>
                   </label>
-                  <label class="field field--with-icon">
-                    <span class="field-label-row">
-                      <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 7v5l3 2" />
-                        </svg>
-                      </span>
-                      <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
-                    </span>
+                  <label class="field range-field">
+                    <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
                     <div class="slider-row">
                       <input type="range" id="rate-threatfox-interval" min="1" max="60" step="1" value="3" />
                       <span id="rate-threatfox-interval-label" class="slider-label" aria-live="polite"></span>
@@ -645,7 +567,7 @@
                 </div>
               </form>
             </section>
-            <section class="card glass integration-section" aria-labelledby="title-urlhaus-settings">
+            <section class="card integration-section" aria-labelledby="title-urlhaus-settings">
               <div class="card-head">
                 <h2 id="title-urlhaus-settings" data-i18n="optTabUrlhaus">URLhaus</h2>
                 <p class="sub" data-i18n="optAbusechQuotaHint">Community access follows fair use; no fixed daily query quota is published. No data does not mean clean.</p>
@@ -655,13 +577,6 @@
               </div>
               <form id="urlhaus-integration-form" class="form integration-form">
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-urlhaus">
-                  <span class="setting-icon setting-icon--abusech" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 3 4 7v5c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V7l-8-4Z" />
-                      <path d="M9 12h6" />
-                      <path d="M12 9v6" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optAbusechEnable">Enable this source</span>
                     <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
@@ -674,12 +589,6 @@
                 <article class="rate-limit-card" aria-labelledby="rate-limit-urlhaus-title">
                   <h3 id="rate-limit-urlhaus-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
                   <label class="pro-mode-toggle mini-toggle" for="rate-urlhaus-enabled">
-                    <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 7v5l3 2" />
-                      </svg>
-                    </span>
                     <span class="pro-mode-copy">
                       <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
                     </span>
@@ -688,16 +597,8 @@
                       <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
                     </span>
                   </label>
-                  <label class="field field--with-icon">
-                    <span class="field-label-row">
-                      <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 7v5l3 2" />
-                        </svg>
-                      </span>
-                      <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
-                    </span>
+                  <label class="field range-field">
+                    <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
                     <div class="slider-row">
                       <input type="range" id="rate-urlhaus-interval" min="1" max="60" step="1" value="3" />
                       <span id="rate-urlhaus-interval-label" class="slider-label" aria-live="polite"></span>
@@ -709,7 +610,7 @@
                 </div>
               </form>
             </section>
-            <section class="card glass integration-section" aria-labelledby="title-malwarebazaar-settings">
+            <section class="card integration-section" aria-labelledby="title-malwarebazaar-settings">
               <div class="card-head">
                 <h2 id="title-malwarebazaar-settings" data-i18n="optTabMalwarebazaar">MalwareBazaar</h2>
                 <p class="sub" data-i18n="optAbusechQuotaHint">Community access follows fair use; no fixed daily query quota is published. No data does not mean clean.</p>
@@ -719,13 +620,6 @@
               </div>
               <form id="malwarebazaar-integration-form" class="form integration-form">
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-malwarebazaar">
-                  <span class="setting-icon setting-icon--abusech" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 3 4 7v5c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V7l-8-4Z" />
-                      <path d="M9 12h6" />
-                      <path d="M12 9v6" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optAbusechEnable">Enable this source</span>
                     <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
@@ -738,12 +632,6 @@
                 <article class="rate-limit-card" aria-labelledby="rate-limit-malwarebazaar-title">
                   <h3 id="rate-limit-malwarebazaar-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
                   <label class="pro-mode-toggle mini-toggle" for="rate-malwarebazaar-enabled">
-                    <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 7v5l3 2" />
-                      </svg>
-                    </span>
                     <span class="pro-mode-copy">
                       <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
                     </span>
@@ -752,16 +640,8 @@
                       <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
                     </span>
                   </label>
-                  <label class="field field--with-icon">
-                    <span class="field-label-row">
-                      <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 7v5l3 2" />
-                        </svg>
-                      </span>
-                      <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
-                    </span>
+                  <label class="field range-field">
+                    <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
                     <div class="slider-row">
                       <input type="range" id="rate-malwarebazaar-interval" min="1" max="60" step="1" value="3" />
                       <span id="rate-malwarebazaar-interval-label" class="slider-label" aria-live="polite"></span>
@@ -777,7 +657,7 @@
         </div>
         <div id="panel-integration-urlscan" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-urlscan" hidden>
           <div class="settings-stack">
-            <section class="card glass integration-section" aria-labelledby="title-urlscan-connection">
+            <section class="card integration-section" aria-labelledby="title-urlscan-connection">
               <div class="card-head">
                 <h2 id="title-urlscan-connection" data-i18n="optApiUrlscanHeading">URLScan.io</h2>
                 <p class="sub" data-i18n="optUrlscanIntegrationSub">Historical scan search for IP, domain, and URL indicators. This integration does not submit new scans.</p>
@@ -804,20 +684,13 @@
               </form>
             </section>
 
-            <section class="card glass integration-section" aria-labelledby="title-urlscan-settings">
+            <section class="card integration-section" aria-labelledby="title-urlscan-settings">
               <div class="card-head">
                 <h2 id="title-urlscan-settings" data-i18n="optUrlscanSettingsTitle">URLScan.io settings</h2>
                 <p class="sub" data-i18n="optUrlscanSettingsSub">Searches up to 10 historical scans from the last year and keeps verdict-less results neutral.</p>
               </div>
               <form id="urlscan-integration-form" class="form integration-form">
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-urlscan">
-                  <span class="setting-icon setting-icon--urlscan" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="11" cy="11" r="7" />
-                      <path d="m16.2 16.2 4 4" />
-                      <path d="M8 11h6M11 8v6" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
                     <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
@@ -830,12 +703,6 @@
                 <article class="rate-limit-card" aria-labelledby="rate-limit-urlscan-title">
                   <h3 id="rate-limit-urlscan-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
                   <label class="pro-mode-toggle mini-toggle" for="rate-urlscan-enabled">
-                    <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 7v5l3 2" />
-                      </svg>
-                    </span>
                     <span class="pro-mode-copy">
                       <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
                     </span>
@@ -844,16 +711,8 @@
                       <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
                     </span>
                   </label>
-                  <label class="field field--with-icon">
-                    <span class="field-label-row">
-                      <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 7v5l3 2" />
-                        </svg>
-                      </span>
-                      <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
-                    </span>
+                  <label class="field range-field">
+                    <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
                     <div class="slider-row">
                       <input type="range" id="rate-urlscan-interval" min="1" max="60" step="1" value="2" />
                       <span id="rate-urlscan-interval-label" class="slider-label" aria-live="polite"></span>
@@ -870,7 +729,7 @@
 
         <div id="panel-integration-otx" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-otx" hidden>
           <div class="settings-stack">
-            <section class="card glass integration-section" aria-labelledby="title-otx-connection">
+            <section class="card integration-section" aria-labelledby="title-otx-connection">
               <div class="card-head">
                 <h2 id="title-otx-connection" data-i18n="optTabOtx">AlienVault OTX</h2>
                 <p class="sub" data-i18n="optOtxIntegrationSub">Read-only community threat context for IP, domain, URL and file hash indicators.</p>
@@ -897,20 +756,13 @@
               </form>
             </section>
 
-            <section class="card glass integration-section" aria-labelledby="title-otx-settings">
+            <section class="card integration-section" aria-labelledby="title-otx-settings">
               <div class="card-head">
                 <h2 id="title-otx-settings" data-i18n="optOtxSettingsTitle">AlienVault OTX settings</h2>
                 <p class="sub" data-i18n="optOtxSettingsSub">Pulse matches provide context and do not establish a malicious verdict. No matches do not establish safety.</p>
               </div>
               <form id="otx-integration-form" class="form integration-form">
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-otx">
-                  <span class="setting-icon setting-icon--otx" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="2.2" />
-                      <circle cx="12" cy="12" r="5.5" />
-                      <circle cx="12" cy="12" r="9" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
                     <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
@@ -923,12 +775,6 @@
                 <article class="rate-limit-card" aria-labelledby="rate-limit-otx-title">
                   <h3 id="rate-limit-otx-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
                   <label class="pro-mode-toggle mini-toggle" for="rate-otx-enabled">
-                    <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 7v5l3 2" />
-                      </svg>
-                    </span>
                     <span class="pro-mode-copy">
                       <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
                     </span>
@@ -937,16 +783,8 @@
                       <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
                     </span>
                   </label>
-                  <label class="field field--with-icon">
-                    <span class="field-label-row">
-                      <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 7v5l3 2" />
-                        </svg>
-                      </span>
-                      <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
-                    </span>
+                  <label class="field range-field">
+                    <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
                     <div class="slider-row">
                       <input type="range" id="rate-otx-interval" min="1" max="60" step="1" value="3" />
                       <span id="rate-otx-interval-label" class="slider-label" aria-live="polite"></span>
@@ -963,7 +801,7 @@
 
         <div id="panel-integration-usom" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-usom" hidden>
           <div class="settings-stack">
-            <section class="card glass integration-section" aria-labelledby="title-usom-connection">
+            <section class="card integration-section" aria-labelledby="title-usom-connection">
               <div class="card-head">
                 <h2 id="title-usom-connection" data-i18n="optTabUsom">USOM</h2>
                 <p class="sub" data-i18n="optUsomIntegrationSub">Turkish National CERT blocklist lookups — no API key required.</p>
@@ -973,13 +811,6 @@
               </div>
               <form id="usom-integration-form" class="form integration-form">
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-usom">
-                  <span class="setting-icon setting-icon--usom" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 3v3" />
-                      <path d="M12 18v3" />
-                      <circle cx="12" cy="12" r="3.2" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optIntegrationEnable">Enable this integration</span>
                     <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
@@ -994,12 +825,6 @@
                 <article class="rate-limit-card" aria-labelledby="rate-limit-usom-title">
                   <h3 id="rate-limit-usom-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
                   <label class="pro-mode-toggle mini-toggle" for="rate-usom-enabled">
-                    <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 7v5l3 2" />
-                      </svg>
-                    </span>
                     <span class="pro-mode-copy">
                       <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
                     </span>
@@ -1010,16 +835,8 @@
                       </span>
                     </span>
                   </label>
-                  <label class="field field--with-icon">
-                    <span class="field-label-row">
-                      <span class="setting-icon setting-icon--rate" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 7v5l3 2" />
-                        </svg>
-                      </span>
-                      <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
-                    </span>
+                  <label class="field range-field">
+                    <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
                     <div class="slider-row">
                       <input type="range" id="rate-usom-interval" min="1" max="60" step="1" value="3" />
                       <span id="rate-usom-interval-label" class="slider-label" aria-live="polite"></span>
@@ -1045,14 +862,8 @@
           <p class="section-sub" data-i18n="optGeneralSub">Extension appearance, notifications, and API key retention.</p>
         </div>
 
-        <nav class="general-anchor-nav" data-i18n-aria-label="optGeneralSectionsAria" aria-label="General sections">
-          <a class="general-anchor-link" href="#anchor-ui-mode" data-i18n="optAnchorUiMode">UI mode</a>
-          <a class="general-anchor-link" href="#anchor-api-key-ttl" data-i18n="optAnchorApiKeyTtl">API key retention</a>
-          <a class="general-anchor-link" href="#anchor-behavior" data-i18n="optAnchorBehavior">Behavior</a>
-        </nav>
-
         <div class="settings-stack">
-          <section id="anchor-ui-mode" class="card glass card-ui-mode scroll-anchor" aria-labelledby="title-ui-mode">
+          <section id="anchor-ui-mode" class="card card-ui-mode" aria-labelledby="title-ui-mode">
             <div class="card-head">
               <h2 id="title-ui-mode" data-i18n="optUiModeLabel">Open extension as</h2>
               <p class="sub" data-i18n="optUiModeHint">Side panel keeps the UI open beside the page. Requires Chrome 114+. Applies immediately when you choose a mode.</p>
@@ -1090,7 +901,7 @@
           </section>
 
           <form id="general-form" class="form behavior-form general-form-stack">
-            <section id="anchor-api-key-ttl" class="card glass card-api-key-ttl scroll-anchor" aria-labelledby="title-api-key-ttl">
+            <section id="anchor-api-key-ttl" class="card card-api-key-ttl" aria-labelledby="title-api-key-ttl">
               <div class="card-head">
                 <h2 id="title-api-key-ttl" data-i18n="optApiKeyTtlTitle">API key retention</h2>
                 <p class="sub" data-i18n="optApiKeyTtlSub">Stored VirusTotal, AbuseIPDB, URLScan.io, AlienVault OTX, and abuse.ch keys are cleared automatically after this period. Changing the period applies on the next key read.</p>
@@ -1109,18 +920,13 @@
               </div>
             </section>
 
-            <section id="anchor-behavior" class="card glass card-general-behavior scroll-anchor" aria-labelledby="title-general-behavior">
+            <section id="anchor-behavior" class="card card-general-behavior" aria-labelledby="title-general-behavior">
               <div class="card-head">
                 <h2 id="title-general-behavior" data-i18n="optBehaviorTitle">Behavior</h2>
                 <p class="sub" data-i18n="optBehaviorSub">Notifications and API key retention are saved together and applied by the background service worker.</p>
               </div>
               <div class="behavior-switches">
                 <label class="pro-mode-toggle mini-toggle" for="notify-queued">
-                  <span class="setting-icon setting-icon--queue" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M8 3h8v5l-4 4.5L8 8V3zM8 21h8v-5l-4-4.5L8 16v5z" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optNotifyQueued">Show notification when a request waits on the rate limit queue</span>
                   </span>
@@ -1132,14 +938,6 @@
                   </span>
                 </label>
                 <label class="pro-mode-toggle mini-toggle" for="notify-news">
-                  <span class="setting-icon setting-icon--news" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M5 5c5 0 7 2 7 7v7H5V5z" />
-                      <path d="M12 5c4.5 0 7 2.5 7 7v7h-7" />
-                      <circle cx="6" cy="19" r="1.25" fill="currentColor" stroke="none" />
-                      <circle cx="13" cy="19" r="1.25" fill="currentColor" stroke="none" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optNotifyNews">Show at most one notification per hour when automatic refresh finds new news items</span>
                   </span>
@@ -1151,12 +949,6 @@
                   </span>
                 </label>
                 <label class="pro-mode-toggle mini-toggle" for="notify-context">
-                  <span class="setting-icon setting-icon--context" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M5 4l6.5 14 1.8-4.2L18 11 5 4z" />
-                      <path d="M16 6h3v3M19 6l-4 4" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span class="pro-mode-title" data-i18n="optNotifyContext">Show notification when a context-menu scan finishes (success or error)</span>
                   </span>
@@ -1190,7 +982,7 @@
 
         <form id="copy-summary-form" class="form copy-summary-form">
           <div class="copy-cs-grid">
-            <div class="card glass copy-cs-config">
+            <div class="card copy-cs-config">
               <div class="copy-cs-block">
                 <div class="copy-cs-kicker" data-i18n="optCopyProfileLabel">Profile</div>
                 <div class="copy-cs-segment" role="group" data-i18n-aria-label="optCopyProfileGroupAria">
@@ -1211,7 +1003,7 @@
               </div>
             </div>
 
-            <aside class="card glass copy-cs-preview" data-dirty-ignore aria-labelledby="copy-preview-heading">
+            <aside class="card copy-cs-preview" data-dirty-ignore aria-labelledby="copy-preview-heading">
               <div class="copy-summary-preview-head">
                 <div class="copy-cs-kicker" id="copy-preview-heading" data-i18n="optCopyPreviewLabel">Preview</div>
                 <label class="copy-preview-kind">
@@ -1251,21 +1043,15 @@
 
         <form id="page-badges-form" class="form page-badges-form">
           <div class="settings-stack">
-            <section class="card glass card-page-badges-detection" aria-labelledby="title-page-badges-detection">
+            <section class="card card-page-badges-detection" aria-labelledby="title-page-badges-detection">
               <div class="behavior-switches">
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint page-ioc-master-toggle" for="content-ioc-badges">
-                  <span class="setting-icon setting-icon--iocs" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="11" cy="11" r="3.25" />
-                      <path d="M11 2v2.5M11 17.5V20M2 11h2.5M17.5 11H20M4.4 4.4l1.8 1.8M17.8 17.8l1.8 1.8M4.4 17.6l1.8-1.8M17.8 6.2l1.8-1.8" />
-                    </svg>
-                  </span>
                   <span class="pro-mode-copy">
                     <span id="title-page-badges-detection" class="pro-mode-title" data-i18n="optContentIocBadges">Enable on-page IOC highlighting</span>
                     <span class="field-hint" data-i18n="optContentIocBadgesHint">Highlight URLs, IPs, domains, and file hashes in page text. Hover the mark to open a scan button. HTTPS pages only (Chrome 105+).</span>
                   </span>
                   <span class="switch">
-                    <input type="checkbox" id="content-ioc-badges" name="vtContentIocBadges" checked />
+                    <input type="checkbox" id="content-ioc-badges" name="vtContentIocBadges" />
                     <span class="switch-track" aria-hidden="true">
                       <span class="switch-thumb"></span>
                     </span>
@@ -1274,7 +1060,7 @@
               </div>
             </section>
 
-            <section class="card glass card-page-ioc-appearance" aria-labelledby="title-page-ioc-appearance">
+            <section class="card card-page-ioc-appearance" aria-labelledby="title-page-ioc-appearance">
               <div class="card-head">
                 <h2 id="title-page-ioc-appearance" data-i18n="optPageIocAppearanceTitle">Detection &amp; appearance</h2>
                 <p class="sub" data-i18n="optPageIocAppearanceSub">Choose which indicator types to mark, how strong the highlight looks, and whether the hover scan chip appears.</p>
@@ -1323,7 +1109,7 @@
               </div>
             </section>
 
-            <section class="card glass card-page-ioc-lists" aria-labelledby="title-page-ioc-lists">
+            <section class="card card-page-ioc-lists" aria-labelledby="title-page-ioc-lists">
               <div class="card-head">
                 <h2 id="title-page-ioc-lists" data-i18n="optBlacklistTitle">Page exclusion list</h2>
                 <p id="page-ioc-lists-sub" class="sub" data-i18n="optBlacklistSub">Pages matching these rules will not show on-page IOC highlights.</p>
@@ -1355,7 +1141,7 @@
                 </div>
                 <p id="page-ioc-lists-empty" class="page-ioc-lists-empty" data-i18n="optBlacklistEmpty">No rules — highlighting runs on all pages.</p>
                 <div id="page-ioc-tags" class="page-ioc-tags" role="list" aria-live="polite"></div>
-                <p id="page-ioc-lists-hint" class="blacklist-hint" data-i18n="optBlacklistHint">
+                <p id="page-ioc-lists-hint" class="field-hint" data-i18n="optBlacklistHint">
                   Supports domain, *.wildcard, URL prefix, or /path prefix.
                 </p>
               </div>
@@ -1380,7 +1166,7 @@
           <p class="section-sub" data-i18n="optNewsSourcesSub">Enable or disable approved news sources (RSS feeds and USOM). Only catalog sources with manifest permissions are available.</p>
         </div>
 
-        <section class="card glass card-news-sources" aria-labelledby="title-news-sources-list">
+        <section class="card card-news-sources" aria-labelledby="title-news-sources-list">
           <div class="card-head">
             <h2 id="title-news-sources-list" data-i18n="optNewsSourcesListTitle">Approved feeds</h2>
             <p class="sub" data-i18n="optNewsSourcesListSub">Changes apply after save. Background refresh uses active sources only.</p>
@@ -1408,7 +1194,7 @@
           <p class="section-sub" data-i18n="optHistorySub">Recent lookups and batch runs are stored only in this browser profile.</p>
         </div>
 
-        <section class="card glass card-data" aria-labelledby="title-data">
+        <section class="card card-data" aria-labelledby="title-data">
           <div class="card-head">
             <h2 id="title-data" data-i18n="optSectionData">Data management</h2>
             <p class="sub" data-i18n="optDataManageSub">Clear locally stored scan history. API keys and settings are not affected.</p>

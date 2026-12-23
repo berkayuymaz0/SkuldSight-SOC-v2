@@ -14,7 +14,6 @@ vi.mock('@/services/storage', () => ({
   storageGet: vi.fn(),
   storageSet: vi.fn(),
   getStoredApiKeyState: vi.fn(),
-  getApiKeys: vi.fn(),
 }));
 
 const mockedRequest = vi.mocked(integrationRequest);

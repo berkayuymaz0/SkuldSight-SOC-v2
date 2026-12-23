@@ -7,6 +7,8 @@ import {
   isProviderDegraded,
   markProviderDegraded,
   markProviderDegradedFromHttpStatus,
+  recordProviderResponse,
+  recordProviderTimeout,
 } from './provider-health';
 
 describe('provider-health', () => {
@@ -41,6 +43,21 @@ describe('provider-health', () => {
   it('ignores non-degrade HTTP statuses', () => {
     markProviderDegradedFromHttpStatus('vt', 404);
     expect(isProviderDegraded('vt')).toBe(false);
+  });
+
+  it('degrades on consecutive upstream timeouts only', () => {
+    recordProviderTimeout('vt');
+    expect(isProviderDegraded('vt')).toBe(false);
+    recordProviderTimeout('vt');
+    expect(isProviderDegraded('vt')).toBe(true);
+    expect(getProviderDegradeReason('vt')).toBe('timeout');
+  });
+
+  it('a completed response resets the timeout streak', () => {
+    recordProviderTimeout('abuse');
+    recordProviderResponse('abuse');
+    recordProviderTimeout('abuse');
+    expect(isProviderDegraded('abuse')).toBe(false);
   });
 
   it('clearProviderDegraded removes one id for user retry', () => {

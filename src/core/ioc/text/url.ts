@@ -7,10 +7,35 @@ import { isIpToken, isPublicRoutableIp } from '@/core/ioc/validate/ip';
 import type { TextRange } from './hash';
 import { insertOccupiedSorted, overlapsAny } from './ranges';
 
-const URL_TEXT_RE = /\b(?:https?:\/\/|hxxps?:\/\/|hxxp:\/\/)[^\s<>"')\]]+/gi;
+// `)` is allowed inside (Wikipedia `Foo_(bar)`); an unbalanced trailing `)` is trimmed below.
+const URL_TEXT_RE = /\b(?:https?:\/\/|hxxps?:\/\/|hxxp:\/\/)[^\s<>"'\]]+/gi;
 
+function countChar(s: string, ch: string): number {
+  let n = 0;
+  for (const c of s) {
+    if (c === ch) n++;
+  }
+  return n;
+}
+
+/**
+ * Strip sentence punctuation after a URL. A closing `)` is kept when it
+ * balances an opening `(` inside the URL — `(see https://x/a)` loses it,
+ * `https://x/Foo_(bar)` keeps it.
+ */
 function trimUrlTrailingPunct(s: unknown): string {
-  return String(s ?? '').replace(/[.,;:!?)\]}>]+$/, '');
+  let out = String(s ?? '');
+  for (;;) {
+    const next = out.replace(/[.,;:!?\]}>]+$/, '');
+    if (next.endsWith(')') && countChar(next, ')') > countChar(next, '(')) {
+      out = next.slice(0, -1);
+      continue;
+    }
+    if (next === out) {
+      return out;
+    }
+    out = next;
+  }
 }
 
 /** Strip URL userinfo so credentials never become scannable IoC values. */

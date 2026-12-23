@@ -21,10 +21,15 @@ jobs:
       # Fitness scripts use ripgrep (`rg`) via spawnSync (no shell).
       - run: sudo apt-get update && sudo apt-get install -y ripgrep
 
-      - run: npm test
-      - run: npm run test:coverage
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run lint:css
+      # Runs the full suite once, with coverage thresholds.
+      - run: npm run test:coverage
       - run: npm run fitness
       - run: npm run build
+      # Real Chrome (preinstalled on the runner) with the build above; no network, no real keys.
+      - run: npm run smoke:ui
+        timeout-minutes: 5
+      - run: npm run smoke:security
+        timeout-minutes: 5

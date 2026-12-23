@@ -118,6 +118,14 @@ export function setCachedScanResult(key: string, result: ScanResult): void {
   }
 }
 
+/** Kısmi yenilemeden sonra bu IOC'nin eski sonuçlarını düşürür; diğer IOC'ler kalır. */
+export function invalidateScanCacheFor(kind: string, value: string): void {
+  const prefix = `${cacheGeneration}|${kind}|${value}|`;
+  for (const key of scanCache.keys()) {
+    if (key.startsWith(prefix)) scanCache.delete(key);
+  }
+}
+
 /** Tüm in-memory scan cache girdilerini temizler (Heimdall toggle vb.). */
 export function clearScanCache(): void {
   cacheGeneration++;

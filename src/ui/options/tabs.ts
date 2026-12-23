@@ -72,21 +72,77 @@ function panelForIntegration(tabId: IntegrationTabId): HTMLElement | null {
   return document.getElementById(`panel-integration-${tabId}`);
 }
 
-function focusTabButton(btn: HTMLButtonElement | null): void {
-  btn?.focus();
+/** Seçili düğmeyi işaretler; klavye sırasında yalnız seçili sekme durur (roving tabindex). */
+function markTabButton(btn: HTMLButtonElement | null, isActive: boolean): void {
+  if (!btn) {
+    return;
+  }
+  btn.classList.toggle('is-active', isActive);
+  btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+  btn.tabIndex = isActive ? 0 : -1;
+  if (isActive) {
+    // Dar ekranda yatay kayan şeritte seçili sekme görünür kalsın.
+    btn.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
 }
 
-function moveTabFocus(current: HTMLButtonElement, direction: 1 | -1, tabs: HTMLButtonElement[]): void {
+/** Ok/Home/End tuşunun hedeflediği sekme; ilgisiz tuşta null. */
+function tabForKey(key: string, current: HTMLButtonElement, tabs: HTMLButtonElement[]): HTMLButtonElement | null {
   const idx = tabs.indexOf(current);
   if (idx < 0) {
+    return null;
+  }
+  switch (key) {
+    case 'ArrowRight':
+    case 'ArrowDown':
+      return tabs[(idx + 1) % tabs.length] ?? null;
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      return tabs[(idx - 1 + tabs.length) % tabs.length] ?? null;
+    case 'Home':
+      return tabs[0] ?? null;
+    case 'End':
+      return tabs[tabs.length - 1] ?? null;
+    default:
+      return null;
+  }
+}
+
+function bindTabKeyboard(
+  nav: HTMLElement,
+  selector: string,
+  activate: (btn: HTMLButtonElement) => Promise<void>,
+): void {
+  nav.addEventListener('keydown', (e) => {
+    const target = e.target;
+    if (!(target instanceof HTMLButtonElement) || !target.matches(selector)) {
+      return;
+    }
+    const next = tabForKey(e.key, target, Array.from(nav.querySelectorAll<HTMLButtonElement>(selector)));
+    if (!next) {
+      return;
+    }
+    e.preventDefault();
+    // Kaydedilmemiş değişiklik uyarısı iptal edilirse odak seçili sekmede kalır.
+    void activate(next).then(() => {
+      if (next.getAttribute('aria-selected') === 'true') {
+        next.focus();
+      }
+    });
+  });
+}
+
+/** Geniş ekranda ana menü dikey, dar ekranda yatay şerittir. */
+function bindNavOrientation(nav: HTMLElement): void {
+  const wide = window.matchMedia?.('(min-width: 1200px)');
+  if (!wide) {
     return;
   }
-  const next = tabs[(idx + direction + tabs.length) % tabs.length];
-  if (!next) {
-    return;
-  }
-  void trySetActiveOptionsTab(next.dataset.tab ?? 'analytics');
-  focusTabButton(next);
+  const sync = (): void => {
+    nav.setAttribute('aria-orientation', wide.matches ? 'vertical' : 'horizontal');
+  };
+  sync();
+  wide.addEventListener('change', sync);
 }
 
 /** URL hash'inden sekme hedefini çözer. */
@@ -140,8 +196,7 @@ export function setActiveOptionsTab(nextTab: string, persist = true): void {
     const btn = tabButton(tabId);
     const panel = panelForTab(tabId);
     const isActive = tabId === next;
-    btn?.classList.toggle('is-active', isActive);
-    btn?.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    markTabButton(btn, isActive);
     if (panel) {
       panel.hidden = !isActive;
     }
@@ -168,8 +223,7 @@ export function setActiveIntegrationTab(nextTab: string, persist = true): void {
     const btn = integrationTabButton(tabId);
     const panel = panelForIntegration(tabId);
     const isActive = tabId === next;
-    btn?.classList.toggle('is-active', isActive);
-    btn?.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    markTabButton(btn, isActive);
     if (panel) {
       panel.hidden = !isActive;
     }
@@ -209,46 +263,6 @@ export async function trySetActiveIntegrationTab(nextTab: string, persist = true
   setActiveIntegrationTab(next, persist);
 }
 
-function bindMainTabKeyboard(nav: HTMLElement): void {
-  nav.addEventListener('keydown', (e) => {
-    const target = e.target;
-    if (!(target instanceof HTMLButtonElement) || !target.classList.contains('options-tab')) {
-      return;
-    }
-    const tabs = Array.from(nav.querySelectorAll<HTMLButtonElement>('.options-tab'));
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      moveTabFocus(target, 1, tabs);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      moveTabFocus(target, -1, tabs);
-    }
-  });
-}
-
-function bindIntegrationTabKeyboard(nav: HTMLElement): void {
-  nav.addEventListener('keydown', (e) => {
-    const target = e.target;
-    if (!(target instanceof HTMLButtonElement) || !target.classList.contains('integration-tab')) {
-      return;
-    }
-    const tabs = Array.from(nav.querySelectorAll<HTMLButtonElement>('.integration-tab'));
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      const idx = tabs.indexOf(target);
-      const next = tabs[(idx + 1) % tabs.length];
-      void trySetActiveIntegrationTab(next?.dataset.integration ?? 'vt');
-      focusTabButton(next ?? null);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const idx = tabs.indexOf(target);
-      const next = tabs[(idx - 1 + tabs.length) % tabs.length];
-      void trySetActiveIntegrationTab(next?.dataset.integration ?? 'vt');
-      focusTabButton(next ?? null);
-    }
-  });
-}
-
 /** Sekme tıklama dinleyicilerini kaydeder. */
 export function bindOptionsTabs(): void {
   const mainNav = document.querySelector<HTMLElement>('.options-tab-nav');
@@ -261,7 +275,8 @@ export function bindOptionsTabs(): void {
     });
   });
   if (mainNav) {
-    bindMainTabKeyboard(mainNav);
+    bindNavOrientation(mainNav);
+    bindTabKeyboard(mainNav, '.options-tab', (btn) => trySetActiveOptionsTab(btn.dataset.tab ?? 'analytics'));
   }
 
   const integrationNav = document.querySelector<HTMLElement>('.integration-sub-nav');
@@ -274,7 +289,9 @@ export function bindOptionsTabs(): void {
     });
   });
   if (integrationNav) {
-    bindIntegrationTabKeyboard(integrationNav);
+    bindTabKeyboard(integrationNav, '.integration-tab', (btn) =>
+      trySetActiveIntegrationTab(btn.dataset.integration ?? 'vt'),
+    );
   }
 
   window.addEventListener('hashchange', () => {

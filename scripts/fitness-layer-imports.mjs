@@ -15,36 +15,39 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ALLOWLIST_PATH = join(__dirname, 'fitness-layer-imports.allowlist');
 
+/** `from '…'`, `import '…'` and `import('…')`, also when the path is on the next line. */
+const IMPORT = String.raw`(from|import)\s*\(?\s*['"]`;
+
 /** @type {{ name: string; args: string[] }[]} */
 const CHECKS = [
   {
     name: 'ui|content ↛ services|background',
-    args: ['-n', String.raw`from ['"]@/(services|background)`, 'src/ui', 'src/content'],
+    args: ['-nU', IMPORT + String.raw`@/(services|background)`, 'src/ui', 'src/content'],
   },
   {
     name: 'core ↛ ui|services|background',
-    args: ['-n', String.raw`from ['"]@/(ui|services|background)`, 'src/core'],
+    args: ['-nU', IMPORT + String.raw`@/(ui|services|background)`, 'src/core'],
   },
   {
     name: 'shared ↛ messaging|services|ui',
-    args: ['-n', String.raw`from ['"]@/(messaging|services|ui)`, 'src/shared'],
+    args: ['-nU', IMPORT + String.raw`@/(messaging|services|ui)`, 'src/shared'],
   },
   {
     name: 'messaging ↛ services|ui',
-    args: ['-n', String.raw`from ['"]@/(services|ui)`, 'src/messaging'],
+    args: ['-nU', IMPORT + String.raw`@/(services|ui)`, 'src/messaging'],
   },
   {
     name: 'services ↛ ui|content',
-    args: ['-n', String.raw`from ['"]@/(ui|content)`, 'src/services'],
+    args: ['-nU', IMPORT + String.raw`@/(ui|content)`, 'src/services'],
   },
   {
     name: 'content ↛ messaging',
-    args: ['-n', String.raw`from ['"]@/messaging`, 'src/content'],
+    args: ['-nU', IMPORT + String.raw`@/messaging`, 'src/content'],
   },
   {
     name: 'ui ↛ direct history storageSet',
     args: [
-      '-n',
+      '-nU',
       String.raw`storageSet\([^)]*(vtRecentHistory|vtBatchHistory|vtScanEvents|RECENT_HISTORY_KEY|BATCH_HISTORY_KEY|SCAN_EVENTS_KEY)`,
       'src/ui',
     ],
@@ -52,8 +55,8 @@ const CHECKS = [
   {
     name: 'relative cross-layer (ui|content ↛ services|background)',
     args: [
-      '-n',
-      String.raw`from ['"]\.\./(\.\./)*(services|background)/`,
+      '-nU',
+      IMPORT + String.raw`(\./)?\.\./(\.\./)*(services|background)/`,
       'src/ui',
       'src/content',
     ],
@@ -64,11 +67,11 @@ const CHECKS = [
 const TIP_ONLY_CHECKS = [
   {
     name: 'ui ↛ value-import core/schemas (tip-only)',
-    args: ['-n', String.raw`from ['"]@/core/schemas`, 'src/ui'],
+    args: ['-nU', IMPORT + String.raw`@/core/schemas`, 'src/ui'],
   },
   {
     name: 'content ↛ value-import core/schemas|ioc (tip-only)',
-    args: ['-n', String.raw`from ['"]@/core/(schemas|ioc)`, 'src/content'],
+    args: ['-nU', IMPORT + String.raw`@/core/(schemas|ioc)`, 'src/content'],
   },
 ];
 

@@ -5,6 +5,7 @@ import { t } from '@/i18n';
 import { DEFAULT_API_KEY_TTL_DAYS, normalizeApiKeyTtlDays } from '@/shared/core';
 import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 import { storageGet } from '@/shared/storage-gateway';
+import { isVtQuotaLow } from '@/shared/vt-quota';
 import { dom, popupState } from '@/ui/popup/state';
 
 import { logPopupError } from './safe-log';
@@ -13,9 +14,10 @@ import { clearVtQuotaHintParts, setVtQuotaHintParts } from './quota-hint-combine
 
 export const VT_STATUS_CACHE_TTL_MS = 5 * 60 * 1000;
 
+/** Numbers, not text: the hint is worded on display, in the language of the moment. */
 interface VtQuotaSnapshot {
-  parts: string[];
-  lowDaily: boolean;
+  daily?: { allowed: number; remaining: number };
+  monthly?: { allowed: number; remaining: number };
 }
 
 interface VtStatusCache {
@@ -47,11 +49,25 @@ export function syncScanButtonKeyGate(): void {
 }
 
 function applyVtQuotaToDom(quota: VtQuotaSnapshot | null): void {
-  if (!quota || !quota.parts.length) {
+  if (!quota) {
     clearVtQuotaHintParts();
     return;
   }
-  setVtQuotaHintParts(quota.parts, quota.lowDaily);
+  const parts: string[] = [];
+  if (quota.daily) {
+    parts.push(
+      t('vtQuotaDaily', { remaining: quota.daily.remaining, allowed: quota.daily.allowed }),
+    );
+  }
+  if (quota.monthly) {
+    parts.push(
+      t('vtQuotaMonthly', { remaining: quota.monthly.remaining, allowed: quota.monthly.allowed }),
+    );
+  }
+  setVtQuotaHintParts(
+    parts,
+    !!quota.daily && isVtQuotaLow(quota.daily.remaining, quota.daily.allowed),
+  );
 }
 
 function applyConnStatusToDom(connOk: boolean | 'checking'): void {
@@ -82,28 +98,9 @@ function buildQuotaSnapshot(res: {
   if (!res?.ok) {
     return null;
   }
-  const parts: string[] = [];
-  if (res.daily && res.daily.allowed > 0) {
-    parts.push(
-      t('vtQuotaDaily', {
-        remaining: res.daily.remaining,
-        allowed: res.daily.allowed,
-      }),
-    );
-  }
-  if (res.monthly && res.monthly.allowed > 0) {
-    parts.push(
-      t('vtQuotaMonthly', {
-        remaining: res.monthly.remaining,
-        allowed: res.monthly.allowed,
-      }),
-    );
-  }
-  if (!parts.length) {
-    return null;
-  }
-  const lowDaily = !!(res.daily && res.daily.remaining <= 20);
-  return { parts, lowDaily };
+  const daily = res.daily && res.daily.allowed > 0 ? res.daily : undefined;
+  const monthly = res.monthly && res.monthly.allowed > 0 ? res.monthly : undefined;
+  return daily || monthly ? { daily, monthly } : null;
 }
 
 /** Presence DTO only — never returns raw key material. */

@@ -1,5 +1,6 @@
 // Single demand-driven hover chip for IoC marks (VT-style affordance).
 
+import { mountIsolated, unmountIsolated } from '@/content/ui-root';
 import { markAtPoint } from '@/content/highlight/hit-test';
 import { showCachedOrScanPanel } from '@/content/inline-scan';
 import { resetHoverChip } from '@/content/highlight/chip-reset';
@@ -74,8 +75,8 @@ export function ensureHoverChip(): HTMLButtonElement {
   btn.addEventListener('pointerleave', () => {
     scheduleHideChip();
   });
-  // Light DOM mount keeps hover chip positioning and event targeting reliable.
-  document.documentElement.appendChild(btn);
+  // Closed shadow host: the page cannot read, restyle or rewrite the chip.
+  mountIsolated(btn, HOVER_CHIP_ATTR);
   cs.hoverChip = btn;
   return btn;
 }
@@ -263,7 +264,7 @@ export function registerHoverChipListeners(): void {
 export function disposeHoverChip(): void {
   resetHoverChip();
   if (cs.hoverChip) {
-    cs.hoverChip.remove();
+    unmountIsolated(cs.hoverChip);
     cs.hoverChip = null;
   }
 }

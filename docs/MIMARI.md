@@ -105,6 +105,12 @@ src/entrypoints/background.ts
 
 `background/notifications.ts` — kuyruk bildirimleri (init tarafından bağlanır).
 
+**Sağ tık taraması** (`handlers/context-menu.ts`):
+
+- Seçim tam IOC değilse içindeki tek IOC taranır; birden fazlaysa istek gönderilmez (`errorMultipleIocs`).
+- Yan panel modunda panel tıklama anında açılır. Mod menü öğesinin kimliğinde taşınır (`vt-check-ioc-panel`), çünkü storage beklenirse kullanıcı jesti kaybolabilir. Panel açılamazsa bildirim gösterilir.
+- Bildirim IOC'yi ve genel kararı yazar; VT sayıları yalnız VT başarılıysa eklenir. Tıklanınca sonuç açılır.
+
 ### Content script
 
 ```
@@ -144,7 +150,7 @@ src/entrypoints/sidepanel.html
 src/entrypoints/options/index.html + main.ts
   └─ ui/options/mount.ts (+ mount-bindings.ts, mount-load-settings.ts)
        ├─ ui/options/tabs.ts              (Dashboard / Integrations / General / Copy summary / On-page IOC / News / Data; VT/Abuse/URLScan/USOM/abuse.ch/OTX alt sekmeleri; hash deep link)
-       ├─ ui/options/dashboard/           (React island: KPI, ECharts, event log, entegrasyon sağlığı)
+       ├─ ui/options/dashboard/           (React island: KPI, ECharts, event log, entegrasyon sağlığı; dönem karşılaştırması yalnız günlük önceki dönemin tamamını kapsıyorsa gösterilir, tüm zamanların sayaçları yalnız "Tümü" aralığında kullanılır)
        ├─ ui/options/integration-status.ts (VT/Abuse/URLScan bağlantı şeridi, kota, sekme uyarı rozeti)
        ├─ ui/options/onboarding.ts        (kurulum checklist; vtOptionsSetupDismissed)
        ├─ ui/options/form-dirty.ts        (kaydedilmemiş değişiklik takibi, sticky bar)
@@ -224,7 +230,7 @@ geçersiz kılar. Generation kontrolü, temizlemeden önce başlayan bir taraman
 tamamlanarak eski sonucu yeni cache'e yazmasını engeller. URL politikası aynı
 snapshot ile cache ve provider ayarlarına taşınır; Phase B anahtarı ağ isteğinden
 önce yakalanır.
-10. Side panel / popup: ilk `partial`/`final` → `renderResult()` (kart görünür); sonraki partial'lar kartı yerinde günceller.
+10. Side panel / popup: ilk `partial`/`final` → `renderResult()` (kart görünür); sonraki partial'lar kartı yerinde günceller. VT, ilişki/MITRE istekleri bitmeden kararını erken `partial` ile yayınlar.
 11. Content highlight: aynı port sözleşmesi → inline panel; partial'lar `CONTEXT_SCAN_RESULT_KEY` ile side panel'e yansır.
 
 ```mermaid
@@ -247,7 +253,7 @@ sequenceDiagram
   BG->>Store: persistFinal plus history
 ```
 
-> Not: Batch (`vt-batch`) ve context-menu de **streaming core** kullanır (`handleScanInputStreaming`). Batch satırları partial'ı yok sayar (final only); `skipAsyncPeers` → async peer id'leri `skipIntegrationIds`'e genişletilir. Reanalyze = sync-only `scanIoc` + `skipAsyncPeers` (canlı `completeAsyncScanPeers` yok; ADR-011). Wire DTO: `services/scan/wire.ts` (`toRunResult` / `toWireScanPayload`). Peer hang bulkhead: `PEER_LOOKUP_TIMEOUT_MS` (45s Abuse/USOM) + `VT_PEER_LOOKUP_TIMEOUT_MS` (180s VT poll); client Phase-B `PHASE_B_TIMEOUT_MS = max(PEER, VT)` (180s) — [`src/shared/scan/timeouts.ts`](../src/shared/scan/timeouts.ts). Timeout matrisi: [`MESAJLASMA.md`](./MESAJLASMA.md).
+> Not: Batch (`vt-batch`) ve context-menu de **streaming core** kullanır (`handleScanInputStreaming`). Batch satırları partial'ı yok sayar (final only); `skipAsyncPeers` → async peer id'leri `skipIntegrationIds`'e genişletilir. Reanalyze = sync-only `scanIoc` + `skipAsyncPeers` (non-streaming Phase B 2026-12-20'de kaldırıldı; ADR-011). Wire DTO: `services/scan/wire.ts` (`toRunResult` / `toWireScanPayload`). Peer hang bulkhead: `PEER_LOOKUP_TIMEOUT_MS` (45s Abuse/USOM) + `VT_PEER_LOOKUP_TIMEOUT_MS` (180s VT poll); client Phase-B `PHASE_B_TIMEOUT_MS = max(PEER, VT)` (180s) — [`src/shared/scan/timeouts.ts`](../src/shared/scan/timeouts.ts). Timeout matrisi: [`MESAJLASMA.md`](./MESAJLASMA.md).
 
 
 ## Batch tarama akışı

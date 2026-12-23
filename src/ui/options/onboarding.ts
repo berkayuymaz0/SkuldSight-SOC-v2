@@ -9,7 +9,6 @@ import {
 } from '@/shared/storage-keys';
 
 import { loadIntegrationEnabledMap } from './integrations';
-import { isVtConnectionOk } from './integration-status';
 import { setActiveIntegrationTab, setActiveOptionsTab } from './tabs';
 import { dom } from './state';
 
@@ -47,26 +46,27 @@ export async function refreshSetupChecklist(): Promise<void> {
     return;
   }
 
-  const [vt, abuse, enabledMap] = await Promise.all([
-    sendMessage('HAS_API_KEY', { integrationId: 'vt' }),
+  // Key presence decides, not the live test: that answers late, or never when offline.
+  const vt = await sendMessage('HAS_API_KEY', { integrationId: 'vt' });
+  if (vt?.ok !== true || vt.hasKey) {
+    host.hidden = true;
+    return;
+  }
+  const [abuse, enabledMap] = await Promise.all([
     sendMessage('HAS_API_KEY', { integrationId: 'abuse' }),
     loadIntegrationEnabledMap(),
   ]);
-  const hasVtKey = !!vt?.hasKey;
   const hasAbuseKey = !!abuse?.hasKey;
-  const vtOk = isVtConnectionOk();
   const usomEnabled = enabledMap.usom !== false;
   const presetsVisited = data[OPTIONS_SETUP_PRESETS_VISITED_KEY] === true;
 
-  setStepDone('vt-key', hasVtKey);
-  setStepDone('vt-test', vtOk);
+  setStepDone('vt-key', false);
+  setStepDone('vt-test', false);
   setStepDone('abuse-key', hasAbuseKey);
   setStepDone('usom-enable', usomEnabled);
   setStepDone('presets', presetsVisited);
 
-  const allCoreDone = hasVtKey && vtOk;
-  host.hidden = allCoreDone;
-  host.classList.toggle('is-complete', allCoreDone);
+  host.hidden = false;
 }
 
 async function markPresetsVisited(): Promise<void> {
@@ -118,9 +118,11 @@ export function bindSetupChecklist(): void {
   stepButton('usom-enable')?.addEventListener('click', scrollToUsomSettings);
   stepButton('presets')?.addEventListener('click', scrollToVtPresets);
 
-  void refreshSetupChecklist();
+  notifySetupChecklistRefresh();
 }
 
 export function notifySetupChecklistRefresh(): void {
-  void refreshSetupChecklist();
+  void refreshSetupChecklist().catch((err) => {
+    console.error('[SkuldSight:options:setupChecklist]', err instanceof Error ? err.name : 'Error');
+  });
 }

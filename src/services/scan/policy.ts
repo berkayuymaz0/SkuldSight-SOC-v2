@@ -69,7 +69,7 @@ export const ContextFull: ScanPolicy = {
 };
 
 /**
- * VT reanalyze sonrası yeniden tarama — sync peers only (Phase B yok).
+ * VT reanalyze sonrası yeniden tarama — çağıran yalnız VT'yi bırakır (Phase B yok).
  */
 export const ReanalyzeSyncOnly: ScanPolicy = {
   phaseMode: 'sync-only',

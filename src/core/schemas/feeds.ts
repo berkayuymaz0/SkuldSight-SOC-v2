@@ -24,6 +24,8 @@ export const newsFeedResponseSchema = z.object({
   cached: z.boolean(),
   stale: z.boolean().optional(),
   warning: z.string().optional(),
+  /** Names of the sources whose refresh failed; `warning` keeps the technical reason. */
+  failedSources: z.array(z.string()).optional(),
 });
 
 export type FeedItem = z.infer<typeof feedItemSchema>;
@@ -52,5 +54,8 @@ export function toNewsFeedResponse(raw: unknown): NewsFeedResponse {
     cached: src.cached === true,
     ...(src.stale === true ? { stale: true } : {}),
     ...(typeof src.warning === 'string' && src.warning ? { warning: src.warning } : {}),
+    ...(Array.isArray(src.failedSources)
+      ? { failedSources: src.failedSources.filter((n): n is string => typeof n === 'string') }
+      : {}),
   };
 }

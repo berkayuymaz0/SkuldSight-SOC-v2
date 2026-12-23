@@ -65,8 +65,19 @@ export function bindApiKeyVisibilityToggles(): void {
   bindToggle(dom.btnToggleUrlscanKey, dom.urlscanApiKey);
 }
 
-/** Dil / vault hydrate sonrası etiket ve disabled durumunu yeniler. */
+const placeholderKeys = new Map<HTMLInputElement, string>();
+
+/** Remembers which hint the field shows, so a language change needs no new vault question. */
+export function setKeyPlaceholder(input: HTMLInputElement, key: string): void {
+  placeholderKeys.set(input, key);
+  input.placeholder = t(key);
+}
+
+/** Dil / vault hydrate sonrası etiket, ipucu ve disabled durumunu yeniler. */
 export function refreshApiKeyVisibilityToggles(): void {
+  for (const [input, key] of placeholderKeys) {
+    input.placeholder = t(key);
+  }
   for (const { btn, input } of pairs) {
     syncButtonChrome(btn, input);
   }

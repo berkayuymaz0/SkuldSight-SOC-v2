@@ -1,5 +1,6 @@
 // Options sayfası — form olayları, storage dinleyicisi ve preset canlı güncelleme.
 
+import { resolveUiLang } from '@/i18n';
 import { sendMessage } from '@/messaging/protocol';
 import { bindAbusechOptions, areAbusechFormsClean, loadAbusechApiKeys } from './integrations/abusech';
 import { bindOtxOptions, loadOtxApiKey } from './integrations/otx';
@@ -20,26 +21,27 @@ import {
   URLSCAN_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
 import {
-  normalizeScanPresetsMap,
   storagePayloadFromPresets,
 } from '@/shared/presets';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 import { normalizeApiKeyTtlDays } from '@/shared/core';
 
-import { showConfirm } from './confirm-dialog';
+import { confirmKeyRemoval, showConfirm } from './confirm-dialog';
 import { refreshDataPanelCounts } from './data-panel';
 import {
+  FORM_REVERTED_EVENT,
   isFormDirty,
   notifyFormSaveFailed,
   resetFormDirtyState,
   resetFormDirtyStateIfClean,
   withFormSubmit,
 } from './form-dirty';
+import type { PresetScope } from './settings/presets';
 import { storageRemove } from '@/shared/storage-gateway';
 import {
-  refreshAbuseIntegrationStatus,
-  refreshUrlscanIntegrationStatus,
-  refreshVtIntegrationStatus,
+  forgetDraftTestResult,
+  refreshAllIntegrationStatuses,
+  repaintIntegrationStatuses,
 } from './integration-status';
 import {
   setIntegrationEnabledToForm,
@@ -63,6 +65,8 @@ import {
   readPresetInputs,
   refreshCopySummaryPreview,
   renderPresetInputs,
+  revertPresetInputs,
+  updateAllRateLimitLabels,
   renderPresetMatrix,
   resetAbuseScanPresetsToDefaults,
   resetActiveCopySummaryProfile,
@@ -85,6 +89,7 @@ import {
   loadStoredApiKeys,
   updateRateLimitLabel,
   saveIntegrationForm,
+  commitPendingPageRule,
   getPageIocListPayload,
   setPageIocListsFromStorage,
   refreshPageIocListsI18n,
@@ -96,7 +101,7 @@ import {
 } from './settings';
 
 function refreshPresetMatrixFromForm(name: PresetName): void {
-  const map = normalizeScanPresetsMap(readPresetInputs());
+  const map = readPresetInputs();
   renderPresetMatrix(name, map[name]);
 }
 
@@ -145,6 +150,22 @@ function wirePresetRelDependencies(): void {
   });
 }
 
+function bindFormReverted(): void {
+  document.addEventListener(FORM_REVERTED_EVENT, (e) => {
+    const id = (e.target as HTMLElement | null)?.id;
+    if (id === 'vt-presets-form' || id === 'abuse-presets-form') {
+      revertPresetInputs(id === 'vt-presets-form' ? 'vt' : 'abuse');
+    }
+    if (id === 'page-badges-form') {
+      syncPageIocControlsEnabled(!!dom.contentIocBadges?.checked);
+    }
+    if (id === 'key-form') forgetDraftTestResult('vt');
+    if (id === 'abuse-key-form') forgetDraftTestResult('abuse');
+    if (id === 'urlscan-key-form') forgetDraftTestResult('urlscan');
+    updateAllRateLimitLabels();
+  });
+}
+
 function bindRateLimitSliders(): void {
   for (const entry of INTEGRATION_CATALOG) {
     if (!entry.rateLimit) {
@@ -155,18 +176,33 @@ function bindRateLimitSliders(): void {
   }
 }
 
+let vaultRefreshTimer: number | undefined;
+
+/** One key save raises several storage events; one refresh (and one VirusTotal test) is enough. */
+function scheduleVaultRefresh(): void {
+  window.clearTimeout(vaultRefreshTimer);
+  vaultRefreshTimer = window.setTimeout(() => {
+    void loadStoredApiKeys({ preserveDraft: true }).catch((err) =>
+      console.error('[SkuldSight:options:keyPresence]', err instanceof Error ? err.name : 'Error'),
+    );
+    void refreshAllIntegrationStatuses();
+    notifySetupChecklistRefresh();
+  }, 120);
+}
+
 function bindStorageListener(): void {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') {
       return;
     }
     if (changes.vtUiLang) {
-      const nextLang = changes.vtUiLang.newValue === 'tr' ? 'tr' : 'en';
+      const nextLang = resolveUiLang(changes.vtUiLang.newValue);
       setLang(nextLang);
       if (dom.uiLang) {
         dom.uiLang.value = nextLang;
       }
       applyOptionsLang();
+      repaintIntegrationStatuses();
       refreshPageIocListsI18n();
     }
     // Presence/TTL/epoch only — never read raw API key newValue (ADR-012).
@@ -176,11 +212,7 @@ function bindStorageListener(): void {
       changes[URLSCAN_API_KEY_SAVED_AT] ||
       changes[STORAGE_KEYS.vaultEpoch]
     ) {
-      void loadStoredApiKeys({ preserveDraft: true });
-      void refreshVtIntegrationStatus();
-      void refreshAbuseIntegrationStatus();
-      void refreshUrlscanIntegrationStatus();
-      notifySetupChecklistRefresh();
+      scheduleVaultRefresh();
     }
     if (changes.vtPopupTheme) {
       applyOptionsTheme(changes.vtPopupTheme.newValue === 'light' ? 'light' : 'dark');
@@ -240,7 +272,7 @@ function bindStorageListener(): void {
     }
     if (changes.vtContentIocBadges && dom.contentIocBadges) {
       if (!isFormDirty('page-badges-form')) {
-        dom.contentIocBadges.checked = changes.vtContentIocBadges.newValue !== false;
+        dom.contentIocBadges.checked = changes.vtContentIocBadges.newValue === true;
         syncPageIocControlsEnabled(dom.contentIocBadges.checked);
       }
       resetFormDirtyStateIfClean('page-badges-form');
@@ -304,7 +336,16 @@ function bindStorageListener(): void {
       resetFormDirtyStateIfClean('copy-summary-form');
     }
     if (changes[SCAN_PRESETS_KEY]) {
-      renderPresetInputs(normalizeScanPresetsStorage(changes[SCAN_PRESETS_KEY].newValue));
+      const editing: PresetScope[] = [];
+      if (isFormDirty('vt-presets-form')) {
+        editing.push('vt');
+      }
+      if (isFormDirty('abuse-presets-form')) {
+        editing.push('abuse');
+      }
+      renderPresetInputs(normalizeScanPresetsStorage(changes[SCAN_PRESETS_KEY].newValue), editing);
+      resetFormDirtyStateIfClean('vt-presets-form');
+      resetFormDirtyStateIfClean('abuse-presets-form');
     }
     const newsSourcePrefsChange = changes[STORAGE_KEYS.newsSourcePrefs];
     if (newsSourcePrefsChange && !isFormDirty('news-sources-form')) {
@@ -320,12 +361,13 @@ function bindForms(): void {
       .then(() => {
         setLang(nextLang);
         applyOptionsLang();
+        repaintIntegrationStatuses();
         refreshPageIocListsI18n();
         showToast(t('toastSaved'));
       })
       .catch((err) => {
         console.error('[SkuldSight:options:languageSave]', err);
-        showToast(chromeErrorMessage(t('toastErrLanguageSave')));
+        showToast(chromeErrorMessage(t('toastErrLanguageSave')), 'error');
       });
   });
 
@@ -346,8 +388,6 @@ function bindForms(): void {
         if (dom.apiKey) {
           dom.apiKey.value = '';
         }
-        void refreshVtIntegrationStatus(key || undefined);
-        notifySetupChecklistRefresh();
         await loadStoredApiKeys();
       },
       {
@@ -374,8 +414,6 @@ function bindForms(): void {
         if (dom.abuseApiKey) {
           dom.abuseApiKey.value = '';
         }
-        void refreshAbuseIntegrationStatus(key || undefined);
-        notifySetupChecklistRefresh();
         await loadStoredApiKeys();
       },
       {
@@ -405,7 +443,6 @@ function bindForms(): void {
           result === 'noop' ? 'warn' : undefined,
         );
         if (dom.urlscanApiKey) dom.urlscanApiKey.value = '';
-        void refreshUrlscanIntegrationStatus(key || undefined);
         await loadStoredApiKeys();
       },
       {
@@ -419,11 +456,16 @@ function bindForms(): void {
     void testUrlscanConnection(String(dom.urlscanApiKey?.value || '').trim());
   });
 
+  dom.apiKey?.addEventListener('input', () => forgetDraftTestResult('vt'));
+  dom.abuseApiKey?.addEventListener('input', () => forgetDraftTestResult('abuse'));
+  dom.urlscanApiKey?.addEventListener('input', () => forgetDraftTestResult('urlscan'));
+
   dom.btnTestApi?.addEventListener('click', () => {
     void testVtConnection((dom.apiKey?.value || '').trim());
   });
 
-  dom.btnClearVtKey?.addEventListener('click', () => {
+  dom.btnClearVtKey?.addEventListener('click', async () => {
+    if (!(await confirmKeyRemoval('VirusTotal'))) return;
     setButtonBusy(dom.btnClearVtKey, true);
     void clearApiKeyViaSw('vt')
       .then(() => {
@@ -431,19 +473,19 @@ function bindForms(): void {
           dom.apiKey.value = '';
         }
         resetFormDirtyState('key-form');
+        forgetDraftTestResult('vt');
         showToast(t('toastApiKeyCleared'));
-        void refreshVtIntegrationStatus();
-        notifySetupChecklistRefresh();
         return loadStoredApiKeys();
       })
       .catch((err) => {
         console.error('[SkuldSight:options:apiKeyClear]', err);
-        showToast(chromeErrorMessage(t('toastErrApiKeySave')));
+        showToast(chromeErrorMessage(t('toastErrApiKeySave')), 'error');
       })
       .finally(() => setButtonBusy(dom.btnClearVtKey, false));
   });
 
-  dom.btnClearAbuseKey?.addEventListener('click', () => {
+  dom.btnClearAbuseKey?.addEventListener('click', async () => {
+    if (!(await confirmKeyRemoval('AbuseIPDB'))) return;
     setButtonBusy(dom.btnClearAbuseKey, true);
     void clearApiKeyViaSw('abuse')
       .then(() => {
@@ -451,31 +493,31 @@ function bindForms(): void {
           dom.abuseApiKey.value = '';
         }
         resetFormDirtyState('abuse-key-form');
+        forgetDraftTestResult('abuse');
         showToast(t('toastAbuseApiKeyCleared'));
-        void refreshAbuseIntegrationStatus();
-        notifySetupChecklistRefresh();
         return loadStoredApiKeys();
       })
       .catch((err) => {
         console.error('[SkuldSight:options:abuseApiKeyClear]', err);
-        showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave')));
+        showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave')), 'error');
       })
       .finally(() => setButtonBusy(dom.btnClearAbuseKey, false));
   });
 
-  dom.btnClearUrlscanKey?.addEventListener('click', () => {
+  dom.btnClearUrlscanKey?.addEventListener('click', async () => {
+    if (!(await confirmKeyRemoval('URLScan.io'))) return;
     setButtonBusy(dom.btnClearUrlscanKey, true);
     void clearApiKeyViaSw('urlscan')
       .then(() => {
         if (dom.urlscanApiKey) dom.urlscanApiKey.value = '';
         resetFormDirtyState('urlscan-key-form');
+        forgetDraftTestResult('urlscan');
         showToast(t('toastUrlscanApiKeyCleared'));
-        void refreshUrlscanIntegrationStatus();
         return loadStoredApiKeys();
       })
       .catch((error) => {
         console.error('[SkuldSight:options:urlscanApiKeyClear]', error);
-        showToast(chromeErrorMessage(t('toastErrUrlscanApiKeySave')));
+        showToast(chromeErrorMessage(t('toastErrUrlscanApiKeySave')), 'error');
       })
       .finally(() => setButtonBusy(dom.btnClearUrlscanKey, false));
   });
@@ -577,11 +619,7 @@ function bindForms(): void {
           [NOTIFY_CONTEXT_KEY]: !!dom.notifyContext?.checked,
           [API_KEY_TTL_DAYS_KEY]: normalizeApiKeyTtlDays(dom.apiKeyTtlDays?.value),
         });
-        await Promise.all([
-          refreshVtIntegrationStatus(),
-          refreshAbuseIntegrationStatus(),
-          refreshUrlscanIntegrationStatus(),
-        ]);
+        await refreshAllIntegrationStatuses();
         await loadOtxApiKey(true);
         await loadAbusechApiKeys(true);
       },
@@ -600,6 +638,10 @@ function bindForms(): void {
       notifyFormSaveFailed('page-badges-form');
       return;
     }
+    if (!commitPendingPageRule()) {
+      notifyFormSaveFailed('page-badges-form');
+      return;
+    }
     const listPayload = getPageIocListPayload();
     if (
       listPayload.vtContentIocListMode === 'whitelist' &&
@@ -615,7 +657,7 @@ function bindForms(): void {
       submitBtn,
       async () => {
         await storageSet({
-          vtContentIocBadges: dom.contentIocBadges ? dom.contentIocBadges.checked : true,
+          vtContentIocBadges: !!dom.contentIocBadges?.checked,
           ...listPayload,
           ...getPageIocAppearancePayload(),
         });
@@ -631,7 +673,7 @@ function bindForms(): void {
   dom.contentIocBadges?.addEventListener('change', () => {
     syncPageIocControlsEnabled(!!dom.contentIocBadges?.checked);
   });
-  syncPageIocControlsEnabled(dom.contentIocBadges ? dom.contentIocBadges.checked : true);
+  syncPageIocControlsEnabled(!!dom.contentIocBadges?.checked);
   syncPageIocRequirementCallout();
 
   dom.copySummaryForm?.addEventListener('submit', (e) => {
@@ -674,10 +716,15 @@ function bindForms(): void {
     resetAbuseScanPresetsToDefaults();
   });
 
-  const savePresets = (form: HTMLFormElement | null, toastKey: string): void => {
+  const savePresets = (
+    form: HTMLFormElement | null,
+    scope: PresetScope,
+    toastKey: string,
+  ): void => {
     form?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const map = normalizeScanPresetsMap(readPresetInputs());
+      // Only this form's edits: the other one may hold changes the user has not saved.
+      const map = readPresetInputs([scope]);
       const submitBtn = form.querySelector('button[type="submit"]') as HTMLButtonElement | null;
       withFormSubmit(form.id, submitBtn, async () => {
         await storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) });
@@ -689,8 +736,8 @@ function bindForms(): void {
     });
   };
 
-  savePresets(dom.vtPresetsForm, 'toastVtPresetsSaved');
-  savePresets(dom.abusePresetsForm, 'toastAbusePresetsSaved');
+  savePresets(dom.vtPresetsForm, 'vt', 'toastVtPresetsSaved');
+  savePresets(dom.abusePresetsForm, 'abuse', 'toastAbusePresetsSaved');
 
   dom.btnClearHistory?.addEventListener('click', () => {
     void showConfirm({
@@ -710,7 +757,7 @@ function bindForms(): void {
         })
         .catch((err) => {
           console.error('[SkuldSight:options:clearHistory]', err);
-          showToast(chromeErrorMessage(t('toastErrHistoryClear')));
+          showToast(chromeErrorMessage(t('toastErrHistoryClear')), 'error');
         })
         .finally(() => setButtonBusy(dom.btnClearHistory, false));
     });
@@ -734,7 +781,7 @@ function bindForms(): void {
         })
         .catch((err) => {
           console.error('[SkuldSight:options:clearHistory]', err);
-          showToast(chromeErrorMessage(t('toastErrBatchClear')));
+          showToast(chromeErrorMessage(t('toastErrBatchClear')), 'error');
         })
         .finally(() => setButtonBusy(dom.btnClearBatch, false));
     });
@@ -746,6 +793,7 @@ export function bindAllOptionsListeners(): void {
   bindAbusechOptions();
   bindOtxOptions();
   bindRateLimitSliders();
+  bindFormReverted();
   bindPresetMatrixLiveUpdate();
   bindAbusePresetListeners();
   wirePresetRelDependencies();

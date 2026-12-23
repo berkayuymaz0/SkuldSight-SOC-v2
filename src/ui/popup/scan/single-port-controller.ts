@@ -7,6 +7,7 @@ import {
   decidePortInterrupt,
   finalizePendingOnUserCancel,
   finalizePendingScanPayload,
+  finalizeWithTerminalResult,
   hasAnyPendingPeer,
   softTerminalErrorKeyFor,
 } from '@/shared/scan';
@@ -120,7 +121,7 @@ export function runSingleScan(line: string, session: number): void {
     didTimeout = true;
     clearSingleScanPort();
     endSingleScanUi();
-    showError(t('errorScanTimeout'));
+    showError(() => t('errorScanTimeout'));
     collapseScanInput();
     try {
       sessionHandle?.finish();
@@ -137,7 +138,7 @@ export function runSingleScan(line: string, session: number): void {
     if (wakeErr) {
       clearSingleScanTimer(session);
       endSingleScanUi();
-      showError(wakeErr.message || t('errorExtension'));
+      showError(() => wakeErr.message || t('errorExtension'));
       return;
     }
 
@@ -152,14 +153,19 @@ export function runSingleScan(line: string, session: number): void {
       sessionHandle?.finish();
     }
 
-    function finalizePartialAsTerminal(errorKey?: string): void {
+    function finalizePartialAsTerminal(
+      errorKey?: string,
+      terminal?: ScanResultPayload | null,
+    ): void {
       awaitingFinal = false;
       if (popupState.singleScanPort === sessionHandle?.port) {
         clearSingleScanPort();
       }
       endSingleScanUi();
       const last = popupState.lastResultPayload;
-      if (last && hasAnyPendingPeer(last)) {
+      if (last && terminal && errorKey) {
+        renderResult(finalizeWithTerminalResult(last, terminal, errorKey));
+      } else if (last && hasAnyPendingPeer(last)) {
         renderResult(
           finalizePendingScanPayload(
             last,
@@ -185,9 +191,9 @@ export function runSingleScan(line: string, session: number): void {
       clearSingleScanTimer(session);
       endSingleScanUi();
       if (reason === 'error_finish' && result) {
-        showError(resolveErrorMessage(result as ScanResultPayload));
+        showError(result);
       } else {
-        showError(t(decision.errorKey as 'errorNoResponse' | 'errorExtension'));
+        showError(() => t(decision.errorKey as 'errorNoResponse' | 'errorExtension'));
       }
     }
 
@@ -238,7 +244,10 @@ export function runSingleScan(line: string, session: number): void {
           if (awaitingFinal || sawOkResult) {
             clearSingleScanTimer(session);
             finishPort();
-            finalizePartialAsTerminal(softTerminalErrorKeyFor('error_finish', result));
+            finalizePartialAsTerminal(
+              softTerminalErrorKeyFor('error_finish', result),
+              decision.result as ScanResultPayload | null,
+            );
             void loadRecentList({ force: true });
             collapseScanInput();
             return;
@@ -247,7 +256,7 @@ export function runSingleScan(line: string, session: number): void {
           clearSingleScanTimer(session);
           endSingleScanUi();
           void loadRecentList({ force: true });
-          showError(resolveErrorMessage(decision.result as ScanResultPayload));
+          showError(decision.result);
           collapseScanInput();
           return;
         }

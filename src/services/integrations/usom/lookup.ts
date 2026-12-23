@@ -7,7 +7,9 @@ import {
   usomThreatFromCriticality,
 } from '@/shared/feeds/usom-address';
 
-import { assertPublicRoutableIp } from '@/core/ioc/detect';
+import { getDomain } from 'tldts';
+
+import { assertPublicRoutableIp, canonicalIp } from '@/core/ioc/detect';
 import { integrationRequest } from '@/services/http-client';
 import { getCatalogEntry } from '@/shared/integrations/catalog';
 import { toLookupError } from '@/core/integrations/provider-error';
@@ -100,17 +102,16 @@ export function normalizeUsomAddress(row: unknown): UsomAddress | null {
     desc: src.desc ? String(src.desc).slice(0, USOM_DESC_MAX_LEN) : '',
     source: src.source ? String(src.source).trim() : '',
     date: src.date ? String(src.date).trim() : '',
-    criticality_level:
-      typeof crit === 'number' && Number.isFinite(crit) ? crit : crit != null ? Number(crit) : null,
+    criticality_level: crit == null || crit === '' || !Number.isFinite(Number(crit)) ? null : Number(crit),
     connectiontype: src.connectiontype ? String(src.connectiontype).trim() : '',
   };
 }
 
-// IOC türünü USOM address type parametresine eşler.
-function iocKindToAddressType(kind: string): UsomAddressType | null {
+// IOC türünü USOM address type parametresine eşler (IPv6 kayıtları ayrı `ip6` tipindedir).
+function iocKindToAddressType(kind: string, value = ''): UsomAddressType | null {
   switch (kind) {
     case 'ip':
-      return 'ip';
+      return value.includes(':') ? 'ip6' : 'ip';
     case 'domain':
       return 'domain';
     case 'url':
@@ -120,71 +121,84 @@ function iocKindToAddressType(kind: string): UsomAddressType | null {
   }
 }
 
-// Karşılaştırma için URL/domain değerini normalize eder.
-function normalizeAddressValue(value: string, kind: string): string {
-  let s = String(value || '').trim();
-  if (!s) {
-    return '';
-  }
-  if (kind === 'url') {
-    s = s.replace(/\/+$/, '');
-    try {
-      const parsed = new URL(s);
-      return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}`;
-    } catch {
-      return s;
-    }
-  }
-  if (kind === 'domain') {
-    return s.toLowerCase().replace(/^www\./, '').replace(/\/+$/, '');
-  }
-  return s.toLowerCase();
+function stripWww(host: string): string {
+  return host.replace(/^www\./, '');
 }
 
-// USOM address kaydının url alanını normalize eder.
-function normalizeAddressUrlField(url: string, kind: string): string {
-  const raw = String(url || '').trim();
-  if (!raw) {
-    return '';
+function canonicalDomain(value: string): string {
+  const raw = String(value || '').trim().toLowerCase();
+  if (!raw) return '';
+  try {
+    const withProto = raw.includes('://') ? raw : `http://${raw}`;
+    return stripWww(new URL(withProto).hostname.replace(/\.$/, ''));
+  } catch {
+    return stripWww(raw.replace(/\/+$/, ''));
   }
-  if (kind === 'domain') {
-    try {
-      const withProto = raw.includes('://') ? raw : `https://${raw}`;
-      const parsed = new URL(withProto);
-      return parsed.hostname.toLowerCase().replace(/^www\./, '');
-    } catch {
-      return raw.toLowerCase().replace(/^www\./, '').replace(/\/+$/, '');
-    }
+}
+
+/**
+ * Scheme-less URL key: lower-case host (no www) + path (no trailing slash) + query.
+ * USOM `url` records carry no scheme (`host/path/?q`), and a listed URL is hostile
+ * over either scheme, so the scheme is not part of the identity.
+ */
+function canonicalUrlKey(value: string): string {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const withProto = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`;
+  try {
+    const parsed = new URL(withProto);
+    const host = stripWww(parsed.host.toLowerCase());
+    return `${host}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}`;
+  } catch {
+    return raw.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/\/+$/, '');
   }
+}
+
+/** USOM `q` is a substring search over the stored (scheme-less) address. */
+export function usomSearchTerm(value: string, kind: string): string {
   if (kind === 'url') {
-    return normalizeAddressValue(raw, 'url');
+    const key = canonicalUrlKey(value);
+    const queryAt = key.indexOf('?');
+    return queryAt >= 0 ? key.slice(0, queryAt) : key;
   }
-  return raw.toLowerCase();
+  if (kind === 'domain') return canonicalDomain(value);
+  if (kind === 'ip') return canonicalIp(value);
+  return String(value || '').trim();
+}
+
+/**
+ * Listed record `hay` vs scanned `needle` (both canonical domains).
+ * A subdomain of a listed domain is listed. A parent of a listed subdomain is
+ * listed only within the record's own registrable site (PSL incl. private
+ * suffixes): login.evil-bank.com ⇒ evil-bank.com, but x.blogspot.com ⇏ blogspot.com.
+ */
+function domainMatches(hay: string, needle: string): boolean {
+  if (!hay || !needle) return false;
+  if (hay === needle || needle.endsWith(`.${hay}`)) return true;
+  if (!hay.endsWith(`.${needle}`)) return false;
+  const site = getDomain(hay, { allowPrivateDomains: true });
+  return !!site && (needle === site || needle.endsWith(`.${site}`));
+}
+
+function urlMatches(hay: string, needle: string): boolean {
+  if (!hay || !needle) return false;
+  // Exact, path-segment prefix, or same path with/without a query (no bare substring — G5).
+  return (
+    hay === needle ||
+    hay.startsWith(`${needle}/`) ||
+    needle.startsWith(`${hay}/`) ||
+    (!needle.includes('?') && hay.startsWith(`${needle}?`)) ||
+    (!hay.includes('?') && needle.startsWith(`${hay}?`))
+  );
 }
 
 // IOC değeri ile USOM address kaydının eşleşip eşleşmediğini kontrol eder.
 function addressMatchesIoc(address: UsomAddress, iocValue: string, kind: string): boolean {
-  const needle = normalizeAddressValue(iocValue, kind);
-  const hay = normalizeAddressUrlField(address.url, kind);
-  if (!needle || !hay) {
-    return false;
-  }
-  if (needle === hay) {
-    return true;
-  }
-  if (kind === 'domain') {
-    return hay === needle || hay.endsWith(`.${needle}`) || needle.endsWith(`.${hay}`);
-  }
+  if (kind === 'domain') return domainMatches(canonicalDomain(address.url), canonicalDomain(iocValue));
+  if (kind === 'url') return urlMatches(canonicalUrlKey(address.url), canonicalUrlKey(iocValue));
   if (kind === 'ip') {
-    return hay === needle;
-  }
-  if (kind === 'url') {
-    // Exact or path-segment prefix only (no bare substring — G5).
-    return (
-      hay === needle ||
-      hay.startsWith(`${needle}/`) ||
-      needle.startsWith(`${hay}/`)
-    );
+    const needle = canonicalIp(iocValue);
+    return !!needle && canonicalIp(address.url) === needle;
   }
   return false;
 }
@@ -292,25 +306,62 @@ export async function searchUsomAddresses(
   }
 }
 
+function hostOfUrl(value: string): string {
+  try {
+    return new URL(value).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * A URL whose host USOM lists as a domain/IP is listed too. Only asked when no
+ * `url` record matched, so a direct URL hit costs a single request.
+ */
+async function lookupUrlHost(
+  url: string,
+  opts: { signal?: AbortSignal },
+): Promise<{ match: UsomAddress; totalCount: number } | null> {
+  const host = hostOfUrl(url);
+  if (!host) return null;
+  const isIp = /^[\d.]+$/.test(host) || host.includes(':');
+  const kind = isIp ? 'ip' : 'domain';
+  if (isIp) {
+    try {
+      assertPublicRoutableIp(host);
+    } catch {
+      return null;
+    }
+  }
+  const result = await searchUsomAddresses(
+    { q: usomSearchTerm(host, kind), type: iocKindToAddressType(kind, host) ?? kind },
+    opts,
+  );
+  if (!result.ok) return null;
+  const match = result.models.find((item) => addressMatchesIoc(item, host, kind));
+  return match ? { match, totalCount: result.totalCount } : null;
+}
+
 // IOC taraması için USOM zararlı bağlantı listesinde eşleşme arar.
 export async function lookupUsomForIoc(
   value: string,
   kind: string,
   opts: { signal?: AbortSignal } = {},
 ): Promise<UsomLookupResult> {
-  const addressType = iocKindToAddressType(kind);
+  const raw = String(value || '').trim();
+  const addressType = iocKindToAddressType(kind, raw);
   if (!addressType) {
     return { ok: true, applicable: false, listed: false };
   }
 
-  const q = String(value || '').trim();
+  const q = usomSearchTerm(raw, kind);
   if (!q) {
     return { ok: false, applicable: true, listed: false, error: 'empty_ioc' };
   }
 
   try {
     if (kind === 'ip') {
-      assertPublicRoutableIp(q);
+      assertPublicRoutableIp(raw);
     }
     const result = await searchUsomAddresses({ q, type: addressType }, { signal: opts.signal });
     if (!result.ok) {
@@ -324,13 +375,21 @@ export async function lookupUsomForIoc(
       };
     }
 
-    const match = result.models.find((item) => addressMatchesIoc(item, q, kind));
+    let match = result.models.find((item) => addressMatchesIoc(item, raw, kind));
+    let totalCount = result.totalCount;
+    if (!match && kind === 'url') {
+      const hostHit = await lookupUrlHost(raw, opts);
+      if (hostHit) {
+        match = hostHit.match;
+        totalCount = hostHit.totalCount;
+      }
+    }
     return {
       ok: true,
       applicable: true,
       listed: !!match,
       match,
-      totalCount: result.totalCount,
+      totalCount,
       criticality: match?.criticality_level ?? null,
     };
   } catch (err) {
@@ -348,4 +407,3 @@ export async function lookupUsomForIoc(
     };
   }
 }
-

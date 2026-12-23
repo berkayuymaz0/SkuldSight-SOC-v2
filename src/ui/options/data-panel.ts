@@ -1,5 +1,6 @@
 // Options — Data sekmesi: yerel geçmiş sayaçları + scan cache clear.
 
+import { pluralKey } from '@/i18n';
 import { sendMessage } from '@/messaging/protocol';
 
 import { showToast, t } from './settings/shared';
@@ -22,10 +23,10 @@ export async function refreshDataPanelCounts(): Promise<void> {
       sendMessage('GET_BATCH_HISTORY'),
     ]);
     if (recentEl) {
-      recentEl.textContent = t('optDataRecentCount', { n: countEntries(recent) });
+      recentEl.textContent = t(pluralKey('optDataRecentCount', countEntries(recent)), { n: countEntries(recent) });
     }
     if (batchEl) {
-      batchEl.textContent = t('optDataBatchCount', { n: countEntries(batch) });
+      batchEl.textContent = t(pluralKey('optDataBatchCount', countEntries(batch)), { n: countEntries(batch) });
     }
   } catch {
     if (recentEl) {

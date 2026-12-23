@@ -71,6 +71,8 @@ News kaynak yönetimi yalnızca onaylı katalog (`src/shared/news-sources.ts`) �
 
 URLScan Scan API otomatik tetiklenmez: yalnız popup/sidepanel içindeki açık kullanıcı onayıyla domain veya URL gönderilir ve görünürlük `unlisted` istenir. UI, tam URL'nin üçüncü tarafa gönderileceğini ve hassas query parametrelerinin kaldırılması gerektiğini bildirir. URL userinfo/credentials normalize aşamasında temizlenir; özel/rezerve IP host'ları ve IP/hash submit türleri reddedilir. Non-idempotent submit POST'u otomatik retry edilmez; başarılı UUID ve hedef en fazla 10 dakika `chrome.storage.session` dedupe kaydında tutulur, API anahtarı bu kayda yazılmaz.
 
+VirusTotal farklı davranır: tek taramada VT'nin tanımadığı URL, analiz için **onay sorulmadan** `POST /urls` ile gönderilir ve başka VT kullanıcılarına görünebilir. `scanFullUrls` kapalıyken (varsayılan) query ve fragment önce kırpılır. Toplu taramada URL gönderilmez.
+
 Yeni HTTP endpoint eklerken **hem CSP hem host_permissions** güncellenmelidir.
 
 ### Dev modu (`npm run dev`)
@@ -98,6 +100,15 @@ Pre-release: gereksiz permission eklenmediğini doğrulayın.
 - `runAt`: `document_idle`
 - `allFrames`: **true** — ana belge + HTTPS iframe’ler (`src/entrypoints/content.ts`); her frame kendi IoC highlight / chip / panel örneğini çalıştırır
 - `web_accessible_resources`: **boş** (asset sızdırma yok)
+- **Highlight renkleri güvenilir sinyal değildir.** `CSS.highlights` belge düzeyinde paylaşılan
+  bir kayıt; sayfa scripti `vt-ioc-*` Highlight nesnelerini okuyabilir, aralıkları başka renge
+  taşıyabilir veya `--vt-hl-*` değişkenlerini ezebilir (örn. "malicious" işareti yeşil boyanır).
+  Bu, Highlight API tasarımının doğal sınırıdır. Güvenilir verdict kapalı shadow root içindeki
+  chip/panelde gösterilir ve `mark.state` (izole dünya JS durumu) kaynaklıdır, highlight
+  üyeliğinden okunmaz.
+- **SPA gezinmesi:** content script izole dünyada çalıştığı için `history.pushState` sarmalamak
+  sayfanın kendi çağrılarını görmez; URL liste kapısı Navigation API `currententrychange`
+  (Chrome 102+) ve mutasyon anında `location.href` karşılaştırmasıyla yeniden değerlendirilir.
 
 ## Runtime mesajlaşma güvenliği
 

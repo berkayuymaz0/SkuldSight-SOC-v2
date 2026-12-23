@@ -20,7 +20,8 @@ vi.mock('./vt-status-cache', async () => {
 import { storageGet } from '@/shared/storage-gateway';
 import { getDefaultScanPresetsMap } from '@/shared/presets';
 import { dom, popupState } from '@/ui/popup/state';
-import { setLoading, updateScanLineCount, updateScanQuotaHint } from './scan-form';
+import { setLang, t } from '@/i18n';
+import { hideError, repaintScanMessages, setLoading, showError, updateScanLineCount, updateScanQuotaHint } from './scan-form';
 
 describe('updateScanQuotaHint', () => {
   beforeEach(() => {
@@ -103,5 +104,20 @@ describe('setLoading', () => {
     setLoading(false);
     expect(dom.btnScan?.disabled).toBe(false);
     expect(dom.btnScan?.getAttribute('aria-busy')).toBe('false');
+  });
+});
+
+describe('error text and language', () => {
+  it('says the visible error again in the new language, and nothing once it is gone', () => {
+    dom.errorMsg = document.createElement('p');
+    showError(() => t('errorEmptyIoc'));
+    const english = dom.errorMsg.textContent;
+    setLang('tr');
+    repaintScanMessages();
+    expect(dom.errorMsg.textContent).not.toBe(english);
+    hideError();
+    repaintScanMessages();
+    expect(dom.errorMsg.hidden).toBe(true);
+    setLang('en');
   });
 });

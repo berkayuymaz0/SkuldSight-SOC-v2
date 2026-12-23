@@ -1,6 +1,6 @@
 // Tema, dil, maskot balonu, bağlantı durumu ve popup i18n yenileme.
 
-import { lang, setLang, t } from '@/i18n';
+import { lang, t } from '@/i18n';
 import { normalizeApiKeyTtlDays } from '@/shared/core';
 import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
@@ -64,17 +64,9 @@ export function syncLangToggleLabel(): void {
   dom.langToggleLabel.textContent = lang() === 'tr' ? 'TR' : 'EN';
 }
 
-// Arayüz dilini değiştirir ve isteğe bağlı olarak storage'a yazar.
-export async function setUiLang(nextLang: string, persist: boolean): Promise<void> {
-  const v = nextLang === 'tr' ? 'tr' : 'en';
-  setLang(v);
-  document.documentElement.lang = v;
-  syncLangToggleLabel();
-  if (!persist) {
-    return;
-  }
-  await storageSet({ vtUiLang: v });
-  await applyPopupLang();
+/** Saves the other language; every open surface, this one included, redraws from the storage event. */
+export async function toggleUiLang(): Promise<void> {
+  await storageSet({ vtUiLang: lang() === 'tr' ? 'en' : 'tr' });
 }
 
 // Eklenti ayarlar sayfasını açar.

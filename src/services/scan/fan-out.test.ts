@@ -516,6 +516,9 @@ describe('runPeerLookupsStreaming', () => {
       expect(result.byIntegration.hangPeer?.status).toBe('error');
       expect(result.byIntegration.hangPeer?.errorKey).toBe('errorPeerTimeout');
       expect(result.byIntegration.okPeer?.status).toBe('ok');
+      // The bulkhead also covers local queueing/back-off — not an outage signal.
+      const { isProviderDegraded } = await import('@/services/integrations/provider-health');
+      expect(isProviderDegraded('hangPeer')).toBe(false);
     } finally {
       vi.useRealTimers();
     }

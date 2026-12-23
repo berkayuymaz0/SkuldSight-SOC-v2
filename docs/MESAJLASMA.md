@@ -50,23 +50,23 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | Mesaj tipi | İzinli gönderenler | Payload | Response | Açıklama |
 |------------|-------------------|---------|----------|----------|
 | `GET_CONTENT_SETTINGS` | content, popup, options | — | `{ ok, settings }` | Content script ayarları (API key yok) |
-| `GET_QUEUE` | content, popup, options | — | `{ pending }` | Scan kuyruk derinliği |
+| `GET_QUEUE` | content, popup, options | — | `{ pending }` | Henüz başlamamış taramalar (content + ui + batch şeritleri; çalışanlar ve sağlayıcı HTTP istekleri sayılmaz) |
 | `GET_NEWS` | popup, options | — | `{ ok, items, ... }` | Haber cache (RSS + USOM) |
 | `REFRESH_NEWS` | popup, options | `{ autoRefresh? }` | NewsFeedResponse | Haberleri yenile |
 | `GET_RECENT_HISTORY` | popup, options | — | `{ entries }` | Son taramalar |
 | `GET_BATCH_HISTORY` | popup, options | — | `{ entries }` | Batch özet geçmişi |
 | `SAVE_BATCH_HISTORY` | popup, options | `{ summary }` | `{ ok }` | Batch özeti kaydet |
 | `CLEAR_HISTORY_SECTION` | popup, options | `{ section? }` | `{ ok }` | Geçmiş temizle (`batch` / `general`) |
-| `VT_REANALYZE` | popup, options | `{ iocKind, ioc, vtObjectId?, waitForCompletion? }` | VtReanalyzeResponse | VT yeniden analiz |
+| `VT_REANALYZE` | popup, options | `{ iocKind, ioc, vtObjectId?, waitForCompletion? }` | VtReanalyzeResponse | VT yeniden analiz (yalnız VT sorgulanır; geçmiş satırı güncellenir) |
 | `GET_VT_QUOTAS` | popup, options | `{ apiKey? }` | Quota bilgisi | VT API kota sorgusu |
-| `TEST_INTEGRATION_CONNECTION` | popup, options | `{ integrationId, apiKey? }` | `{ ok, error? }` | Peer bağlantı testi |
+| `TEST_INTEGRATION_CONNECTION` | popup, options | `{ integrationId, apiKey? }` | `{ ok, error?, errorKey? }` | Peer bağlantı testi; arayüz `errorKey` gösterir, `detail` ham metindir |
 | `GET_URLSCAN_SCREENSHOT` | popup | `{ uuid }` | `{ ok, dataUrl, mimeType }` / `{ ok:false, errorKey }` | URLScan result screenshot (boyut/mime guard) |
 | `SUBMIT_URLSCAN_SCAN` | popup | `{ ioc, iocKind: domain\|url }` | `{ ok, uuid, resultUrl, visibility, reused }` / hata | Kullanıcı onaylı `unlisted` URLScan taraması |
 | `GET_URLSCAN_SCAN_RESULT` | popup | `{ uuid }` | `pending` / `complete + result` / hata | Gönderilen taramayı UUID ile poll eder |
 | `SAVE_API_KEY` | **options only** | `{ integrationId, apiKey }` | `{ ok }` | SW vault'a API key yaz (ADR-012) |
 | `CLEAR_API_KEY` | **options only** | `{ integrationId }` | `{ ok }` | SW vault'tan API key sil |
 | `HAS_API_KEY` | popup, options | `{ integrationId }` | `{ ok, hasKey, expired? }` | Presence-only (raw key yok); `expired` = TTL wipe sonrası UI uyarısı |
-| `RUN_INTEGRATION_LOOKUP` | popup, options | `{ integrationId, ioc, iocKind }` | `{ ok, integrationId, status, data? }` | Tek peer lookup (`PeerLookupData` envelope) |
+| `RUN_INTEGRATION_LOOKUP` | popup, options | `{ integrationId, ioc, iocKind }` | `{ ok, integrationId, status, data? }` | Tek peer lookup (`PeerLookupData` envelope); başarılıysa geçmiş satırı güncellenir |
 | `APPLY_UI_MODE` | popup, options | `{ mode }` | `{ ok, mode }` | Popup ↔ side panel modu |
 | `CLEAR_SCAN_CACHE` | **options only** | — | `{ ok }` | In-memory scan cache temizle; content'e `SCAN_CACHE_CLEARED` yayınlar |
 | `OPEN_UI` | **content** | — | `{ ok, mode?, error? }` | Sayfa içi panelden popup/side panel aç |
@@ -142,6 +142,8 @@ Port bağlantısı: `canConnectPort(portName, sender)` — `ALLOWED_PORTS` allow
   lines: string[],       // max 250 satır, satır başına max 4096 karakter
   stripNoise?: boolean,
   batchUseAbuse?: boolean,           // tercih — BG abuse skip listesini üretir
+  batchId?: string,                  // tarama yarıda kesilirse BG bu id ile geçmişe kaydeder
+  fileName?: string,                 // kaydın dosya adı
   skipIntegrationIds?: string[]      // legacy compat; INTEGRATION_IDS ile doğrulanır
 }
 ```
@@ -167,9 +169,11 @@ Background: `batchUseAbuse === false` → `skipIntegrationIds: ['abuse']`. Prefe
 
 **Wire (ADR-010):** Default wire = presentation view (`cards`/`status`) + meta (`ioc`, `ok`, `pendingPeers`, `asyncPeersPending`, isteğe `asyncPeersFailed` / `persistError`). `scanResult` (byIntegration) SW-internal'dır; postMessage öncesi `toWireScanPayload` ile strip edilir. Flat peer alanları (`abuseipdb`/`usom`/`stats`) history/CSV içindir; runtime wire'a yalnız `LEGACY_FLAT_BRIDGE=1` ile yayılır.
 
-**Non-streaming Phase B hata yolu:** `completeAsyncScanPeers` throw + non-abort → orchestrator pending'i `finalizePendingScanPayload` ile terminalize eder **ve ayrıca** `asyncPeersFailed: true` set eder (streaming path ayrı kalır; stuck spinner önlenir). Streaming final öncesi history persist fail → `persistError: true` (UI toast; tarama `ok` kalır).
+Akış hata sonucuyla biterse son mesajın kartları gösterilir (`finalizeWithTerminalResult`); her kaynak kendi hatasını taşır.
 
-**Caller notu:** `finalizePendingScanPayload` yalnız pending peer/card slot’larını terminal `error` yapar; `asyncPeersFailed` bayrağını **yazmaz**. Bayrak yalnızca sync Phase B caller’ında (`runScanPrepared` / orchestrator) set edilir. Popup/content soft-timeout / disconnect yolları `finalizePendingScanPayload` (veya user cancel için `finalizePendingOnUserCancel`) çağırır — bu UI çağrıları `asyncPeersFailed` üretmez.
+Streaming final öncesi history persist fail → `persistError: true` (UI toast; tarama `ok` kalır). (Non-streaming Phase B ve `asyncPeersFailed` üreten yolu 2026-12-20'de kaldırıldı; ADR-011.)
+
+**Caller notu:** `finalizePendingScanPayload` yalnız pending peer/card slot’larını terminal `error` yapar; `asyncPeersFailed` bayrağını **yazmaz**. Popup/content soft-timeout / disconnect yolları `finalizePendingScanPayload` (veya user cancel için `finalizePendingOnUserCancel`) çağırır — bu UI çağrıları `asyncPeersFailed` üretmez.
 
 ### Timeout matrisi (`src/shared/scan/timeouts.ts`)
 
@@ -183,7 +187,7 @@ Background: `batchUseAbuse === false` → `skipIntegrationIds: ['abuse']`. Prefe
 | `INTEGRATION_LOOKUP_TIMEOUT_MS` | 45_000 | `RUN_INTEGRATION_LOOKUP` message path |
 | Batch wall (popup) | `min(lines × PEER_LOOKUP_TIMEOUT_MS, PHASE_B_TIMEOUT_MS × 4)` | `batchWallTimeoutMs` / `port-client.runBatchScan` — soft disconnect + interrupted finalize |
 
-Reanalyze canlı yolu: Phase A sync-only (`scanIoc` + `skipAsyncPeers`) — `completeAsyncScanPeers` prod caller yok (test/legacy API; ADR-011). **batch** ve **context-menu** streaming core kullanır (batch progress no-op / final only).
+Reanalyze canlı yolu: Phase A sync-only (`scanIoc` + `skipAsyncPeers`) — non-streaming Phase B kaldırıldı (ADR-011). **batch** ve **context-menu** streaming core kullanır (batch progress no-op / final only).
 
 **BATCH_LINE / BATCH_DONE / BATCH_ERROR** (background → client, `vt-batch`)
 
@@ -253,7 +257,8 @@ Aşımda `errorContentScanRateLimit` döner.
 - `vtCopySummaryConfig`
 - `vtCopySummaryFields` (legacy dual-read)
 
-Kayıt: `registerContentSettingsBroadcast()` in `messaging/broadcast.ts`.
+Kayıt: `registerContentSettingsBroadcast()` in `messaging/broadcast.ts`. Sekmeler `url` süzgeci olmadan
+sorgulanır: `tabs` izni olmadığından süzgeç yalnız API alan adlarını döndürür ve sıradan sayfalar değişikliği duymaz.
 
 Kartın sağ-alt tutamacı bırakıldığında content script `SET_CONTENT_PANEL_SCALE` mesajını gönderir.
 Mesaj yalnız güvenilir content sender için açıktır; Zod ile `0.75`–`2` aralığında doğrulanır ve

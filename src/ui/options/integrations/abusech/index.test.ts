@@ -1,6 +1,7 @@
 /** @vitest-environment happy-dom */
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '@/i18n';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
 const { sendMessage, formSubmit } = vi.hoisted(() => ({ sendMessage: vi.fn(), formSubmit: vi.fn() }));
@@ -10,6 +11,9 @@ vi.mock('../../form-dirty', () => ({
   withFormSubmit: (...args: unknown[]) => formSubmit(...args),
 }));
 vi.mock('../../settings/shared', () => ({ t: (key: string) => key, showToast: vi.fn(), setButtonBusy: vi.fn() }));
+
+const { confirmKeyRemoval } = vi.hoisted(() => ({ confirmKeyRemoval: vi.fn(async () => true) }));
+vi.mock('@/ui/options/confirm-dialog', () => ({ confirmKeyRemoval }));
 
 import { bindAbusechOptions, loadAbusechApiKeys } from './index';
 import { parseOptionsHash } from '../../tabs';
@@ -36,7 +40,7 @@ describe('abuse.ch Options forms', () => {
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(sendMessage).toHaveBeenCalledWith('HAS_API_KEY', { integrationId: 'threatfox' });
     expect(document.querySelector<HTMLInputElement>('#abusech-api-key')?.value).toBe('');
-    expect(document.querySelector<HTMLInputElement>('#abusech-api-key')?.placeholder).toBe('optApiKeySavedPlaceholder');
+    expect(document.querySelector<HTMLInputElement>('#abusech-api-key')?.placeholder).toBe(t('optApiKeySavedPlaceholder'));
     expect(document.querySelectorAll('input[type="password"]')).toHaveLength(1);
     expect(sendMessage).not.toHaveBeenCalledWith('TEST_INTEGRATION_CONNECTION', expect.anything());
   });
@@ -61,6 +65,26 @@ describe('abuse.ch Options forms', () => {
       expect(document.querySelector('#malwarebazaar-integration-status')!.textContent).toBe('popupConnOk');
     });
     expect(sendMessage.mock.calls.filter(([type]) => type === 'TEST_INTEGRATION_CONNECTION')).toHaveLength(3);
+  });
+
+  it('says in the summary that a saved key is configured', async () => {
+    await loadAbusechApiKeys();
+    expect(document.querySelector('#abusech-integration-status')!.textContent).toBe('optStatusConfiguredTestOnDemand');
+  });
+
+  it('names the shared cause when every source fails and marks a typed key as unsaved', async () => {
+    const field = document.querySelector<HTMLInputElement>('#abusech-api-key')!;
+    const hub = () => document.querySelector('#abusech-integration-status')!.textContent;
+    const click = () => document.querySelector<HTMLButtonElement>('#btn-test-abusech-api')!.click();
+    sendMessage.mockResolvedValue({ ok: false, error: 'unauthorized' });
+    click();
+    await vi.waitFor(() => expect(hub()).toBe('errorAbusechUnauthorized'));
+    field.value = 'draft-key';
+    sendMessage.mockResolvedValue({ ok: true, hasKey: true });
+    click();
+    await vi.waitFor(() => expect(hub()).toBe('optStatusDraftOk'));
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(hub()).toBe('optStatusConfiguredTestOnDemand'));
   });
 
   it('clears the shared credential with a single vault message', async () => {
@@ -91,5 +115,13 @@ describe('abuse.ch Options forms', () => {
         }),
       );
     });
+  });
+
+  it('keeps the key when the confirmation is declined', async () => {
+    confirmKeyRemoval.mockResolvedValueOnce(false);
+    document.querySelector<HTMLButtonElement>('#btn-clear-abusech-key')!.click();
+    await vi.waitFor(() => expect(confirmKeyRemoval).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(sendMessage.mock.calls.some(([type]) => type === 'CLEAR_API_KEY')).toBe(false);
   });
 });

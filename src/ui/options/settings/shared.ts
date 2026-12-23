@@ -25,11 +25,8 @@ export function applyOptionsLang(): void {
   applyExtensionVersionLabels(document, version ? t('appVersion', { version }) : undefined);
   updateAllRateLimitLabels();
   void refreshDataPanelCounts();
-  // Show/Hide labels are set in JS (not data-i18n); refresh after lang apply.
+  // Show/Hide labels and the "key saved" placeholders are set in JS, after data-i18n.
   refreshApiKeyVisibilityToggles();
-  // data-i18n-placeholder resets paste placeholders — restore vault presence hint
-  // without wiping an in-progress draft key.
-  void import('./api-keys').then((m) => m.loadStoredApiKeys({ preserveDraft: true }));
 }
 /** Açık/koyu temayı sayfa köküne uygular. */
 export function applyOptionsTheme(theme: string): void {

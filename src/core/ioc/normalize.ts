@@ -13,11 +13,33 @@ interface RefangRule {
 const REFANG_RULES: RefangRule[] = [
   { pattern: /\[\.\]/g, replacement: '.' },
   { pattern: /\(\.\)/g, replacement: '.' },
-  { pattern: /\[:?\]/g, replacement: ':' },
+  { pattern: /\{\.\}/g, replacement: '.' },
+  { pattern: /\[dot\]/gi, replacement: '.' },
+  { pattern: /\(dot\)/gi, replacement: '.' },
+  // Only `[:]` — a bare `[]` (e.g. `items[]` in page text) is not a defang.
+  { pattern: /\[:\]/g, replacement: ':' },
   { pattern: /hxxps?:\/\//gi, replacement: (m) => m.replace(/xx/gi, 'tt') },
   { pattern: /\[at\]/gi, replacement: '@' },
   { pattern: /\(at\)/gi, replacement: '@' },
 ];
+
+/**
+ * Sticky (`y`) copies for the offset-mapping scanner: a `g` regex exec'd from
+ * `lastIndex = i` searches forward to the end of the string, which made the
+ * per-position loop O(n²) on large text nodes. Sticky only tests position i.
+ */
+const STICKY_REFANG_RULES: RefangRule[] = REFANG_RULES.map((rule) => ({
+  pattern: new RegExp(rule.pattern.source, rule.pattern.flags.replace('g', '') + 'y'),
+  replacement: rule.replacement,
+}));
+
+/** Every defang token starts with one of these characters. */
+const DEFANG_LEAD_CHARS = new Set(['[', '(', '{', 'h', 'H']);
+
+/** Regex sources for the `.` defang forms — shared with the page prefilter. */
+export const DEFANG_DOT_SOURCES: readonly string[] = REFANG_RULES
+  .filter((rule) => rule.replacement === '.')
+  .map((rule) => rule.pattern.source);
 
 function ruleReplacement(rule: RefangRule, match: string): string {
   if (typeof rule.replacement === 'function') {
@@ -56,11 +78,11 @@ export function refangTextWithMap(original: string): RefangMap {
   let i = 0;
   while (i < original.length) {
     let matched = false;
-    for (const rule of REFANG_RULES) {
-      // Avoid per-char `original.slice(i)` (O(n²)); seek on the full string instead.
+    const rules = DEFANG_LEAD_CHARS.has(original[i]!) ? STICKY_REFANG_RULES : [];
+    for (const rule of rules) {
       rule.pattern.lastIndex = i;
       const m = rule.pattern.exec(original);
-      if (m && m.index === i) {
+      if (m) {
         const raw = m[0];
         const replacement = ruleReplacement(rule, raw);
         for (let j = 0; j < replacement.length; j++) {

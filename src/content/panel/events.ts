@@ -1,11 +1,12 @@
 // Sayfa içi IoC detay paneli — panoya kopyalama ve düğme olayları.
 
+import { defangIoc } from '@/shared/page-ioc';
 import { sendToBackground } from '@/content/send-to-background';
 import { ct } from '@/content/page-ioc';
 import { cs } from '@/content/state';
 
 import { hideDomainPanel } from './mount';
-import { buildPanelSummaryLine } from './render';
+import { announcePanel, buildPanelSummaryLine } from './render';
 import { ensurePanelResizeHandle } from './resize';
 
 /** Metni panoya kopyalar. Host sayfa DOM’una textarea basılmaz (IoC sızıntısı). */
@@ -22,11 +23,21 @@ export function copyTextToClipboard(text: string): Promise<void> {
 
 const BUTTON_FLASH_MS = 1400;
 
-function flashButtonLabel(btn: Element, label: string | null, flash: string): void {
-  btn.textContent = flash;
-  window.setTimeout(() => {
-    btn.textContent = label;
+const flashing = new WeakMap<Element, { timer: number; content: Node[] }>();
+
+/** Shows a short answer on the button. Pressing again extends it; the own label always returns. */
+function flashButton(btn: Element, flash: string): void {
+  const running = flashing.get(btn);
+  if (running) {
+    window.clearTimeout(running.timer);
+  }
+  const content = running?.content ?? Array.from(btn.childNodes);
+  btn.replaceChildren(flash);
+  const timer = window.setTimeout(() => {
+    flashing.delete(btn);
+    btn.replaceChildren(...content);
   }, BUTTON_FLASH_MS);
+  flashing.set(btn, { timer, content });
 }
 
 /** Paneldeki kapat, özet kopyala ve SkuldSight'ta aç düğmelerine tıklama olaylarını bağlar (idempotent). */
@@ -44,6 +55,27 @@ export function attachPanelHandlers(domain: string): void {
       hideDomainPanel();
     });
   }
+  for (const btn of cs.domainPanel.querySelectorAll('[data-vt-copy-ioc]:not([data-vt-bound])')) {
+    btn.setAttribute('data-vt-bound', '1');
+    btn.addEventListener('click', (e) => {
+      if (!e.isTrusted) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const safe = btn.getAttribute('data-vt-copy-ioc') === 'safe';
+      const text = safe ? defangIoc(domain, cs.panelAnchorMark?.kind ?? '') : domain;
+      copyTextToClipboard(text).then(
+        () => {
+          flashButton(btn, '✓');
+          if (cs.domainPanel) announcePanel(cs.domainPanel, ct('copyIocDone', { value: text }));
+        },
+        (err) => {
+          console.error('[SkuldSight:content:clipboard]', err);
+          flashButton(btn, '!');
+          if (cs.domainPanel) announcePanel(cs.domainPanel, ct('copySummaryFailed'));
+        },
+      );
+    });
+  }
   const copyBtn = cs.domainPanel.querySelector('[data-vt-copy-summary="1"]');
   if (copyBtn && !copyBtn.hasAttribute('data-vt-bound')) {
     copyBtn.setAttribute('data-vt-bound', '1');
@@ -54,19 +86,18 @@ export function attachPanelHandlers(domain: string): void {
       if (!cs.panelLastScanResult) {
         return;
       }
-      const label = copyBtn.textContent;
       const summary = buildPanelSummaryLine(cs.panelLastScanResult, domain);
       if (!String(summary || '').trim()) {
-        flashButtonLabel(copyBtn, label, ct('copySummaryEmpty'));
+        flashButton(copyBtn, ct('copySummaryEmpty'));
         return;
       }
       copyTextToClipboard(summary)
         .then(() => {
-          flashButtonLabel(copyBtn, label, ct('copySummaryDone'));
+          flashButton(copyBtn, ct('copySummaryDone'));
         })
         .catch((err) => {
           console.error('[SkuldSight:content:clipboard]', err);
-          flashButtonLabel(copyBtn, label, ct('copySummaryFailed'));
+          flashButton(copyBtn, ct('copySummaryFailed'));
         });
     });
   }
@@ -77,18 +108,17 @@ export function attachPanelHandlers(domain: string): void {
       if (!e.isTrusted) return;
       e.preventDefault();
       e.stopPropagation();
-      const label = openUiBtn.textContent;
       void sendToBackground<{ ok?: boolean }>('OPEN_UI')
         .then((res) => {
           if (res?.ok) {
             return;
           }
           console.error('[SkuldSight:content:open-ui]', (res as { error?: string } | undefined)?.error ?? res);
-          flashButtonLabel(openUiBtn, label, ct('panelOpenInSkuldSightFailed'));
+          flashButton(openUiBtn, ct('panelOpenInSkuldSightFailed'));
         })
         .catch((err) => {
           console.error('[SkuldSight:content:open-ui]', err);
-          flashButtonLabel(openUiBtn, label, ct('panelOpenInSkuldSightFailed'));
+          flashButton(openUiBtn, ct('panelOpenInSkuldSightFailed'));
         });
     });
   }

@@ -6,6 +6,7 @@ import { storageGet, storageSet } from '@/shared/storage-gateway';
 import {
   detectIocKind,
 } from '@/shared/ioc';
+import { parseScanInput } from '@/shared/scan/input-lines';
 import {
   estimateAbuseCallsForPreset,
   estimateVtCallsForPreset,
@@ -24,11 +25,7 @@ import { refreshVtQuotaHint, syncScanButtonKeyGate } from './vt-status-cache';
 export { syncIocDescribedBy } from './quota-hint-combine';
 
 function nonemptyInputLines(): string[] {
-  const raw = dom.input?.value || '';
-  return raw
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+  return parseScanInput(dom.input?.value || '').lines;
 }
 
 /** Aktif preset düğmesinden (veya varsayılan quick) preset id döndürür. */
@@ -104,7 +101,8 @@ export function updateScanLineCount(): void {
   if (!dom.scanLineCount) {
     return;
   }
-  const n = nonemptyInputLines().length;
+  const { lines, duplicates } = parseScanInput(dom.input?.value || '');
+  const n = lines.length;
   if (n === 0) {
     dom.scanLineCount.hidden = true;
     dom.scanLineCount.textContent = '';
@@ -112,17 +110,24 @@ export function updateScanLineCount(): void {
     syncIocDescribedBy();
     return;
   }
-  dom.scanLineCount.textContent = t('scanLineCount', { n, max: MAX_BATCH_LINES });
+  dom.scanLineCount.textContent = [
+    t('scanLineCount', { n, max: MAX_BATCH_LINES }),
+    duplicates ? t('scanDuplicates', { n: duplicates }) : '',
+  ].filter(Boolean).join(' · ');
   dom.scanLineCount.classList.toggle('is-over', n > MAX_BATCH_LINES);
   dom.scanLineCount.hidden = false;
   syncIocDescribedBy();
 }
 
-/** Dosya import durum satırını gösterir veya gizler. */
-export function setFileImportStatus(text: string | null): void {
+let fileImportText: (() => string) | null = null;
+
+/** Dosya import durum satırını gösterir veya gizler; metin dil değişince yeniden üretilir. */
+export function setFileImportStatus(source: (() => string) | null): void {
+  fileImportText = source;
   if (!dom.fileImportStatus) {
     return;
   }
+  const text = source?.();
   if (!text) {
     dom.fileImportStatus.hidden = true;
     dom.fileImportStatus.textContent = '';
@@ -272,8 +277,35 @@ export function ensureScanInputExpandedAndFocus(target: 'input' | 'file' = 'inpu
   dom.input?.focus();
 }
 
+/** What the visible error says, kept so it can be said again in another language. */
+let errorSource: (() => unknown) | null = null;
+
+/** Writes the error line only; the result area stays as it is. */
+export function setErrorText(source: unknown): void {
+  errorSource = typeof source === 'function' ? (source as () => unknown) : () => source;
+  if (!dom.errorMsg) {
+    return;
+  }
+  const value = errorSource();
+  dom.errorMsg.textContent = resolveErrorMessage(
+    typeof value === 'object' && value !== null ? (value as { error?: string }) : { error: String(value) },
+  );
+  dom.errorMsg.hidden = false;
+}
+
+/** After a language change: the visible error and file status are written again. */
+export function repaintScanMessages(): void {
+  if (errorSource) {
+    setErrorText(errorSource);
+  }
+  if (fileImportText) {
+    setFileImportStatus(fileImportText);
+  }
+}
+
 // Hata mesajı alanını gizler ve içeriğini temizler.
 export function hideError(): void {
+  errorSource = null;
   if (dom.errorMsg) {
     dom.errorMsg.hidden = true;
     dom.errorMsg.textContent = '';
@@ -291,13 +323,8 @@ export function syncScanResultOpenClass(): void {
 }
 
 // Hata metnini gösterir ve sonuç panelini gizler.
-export function showError(text: unknown): void {
-  if (dom.errorMsg) {
-    dom.errorMsg.textContent = resolveErrorMessage(
-      typeof text === 'object' && text !== null ? (text as { error?: string }) : { error: String(text) },
-    );
-    dom.errorMsg.hidden = false;
-  }
+export function showError(source: unknown): void {
+  setErrorText(source);
   if (dom.input) {
     dom.input.setAttribute('aria-invalid', 'true');
     dom.input.setAttribute('aria-errormessage', 'error-msg');
@@ -306,6 +333,12 @@ export function showError(text: unknown): void {
     dom.resultWrap.hidden = true;
   }
   syncScanResultOpenClass();
+}
+
+/** Girdinin kendisi hatalıysa alan açık ve odakta kalır ki düzeltilebilsin. */
+export function showInputError(source: unknown): void {
+  showError(source);
+  ensureScanInputExpandedAndFocus('input');
 }
 
 /** Tarama sırasında Scan düğmesinin busy olup olmadığını döndürür. */

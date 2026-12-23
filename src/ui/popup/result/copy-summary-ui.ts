@@ -74,8 +74,41 @@ export function stopQueuePoll(): void {
     popupState.queueTimer = null;
   }
 }
+/** The card is being replaced or closed, so there is no list to go back to. */
+export function leaveBatchLineDetail(): void {
+  popupState.batchDetailOpen = false;
+  if (dom.btnBatchBack) dom.btnBatchBack.hidden = true;
+}
+
+/** A closed scan still running in the background would write its result back once more. */
+let dismissedWhilePending: { ioc: string; until: number } | null = null;
+
+/** Kapatılan sonuç bir sonraki açılışta geri gelmesin. */
+export function forgetPinnedResult(): void {
+  const last = popupState.lastResultPayload;
+  dismissedWhilePending =
+    last?.ioc && hasAnyPendingPeer(last)
+      ? { ioc: last.ioc, until: Date.now() + PHASE_B_TIMEOUT_MS }
+      : null;
+  void storageRemove(CONTEXT_SCAN_RESULT_KEY);
+}
+
+function isDismissed(payload: ScanResultPayload): boolean {
+  if (!dismissedWhilePending || dismissedWhilePending.ioc !== payload.ioc) return false;
+  if (Date.now() > dismissedWhilePending.until) {
+    dismissedWhilePending = null;
+    return false;
+  }
+  if (!hasAnyPendingPeer(payload)) {
+    dismissedWhilePending = null;
+    void storageRemove(CONTEXT_SCAN_RESULT_KEY);
+  }
+  return true;
+}
+
 /** Sonuç panelini kapatır; son payload ve VT yeniden analiz durumunu sıfırlar. */
 export function closeResult(): void {
+  leaveBatchLineDetail();
   clearContextPhaseBWatchdog();
   if (dom.resultWrap) {
     dom.resultWrap.hidden = true;
@@ -122,11 +155,13 @@ export function showPendingContextScan(row: { ioc?: string; payload?: ScanResult
   if (!row?.payload) {
     return;
   }
+  leaveBatchLineDetail();
   if (dom.batchWrap) {
     dom.batchWrap.hidden = true;
   }
   const iocText = row.ioc || row.payload.ioc || '';
-  if (dom.input && iocText) {
+  // A result from the page or context menu must not erase what is being typed here.
+  if (dom.input && iocText && !popupState.inputHasDraft) {
     dom.input.value = iocText;
   }
   const payload = row.payload;
@@ -185,7 +220,7 @@ export function consumePendingContextScan(row: {
 }): void {
   // The active local port owns this surface; shared updates may belong to another tab.
   if (popupState.singleScanPort || popupState.batchPort) return;
-  if (!row?.payload) {
+  if (!row?.payload || isDismissed(row.payload)) {
     return;
   }
   clearContextPhaseBWatchdog();

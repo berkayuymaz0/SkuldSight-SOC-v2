@@ -83,6 +83,8 @@ export interface ScanResultPayload {
   vtUnavailable?: boolean;
   vtObjectId?: string;
   analysisFreshness?: { days?: number | null; stale?: boolean };
+  /** Set only on a result reopened from history: when that scan was saved. */
+  savedAt?: number;
   threatSeverity?: { level?: string };
   errorKey?: string;
   errorVars?: Record<string, string | number>;

@@ -6,7 +6,7 @@ import { parseFeedItem } from '@/shared/feeds/parse-feed-item';
 import { BATCH_HISTORY_KEY } from '@/shared/storage-keys';
 import { storageGet } from '@/shared/storage-gateway';
 import { normalizeExternalHttpUrl } from '@/shared/safe-external-url';
-import { SCAN_EVENTS_KEY } from '@/shared/scan-events';
+import { readScanEventLog, SCAN_EVENTS_KEY } from '@/shared/scan-events';
 import { STORAGE_KEYS } from '@/shared/core';
 import { getActiveOptionsTab, onOptionsTabChange } from '../../tabs';
 import { shouldHandleDashboardStorage } from './dashboard-storage-gate';
@@ -14,7 +14,6 @@ import { buildDashboardSelectors, type DashboardSelectors } from './selectors';
 import { resolveTimeRange, type TimeRangeId } from './time-range';
 
 const DASHBOARD_KEYS = [
-  SCAN_EVENTS_KEY,
   STORAGE_KEYS.analytics,
   BATCH_HISTORY_KEY,
   STORAGE_KEYS.newsCache,
@@ -72,9 +71,12 @@ function parseNews(raw: unknown): Array<{ title: string; link: string; pubDate: 
 }
 
 async function fetchDashboardSnapshot(): Promise<RawSnapshot> {
-  const data = await storageGet([...DASHBOARD_KEYS]);
+  const [data, events] = await Promise.all([
+    storageGet([...DASHBOARD_KEYS]),
+    readScanEventLog(storageGet),
+  ]);
   return {
-    eventsRaw: data[SCAN_EVENTS_KEY],
+    eventsRaw: events,
     analyticsRaw: data[STORAGE_KEYS.analytics],
     batchesRaw: data[BATCH_HISTORY_KEY],
     newsRaw: data[STORAGE_KEYS.newsCache],
@@ -165,17 +167,16 @@ export function useDashboardData(): DashboardDataState {
     };
   }, []);
 
-  const range = useMemo(() => resolveTimeRange(rangeId), [rangeId]);
-
   const selectors = useMemo(
     () =>
       buildDashboardSelectors({
         eventsRaw: snapshot.eventsRaw,
         analyticsRaw: snapshot.analyticsRaw,
         batchesRaw: snapshot.batchesRaw,
-        range,
+        // Resolved per snapshot: a window fixed at page open would keep growing.
+        range: resolveTimeRange(rangeId),
       }),
-    [snapshot, range],
+    [snapshot, rangeId],
   );
 
   const news = useMemo(() => parseNews(snapshot.newsRaw), [snapshot.newsRaw]);

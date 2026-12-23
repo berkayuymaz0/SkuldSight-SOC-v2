@@ -53,6 +53,18 @@ describe('sender-guards', () => {
       expect(getSenderContext(undefined)).toBe('unknown');
     });
 
+    it('recognizes content scripts by the sending frame URL', () => {
+      // https iframe inside an http page (allFrames content script)
+      expect(getSenderContext(sender({ url: 'https://frame.example/', tab: { url: 'http://top.example/' } })))
+        .toBe('content');
+      // tab URL not exposed to the extension
+      expect(getSenderContext(sender({ url: 'https://a.example/', tab: { id: 7 } }))).toBe('content');
+      // a sender without a tab is never content, whatever its URL
+      expect(getSenderContext(sender({ url: 'https://a.example/' }))).toBe('unknown');
+      expect(getSenderContext(sender({ url: 'http://a.example/', tab: { url: 'http://a.example/' } })))
+        .toBe('unknown');
+    });
+
     it('does not treat query-string path spoof as popup', () => {
       const ctx = getSenderContext(
         sender({

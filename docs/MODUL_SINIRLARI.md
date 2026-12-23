@@ -125,7 +125,7 @@ Architectural fences run in CI via `npm run fitness`:
 | News fetch/parse/cache | `src/services/feeds/news/`, `src/services/feeds/rss.ts` |
 | USOM incident (News) | `src/services/feeds/news/usom-fetch.ts`, `usom-adapter.ts` |
 | USOM zararlı bağlantı (entegrasyon) | `src/services/integrations/usom/` |
-| News popup UI | `src/ui/popup/feeds/news.ts`, `news-search-ui.ts`, `news-tag-style.ts` |
+| News popup UI | `src/ui/popup/feeds/news.ts`, `news-search-ui.ts` |
 | News options UI | `src/ui/options/news-sources.ts` |
 | Storage (UI) | `src/shared/storage-gateway.ts` |
 | Storage (services) | `src/services/storage.ts` |

@@ -352,6 +352,7 @@ export function trimAbuseForHistory(abuse: unknown): AbuseHistorySummary | null 
     windowDays: a.windowDays,
     overallDays: a.overallDays,
     includeReports: a.includeReports === true,
+    ...(a.reportsUnavailable === true ? { reportsUnavailable: true } : {}),
     windowReportTotal: a.windowReportTotal,
     fetchedReports: a.fetchedReports,
     lastReportedAt: a.lastReportedAt ? String(a.lastReportedAt).slice(0, 40) : null,

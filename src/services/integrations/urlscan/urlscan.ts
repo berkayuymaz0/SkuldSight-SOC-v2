@@ -12,6 +12,8 @@ import {
   emptyUrlscanResult,
   parseUrlscanResultVerdict,
   parseUrlscanSearchResponse,
+  scopeUrlscanVerdictToTarget,
+  searchHitHasEngineVerdict,
   withUrlscanVerdict,
   type UrlscanSearchResult,
 } from './parse';
@@ -165,7 +167,13 @@ export async function searchUrlscan(
   ioc: string,
   kind: IocKindId,
   apiKey: string,
-  opts?: { signal?: AbortSignal; useThrottle?: boolean; size?: number },
+  opts?: {
+    signal?: AbortSignal;
+    useThrottle?: boolean;
+    size?: number;
+    /** false skips the Result API verdict request (connection test). */
+    enrichVerdict?: boolean;
+  },
 ): Promise<UrlscanSearchResult> {
   const key = apiKey.trim();
   if (!key) {
@@ -230,11 +238,22 @@ export async function searchUrlscan(
   } catch {
     throw makeProviderError('URLScan.io returned an unexpected response', 'errorUrlscanMalformed');
   }
-  if (result.classification === 'unknown' && result.latest?.uuid) {
-    const verdict = await fetchUrlscanVerdict(result.latest.uuid, key, opts?.signal);
-    return verdict ? withUrlscanVerdict(result, verdict) : result;
+  if (
+    opts?.enrichVerdict !== false &&
+    result.classification === 'unknown' &&
+    result.latest?.uuid &&
+    !searchHitHasEngineVerdict(response.data)
+  ) {
+    try {
+      const verdict = await fetchUrlscanVerdict(result.latest.uuid, key, opts?.signal);
+      if (verdict) result = withUrlscanVerdict(result, verdict);
+    } catch (error) {
+      if (opts?.signal?.aborted || (error as Error | undefined)?.name === 'AbortError') throw error;
+      // The scan itself was found; only the verdict is missing. Show the hit as unclassified.
+      result = { ...result, classification: 'unknown', verdictUnavailable: true };
+    }
   }
-  return result;
+  return scopeUrlscanVerdictToTarget(result, { kind, value: ioc });
 }
 
 export async function testUrlscanConnection(apiKey?: string): Promise<TestConnectionResponse> {
@@ -248,6 +267,7 @@ export async function testUrlscanConnection(apiKey?: string): Promise<TestConnec
     await searchUrlscan('example.com', 'domain', key, {
       useThrottle: false,
       size: 1,
+      enrichVerdict: false,
     });
     return { ok: true };
   } catch (error) {
@@ -256,6 +276,7 @@ export async function testUrlscanConnection(apiKey?: string): Promise<TestConnec
     return {
       ok: false,
       error: unauthorized ? 'unauthorized' : 'request_failed',
+      errorKey: row.errorKey ?? 'errorUrlscanGeneric',
       detail: String(row.message || 'URLScan.io connection test failed').slice(0, 180),
     };
   }

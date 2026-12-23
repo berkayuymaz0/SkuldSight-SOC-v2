@@ -8,7 +8,6 @@ import {
   NEWS_SOURCE_CATALOG,
   newsSourceAllowedOrigins,
 } from '@/shared/news-sources';
-import { newsSourceTagHueForCatalogEntry } from '@/shared/news-tag-hue';
 
 describe('news catalog', () => {
   it('has unique ids and https urls', () => {
@@ -44,15 +43,12 @@ describe('news catalog', () => {
     expect(origins).toContain('https://bleepingcomputer.com');
   });
 
-  it('assigns distinct tag hues for catalog sources', () => {
-    const hues = NEWS_SOURCE_CATALOG.map((source) => newsSourceTagHueForCatalogEntry(source));
-    expect(new Set(hues).size).toBe(NEWS_SOURCE_CATALOG.length);
-  });
-
-  it('uses an explicit hue for USOM', () => {
-    const usom = getCatalogSourceById('usom');
-    expect(usom).toBeDefined();
-    expect(newsSourceTagHueForCatalogEntry(usom!)).toBe(8);
+  it('does not invent www variants for subdomain feeds', () => {
+    const origins = newsSourceAllowedOrigins();
+    expect(origins).toContain('https://feeds.feedburner.com');
+    expect(origins).not.toContain('https://www.feeds.feedburner.com');
+    expect(origins).not.toContain('https://www.blog.rapid7.com');
+    expect(origins).not.toContain('https://www.unit42.paloaltonetworks.com');
   });
 
   it('includes USOM as government non-rss catalog source', () => {

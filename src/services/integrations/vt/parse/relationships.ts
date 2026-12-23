@@ -26,20 +26,21 @@ export function relationshipPreviewPath(
   }
 }
 
-// DNS resolution girdisinden hostname veya IP etiketi çıkarır.
-export function resolutionItemLabel(entry: unknown): string {
+// Resolution iki uçludur (host ↔ IP): taranan taraf değil, karşı taraf gösterilir.
+function resolutionPointsToIp(parentKind: string): boolean {
+  return parentKind === 'domain';
+}
+
+// DNS resolution girdisinden, üst nesnenin karşı ucunu (hostname veya IP) çıkarır.
+export function resolutionItemLabel(entry: unknown, parentKind = ''): string {
   if (!entry || typeof entry !== 'object') {
     return '';
   }
   const e = entry as { id?: unknown; attributes?: Record<string, unknown> };
   const attrs = e.attributes || {};
-  const host =
-    attrs.host_name ||
-    attrs.hostname ||
-    attrs.host ||
-    attrs.ip_address ||
-    attrs.ip ||
-    '';
+  const hostName = attrs.host_name || attrs.hostname || attrs.host;
+  const address = attrs.ip_address || attrs.ip;
+  const host = (resolutionPointsToIp(parentKind) ? address || hostName : hostName || address) || '';
   if (host) {
     return String(host);
   }
@@ -75,7 +76,7 @@ export function parseRelationshipPreviewResponse(
     let label = '';
     const typ = String(entry.type || '');
     if (typ === 'resolution') {
-      label = resolutionItemLabel(entry);
+      label = resolutionItemLabel(entry, kind);
     } else {
       label = entry.id != null ? String(entry.id) : resolutionItemLabel(entry);
     }
@@ -86,7 +87,12 @@ export function parseRelationshipPreviewResponse(
       continue;
     }
     const attrs = entry.attributes || {};
-    const relStats = attrs.last_analysis_stats as Record<string, unknown> | undefined;
+    // VT v3: resolution nesnesi sayaçları uç başına ayrı, önekli alanlarda taşır.
+    const relStats = (typ === 'resolution'
+      ? attrs[resolutionPointsToIp(kind)
+          ? 'ip_address_last_analysis_stats'
+          : 'host_name_last_analysis_stats']
+      : attrs.last_analysis_stats) as Record<string, unknown> | undefined;
     items.push({
       label,
       iocKind: inferRelItemKind(typ, entry, kind),
@@ -117,7 +123,7 @@ export function inferRelItemKind(
     return 'file';
   }
   if (typ === 'resolution') {
-    return parentKind === 'ip' || parentKind === 'domain' ? 'domain' : 'ip';
+    return resolutionPointsToIp(parentKind) ? 'ip' : 'domain';
   }
   const id = entry.id != null ? String(entry.id) : '';
   if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(id) || id.indexOf(':') >= 0) {

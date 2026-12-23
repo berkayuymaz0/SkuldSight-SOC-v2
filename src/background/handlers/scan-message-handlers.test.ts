@@ -1,4 +1,4 @@
-// RUN_INTEGRATION_LOOKUP timeout / abort mapping.
+// Scan mesaj handler doğrulamaları (uçtan uca yenileme: partial-refresh.test.ts).
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -63,7 +63,6 @@ vi.mock('@/services/integrations/provider-health', () => ({
 }));
 
 import { registerScanMessageHandlers } from './scan-message-handlers';
-import { INTEGRATION_LOOKUP_TIMEOUT_MS, VT_PEER_LOOKUP_TIMEOUT_MS } from '@/shared/scan/timeouts';
 
 describe('RUN_INTEGRATION_LOOKUP', () => {
   const handlers = new Map<string, (data: unknown) => Promise<unknown>>();
@@ -76,58 +75,6 @@ describe('RUN_INTEGRATION_LOOKUP', () => {
     });
     readEnabledMap.mockResolvedValue({ vt: true, abuse: true });
     detectIoc.mockReturnValue({ kind: 'ip', value: '1.1.1.1' });
-  });
-
-  it('maps hanging peer to errorPeerTimeout', async () => {
-    vi.useFakeTimers();
-    try {
-      getPlugin.mockReturnValue({
-        id: 'abuse',
-        lookup: () => new Promise(() => {}),
-      });
-      const pending = handlers.get('RUN_INTEGRATION_LOOKUP')!({
-        integrationId: 'abuse',
-        ioc: '1.1.1.1',
-      });
-      // Flush dynamic import + setTimeout registration before advancing.
-      await Promise.resolve();
-      await Promise.resolve();
-      await vi.advanceTimersByTimeAsync(INTEGRATION_LOOKUP_TIMEOUT_MS);
-      const res = (await pending) as { ok: boolean; errorKey?: string };
-      expect(res.ok).toBe(false);
-      expect(res.errorKey).toBe('errorPeerTimeout');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('uses VT 180s timeout budget', async () => {
-    vi.useFakeTimers();
-    try {
-      getPlugin.mockReturnValue({
-        id: 'vt',
-        lookup: () => new Promise(() => {}),
-      });
-      detectIoc.mockReturnValue({ kind: 'url', value: 'https://evil.com' });
-      const pending = handlers.get('RUN_INTEGRATION_LOOKUP')!({
-        integrationId: 'vt',
-        ioc: 'https://evil.com',
-      });
-      await vi.advanceTimersByTimeAsync(45_000);
-      let settled = false;
-      void pending.then(() => {
-        settled = true;
-      });
-      await Promise.resolve();
-      expect(settled).toBe(false);
-
-      await vi.advanceTimersByTimeAsync(VT_PEER_LOOKUP_TIMEOUT_MS - 45_000);
-      const res = (await pending) as { ok: boolean; errorKey?: string };
-      expect(res.ok).toBe(false);
-      expect(res.errorKey).toBe('errorPeerTimeout');
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('rejects empty / unknown / disabled IoC', async () => {

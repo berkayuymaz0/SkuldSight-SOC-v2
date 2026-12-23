@@ -109,7 +109,8 @@ export function renderHeroFromPayload(payload: ScanResultPayload): void {
         (c) =>
           c &&
           (c.type === 'signature' || c.type === 'severity') &&
-          (c.value || c.type === 'signature' || c.type === 'severity'),
+          // "none" and "unknown" repeat what the verdict already says.
+          !(c.type === 'severity' && /(?:^|_)(?:NONE|UNKNOWN)$|^$/i.test(String(c.level || c.value || ''))),
       )
       .slice(0, 2);
     if (visible.length) {

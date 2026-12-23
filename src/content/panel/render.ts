@@ -1,8 +1,10 @@
 // Sayfa içi IoC detay paneli — DOM API render (XSS-safe textContent / güvenli linkler).
 
-import { resolveErrorMessage } from '@/i18n';
+import { lang, pluralKey, resolveErrorMessage } from '@/i18n';
 
+import { createSvgIcon } from '@/shared/ui-icons';
 import { renderCopySummary } from '@/shared/summary';
+import { localizedIocKind } from '@/shared/summary/fields';
 import { engineTotals } from '@/shared/summary/engine-totals';
 import { payloadToBadgeRisk, type BadgeRisk } from '@/shared/ioc';
 import {
@@ -15,9 +17,9 @@ import {
   peerSignals,
   resolvePeerDetail,
 } from '@/shared/scan/peer-slot-read';
-import { catalogEntriesForResultCards } from '@/shared/integrations/catalog';
+import { catalogEntriesForResultCards, type IntegrationCatalogEntry } from '@/shared/integrations/catalog';
 import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
-import { hasOtxContext } from '@/shared/integrations/otx';
+import { hasOtxContext, otxPulseCountText } from '@/shared/integrations/otx';
 import {
   genericPeerSummaryI18nKey,
   resolvePeerSummaryKindForPeer,
@@ -27,12 +29,13 @@ import { abuseThreatFromScore } from '@/shared/threat-level';
 import { ct } from '@/content/page-ioc';
 import { cs, type ContentIocKind, type ContentScanResult } from '@/content/state';
 
-function peerToneClass(
-  ...tones: Array<'is-mal' | 'is-susp' | 'is-clean' | 'is-context' | 'is-error' | 'is-pending' | 'is-note' | ''>
-): string {
-  const parts = tones.filter(Boolean);
-  return parts.length ? ` ${parts.join(' ')}` : '';
-}
+type PeerTone = '' | 'is-mal' | 'is-susp' | 'is-clean' | 'is-context' | 'is-error' | 'is-pending' | 'is-note';
+
+const RISK_TONES: Partial<Record<string, PeerTone>> = {
+  malicious: 'is-mal',
+  suspicious: 'is-susp',
+  clean: 'is-clean',
+};
 
 /** AbuseIPDB rapor linkini yalnızca güvenilir https://www.abuseipdb.com/check/ URL'lerine izin vererek doğrular. */
 function sanitizeAbuseReportUrl(rawUrl: unknown): string {
@@ -92,36 +95,90 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** Parts that outlive a redraw: the resize handle and the screen-reader line. */
+const KEPT_PARTS = '[data-vt-panel-resize="1"], [data-vt-panel-live="1"]';
+
 export function clearPanel(panel: HTMLElement): void {
   for (const child of Array.from(panel.childNodes)) {
-    if (
-      child instanceof Element &&
-      child.matches('[data-vt-panel-resize="1"]')
-    ) {
+    if (child instanceof Element && child.matches(KEPT_PARTS)) {
       continue;
     }
     child.remove();
   }
 }
 
+/** Names the panel and says its state aloud. The line stays in place, so each change is announced. */
+export function announcePanel(panel: HTMLElement, text: string): void {
+  let live = panel.querySelector<HTMLElement>('[data-vt-panel-live="1"]');
+  if (!live) {
+    live = el('div', 'vt-panel-live');
+    live.setAttribute('data-vt-panel-live', '1');
+    live.setAttribute('role', 'status');
+    panel.prepend(live);
+  }
+  if (live.textContent !== text) {
+    live.textContent = text;
+  }
+}
+
+function openPanelFrame(panel: HTMLElement, label: string, state: string): void {
+  clearPanel(panel);
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', `SkuldSight: ${label}`);
+  announcePanel(panel, `${label}: ${state}`);
+}
+
+/** Shortens with an ellipsis; the full text stays in the tooltip. */
+function clippedEl(tag: 'span' | 'div', className: string, text: string, max: number): HTMLElement {
+  const node = el(tag, className, text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+  if (text.length > max) {
+    node.title = text;
+  }
+  return node;
+}
+
 function createCloseButton(): HTMLButtonElement {
-  const closeBtn = el('button', 'vt-domain-panel-close', '✕');
+  const closeBtn = el('button', 'vt-domain-panel-close', '×');
   closeBtn.type = 'button';
   closeBtn.setAttribute('data-vt-close', '1');
   closeBtn.setAttribute('aria-label', ct('panelClose'));
+  closeBtn.title = ct('panelClose');
   return closeBtn;
 }
 
-/** Loading / error: compact IoC title + close inside the shared hero chrome. */
-function appendPanelHead(panel: HTMLElement, domain: string): void {
+function createCopyIocButton(form: 'raw' | 'safe'): HTMLButtonElement {
+  const btn = el('button', 'vt-panel-ioc-copy');
+  btn.type = 'button';
+  btn.setAttribute('data-vt-copy-ioc', form);
+  const title = ct(form === 'raw' ? 'copyIocTitle' : 'copyIocSafeTitle');
+  btn.title = title;
+  btn.setAttribute('aria-label', title);
+  if (form === 'raw') {
+    btn.appendChild(createSvgIcon(['M9 9h10v10H9z', 'M5 15V5h10'], undefined, 14));
+  } else {
+    btn.textContent = '[.]';
+  }
+  return btn;
+}
+
+/** The indicator with its two copy buttons, on its own line under the verdict. */
+function appendIocRow(panel: HTMLElement, label: string): void {
+  const row = el('div', 'vt-panel-ioc-row');
+  row.appendChild(el('strong', 'vt-domain-panel-domain', label));
+  row.appendChild(createCopyIocButton('raw'));
+  row.appendChild(createCopyIocButton('safe'));
+  panel.appendChild(row);
+}
+
+/** Loading / error: the same frame, with the state in place of a verdict. */
+function appendPanelHead(panel: HTMLElement, label: string, state: string): void {
   const hero = el('div', 'vt-panel-hero is-neutral');
   const main = el('div', 'vt-panel-hero-main');
-  main.appendChild(el('strong', 'vt-domain-panel-domain', domain));
+  main.appendChild(el('span', 'vt-panel-verdict-label', state));
   hero.appendChild(main);
-  const trail = el('div', 'vt-panel-hero-trail');
-  trail.appendChild(createCloseButton());
-  hero.appendChild(trail);
+  hero.appendChild(createCloseButton());
   panel.appendChild(hero);
+  appendIocRow(panel, label);
 }
 
 function verdictLabelForRisk(risk: BadgeRisk): string {
@@ -157,12 +214,12 @@ function resolveSeverityChip(res: ContentScanResult): string {
   return full !== fullKey ? full : short;
 }
 
-const PANEL_THREAT_LABEL_MAX = 28;
+const PANEL_THREAT_LABEL_MAX = 40;
+const PANEL_ERROR_MAX = 180;
 
-/** Unified IoC title + verdict block (single compact row). */
+/** Verdict first, then what qualifies it; the ratio and the close button sit on the right. */
 function appendResultHero(
   panel: HTMLElement,
-  label: string,
   res: ContentScanResult,
   detectionRatio: string,
   isPartial: boolean,
@@ -174,16 +231,7 @@ function appendResultHero(
   );
 
   const main = el('div', 'vt-panel-hero-main');
-  main.appendChild(el('strong', 'vt-domain-panel-domain', label));
   main.appendChild(el('span', 'vt-panel-verdict-label', verdictLabelForRisk(risk)));
-
-  const threatContext = resolveVtUiField<{ suggestedLabel?: string }>(res, 'threatContext');
-  const threatLabel = threatContext?.suggestedLabel
-    ? String(threatContext.suggestedLabel).slice(0, PANEL_THREAT_LABEL_MAX)
-    : '';
-  if (threatLabel) {
-    main.appendChild(el('span', 'vt-panel-verdict-tag', threatLabel));
-  }
   const severityChip = resolveSeverityChip(res);
   if (severityChip) {
     main.appendChild(el('span', 'vt-panel-verdict-sev', severityChip));
@@ -193,23 +241,20 @@ function appendResultHero(
   }
   hero.appendChild(main);
 
-  const trail = el('div', 'vt-panel-hero-trail');
   if (detectionRatio !== '—') {
     const ratio = el('span', 'vt-panel-verdict-ratio', detectionRatio);
     ratio.title = ct('domainBadgeDetectionRatio');
-    trail.appendChild(ratio);
+    hero.appendChild(ratio);
   }
-  trail.appendChild(createCloseButton());
-  hero.appendChild(trail);
+  hero.appendChild(createCloseButton());
   panel.appendChild(hero);
 }
 
 /** Tarama devam ederken panelde yükleme durumu gösterir. */
 export function renderPanelLoading(panel: HTMLElement, domain: string): void {
   panel.removeAttribute(PANEL_RESULT_SIG_ATTR);
-  clearPanel(panel);
-  appendPanelHead(panel, domain);
-  panel.appendChild(el('div', 'vt-domain-panel-status', ct('domainBadgeScanning')));
+  openPanelFrame(panel, domain, ct('domainBadgeScanning'));
+  appendPanelHead(panel, domain, ct('domainBadgeScanning'));
   const progress = el('div', 'vt-panel-progress');
   progress.setAttribute('aria-hidden', 'true');
   progress.appendChild(el('div', 'vt-panel-progress-bar'));
@@ -230,10 +275,9 @@ export function renderPanelError(panel: HTMLElement, domain: string, error: unkn
       : { error: String(error || ct('domainBadgeScanFailed')) },
   );
   panel.removeAttribute(PANEL_RESULT_SIG_ATTR);
-  clearPanel(panel);
-  appendPanelHead(panel, domain);
-  const status = el('div', 'vt-domain-panel-status is-error', String(msg).slice(0, 180));
-  panel.appendChild(status);
+  openPanelFrame(panel, domain, String(msg));
+  appendPanelHead(panel, domain, ct('domainBadgeScanFailed'));
+  panel.appendChild(clippedEl('div', 'vt-domain-panel-status is-error', String(msg), PANEL_ERROR_MAX));
 }
 
 function panelMetaValueEmpty(value: unknown): boolean {
@@ -255,242 +299,208 @@ function appendFact(host: HTMLElement, label: string, value: unknown): void {
   if (!key || panelMetaValueEmpty(value)) {
     return;
   }
-  const fact = el('div', 'vt-panel-fact');
+  const fact = el('span', 'vt-panel-fact');
   fact.appendChild(el('span', 'vt-panel-fact-k', key));
   fact.appendChild(el('span', 'vt-panel-fact-v', String(value)));
   host.appendChild(fact);
 }
 
-function appendAbuseSection(host: HTMLElement, res: ContentScanResult): void {
-  const slotStatus = peerSlotStatus(res, 'abuse');
-  if (slotStatus === 'disabled' || slotStatus === 'skipped') {
-    return;
+interface PeerRow {
+  text: string;
+  tone: PeerTone;
+  /** A second, quieter line. */
+  sub?: string;
+  /** Report page of the source. */
+  href?: string;
+}
+
+/** One source: its name, what it found, and a link to its report. */
+function appendPeerRow(host: HTMLElement, name: string, row: PeerRow): void {
+  const block = el('div', `vt-panel-peer${row.tone ? ` ${row.tone}` : ''}`);
+  block.appendChild(el('span', 'vt-panel-peer-tag', name));
+  block.appendChild(clippedEl('span', 'vt-panel-peer-sum', row.text, PANEL_ERROR_MAX));
+  if (row.href) {
+    const link = el('a', 'vt-panel-peer-link', '↗');
+    link.href = row.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    const title = `${name}: ${ct('panelOpenReport')}`;
+    link.title = title;
+    link.setAttribute('aria-label', title);
+    block.appendChild(link);
   }
-  const kind = resolvePeerSummaryKindForPeer(res, 'abuse');
-  if (kind === 'pending') {
-    host.appendChild(
-      el(
-        'div',
-        `vt-panel-peer vt-panel-abuse-compact${peerToneClass('is-pending', 'is-note')}`,
-        ct('abuseChecking'),
-      ),
-    );
-    return;
-  }
-  const abuse = resolveAbuseDetail(res) as
-    | {
-        ok?: boolean;
-        score?: number;
-        totalReports?: number;
-        categoryBreakdown?: Array<{ categoryId?: unknown; categoryName?: string; count?: number }>;
-        error?: string;
-        abuseLink?: string;
-      }
-    | undefined;
-  if (!abuse || abuse.ok !== true) {
-    if (abuse && abuse.error === 'not_configured') {
-      host.appendChild(
-        el(
-          'div',
-          `vt-panel-peer vt-panel-abuse-compact${peerToneClass('is-note')}`,
-          ct('abuseNotConfigured'),
-        ),
-      );
-      return;
-    }
-    if (kind === 'error' || slotStatus === 'error' || (abuse && abuse.ok === false)) {
-      const abuseSlot = res.peerSlots?.abuse;
-      const msg = resolveErrorMessage({
-        errorKey: (abuse as { errorKey?: string } | undefined)?.errorKey || abuseSlot?.errorKey,
-        error: abuse?.error || abuseSlot?.error,
-        errorVars:
-          (abuse as { errorVars?: Record<string, string | number> } | undefined)?.errorVars ||
-          abuseSlot?.errorVars,
-      });
-      host.appendChild(
-        el(
-          'div',
-          `vt-panel-peer vt-panel-abuse-compact${peerToneClass('is-error', 'is-note')}`,
-          msg || ct('abuseLookupFailed'),
-        ),
-      );
-    }
-    return;
-  }
-  const parts: string[] = [];
-  if (abuse.score != null && isFinite(abuse.score)) {
-    parts.push(String(abuse.score));
-  }
-  if (abuse.totalReports != null) {
-    parts.push(String(abuse.totalReports));
-  }
-  let summary = '';
-  if (parts.length === 2) {
-    summary = ct('panelAbuseCompact', { score: parts[0]!, reports: parts[1]! });
-  } else if (parts.length === 1 && abuse.score != null) {
-    summary = parts[0]! + '/100';
-  }
-  const cats = Array.isArray(abuse.categoryBreakdown)
-    ? abuse.categoryBreakdown.slice(0, 2)
-    : [];
-  let catLine = '';
-  if (cats.length) {
-    catLine = cats
-      .map((c) => {
-        return (
-          '#' +
-          String(c.categoryId) +
-          ' ' +
-          String(c.categoryName || '').slice(0, 18) +
-          ' (' +
-          String(c.count) +
-          ')'
-        );
-      })
-      .join(' · ');
-  }
-  const level = abuseThreatFromScore(abuse.score);
-  const tone =
-    level === 'malicious'
-      ? peerToneClass('is-mal')
-      : level === 'suspicious'
-        ? peerToneClass('is-susp')
-        : level === 'clean'
-          ? peerToneClass('is-clean')
-          : '';
-  const block = el('div', `vt-panel-peer vt-panel-abuse-compact${tone}`);
-  block.appendChild(el('span', 'vt-panel-peer-tag vt-panel-abuse-tag', 'ABU'));
-  if (summary) {
-    block.appendChild(el('span', 'vt-panel-abuse-sum', summary));
-  }
-  if (catLine) {
-    block.appendChild(el('span', 'vt-panel-abuse-cats', catLine));
+  if (row.sub) {
+    const sub = el('span', 'vt-panel-peer-sub', row.sub);
+    sub.title = row.sub;
+    block.appendChild(sub);
   }
   host.appendChild(block);
 }
 
-function appendUsomSection(host: HTMLElement, res: ContentScanResult): void {
-  const slotStatus = peerSlotStatus(res, 'usom');
-  if (slotStatus === 'disabled' || slotStatus === 'skipped') {
-    return;
+function vtRow(res: ContentScanResult): PeerRow | null {
+  const href = sanitizePermalink(resolveVtUiField<string>(res, 'permalink') ?? res.permalink ?? '');
+  if (resolveVtUiField(res, 'vtNotFound') === true) {
+    return { text: ct('resultVtNotFoundShort'), tone: '', href };
   }
+  const stats = resolveVtStats(res) ?? {};
+  const { sum, detected } = engineTotals(stats);
+  if (sum > 0) {
+    const malicious = Number(stats.malicious) || 0;
+    const suspicious = Number(stats.suspicious) || 0;
+    return {
+      text:
+        [
+          malicious ? ct('batchCountMalicious', { n: malicious }) : '',
+          suspicious ? ct('batchCountSuspicious', { n: suspicious }) : '',
+        ].filter(Boolean).join(' · ') || `${detected} / ${sum}`,
+      tone: malicious ? 'is-mal' : suspicious ? 'is-susp' : '',
+      href,
+    };
+  }
+  const status = peerSlotStatus(res, 'vt');
+  if (status === 'pending') {
+    return { text: ct('resultProvStatusPending'), tone: 'is-pending' };
+  }
+  if (status === 'error') {
+    return { text: resolveErrorMessage(getPeerSlot(res, 'vt') || {}), tone: 'is-error' };
+  }
+  return status === 'ok' ? { text: ct('resultVtNoStats'), tone: 'is-note', href } : null;
+}
+
+interface AbusePanelDetail {
+  ok?: boolean;
+  score?: number;
+  totalReports?: number;
+  categoryBreakdown?: Array<{ categoryId?: unknown; categoryName?: string; count?: number }>;
+  error?: string;
+  errorKey?: string;
+  errorVars?: Record<string, string | number>;
+  abuseLink?: string;
+}
+
+function abuseRow(res: ContentScanResult): PeerRow | null {
+  const kind = resolvePeerSummaryKindForPeer(res, 'abuse');
+  if (kind === 'pending') {
+    return { text: ct('resultProvStatusPending'), tone: 'is-pending' };
+  }
+  const abuse = resolveAbuseDetail(res) as AbusePanelDetail | undefined;
+  if (abuse?.ok !== true) {
+    if (abuse?.error === 'not_configured') {
+      return { text: ct('abuseNotConfiguredShort'), tone: 'is-note' };
+    }
+    const slot = res.peerSlots?.abuse;
+    if (kind !== 'error' && peerSlotStatus(res, 'abuse') !== 'error' && abuse?.ok !== false) {
+      return null;
+    }
+    return {
+      text: resolveErrorMessage({
+        errorKey: abuse?.errorKey || slot?.errorKey,
+        error: abuse?.error || slot?.error,
+        errorVars: abuse?.errorVars || slot?.errorVars,
+      }),
+      tone: 'is-error',
+    };
+  }
+  const score = abuse.score != null && Number.isFinite(abuse.score) ? abuse.score : null;
+  const reports = abuse.totalReports;
+  const text =
+    score !== null && reports != null
+      ? ct('panelAbuseCompact', { score, reports })
+      : score !== null
+        ? `${score}/100`
+        : reports != null
+          ? `${ct('panelAbuseReports')}: ${reports}`
+          : '—';
+  return {
+    text,
+    tone: RISK_TONES[abuseThreatFromScore(abuse.score)] ?? '',
+    sub: (Array.isArray(abuse.categoryBreakdown) ? abuse.categoryBreakdown.slice(0, 2) : [])
+      .map((c) => `${String(c.categoryName || `#${String(c.categoryId)}`)} (${String(c.count)})`)
+      .join(' · '),
+    href: sanitizeAbuseReportUrl(abuse.abuseLink),
+  };
+}
+
+function usomRow(res: ContentScanResult): PeerRow | null {
   // Pending wins over any stale flat/error detail so timeout text cannot flash mid-stream.
   if (resolvePeerSummaryKindForPeer(res, 'usom') === 'pending') {
-    host.appendChild(
-      el(
-        'div',
-        `vt-panel-peer vt-panel-peer-compact${peerToneClass('is-pending', 'is-note')}`,
-        ct('usomChecking'),
-      ),
-    );
-    return;
+    return { text: ct('resultProvStatusPending'), tone: 'is-pending' };
   }
   const usom = resolveUsomDetail(res) as
     | { ok?: boolean; listed?: boolean; error?: string; errorKey?: string }
     | undefined;
-  const usomSlot = res.peerSlots?.usom;
+  const slot = res.peerSlots?.usom;
+  if (usom ? usom.ok === false : peerSlotStatus(res, 'usom') === 'error') {
+    return {
+      text: resolveErrorMessage({
+        errorKey: usom?.errorKey || slot?.errorKey,
+        error: usom?.error || slot?.error,
+        errorVars: slot?.errorVars,
+      }),
+      tone: 'is-error',
+    };
+  }
   if (!usom) {
-    if (slotStatus === 'error') {
-      const msg = resolveErrorMessage({
-        errorKey: usomSlot?.errorKey,
-        error: usomSlot?.error,
-        errorVars: usomSlot?.errorVars,
-      });
-      host.appendChild(
-        el(
-          'div',
-          `vt-panel-peer vt-panel-peer-compact${peerToneClass('is-error', 'is-note')}`,
-          msg || ct('usomLookupFailed'),
-        ),
-      );
-    }
-    return;
+    return null;
   }
-  if (usom.ok === false) {
-    const msg = resolveErrorMessage({
-      errorKey: usom.errorKey || usomSlot?.errorKey,
-      error: usom.error,
-      errorVars: usomSlot?.errorVars,
-    });
-    host.appendChild(
-      el(
-        'div',
-        `vt-panel-peer vt-panel-peer-compact${peerToneClass('is-error', 'is-note')}`,
-        msg || ct('usomLookupFailed'),
-      ),
-    );
-    return;
-  }
-  const line =
-    usom.listed === true
-      ? ct('usomListedShort')
-      : usom.listed === false
-        ? ct('usomNotListedShort')
-        : ct('usomLookupPending');
-  const level = usomThreatFromLookup(usom);
-  const tone = level === 'malicious' ? peerToneClass('is-mal') : '';
-  const block = el('div', `vt-panel-peer vt-panel-peer-compact${tone}`);
-  block.appendChild(el('span', 'vt-panel-peer-tag', 'USOM'));
-  block.appendChild(el('span', 'vt-panel-abuse-sum', line));
-  host.appendChild(block);
+  return {
+    text: ct(
+      usom.listed === true ? 'usomListedShort' : usom.listed === false ? 'usomNotListedShort' : 'usomLookupPending',
+    ),
+    tone: usomThreatFromLookup(usom) === 'malicious' ? 'is-mal' : '',
+  };
 }
 
-function appendExternalLink(
-  host: HTMLElement,
-  className: string,
-  href: string,
-  label: string,
-): void {
-  const a = el('a', className, label);
-  a.href = href;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  host.appendChild(a);
+function otherPeerRow(res: ContentScanResult, id: IntegrationCatalogEntry['id']): PeerRow {
+  const kind = resolvePeerSummaryKindForPeer(res, id);
+  const genericKey = genericPeerSummaryI18nKey(kind);
+  if (genericKey === 'resultProvStatusPending') {
+    return { text: ct('resultProvStatusPending'), tone: 'is-pending' };
+  }
+  if (kind === 'error' || genericKey === 'resultProvStatusError') {
+    return {
+      text: resolveErrorMessage(getPeerSlot(res, id) || {}) || ct('resultProvStatusError'),
+      tone: 'is-error',
+    };
+  }
+  const detail = resolvePeerDetail(res, id);
+  if (id === 'otx') {
+    return {
+      text: detail?.found === true ? ct('otxPulseCount', { count: otxPulseCountText(detail) }) : ct('otxNoDataShort'),
+      tone: hasOtxContext(detail) ? 'is-context' : '',
+    };
+  }
+  const risk = payloadToBadgeRisk({ ok: true, threatLevel: peerSignals(res, id)?.threatLevel });
+  const tone = RISK_TONES[risk] ?? '';
+  if (id === 'urlscan') {
+    const key =
+      detail?.found !== true
+        ? 'urlscanNoDataShort'
+        : detail.classification === 'malicious'
+          ? 'urlscanClassificationMalicious'
+          : detail.classification === 'legitimate'
+            ? 'urlscanClassificationLegitimate'
+            : 'urlscanClassificationUnknown';
+    return { text: ct(key), tone };
+  }
+  return { text: ct(detail?.found === true ? 'abusechMatchShort' : 'abusechNoDataShort'), tone };
 }
 
-/** Show the independent sources behind the aggregate verdict, including non-VT matches. */
-function appendAdditionalPeerSections(host: HTMLElement, res: ContentScanResult): void {
+/** The independent sources behind the aggregate verdict, in catalog order. */
+function appendSources(panel: HTMLElement, res: ContentScanResult, iocKind: ContentIocKind): void {
+  const host = el('div', 'vt-panel-sources');
   for (const entry of catalogEntriesForResultCards()) {
-    if (['vt', 'abuse', 'usom'].includes(entry.id)) continue;
     const status = peerSlotStatus(res, entry.id);
-    if (!status || status === 'disabled' || status === 'skipped') continue;
-    const kind = resolvePeerSummaryKindForPeer(res, entry.id);
-    const detail = resolvePeerDetail(res, entry.id);
-    let text: string;
-    let tone = '';
-    const genericKey = genericPeerSummaryI18nKey(kind);
-    if (genericKey === 'resultProvStatusPending') {
-      text = ct('resultProvStatusPending');
-      tone = peerToneClass('is-pending', 'is-note');
-    } else if (kind === 'error' || genericKey === 'resultProvStatusError') {
-      text = resolveErrorMessage(getPeerSlot(res, entry.id) || {}) || ct('resultProvStatusError');
-      tone = peerToneClass('is-error', 'is-note');
-    } else {
-      const risk = payloadToBadgeRisk({ ok: true, threatLevel: peerSignals(res, entry.id)?.threatLevel });
-      tone =
-        entry.id === 'otx'
-          ? hasOtxContext(detail)
-            ? peerToneClass('is-context')
-            : ''
-          : risk === 'malicious'
-            ? peerToneClass('is-mal')
-            : risk === 'suspicious'
-              ? peerToneClass('is-susp')
-              : risk === 'clean'
-                ? peerToneClass('is-clean')
-                : '';
-      text = entry.id === 'urlscan'
-        ? ct(detail?.found !== true ? 'urlscanNoDataShort' : detail.classification === 'malicious'
-          ? 'urlscanClassificationMalicious' : detail.classification === 'legitimate'
-            ? 'urlscanClassificationLegitimate' : 'urlscanClassificationUnknown')
-        : entry.id === 'otx'
-          ? detail?.found === true ? ct('otxPulseCount', { count: Number(detail.pulseCount) || 0 }) : ct('otxNoDataShort')
-          : ct(detail?.found === true ? 'abusechMatchShort' : 'abusechNoDataShort');
-    }
-    const block = el('div', `vt-panel-peer vt-panel-peer-compact${tone}`);
-    block.appendChild(el('span', 'vt-panel-peer-tag', ct(entry.displayNameKey)));
-    block.appendChild(el('span', 'vt-panel-abuse-sum', text));
-    host.appendChild(block);
+    if (status === 'disabled' || status === 'skipped') continue;
+    let row: PeerRow | null;
+    if (entry.id === 'vt') row = vtRow(res);
+    else if (entry.id === 'abuse') row = iocKind === 'ip' ? abuseRow(res) : null;
+    else if (entry.id === 'usom') row = iocKind === 'file' ? null : usomRow(res);
+    else row = status ? otherPeerRow(res, entry.id) : null;
+    if (row) appendPeerRow(host, ct(entry.displayNameKey), row);
+  }
+  if (host.childElementCount > 0) {
+    panel.appendChild(host);
   }
 }
 
@@ -504,7 +514,10 @@ export function panelResultSignature(
 ): string {
   const s = resolveVtStats(res) ?? {};
   const parts: string[] = [
+    lang(),
     label,
+    res.persistError ? 'p' : '',
+    res.asyncPeersFailed ? 'a' : '',
     iocKind,
     String(res.threatLevel ?? ''),
     String(s.malicious ?? ''),
@@ -545,6 +558,7 @@ export function panelResultSignature(
       errorKey,
       String(detail?.found ?? ''),
       String(detail?.score ?? detail?.abuseConfidenceScore ?? ''),
+      String(detail?.totalReports ?? ''),
       String(detail?.listed ?? ''),
       String(detail?.pulseCount ?? ''),
       String(detail?.classification ?? ''),
@@ -601,55 +615,21 @@ export function renderPanelResult(
     return;
   }
   panel.setAttribute(PANEL_RESULT_SIG_ATTR, sig);
-  clearPanel(panel);
-  const s = resolveVtStats(res) ?? {};
-  const permalink = sanitizePermalink(
-    resolveVtUiField<string>(res, 'permalink') ?? res.permalink ?? '',
-  );
   const vtNotFound = resolveVtUiField(res, 'vtNotFound') === true;
-  const { sum: totalEngines, detected } = engineTotals(s);
-  const detectionRatio = vtNotFound
-    ? ct('resultVtNotFoundShort')
-    : totalEngines > 0
-      ? detected + ' / ' + totalEngines
-      : '—';
+  const { sum: totalEngines, detected } = engineTotals(resolveVtStats(res) ?? {});
+  const detectionRatio = !vtNotFound && totalEngines > 0 ? `${detected} / ${totalEngines}` : '—';
   const isPartial = hasAnyPendingPeer(res);
+  const verdict = verdictLabelForRisk(payloadToBadgeRisk(res));
+  openPanelFrame(
+    panel,
+    label,
+    [verdict, detectionRatio !== '—' ? detectionRatio : '', isPartial ? ct('panelVerdictUpdating') : '']
+      .filter(Boolean)
+      .join(', '),
+  );
 
-  appendResultHero(panel, label, res, detectionRatio, isPartial);
-
-  if (vtNotFound) {
-    panel.appendChild(
-      el(
-        'div',
-        'vt-domain-panel-status is-note',
-        ct('resultVtNotFound', {
-          kind: String(resolveVtUiField(res, 'vtNotFoundKind') || iocKind || ''),
-        }),
-      ),
-    );
-  } else if (totalEngines > 0) {
-    const metrics = el('div', 'vt-domain-panel-metrics');
-    const mal = el('span', `vt-domain-panel-chip${Number(s.malicious) > 0 ? ' is-mal' : ''}`, ct('domainBadgeMalShort') + ' ');
-    mal.appendChild(el('strong', undefined, String(s.malicious || 0)));
-    const susp = el('span', `vt-domain-panel-chip${Number(s.suspicious) > 0 ? ' is-susp' : ''}`, ct('domainBadgeSuspShort') + ' ');
-    susp.appendChild(el('strong', undefined, String(s.suspicious || 0)));
-    const und = el('span', 'vt-domain-panel-chip is-und', ct('domainBadgeUndShort') + ' ');
-    und.appendChild(el('strong', undefined, String(s.undetected || 0)));
-    metrics.appendChild(mal);
-    metrics.appendChild(susp);
-    metrics.appendChild(und);
-    panel.appendChild(metrics);
-  } else {
-    const status = peerSlotStatus(res, 'vt');
-    if (status === 'pending' || status === 'error' || status === 'ok') {
-      const message = status === 'pending' ? ct('resultProvStatusPending')
-        : status === 'error' ? resolveErrorMessage(getPeerSlot(res, 'vt') || {})
-          : ct('resultVtNoStats');
-      panel.appendChild(
-        el('div', 'vt-domain-panel-status is-note', `${ct('optTabVt')}: ${message}`),
-      );
-    }
-  }
+  appendResultHero(panel, res, detectionRatio, isPartial);
+  appendIocRow(panel, label);
 
   const details = resolveVtDetails(res) || [];
   let creationDate = '—';
@@ -672,7 +652,7 @@ export function renderPanelResult(
     freshnessLine =
       analysisFreshness.days === 0
         ? ct('analysisFreshnessToday')
-        : ct('analysisFreshnessDays', { n: analysisFreshness.days });
+        : ct(pluralKey('analysisFreshnessDays', analysisFreshness.days), { n: analysisFreshness.days });
   }
   const reputation = resolveVtUiField(res, 'reputation');
   const repRaw =
@@ -682,63 +662,43 @@ export function renderPanelResult(
   const rep = repRaw && repRaw !== '0' && repRaw !== '—' ? repRaw : '';
 
   const facts = el('div', 'vt-panel-facts');
+  facts.appendChild(el('span', 'vt-panel-fact', localizedIocKind(iocKind, ct)));
+  const threatLabel = resolveVtUiField<{ suggestedLabel?: string }>(res, 'threatContext')?.suggestedLabel;
+  if (threatLabel) {
+    facts.appendChild(clippedEl('span', 'vt-panel-fact vt-panel-verdict-tag', String(threatLabel), PANEL_THREAT_LABEL_MAX));
+  }
+  if (freshnessLine) {
+    const fresh = el('span', 'vt-panel-fact', freshnessLine);
+    fresh.title = formatPanelDateShort(lastAnalysis);
+    facts.appendChild(fresh);
+  } else {
+    appendFact(facts, ct('panelMetaLast'), formatPanelDateShort(lastAnalysis));
+  }
   appendFact(facts, ct('panelMetaCreated'), formatPanelDateShort(creationDate));
-  appendFact(facts, ct('panelMetaLast'), formatPanelDateShort(lastAnalysis));
-  appendFact(facts, ct('panelMetaFresh'), freshnessLine);
   appendFact(facts, ct('domainBadgeReputation'), rep);
-  if (facts.childElementCount > 0) {
-    panel.appendChild(facts);
+  panel.appendChild(facts);
+
+  appendSources(panel, res, iocKind);
+
+  if (res.persistError || res.asyncPeersFailed) {
+    panel.appendChild(
+      el(
+        'div',
+        'vt-domain-panel-status is-note',
+        ct(res.persistError ? 'toastScanPersistFailed' : 'toastAsyncPeersIncomplete'),
+      ),
+    );
   }
 
-  if (iocKind === 'ip') {
-    appendAbuseSection(panel, res);
-  }
-  if (iocKind === 'ip' || iocKind === 'domain' || iocKind === 'url') {
-    appendUsomSection(panel, res);
-  }
-  appendAdditionalPeerSections(panel, res);
-
-  const foot = el('div', 'vt-domain-panel-foot');
   const actions = el('div', 'vt-domain-panel-actions');
   const copyBtn = el('button', 'vt-domain-panel-copy', ct('copySummary'));
   copyBtn.type = 'button';
   copyBtn.setAttribute('data-vt-copy-summary', '1');
-  actions.appendChild(copyBtn);
-
-  const openUiBtn = el(
-    'button',
-    'vt-domain-panel-copy vt-domain-panel-open-ui',
-    ct('panelOpenInSkuldSight'),
-  );
+  const openUiBtn = el('button', 'vt-domain-panel-copy', ct('panelOpenInSkuldSight'));
   openUiBtn.type = 'button';
   openUiBtn.setAttribute('data-vt-open-ui', '1');
-  actions.appendChild(openUiBtn);
-  foot.appendChild(actions);
-
-  const links = el('div', 'vt-domain-panel-links');
-  if (iocKind === 'ip') {
-    const abuse = resolveAbuseDetail(res) as { ok?: boolean; abuseLink?: string } | undefined;
-    if (abuse && abuse.ok === true && abuse.abuseLink) {
-      const href = sanitizeAbuseReportUrl(abuse.abuseLink);
-      if (href) {
-        appendExternalLink(
-          links,
-          'vt-domain-panel-link vt-panel-abuse-link',
-          href,
-          ct('panelAbuseOpenShort'),
-        );
-      }
-    }
-  }
-
-  if (permalink) {
-    const vtLinkLabel = iocKind === 'ip' ? ct('openReportShort') : ct('domainBadgeOpenVtReport');
-    appendExternalLink(links, 'vt-domain-panel-link', permalink, vtLinkLabel);
-  }
-  if (links.childElementCount > 0) {
-    foot.appendChild(links);
-  }
-  panel.appendChild(foot);
+  actions.append(copyBtn, openUiBtn);
+  panel.appendChild(actions);
 }
 
 /** Kullanıcı ayarlarına göre VT tarama sonucundan panoya kopyalanacak özet satırını üretir. */

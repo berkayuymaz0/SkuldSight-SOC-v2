@@ -10,6 +10,13 @@ describe('escapeCsvField', () => {
     expect(escapeCsvField(undefined)).toBe('');
   });
 
+  it('keeps finite numbers numeric (negative VT reputation) but still guards numeric-looking strings', () => {
+    expect(escapeCsvField(-12)).toBe('-12');
+    expect(escapeCsvField(-0.5)).toBe('-0.5');
+    expect(escapeCsvField('-12')).toBe("'-12");
+    expect(escapeCsvField(Number.NaN)).toBe('NaN');
+  });
+
   it('prefixes formula-injection payloads with a single quote', () => {
     expect(escapeCsvField('=cmd|/c calc.exe')).toBe("'=cmd|/c calc.exe");
     expect(escapeCsvField('+1+1')).toBe("'+1+1");

@@ -5,6 +5,8 @@ export {
   closeResult,
   consumePendingContextScan,
   dismissScanResultView,
+  forgetPinnedResult,
+  leaveBatchLineDetail,
   resetScanPanelOnOpen,
   showPendingContextScan,
   startQueuePoll,

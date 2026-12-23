@@ -50,7 +50,7 @@ describe('error message keys', () => {
 
   it('TR undetected shorts are not "temiz"/Tem', () => {
     expect(messages.tr.domainBadgeUndShort).toBe('Ted');
-    expect(messages.tr.statUndShort).toBe('Tesp.');
+    expect(messages.tr.statUndShort).toBe('Tespitsiz');
     expect(messages.tr.domainBadgeUndShort.toLowerCase()).not.toMatch(/^tem/);
     expect(messages.tr.statUndShort.toLowerCase()).not.toMatch(/temiz/);
   });

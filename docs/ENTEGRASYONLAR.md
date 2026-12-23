@@ -20,10 +20,15 @@ Meta (origins, capabilities, defaults): [`src/shared/integrations/catalog.ts`](.
 ## AlienVault OTX
 
 - Resmî API: `GET https://otx.alienvault.com/api/v1/indicators/{type}/{encodedIndicator}/general`.
-  Path türleri `IPv4`, `IPv6`, `domain`, `url`, `file`; hash yanıtlarının `type` alanı `md5`, `sha1`, `sha256` olabilir.
+  Path türleri `IPv4`, `IPv6`, `domain`, `hostname`, `url`, `file`; hash yanıtlarının `type` alanı `md5`, `sha1`, `sha256` olabilir.
   Kaynaklar: [DirectConnect API](https://otx.alienvault.com/api),
   [resmî SDK endpoint oluşturucusu](https://github.com/AlienVault-OTX/OTX-Python-SDK/blob/master/OTXv2.py),
   [desteklenen türler](https://github.com/AlienVault-OTX/OTX-Python-SDK/blob/master/IndicatorTypes.py).
+- **`domain` / `hostname` ayrımı:** ICANN son ekinin hemen altındaki ad `domain` (`bbc.co.uk`, `github.io`), altındakiler
+  `hostname` (`www.bbc.co.uk`, `x.duckdns.org`) ucundan sorulur. Yanlış uç hata vermez, HTTP 200 ile 0 pulse döner
+  (2026-12-22'de canlı doğrulandı). Alt alan adı sorgusu kök alan adının pulse'larını içermez.
+- OTX, IPv6'yı açık biçimde geri yazar; IOC eşleşmesi yazım farkını yok sayar. `/general` en çok 50 pulse döndürdüğü
+  için 50 değeri `50+` gösterilir.
 - Settings → Integrations → AlienVault OTX: ayrı key, Save/Test/Clear, enable ve istek aralığı.
   Header `X-OTX-API-KEY`; SW-only vault ve mevcut anahtar saklama süresi kullanılır.
   Bağlantı testi `GET /api/v1/pulses/subscribed?limit=1` ile kimlik doğrulamalı erişimi denetler;
@@ -40,7 +45,10 @@ Meta (origins, capabilities, defaults): [`src/shared/integrations/catalog.ts`](.
   Zone içermeyen OTX tarihleri resmî SDK gibi UTC kabul edilir.
 - Rapor linkleri yalnız HTTPS `otx.alienvault.com/indicator/...` ve `/pulse/{id}` için kabul edilir;
   harici içerik text node olarak çizilir. Geçmişte ilk 3 pulse ve sınırlı metinler korunur.
-  Popup, side panel, sayfa içi kaynak özeti ve copy summary aynı canonical peer verisini kullanır.
+  Popup, side panel, sayfa içi kaynak özeti ve copy summary aynı canonical peer verisini kullanır. Özet metni
+  `src/shared/summary/render.ts` içinde tek noktada son biçimini alır: her kayıt tek satıra indirilir (sayfa başlığı,
+  pulse adı gibi üçüncü taraf metinler sahte satır ekleyemez) ve `defang` açıksa adresler tıklanamaz yazılır; kaynakların
+  rapor bağlantıları (`summaryReportLink`) tıklanabilir kalır.
 - Mevcut scan cache (5 dk / en çok 200 kayıt, SW belleği) cache kullanan content akışında OTX'i de kapsar.
   Popup/batch/context-menu canlı taramaları mevcut politika gereği taze sorgu yapar; SW yeniden başlayınca cache kaybolur.
   API key kaydetme/silme ortak scan cache'i temizler. Ek dependency eklenmez.
@@ -65,7 +73,7 @@ detectIoc
   → reanalyze: Phase A sync-only (`scanIoc` + `skipAsyncPeers`; prod caller yok — ADR-011)
 ```
 
-Canlı reanalyze ve batch hızlı satır yolu **async peer'ları atlar** (`skipAsyncPeers` → async plugin id'leri `skipIntegrationIds`'e genişletilir). `completeAsyncScanPeers` yalnız test / legacy export; **production yüzeyi yok** — async tamamlama streaming core ile yapılır ([ADR-011](./adr/011-single-streaming-pipeline.md)).
+Canlı reanalyze ve batch hızlı satır yolu **async peer'ları atlar** (`skipAsyncPeers` → async plugin id'leri `skipIntegrationIds`'e genişletilir). Non-streaming Phase B (`completeAsyncScanPeers`) 2026-12-20'de kaldırıldı — async tamamlama yalnız streaming core ile yapılır ([ADR-011](./adr/011-single-streaming-pipeline.md)).
 
 - Canonical sonuç: [`src/services/scan/result.ts`](../src/services/scan/result.ts)
 - Envelope (kanonik): [`src/core/integrations/peer-data.ts`](../src/core/integrations/peer-data.ts) — `{ signals?, detail }`  
@@ -85,8 +93,19 @@ Kaynak: [`src/services/integrations/provider-health.ts`](../src/services/integra
 | Fan-out | Degrade süresince peer otomatik atlanır → `status: error`, `errorKey: errorProviderDegraded` |
 | `ignoreProviderHealth` | Fan-out seçeneği; policy’de `bypassCache`’ten ayrı. PopupLive/ContextFull/reanalyze: true; BatchFast: false (IOC cache bypass, health korunur). Orchestrator: `opts.ignoreProviderHealth ?? !!opts.bypassCache` |
 | Kullanıcı retry | `RUN_INTEGRATION_LOOKUP` handler başında `clearProviderDegraded(integrationId)` — tek peer yeniden deneme health kilidini kaldırır |
+| Anahtar değişimi | `SAVE_API_KEY` / `CLEAR_API_KEY` işareti kaldırır; abuse.ch'de anahtar ortak olduğundan üç kaynak birden |
+| Başarılı yanıt | Kesinti (timeout/5xx) işareti kalkar, 429 işareti süresi dolana kadar kalır |
+| VT hesap uçları | `/users/me` ve `overall_quotas` rate limiter sırasına girmez ve health işaretini değiştirmez ([VT kota belgesi](https://docs.virustotal.com/docs/quota-consumption)) |
 - Registry: [`src/services/integrations/registry.ts`](../src/services/integrations/registry.ts)
-- One-off peer API: `RUN_INTEGRATION_LOOKUP` (history enrich vb.; tarama Phase B değil)
+- One-off peer API: `RUN_INTEGRATION_LOOKUP` (kaynağı yeniden deneme; tarama Phase B değil. Geçmiş kaydı açmak sorgu göndermez)
+
+### Kısmi yenileme (tek peer retry, VT yeniden analizi)
+
+- **Aynı yol:** Tek peer sorgusu [`single-peer.ts`](../src/services/scan/single-peer.ts) üzerinden fan-out'un ayar, URL gizliliği (`scanFullUrls`) ve süre sınırı adımlarını kullanır.
+- **VT yeniden analizi yalnız VT'yi sorgular;** diğer sağlayıcıların kotası harcanmaz, kartları korunur.
+- **Karar kuralı tektir:** `aggregateThreatFromPeers`. Başarısız yenileme, sağlam bir kartın yerini almaz.
+- **Kayıt:** Başarılı yenileme mevcut Son taramalar satırını ve "son sonuç" kaydını yerinde günceller (`persistRefreshedPeers`); `ts`, sıra, analytics ve event log değişmez. Silinmiş satır yeniden oluşturulmaz, kart verisi olmayan eski satırlara dokunulmaz.
+- **Cache:** O IOC'nin SW cache girdileri düşürülür, content'e `SCAN_CACHE_CLEARED` yayınlanır.
 
 ### Status sözlüğü
 
@@ -173,10 +192,13 @@ fan-out, messaging ve global state sistemi mevcut pipeline üzerinden çalışı
 - İstekler yalnız SW üzerinden, `Auth-Key` header'ı ile yapılır. Yeni origin izinleri catalog'dan
   manifest host permissions ve CSP'ye türetilir. Timeout 12 saniye, retry yok; 429 ayrı hata döner.
 - 3 saniye istek aralığı uygulamanın koruyucu varsayılanıdır; resmi günlük kota değildir.
-- Başarılı eşleşme `malicious`; `no_result`/`no_results`/`hash_not_found` = `unknown` / No data.
+- Karar: ThreatFox eşleşmesi güven ≥ 50 ise `malicious`, altındaysa `suspicious`. URLhaus'ta birebir URL `malicious`;
+  host eşleşmesi yayında URL varsa `suspicious`, yoksa `unknown`. MalwareBazaar eşleşmesi `malicious`. `no_result`/`no_results`/`hash_not_found` = `unknown` / No data.
   HTTP 404 veri yok sayılmaz; endpoint/servis hatası olarak gösterilir.
+- URLhaus host sorgusu IPv6 desteklemez (atlanır). URL'ler fragment'siz ve küçük harfli host ile sorgulanır.
 - ThreatFox SHA1 sorgulamaz; MD5/SHA256 destekler. API'de süresi dolmuş (6 aydan eski) IOC'ler görünmeyebilir.
-- Rapor başına en fazla 10 kayıt normalize edilir. Gösterge, malware ailesi, tür, güven düzeyi,
+- Rapor başına en fazla 10 kayıt gösterilir; kesmeden önce yayındaki URL'ler ve yüksek güvenli kayıtlar öne alınır.
+  Okunamayan satır atlanır; hiç eşleşme yoksa ve okunamayan satır varsa "veri yok" değil hata döner. Gösterge, malware ailesi, tür, güven düzeyi,
   ilk/son görülme, etiketler ve varsa dosya bilgisi gösterilir. Zararlı URL'ler metindir; bağlantılar
   yalnız allowlist doğrulanmış provider raporlarına gider.
 - Mevcut 5 dakikalık tarama cache'i kullanılır. Anahtar kaydet/sil işlemi SW ve inline cache'lerini temizler.
@@ -190,15 +212,53 @@ Resmi dokümanlar: [ThreatFox](https://threatfox.abuse.ch/api/),
 [URLhaus sorgu API](https://urlhaus-api.abuse.ch/), [MalwareBazaar](https://bazaar.abuse.ch/api/).
 Community kullanımında [fair use / ticari erişim koşulları](https://abuse.ch/terms-of-use/) geçerlidir.
 
+## VirusTotal notu
+
+- **Kota:** Ücretsiz plan dakikada 4, günde 500 istek verir ([VT belgesi](https://docs.virustotal.com/reference/public-vs-premium-api)). Varsayılan aralık bu yüzden 16 sn'dir ve her ek istek en az 16 sn ekler.
+- **Erken karar:** Ana rapor gelince `ctx.onPartial` ile hemen yayınlanır. İlişki ve MITRE istekleri sürerken `vt`, `pendingPeers` içinde kalır ama kartı `ok` olur. Bitmiş kart durumu `pendingPeers`'tan üstündür (`isTerminalPeerStatus`); tarama yarıda kesilirse karar korunur.
+- **Ek isteklerin bütçesi:** İlişki ve MITRE istekleri peer süresinden (`ctx.deadlineAt`) 2 sn önce kesilir. Süre yetmezse yalnız bu ayrıntılar eksik kalır. Yeniden analiz taramasında süre 45 sn olduğundan, dosyalarda MITRE isteği varsayılan aralıkla sığmaz.
+- **Ek istek hataları:** Bir kez denenir (`retry: false`). 5xx/timeout VT'yi `degraded` yapmaz; 429 yapar ve kalan ek istekleri durdurur, çünkü kota ortaktır.
+- **Bilinmeyen URL:** Tek taramada URL VT'ye gönderilir ve analiz beklenir. Süre içinde bitmezse `errorVtAnalysisPending` döner. Toplu taramada (`skipPolling`) gönderilmez, sonuç "VT'de kayıt yok" olur.
+- **`resolutions`:** Domain taramasında IP, IP taramasında hostname gösterilir. Sayaçlar `ip_address_last_analysis_stats` / `host_name_last_analysis_stats` alanlarından okunur.
+- **`whois`:** VT düz metin döndürür; registrar ile oluşturma/güncelleme tarihleri bu metinden ayrıştırılır.
+
+## AbuseIPDB notu
+
+- **İki uç nokta, iki ayrı günlük kota:** Skor `/check`'ten (ücretsiz plan: 1.000/gün), kategori dökümü `/reports`'tan (100/gün) gelir. `/reports` yalnız `abuseReports` açık profillerde çağrılır. Kaynak: [AbuseIPDB API](https://docs.abuseipdb.com/).
+- **Döküm isteğe bağlıdır:** `/reports` başarısız olursa lookup yine `ok` döner. Sonuçta `reportsUnavailable: true` olur, `windowReportTotal` ve `fetchedReports` boş kalır (0 yazılmaz).
+- **Kota dolunca:** `/reports` 429 dönerse `Retry-After` süresince aynı anahtarla tekrar çağrılmaz. Bu kayıt bellektedir; service worker yeniden başlarsa bir kez daha denenir.
+- **Sağlık takibi:** `/reports` çağrısı `trackHealth: false` ile yapılır, AbuseIPDB'yi `degraded` yapmaz. `/check` hataları yapar.
+- **Ortak retry kuralı (tüm sağlayıcılar):** `Retry-After`, sağlayıcının `backoffMaxMs` değerini aşıyorsa yeniden denenmez.
+
 ## URLScan notu
 
 URLScan önce historical search çalıştırır (`timing: sync`; IoC: ip/domain/url). Domain veya URL sonucu bulunamazsa popup, hedefi yalnız kullanıcı onayıyla `unlisted` tarama olarak `POST /api/v1/scan` endpoint'ine gönderebilir. IP/hash submit edilmez. Pending UUID, MV3 worker yeniden başlasa da duplicate submit'i engellemek için en fazla 10 dakika `chrome.storage.session` içinde tutulur. Sonuç ilk kez 30 saniye sonra UUID ile poll edilir; 404 “henüz hazır değil”, 410 “silinmiş/erişilemez” kabul edilir. Canonical-only (`PEER_TO_FLAT` boş). Popup detay paneli isteğe bağlı screenshot için `GET_URLSCAN_SCREENSHOT` kullanır.
+
+**Verdict kuralları:**
+- **Search API isabetinde karar zaten varsa** (`verdicts.urlscan.malicious` + `score`), Result API çağrılmaz.
+- **Karar yoksa** Result API'den alınır. Bu istek başarısız olursa (429/5xx/ağ hatası) isabet yine gösterilir: sınıflandırma `unknown` olur ve `verdictUnavailable: true` ile not düşülür. Abort ise iletilir.
+- **"Meşru" (`legitimate` → `clean`) kapsamı:** Yalnız taramanın son sayfası sorgulanan hedefle aynı site olduğunda geçerlidir. Site karşılaştırması tldts registrable domain'e göre yapılır; özel ekler (`blogspot.com` gibi) ayrı site sayılır, IP sorgusunda `page.ip` eşleşmelidir.
+- **Başka siteye yönlenen taramalar:** Cloaking ile tanınmış bir markaya yönlenen tarama `unknown` olur; zararlı karar korunur. Kullanıcı onayıyla gönderilen taramanın sonucu da aynı kurala tabidir; hedef `task.url` alınır.
+- **Popup birleştirmesi:** Tamamlanan gönderim sonucu popup'ta birleştirilirken toplam karar `aggregateThreatFromPeers` ile hesaplanır. Böylece bekleyen bir peer varken veya VT hata vermişken "temiz" denmez.
+- **Bağlantı testi** yalnız Search API çağırır.
 
 ## USOM notu
 
 USOM **address** lookup: `timing: async` — streaming yüzeylerde diğer peer'larla birlikte (`phase=all`). Batch `BatchFast` `skipAsyncPeers` ile USOM'u skip listesine alır. USOM **incident** indeksi News kataloğudur. Options → USOM rate-limit kartı (`integrationRateLimits.usom`).
 
 Resmî kritiklik ölçeğinde 1 en düşük, 10 en yüksek risktir ([SSS](https://siberguvenlik.gov.tr/sss)).
+
+**Eşleştirme kuralları:**
+- **Sorgu biçimi:** USOM `url` kayıtları şemasızdır (`host/path/?query`) ve `q` parametresi alt dize araması yapar. Bu yüzden URL sorgusu şemasız `host+path` (www'siz, query'siz), domain sorgusu da www'siz gönderilir.
+- **URL karşılaştırması:**
+  - Anahtar: küçük harf host (www'siz) + path + query; şema yok sayılır.
+  - Eşleşen durumlar: birebir eşleşme, path-segment öneki, aynı path'in query'li ya da query'siz hali. Böylece redakte edilmiş URL, takip parametreli kayıtla eşleşir.
+- **URL'nin host'u:** URL kaydı eşleşmezse host için ikinci bir `domain` (ya da `ip`/`ip6`) sorgusu yapılır. Host listedeyse kartta `Tip: domain` görünür.
+- **Domain:**
+  - Listedeki domain'in alt domainleri eşleşir.
+  - Listedeki bir alt domainin üst domain'i yalnız o kaydın kendi registrable sitesi içindeyse eşleşir. Site tldts PSL ile belirlenir, özel ekler dahil: `login.evil-bank.com` → `evil-bank.com` eşleşir, `x.blogspot.com` → `blogspot.com` eşleşmez.
+- **IPv6:** `ip6` tipiyle sorgulanır ve kanonik biçimde karşılaştırılır.
+- **Sınır:** Sorgu başına ilk 50 sonuç incelenir. Çok yaygın alt dizelerde birebir kayıt 50'nin dışında kalabilir.
 Uygulama politikası: listed → kritiklik seviyesinden bağımsız malicious/kırmızı;
 not listed → unknown/nötr. Kritiklik yalnız ayrıntı olarak gösterilir, güvenli kararı üretmez.
 Eski history kartlarındaki ters/clean eşleme, görüntüleme sırasında ortak politikayla düzeltilir;

@@ -6,7 +6,6 @@ const persistSingleScanSuccess = vi.fn();
 const recordScanStat = vi.fn();
 const persistContextScanResult = vi.fn();
 const notifyContextMenuScanOutcome = vi.fn();
-const runScanPrepared = vi.fn();
 const runScanPreparedStreaming = vi.fn();
 const detectIoc = vi.fn();
 const writeScanSessionIntent = vi.fn();
@@ -24,7 +23,6 @@ vi.mock('@/services/analytics', () => ({
 }));
 
 vi.mock('@/services/scan/orchestrator', () => ({
-  runScanPrepared: (...args: unknown[]) => runScanPrepared(...args),
   runScanPreparedStreaming: (...args: unknown[]) => runScanPreparedStreaming(...args),
 }));
 

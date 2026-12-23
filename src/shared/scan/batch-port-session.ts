@@ -24,6 +24,8 @@ export type BatchScanPortSession = {
     lines: string[];
     stripNoise?: boolean;
     batchUseAbuse?: boolean;
+    batchId?: string;
+    fileName?: string;
   }) => void;
   finish: () => void;
 };
@@ -78,6 +80,8 @@ export function createBatchScanPortSession(
           lines: msg.lines,
           stripNoise: msg.stripNoise,
           batchUseAbuse: msg.batchUseAbuse,
+          batchId: msg.batchId,
+          fileName: msg.fileName?.slice(0, 220),
         });
       } catch (err) {
         logBackgroundError('ports:vt-batch:postBatch', err);

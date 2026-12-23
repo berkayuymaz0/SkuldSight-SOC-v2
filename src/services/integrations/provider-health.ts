@@ -12,6 +12,9 @@ const DEFAULT_TTL_MS = 2 * 60_000;
 const HTTP_429_TTL_MS = 60_000;
 const HTTP_5XX_TTL_MS = 90_000;
 const health = new Map<string, HealthEntry>();
+/** Consecutive upstream timeouts before a provider is short-circuited. */
+const TIMEOUTS_BEFORE_DEGRADE = 2;
+const consecutiveTimeouts = new Map<string, number>();
 
 /** Mark a provider degraded for a short TTL (timeouts / 5xx / 429). */
 export function markProviderDegraded(
@@ -45,6 +48,35 @@ export function markProviderDegradedFromHttpStatus(
   }
 }
 
+/**
+ * Record one upstream request timeout. A single slow response is not evidence
+ * of an outage, so the provider is degraded only after consecutive timeouts.
+ */
+export function recordProviderTimeout(integrationId: string): void {
+  const count = (consecutiveTimeouts.get(integrationId) ?? 0) + 1;
+  if (count >= TIMEOUTS_BEFORE_DEGRADE) {
+    consecutiveTimeouts.delete(integrationId);
+    markProviderDegraded(integrationId, 'timeout');
+    return;
+  }
+  consecutiveTimeouts.set(integrationId, count);
+}
+
+/** A completed upstream response resets the consecutive-timeout streak. */
+export function recordProviderResponse(integrationId: string): void {
+  consecutiveTimeouts.delete(integrationId);
+}
+
+/**
+ * A successful response ends an outage mark early. A 429 mark stays: a slow request
+ * sent before the limit was hit can still succeed while the limit is in force.
+ */
+export function recordProviderRecovered(integrationId: string): void {
+  if (health.get(integrationId)?.reason !== 'http-429') {
+    health.delete(integrationId);
+  }
+}
+
 /** True when provider should be auto-skipped as degraded (not user-disabled). */
 export function isProviderDegraded(integrationId: string): boolean {
   const entry = health.get(integrationId);
@@ -69,9 +101,11 @@ export function getProviderDegradeReason(integrationId: string): string | undefi
 /** Clear one provider so a user-initiated retry is not blocked by TTL. */
 export function clearProviderDegraded(integrationId: string): void {
   health.delete(integrationId);
+  consecutiveTimeouts.delete(integrationId);
 }
 
 /** Test / SW restart — clear in-memory health. */
 export function clearProviderHealthForTests(): void {
   health.clear();
+  consecutiveTimeouts.clear();
 }

@@ -31,8 +31,7 @@ export function resolvePeerSummaryKindForPeer(
   const status = peerSlotStatus(payload, peerId);
   const pending =
     status === 'pending' ||
-    isPeerPending(payload, peerId) ||
-    (Array.isArray(payload?.pendingPeers) && payload.pendingPeers.includes(peerId));
+    isPeerPending(payload, peerId);
   if (pending) {
     return 'pending';
   }

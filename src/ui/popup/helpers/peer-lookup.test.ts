@@ -123,4 +123,14 @@ describe('applyPeerLookupResponse', () => {
     ).toBe('errorPeerTimeout');
     expect(resolveUsomDetail(payload)).toMatchObject({ ok: false, errorKey: 'errorPeerTimeout' });
   });
+  it('clears the scan-level failure once a retried peer answers', () => {
+    const payload: Record<string, unknown> = { ok: false, ioc: '8.8.8.8', iocKind: 'ip', error: 'x', errorKey: 'errorPeerTimeout',
+      presentation: { ioc: '8.8.8.8', iocKind: 'ip', ok: false, errorKey: 'errorPeerTimeout',
+        cards: [{ id: 'vt', status: 'error', detail: null }, { id: 'abuse', status: 'error', detail: null }] } };
+    applyPeerLookupResponse(payload, { ok: true, integrationId: 'vt', status: 'ok',
+      data: { detail: {}, signals: { threatLevel: 'clean' } } });
+    expect(payload).toMatchObject({ ok: true, threatLevel: 'clean', presentation: { ok: true } });
+    expect(payload.errorKey).toBeUndefined();
+    expect((payload.presentation as { errorKey?: string }).errorKey).toBeUndefined();
+  });
 });

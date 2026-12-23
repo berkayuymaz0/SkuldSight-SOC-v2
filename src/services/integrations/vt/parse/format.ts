@@ -71,8 +71,24 @@ export function formatTagsList(tags: unknown, max?: number): string {
   return joinLimited(tags, ', ', max || 6);
 }
 
-// Whois objesinden registrar ve tarih özetini üretir.
+// Ham whois metninde ilk "Alan: değer" satırını bulur.
+function whoisField(text: string, name: string): string {
+  const m = new RegExp(`^[ \\t]*${name}:[ \\t]*(\\S.*)$`, 'im').exec(text);
+  return m ? truncateStr(m[1], 80) : '';
+}
+
+// Whois'ten registrar ve tarih özetini üretir. VT v3 whois'i düz metin döndürür.
 export function formatWhoisSummary(whois: unknown): string {
+  if (typeof whois === 'string') {
+    const day = (name: string) => whoisField(whois, name).replace(/T\d{2}:.*$/, '');
+    const created = day('Creation Date');
+    const updated = day('Updated Date');
+    return [
+      whoisField(whois, 'Registrar'),
+      created && `created ${created}`,
+      updated && `updated ${updated}`,
+    ].filter(Boolean).join(' · ');
+  }
   if (!whois || typeof whois !== 'object') {
     return '';
   }

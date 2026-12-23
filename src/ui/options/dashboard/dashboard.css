@@ -18,7 +18,7 @@
 #dashboard-root {
   font-family: var(--font-ui, inherit);
   color: var(--text);
-  --dash-on-accent: #0c1222;
+  --dash-on-accent: var(--on-accent, #0c1222);
   --dash-gap: 1rem;
   --dash-chart-h: 14rem;
   --dash-kind-ip: var(--info, #38bdf8);
@@ -28,7 +28,6 @@
 }
 
 html[data-theme="light"] #dashboard-root {
-  --dash-on-accent: #ffffff;
   --dash-kind-domain: #7c6af0;
 }
 
@@ -63,10 +62,10 @@ html[data-theme="light"] #dashboard-root {
   padding: 0 0.5rem;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface-soft);
+  background-color: var(--inset, var(--surface-soft));
   color: var(--text);
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 0.85rem;
 }
 
 #dashboard-root .dash-select {
@@ -80,37 +79,23 @@ html[data-theme="light"] #dashboard-root {
 
 /* Component styles stay in @layer components so any `tw:` utility wins. */
 @layer components {
-  /* —— Section head — mirrors .section-head from options/base.css —— */
+  /* —— Section head — mirrors .section-title / .section-sub in options/base.css —— */
   .dash-head {
-    position: relative;
-    padding-bottom: var(--space-3, 0.75rem);
-    border-bottom: 1px solid var(--border);
-    gap: 0.65rem;
-  }
-
-  .dash-head::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    bottom: -1px;
-    width: 42px;
-    height: 2px;
-    background: linear-gradient(90deg, var(--accent), transparent);
-    border-radius: 2px;
+    margin-bottom: 0.25rem;
   }
 
   .dash-title {
     margin: 0;
-    font-size: clamp(1.08rem, 1.15vw, 1.24rem);
+    font-size: 1.5rem;
     font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1.2;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
     color: var(--text);
   }
 
-  .dash-sub {
-    margin: 0.2rem 0 0;
-    font-size: 0.78rem;
+  #dashboard-root .dash-sub {
+    margin: 0.35rem 0 0;
+    font-size: 0.9rem;
     line-height: 1.5;
     color: var(--muted);
   }
@@ -148,42 +133,14 @@ html[data-theme="light"] #dashboard-root {
   .dash-card {
     position: relative;
     overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+    border: 1px solid var(--border);
     border-radius: var(--radius-md, 12px);
-    /* Highlight wash reads on the dark surface and disappears on white. */
-    background:
-      linear-gradient(155deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 58%),
-      var(--surface);
-    box-shadow:
-      var(--shadow-sm),
-      inset 0 1px 0 rgba(255, 255, 255, 0.04);
-    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    background: var(--surface);
   }
 
-  html[data-theme="light"] #dashboard-root .dash-card {
-    background:
-      linear-gradient(165deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.96) 100%);
-    box-shadow:
-      var(--shadow-sm, 0 6px 18px rgba(15, 23, 42, 0.05)),
-      inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  }
-
-  /* Static cards keep a quiet surface — interactive rows/chips own their hover. */
-  .dash-card-interactive:hover {
-    border-color: var(--border-strong);
-    box-shadow:
-      var(--shadow-sm),
-      0 0 0 1px color-mix(in srgb, var(--border-strong) 35%, transparent);
-  }
-
-  /* KPI cards keep the accent hairline of the previous dashboard. */
-  .dash-card-kpi::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 2px;
-    background: linear-gradient(90deg, var(--dash-accent, var(--accent)), transparent 65%);
-    opacity: 0.9;
+  .dash-kpi-label {
+    font-size: 0.82rem;
+    color: var(--muted);
   }
 
   .dash-card-head {
@@ -195,15 +152,15 @@ html[data-theme="light"] #dashboard-root {
 
   .dash-card-title {
     margin: 0;
-    font-size: 0.92rem;
+    font-size: 1rem;
     font-weight: 650;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.01em;
     color: var(--text);
   }
 
   .dash-card-sub {
     margin: 0;
-    font-size: 0.76rem;
+    font-size: 0.82rem;
     line-height: 1.45;
     color: var(--muted);
   }
@@ -389,7 +346,7 @@ html[data-theme="light"] #dashboard-root {
     gap: 0.15rem;
     padding: 0.12rem 0.38rem;
     border-radius: 999px;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 600;
     line-height: 1;
     font-variant-numeric: tabular-nums;
@@ -422,6 +379,11 @@ html[data-theme="light"] #dashboard-root {
   .dash-chart {
     position: relative;
     width: 100%;
+  }
+
+  .dash-heatmap {
+    max-width: 23rem;
+    margin-inline: auto;
   }
 
   .dash-chart-canvas {
@@ -464,10 +426,8 @@ html[data-theme="light"] #dashboard-root {
   }
 
   .dash-list-label {
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    font-size: 0.68rem;
-    font-weight: 700;
+    font-size: 0.82rem;
+    font-weight: 600;
     color: var(--muted);
   }
 
@@ -485,12 +445,10 @@ html[data-theme="light"] #dashboard-root {
     top: 0;
     z-index: 1;
     padding: 0.55rem 0.55rem;
-    background: color-mix(in srgb, var(--surface-soft) 92%, var(--border));
-    color: color-mix(in srgb, var(--muted) 88%, var(--text));
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.045em;
+    background: var(--surface-soft);
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
     user-select: none;
@@ -512,12 +470,21 @@ html[data-theme="light"] #dashboard-root {
     vertical-align: top;
   }
 
+  /* Short labels stay on one line; only the IoC column wraps. */
+  .dash-table td:not(:nth-child(2)) {
+    white-space: nowrap;
+  }
+
+  .dash-table td:nth-child(2) {
+    min-width: 11rem;
+  }
+
   .dash-table tbody tr:last-child td {
     border-bottom: 0;
   }
 
   .dash-table tbody tr:hover td {
-    background: color-mix(in srgb, var(--surface-soft) 70%, transparent);
+    background: var(--surface-soft);
   }
 
   .dash-scroll {
@@ -525,7 +492,6 @@ html[data-theme="light"] #dashboard-root {
     overflow: auto;
     border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
     border-radius: 10px;
-    background: var(--surface-soft);
   }
 
   .dash-table th.dash-th-sticky,
@@ -533,18 +499,18 @@ html[data-theme="light"] #dashboard-root {
     position: sticky;
     left: 0;
     z-index: 2;
-    background: color-mix(in srgb, var(--surface-soft) 96%, var(--surface));
+    background: var(--surface);
     box-shadow: 1px 0 0 color-mix(in srgb, var(--border) 80%, transparent);
   }
 
   .dash-table th.dash-th-sticky {
     z-index: 3;
     top: 0;
-    background: color-mix(in srgb, var(--surface-soft) 92%, var(--border));
+    background: var(--surface-soft);
   }
 
   .dash-table tbody tr:hover td.dash-td-sticky {
-    background: color-mix(in srgb, var(--surface-soft) 85%, transparent);
+    background: var(--surface-soft);
   }
 
   .dash-table th.dash-focusable {
@@ -569,7 +535,7 @@ html[data-theme="light"] #dashboard-root {
     background: transparent;
     color: var(--muted);
     font: inherit;
-    font-size: 0.75rem;
+    font-size: 0.82rem;
     font-weight: 600;
     cursor: pointer;
     transition: background 0.16s ease, color 0.16s ease;
@@ -593,9 +559,9 @@ html[data-theme="light"] #dashboard-root {
     border-radius: 999px;
     border: 1px solid var(--border);
     background: var(--surface-soft);
-    font-size: 0.72rem;
+    font-size: 0.76rem;
     font-weight: 600;
-    line-height: 1;
+    line-height: 1.2;
   }
 
   .dash-health-chip-id {
@@ -646,7 +612,7 @@ html[data-theme="light"] #dashboard-root {
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    font-size: 0.72rem;
+    font-size: 0.8rem;
   }
 
   .dash-quota-track {
@@ -659,33 +625,25 @@ html[data-theme="light"] #dashboard-root {
   .dash-quota-fill {
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(90deg, var(--accent), var(--info, var(--accent)));
+    background: var(--accent);
     transition: width 0.2s ease;
   }
 
   .dash-peer-row {
-    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.65rem;
-    padding: 0.42rem 0.6rem 0.42rem 0.7rem;
-    border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-    border-radius: 999px;
-    background: var(--surface-soft);
-    font-size: 0.82rem;
-    overflow: hidden;
+    gap: 0.55rem;
+    padding: 0.35rem 0;
+    font-size: 0.85rem;
   }
 
   .dash-peer-row::before {
     content: "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    background: var(--dash-peer-tone, var(--muted));
-    border-radius: 999px 0 0 999px;
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
   }
 
   .dash-peer-row-ok::before {
@@ -701,14 +659,14 @@ html[data-theme="light"] #dashboard-root {
   }
 
   .dash-peer-id {
+    flex: 1 1 auto;
     font-weight: 600;
-    letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--text);
   }
 
   .dash-peer-stats {
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
@@ -731,7 +689,7 @@ html[data-theme="light"] #dashboard-root {
   .dash-top-rank {
     flex: 0 0 auto;
     width: 1.1rem;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: var(--muted);
@@ -744,7 +702,7 @@ html[data-theme="light"] #dashboard-root {
     border-radius: 999px;
     background: color-mix(in srgb, var(--surface-soft) 70%, var(--border));
     color: var(--muted);
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
@@ -757,6 +715,17 @@ html[data-theme="light"] #dashboard-root {
     border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
     border-radius: 6px;
     transition: background 0.14s ease;
+  }
+
+  .dash-news-link {
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .dash-news-link:hover,
+  .dash-news-link:focus-visible {
+    color: var(--accent);
+    text-decoration: underline;
   }
 
   .dash-news-item:last-child {
@@ -778,7 +747,7 @@ html[data-theme="light"] #dashboard-root {
     border: 1px solid var(--border-strong);
     border-radius: 10px;
     background: var(--surface);
-    box-shadow: var(--shadow-soft, var(--shadow-sm));
+    box-shadow: var(--shadow-pop, var(--shadow-soft));
   }
 
   .dash-menu-item {

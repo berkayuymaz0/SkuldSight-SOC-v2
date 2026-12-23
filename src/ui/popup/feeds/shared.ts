@@ -1,5 +1,6 @@
 // Feed sekmeleri için ortak tarih biçimleme ve durum satırı yardımcıları.
 
+import { uiLocale } from '@/i18n';
 import { dom } from '@/ui/popup/state';
 
 /** Ham tarih değerini epoch ms, saniye veya ISO metnine göre Date'e çevirir. */
@@ -37,7 +38,7 @@ export function formatNewsDate(raw: unknown): string {
   if (!d) {
     return raw == null || raw === '' ? '' : String(raw);
   }
-  return d.toLocaleString();
+  return d.toLocaleString(uiLocale());
 }
 
 /** Kart üst satırı için YYYY-MM-DD kısa tarih. */

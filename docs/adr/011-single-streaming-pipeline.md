@@ -12,7 +12,7 @@ ADR-004 dual path bakım maliyeti; failure domain ikiye ayrık.
 
 **Radical (shipped as primary surfaces):** Popup / content / batch / context-menu streaming core kullanır (`handleScanInputStreaming`). Supersedes ADR-004.
 
-**Secondary (clarified 2026-12-10):** Live reanalyze uses `scanIoc` + `ReanalyzeSyncOnly` (`skipAsyncPeers`) — **Phase A sync-only**, not `completeAsyncScanPeers`. `completeAsyncScanPeers` / `runScanWithSideEffects` remain exported for tests and possible future sync callers but have **no production surface** today; prefer streaming + `skipAsyncPeers` expansion via `resolveStreamingSkipIds`.
+**Secondary (clarified 2026-12-10):** Live reanalyze uses `scanIoc` + `ReanalyzeSyncOnly` (`skipAsyncPeers`) — **Phase A sync-only**, not `completeAsyncScanPeers`. `runScanPrepared`, `completeAsyncScanPeers`, `needsAsyncPeerPhase`, `runAsyncPeerLookups`, `runScanWithSideEffects` and `handleScanInputWithSource` were **removed on 2026-12-20** (no production callers); use streaming + `skipAsyncPeers` expansion via `resolveStreamingSkipIds`.
 
 ## Alternatives considered
 
@@ -30,5 +30,5 @@ ADR-004 dual path bakım maliyeti; failure domain ikiye ayrık.
 
 - [x] Primary surfaces use `handleScanInputStreaming`
 - [x] Reanalyze = sync-only `scanIoc` (no live `completeAsyncScanPeers`)
-- [x] `runScanWithSideEffects` / `handleScanInputWithSource` marked `@deprecated`
+- [x] `runScanWithSideEffects` / `handleScanInputWithSource` and the non-streaming Phase B removed (2026-12-20)
 - [ ] Batch + context smoke

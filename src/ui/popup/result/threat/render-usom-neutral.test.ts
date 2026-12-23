@@ -1,11 +1,16 @@
 /** @vitest-environment happy-dom */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dom } from '@/ui/popup/state';
 import { ensurePeerCardRenderersRegistered, renderPeerThreatCards } from './cards';
 import { clearMountedPeers, mountPeerSlots, openPeerSlot } from './peer-shell';
 
 describe('USOM no-match presentation', () => {
-  afterEach(() => { clearMountedPeers(); document.body.replaceChildren(); });
+  afterEach(async () => {
+    // openPeerSlot lazy-loads peer-retry/cards; let them settle before happy-dom teardown.
+    await vi.dynamicImportSettled();
+    clearMountedPeers();
+    document.body.replaceChildren();
+  });
   it('shows not-listed details and a neutral provider cell', () => {
     const host = document.createElement('div'); document.body.appendChild(host); dom.resultPeerSlots = host;
     ensurePeerCardRenderersRegistered();

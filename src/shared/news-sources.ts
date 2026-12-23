@@ -1,5 +1,7 @@
 // Onaylı haber kaynak kataloğu — UI ve background tarafından paylaşılır.
 
+import { getDomain } from 'tldts';
+
 export const NEWS_SOURCE_CATEGORIES = ['general', 'vendor', 'research', 'government'] as const;
 export type NewsSourceCategory = (typeof NEWS_SOURCE_CATEGORIES)[number];
 export type NewsSourceKind = 'rss' | 'usom';
@@ -216,11 +218,13 @@ export function newsSourceAllowedOrigins(): string[] {
       continue;
     }
     set.add(parsed.origin);
+    // www ↔ apex pairing for redirect safety — only for registrable domains,
+    // never for subdomains (www.blog.example.com does not exist).
     const host = parsed.hostname.toLowerCase();
-    if (host.startsWith('www.')) {
-      set.add(`${parsed.protocol}//${host.slice(4)}`);
-    } else {
-      set.add(`${parsed.protocol}//www.${host}`);
+    const bare = host.startsWith('www.') ? host.slice(4) : host;
+    if (getDomain(bare) === bare) {
+      set.add(`${parsed.protocol}//${bare}`);
+      set.add(`${parsed.protocol}//www.${bare}`);
     }
   }
   return [...set].sort();

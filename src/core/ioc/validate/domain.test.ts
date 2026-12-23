@@ -11,6 +11,13 @@ describe('isRegistrableDomain', () => {
     expect(isRegistrableDomain('user.github.io')).toBe(true);
   });
 
+  it('accepts hosting providers listed as private suffixes, but not bare ICANN suffixes', () => {
+    for (const host of ['duckdns.org', 'ngrok.io', 'github.io', 's3.amazonaws.com']) {
+      expect(isRegistrableDomain(host)).toBe(true);
+    }
+    for (const suffix of ['com', 'co.uk']) expect(isRegistrableDomain(suffix)).toBe(false);
+  });
+
   it('rejects file-extension false positives', () => {
     expect(isRegistrableDomain('readme.txt')).toBe(false);
     expect(isRegistrableDomain('report.pdf')).toBe(false);
@@ -26,6 +33,12 @@ describe('isRegistrableDomain', () => {
 });
 
 describe('isDomainToken', () => {
+  it('accepts IDN domains (punycode TLD and Unicode input)', () => {
+    expect(isDomainToken('xn--e1afmkfd.xn--p1ai')).toBe(true);
+    expect(isDomainToken('пример.рф')).toBe(true);
+    expect(isDomainToken('örnek.com.tr')).toBe(true);
+  });
+
   it('accepts valid domain tokens', () => {
     expect(isDomainToken('example.com')).toBe(true);
     expect(isDomainToken('sub.example.co.uk')).toBe(true);

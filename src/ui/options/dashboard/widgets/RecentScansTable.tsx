@@ -1,15 +1,16 @@
 import { useMemo, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { Search, TableProperties } from 'lucide-react';
+import { uiLocale } from '@/i18n';
 import {
   flexRender,
   getCoreRowModel,
-  getFilteredRowModel,
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
   type SortingState,
 } from '@tanstack/react-table';
 
+import { applyPasteDefang } from '@/core/ioc/normalize';
 import type {
   ScanEvent,
   ScanEventKind,
@@ -22,6 +23,9 @@ import { EmptyState } from '../components/EmptyState';
 import { SortIndicator } from '../components/SortIndicator';
 import type { TranslateFn } from '../lib/i18n';
 import { cn } from '../lib/utils';
+
+/** Rendered rows only; search and filters cover every event in the range. */
+const MAX_VISIBLE_ROWS = 100;
 
 const VERDICT_KEYS = {
   malicious: 'optDashVerdictMalicious',
@@ -58,7 +62,7 @@ function verdictVariant(
 
 function formatTs(ts: number): string {
   try {
-    return new Date(ts).toLocaleString();
+    return new Date(ts).toLocaleString(uiLocale());
   } catch {
     return String(ts);
   }
@@ -74,19 +78,19 @@ export function RecentScansTable({
   t: TranslateFn;
 }): ReactElement {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'ts', desc: true }]);
-  const [globalFilter, setGlobalFilter] = useState('');
+  const [search, setSearch] = useState('');
   const [kindFilter, setKindFilter] = useState<ScanEventKind | 'all'>('all');
   const [verdictFilter, setVerdictFilter] = useState<ScanEventVerdict | 'all'>('all');
 
   const filtered = useMemo(() => {
-    // Cap before TanStack sort/filter — UI only renders 100 rows.
-    const capped = events.slice(0, 200);
-    return capped.filter((e) => {
+    // Pasted queries may be defanged, like the summaries this extension copies.
+    const query = applyPasteDefang(search.trim()).toLowerCase();
+    return events.filter((e) => {
       if (kindFilter !== 'all' && e.kind !== kindFilter) return false;
       if (verdictFilter !== 'all' && e.verdict !== verdictFilter) return false;
-      return true;
+      return !query || e.ioc.toLowerCase().includes(query);
     });
-  }, [events, kindFilter, verdictFilter]);
+  }, [events, kindFilter, verdictFilter, search]);
 
   const columns = useMemo<ColumnDef<ScanEvent>[]>(
     () => [
@@ -145,12 +149,10 @@ export function RecentScansTable({
   const table = useReactTable({
     data: filtered,
     columns,
-    state: { sorting, globalFilter },
+    state: { sorting },
     onSortingChange: setSorting,
-    onGlobalFilterChange: setGlobalFilter,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
   });
 
   const rows = table.getRowModel().rows;
@@ -172,8 +174,8 @@ export function RecentScansTable({
                 className="dash-input dash-focusable dash-search-input"
                 placeholder={t('optDashSearch')}
                 aria-label={t('optDashSearch')}
-                value={globalFilter}
-                onChange={(e) => setGlobalFilter(e.target.value)}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
               />
             </div>
             <select
@@ -247,7 +249,7 @@ export function RecentScansTable({
                 ))}
               </thead>
               <tbody>
-                {rows.slice(0, 100).map((row) => (
+                {rows.slice(0, MAX_VISIBLE_ROWS).map((row) => (
                   <tr key={row.id}>
                     {row.getVisibleCells().map((cell, index) => (
                       <td
@@ -261,6 +263,11 @@ export function RecentScansTable({
                 ))}
               </tbody>
             </table>
+            {rows.length > MAX_VISIBLE_ROWS ? (
+              <p className="tw:mt-2 tw:text-xs tw:text-muted">
+                {t('optDashRecentTruncated', { shown: MAX_VISIBLE_ROWS, total: rows.length })}
+              </p>
+            ) : null}
           </div>
         )}
       </CardContent>

@@ -112,9 +112,9 @@ function buildSourceRow(id: string): HTMLLIElement {
   toggle.addEventListener('change', () => toggleSource(id, toggle.checked));
   const switchWrap = document.createElement('span');
   switchWrap.className = 'switch';
-  switchWrap.setAttribute('aria-hidden', 'true');
   const track = document.createElement('span');
   track.className = 'switch-track';
+  track.setAttribute('aria-hidden', 'true');
   const thumb = document.createElement('span');
   thumb.className = 'switch-thumb';
   track.appendChild(thumb);

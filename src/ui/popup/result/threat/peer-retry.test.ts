@@ -134,4 +134,38 @@ describe('peer-retry', () => {
     ensurePeerRetryButton(retryHost, 'abuse');
     expect(retryHost.querySelectorAll('.btn-peer-retry')).toHaveLength(1);
   });
+
+  it('withholds "clean" while the peer is asked again', async () => {
+    const payload = popupState.lastResultPayload!;
+    payload.threatLevel = 'clean';
+    payload.presentation!.cards[1]!.signals = { threatLevel: 'clean' };
+    let during: string | undefined;
+    sendToBackground.mockImplementation(async () => {
+      during = popupState.lastResultPayload?.threatLevel;
+      return { ok: false, integrationId: 'abuse', status: 'error', errorKey: 'errorPeerTimeout' };
+    });
+    await retryPeerLookup('abuse');
+    expect(during).toBe('unknown');
+    expect(popupState.lastResultPayload?.threatLevel).toBe('clean');
+  });
+
+  it('a retry still running for another IOC does not block this one', async () => {
+    let release!: (value: unknown) => void;
+    sendToBackground.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    const first = retryPeerLookup('abuse');
+    await vi.waitFor(() => expect(sendToBackground).toHaveBeenCalledTimes(1));
+
+    const other = { ok: true, ioc: '9.9.9.9', iocKind: 'ip', peerSlots: { abuse: { status: 'ok' } } };
+    popupState.lastResultPayload = other;
+    expect(canRetryPeer(other, 'abuse')).toBe(false);
+    other.peerSlots.abuse.status = 'error';
+    sendToBackground.mockResolvedValueOnce({ ok: false, integrationId: 'abuse', status: 'error' });
+    await retryPeerLookup('abuse');
+    expect(sendToBackground).toHaveBeenCalledTimes(2);
+
+    release({ ok: true, integrationId: 'abuse', status: 'ok' });
+    await first;
+    expect(popupState.lastResultPayload?.ioc).toBe('9.9.9.9');
+    expect(popupState.lastResultPayload?.peerSlots?.abuse?.status).toBe('error');
+  });
 });

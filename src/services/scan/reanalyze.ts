@@ -9,6 +9,8 @@ import {
 
 import type { ProviderError } from '@/core/integrations/provider-error';
 import { makeProviderError } from '@/core/integrations/provider-error';
+import { ensurePluginsRegistered } from '@/services/integrations/register-all';
+import { getPlugins } from '@/services/integrations/registry';
 import { scanIoc, toWireScanPayload, type WireScanRunResult } from './orchestrator';
 import { policyToOptions, ReanalyzeSyncOnly } from './policy';
 
@@ -81,6 +83,12 @@ function makeReanalyzeError(message: string): ProviderError {
   return makeProviderError(message, 'errorVtReanalyzeUnsupported', {});
 }
 
+/** Yeniden analiz yalnız VT raporunu tazeler; diğer sağlayıcıların kotası harcanmaz. */
+function nonVtPeerIds(): string[] {
+  ensurePluginsRegistered();
+  return getPlugins().map((plugin) => plugin.id).filter((id) => id !== 'vt');
+}
+
 // Desteklenen IoC türleri için VT reanalysis POST atar; istenirse poll ile tamamlanmayı bekler.
 export async function requestVtReanalysis(message: VtReanalyzeMessage): Promise<VtReanalyzeResult> {
   const iocKind = String(message?.iocKind ?? '').toLowerCase();
@@ -120,7 +128,10 @@ export async function requestVtReanalysis(message: VtReanalyzeMessage): Promise<
       const detected = detectIoc(ioc);
       if (detected.kind !== 'unknown') {
         result.scan = toWireScanPayload(
-          await scanIoc(detected, policyToOptions(ReanalyzeSyncOnly)),
+          await scanIoc(detected, {
+            ...policyToOptions(ReanalyzeSyncOnly),
+            skipIntegrationIds: nonVtPeerIds(),
+          }),
         );
       }
     }

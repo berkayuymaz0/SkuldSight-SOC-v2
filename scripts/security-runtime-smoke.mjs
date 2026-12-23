@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { closedUi } from './lib/closed-ui.mjs';
 
 // Run after npm run build; uses a fresh profile, mocked page and dummy key only.
 const extensionDir = fileURLToPath(new URL('../.output/chrome-mv3', import.meta.url));
@@ -38,29 +39,38 @@ try {
   }));
   await page.goto('https://security-fixture.test/');
   await page.locator('#ioc').hover();
-  await page.locator('button.vt-ioc-chip').waitFor({ state: 'visible', timeout: 10000 });
-  await page.evaluate(() => {
-    const chip = document.querySelector('button.vt-ioc-chip');
-    chip.click(); chip.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  const ui = await closedUi(page);
+  await ui.waitFor('button.vt-ioc-chip');
+  // The page itself cannot reach the button at all.
+  assert.equal(await page.evaluate(() => {
+    const reach = root => [...root.querySelectorAll('*')].some(el =>
+      el.matches('.vt-ioc-chip, .vt-domain-panel') || (el.shadowRoot && reach(el.shadowRoot)));
+    return reach(document);
+  }), false);
+  // Even with a reference to it, clicks made by script must not start a scan.
+  await ui.evaluate('button.vt-ioc-chip', chip => {
+    chip.click(); chip.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
   });
   await page.waitForTimeout(150);
   assert.equal(await worker.evaluate(() => globalThis.securityScanConnections), 0);
-  await page.locator('button.vt-ioc-chip').click();
+  await ui.click('button.vt-ioc-chip');
   await page.waitForTimeout(500);
   assert.equal(await worker.evaluate(() => globalThis.securityScanConnections), 1);
 
-  const resize = page.locator('[data-vt-panel-resize="1"]');
-  await resize.waitFor({ state: 'visible' });
-  await page.evaluate(() => {
-    const handle = document.querySelector('[data-vt-panel-resize="1"]');
+  const RESIZE = '[data-vt-panel-resize="1"]';
+  await ui.waitFor(RESIZE);
+  await ui.evaluate(RESIZE, handle => {
     handle.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }));
     handle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, button: 0 }));
     handle.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7 }));
   });
   assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get('vtContentPanelScale')).vtContentPanelScale), 1);
-  await resize.focus();
-  await resize.press('ArrowRight');
-  await page.waitForFunction(() => document.querySelector('.vt-domain-panel')?.style.getPropertyValue('--vt-panel-scale') === '1.1');
+  await ui.evaluate(RESIZE, handle => handle.focus());
+  await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 50; i++) {
+    if (await ui.evaluate('.vt-domain-panel', el => el.style.getPropertyValue('--vt-panel-scale')) === '1.1') break;
+    await page.waitForTimeout(100);
+  }
   assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get('vtContentPanelScale')).vtContentPanelScale), 1.1);
 
   const isolated = worlds.find(w => w.name === `chrome-extension://${id}` || w.name === id || w.origin === `chrome-extension://${id}`);

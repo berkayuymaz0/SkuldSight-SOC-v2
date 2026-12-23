@@ -13,7 +13,7 @@ import { reclaimOrphanScanIntent } from '@/shared/scan/session-intent';
 import { maybeNotifyIntegrationQueued } from '@/background/notifications';
 
 import { registerFeedAlarms } from './handlers/alarms';
-import { registerContextMenuHandler } from './handlers/context-menu';
+import { registerContextMenuHandler, registerContextNotificationClick } from './handlers/context-menu';
 import {
   bootstrapInstalledDefaults,
   ensureTrustedStorageAccessLevel,
@@ -32,6 +32,7 @@ export async function initBackground(): Promise<void> {
   registerMessageHandlers();
   registerPortHandlers();
   registerContextMenuHandler();
+  registerContextNotificationClick();
   registerFeedAlarms();
   registerContentSettingsBroadcast();
   registerScanCacheInvalidation();

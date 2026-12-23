@@ -9,9 +9,23 @@ import { peekThrottlePriority } from './rate-limiter/request-priority';
 import { getCatalogEntry } from '@/shared/integrations/catalog';
 import { readProviderResponseText } from './http-response';
 import {
-  markProviderDegraded,
   markProviderDegradedFromHttpStatus,
+  recordProviderRecovered,
+  recordProviderResponse,
+  recordProviderTimeout,
 } from './integrations/provider-health';
+
+/**
+ * Upper bound for the summed back-off sleeps of one request. Beyond it the last
+ * response (e.g. 429) is returned so callers surface the real provider error
+ * instead of hitting the peer deadline while sleeping.
+ */
+export const MAX_TOTAL_RETRY_WAIT_MS = 20_000;
+
+/** Runs one HTTP attempt — used to put every retry through the rate limiter. */
+export type AttemptRunner = <R>(attempt: () => Promise<R>) => Promise<R>;
+
+const runDirect: AttemptRunner = (attempt) => attempt();
 
 // Retry döngüsünde bekleme süresi kadar askıya alır.
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -67,6 +81,15 @@ export function computeRetryWaitMs(
   return Math.min(maxMs, baseMs * 2 ** attempt) + jitter;
 }
 
+/**
+ * A server that asks for a longer pause than the provider's backoff budget (e.g. a
+ * daily quota resetting hours later) will refuse an earlier retry too: give up now
+ * instead of sleeping for the capped time and spending another request.
+ */
+export function retryAfterExceedsBudget(retryAfterSec: number, maxMs: number): boolean {
+  return retryAfterSec * 1_000 > maxMs;
+}
+
 // HTTP yanıt kodunun yeniden deneme gerektirip gerektirmediğini belirler (varsayılan: 429 ve 5xx).
 export function shouldRetryHttpStatus(
   status: number,
@@ -114,9 +137,13 @@ export async function fetchWithRetry(
       return last;
     }
 
+    const retryAfterSec = parseRetryAfterSec(response.headers.get('Retry-After'));
+    if (retryAfterExceedsBudget(retryAfterSec, config.backoffMaxMs)) {
+      return last;
+    }
     const waitMs = computeRetryWaitMs(
       attempt,
-      parseRetryAfterSec(response.headers.get('Retry-After')),
+      retryAfterSec,
       config.backoffBaseMs,
       config.backoffMaxMs,
     );
@@ -142,10 +169,12 @@ export async function kyFetchWithRetry(
   url: string | URL,
   options: KyOptions | undefined,
   config: RetryConfig,
+  runAttempt: AttemptRunner = runDirect,
 ): Promise<KyFetchRetryResult> {
   const maxAttempts = config.maxAttempts > 0 ? config.maxAttempts : 3;
   let last: KyFetchRetryResult | null = null;
   const signal = options?.signal;
+  let waitedMs = 0;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (signal?.aborted) {
@@ -154,9 +183,12 @@ export async function kyFetchWithRetry(
       throw err;
     }
     // httpClient: throwHttpErrors=false — 404/4xx response olarak döner (VT not-found vb.).
-    const response = await httpClient(url, options);
-    const text = await readProviderResponseText(response, signal);
-    last = { response, text };
+    last = await runAttempt(async () => {
+      const response = await httpClient(url, options);
+      const text = await readProviderResponseText(response, signal);
+      return { response, text };
+    });
+    const { response } = last;
 
     if (
       !shouldRetryHttpStatus(response.status, config.retryOnStatus) ||
@@ -165,12 +197,20 @@ export async function kyFetchWithRetry(
       return last;
     }
 
+    const retryAfterSec = parseRetryAfterSec(response.headers.get('Retry-After'));
+    if (retryAfterExceedsBudget(retryAfterSec, config.backoffMaxMs)) {
+      return last;
+    }
     const waitMs = computeRetryWaitMs(
       attempt,
-      parseRetryAfterSec(response.headers.get('Retry-After')),
+      retryAfterSec,
       config.backoffBaseMs,
       config.backoffMaxMs,
     );
+    if (waitedMs + waitMs > MAX_TOTAL_RETRY_WAIT_MS) {
+      return last;
+    }
+    waitedMs += waitMs;
     await sleep(waitMs, signal ?? undefined);
   }
 
@@ -193,8 +233,11 @@ export async function integrationFetchWithRetry(
   id: IntegrationId,
   url: string | URL,
   options?: KyOptions,
+  runAttempt?: AttemptRunner,
+  retry = true,
 ): Promise<KyFetchRetryResult> {
-  return kyFetchWithRetry(url, options, getRetryConfigForIntegration(id));
+  const config = getRetryConfigForIntegration(id);
+  return kyFetchWithRetry(url, options, retry ? config : { ...config, maxAttempts: 1 }, runAttempt);
 }
 
 export interface IntegrationAuthHeader {
@@ -213,7 +256,7 @@ export interface IntegrationRequestOptions {
   authHeader?: IntegrationAuthHeader;
   /** Varsayılan json; text ham gövde döner (data null). */
   responseType?: 'json' | 'text';
-  /** ky timeout (ms). */
+  /** ky timeout (ms). Defaults to the catalog `httpTimeoutMs` (ky's own default is 10 s). */
   timeoutMs?: number;
   /** false ise çağıran zaten throttle içinde. Varsayılan true. */
   useThrottle?: boolean;
@@ -221,6 +264,13 @@ export interface IntegrationRequestOptions {
   priority?: number;
   /** Optional for keyless calls; authenticated requests always reject redirects. */
   redirect?: 'error';
+  /**
+   * false: the outcome does not feed provider health. For optional secondary
+   * endpoints with their own quota, whose failure must not skip the whole provider.
+   */
+  trackHealth?: boolean;
+  /** false: one attempt only. For optional calls not worth more quota or waiting. */
+  retry?: false;
 }
 
 export interface IntegrationRequestResult<T = unknown> {
@@ -246,74 +296,77 @@ export async function integrationRequest<T = unknown>(
       throw new Error('Invalid authenticated provider endpoint');
     }
   }
-  const run = async (): Promise<IntegrationRequestResult<T>> => {
-    if (opts.signal?.aborted) {
-      const err = new Error('Aborted');
-      err.name = 'AbortError';
-      throw err;
-    }
-    const headers: Record<string, string> = { ...(opts.headers ?? {}) };
-    if (opts.authHeader?.name && opts.authHeader.value) {
-      headers[opts.authHeader.name] = opts.authHeader.value;
-    }
-    const kyOpts: KyOptions = {
-      method: opts.method ?? 'GET',
-      headers,
-      body: opts.body,
-      signal: opts.signal,
-      ...(opts.authHeader?.value || opts.redirect ? { redirect: 'error' as const } : {}),
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-    };
-    if (opts.timeoutMs != null && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0) {
-      kyOpts.timeout = opts.timeoutMs;
-    }
-    let fetched: KyFetchRetryResult;
-    try {
-      fetched = await integrationFetchWithRetry(opts.id, opts.url, kyOpts);
-    } catch (error) {
-      // ky errors retain Request/options (including auth); never forward that object.
-      const name = error instanceof Error ? error.name : '';
-      if (name === 'TimeoutError') {
-        markProviderDegraded(opts.id, 'timeout');
-      }
-      const safe = new Error(name === 'TimeoutError' ? 'Provider request timed out' :
-        name === 'AbortError' ? 'Provider request aborted' : 'Provider request failed');
-      safe.name = name === 'TimeoutError' || name === 'AbortError' ? name : 'Error';
-      throw safe;
-    }
-    const { response } = fetched;
-    if (!response.ok) {
-      markProviderDegradedFromHttpStatus(
-        opts.id,
-        response.status,
-        parseRetryAfterSec(response.headers.get('retry-after')),
-      );
-    }
-    // An upstream error may echo a submitted credential in its body.
-    const text = !response.ok && opts.authHeader?.value
-      ? fetched.text.split(opts.authHeader.value).join('[REDACTED]') : fetched.text;
-    let data: T | null = null;
-    if (opts.responseType !== 'text' && text) {
-      try {
-        data = JSON.parse(text) as T;
-      } catch {
-        data = null;
-      }
-    }
-    return {
-      ok: response.ok,
-      status: response.status,
-      text,
-      data,
-      response,
-    };
-  };
-
   const priority =
     opts.priority ?? peekThrottlePriority(opts.signal);
-  if (opts.useThrottle === false) {
-    return run();
+  // Each attempt (including retries) takes its own rate-limiter slot.
+  const runAttempt: AttemptRunner = opts.useThrottle === false
+    ? runDirect
+    : (attempt) => throttle(opts.id, attempt, { signal: opts.signal, priority });
+  const timeoutMs = opts.timeoutMs ?? getCatalogEntry(opts.id)?.httpTimeoutMs;
+
+  if (opts.signal?.aborted) {
+    const err = new Error('Aborted');
+    err.name = 'AbortError';
+    throw err;
   }
-  return throttle(opts.id, run, { signal: opts.signal, priority });
+  const headers: Record<string, string> = { ...(opts.headers ?? {}) };
+  if (opts.authHeader?.name && opts.authHeader.value) {
+    headers[opts.authHeader.name] = opts.authHeader.value;
+  }
+  const kyOpts: KyOptions = {
+    method: opts.method ?? 'GET',
+    headers,
+    body: opts.body,
+    signal: opts.signal,
+    ...(opts.authHeader?.value || opts.redirect ? { redirect: 'error' as const } : {}),
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+  };
+  if (timeoutMs != null && Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    kyOpts.timeout = timeoutMs;
+  }
+  let fetched: KyFetchRetryResult;
+  try {
+    fetched = await integrationFetchWithRetry(opts.id, opts.url, kyOpts, runAttempt, opts.retry !== false);
+  } catch (error) {
+    // ky errors retain Request/options (including auth); never forward that object.
+    const name = error instanceof Error ? error.name : '';
+    if (name === 'TimeoutError' && opts.trackHealth !== false) {
+      recordProviderTimeout(opts.id);
+    }
+    const safe = new Error(name === 'TimeoutError' ? 'Provider request timed out' :
+      name === 'AbortError' ? 'Provider request aborted' : 'Provider request failed');
+    safe.name = name === 'TimeoutError' || name === 'AbortError' ? name : 'Error';
+    throw safe;
+  }
+  const { response } = fetched;
+  recordProviderResponse(opts.id);
+  if (response.ok && opts.trackHealth !== false) {
+    recordProviderRecovered(opts.id);
+  }
+  if (!response.ok && opts.trackHealth !== false) {
+    markProviderDegradedFromHttpStatus(
+      opts.id,
+      response.status,
+      parseRetryAfterSec(response.headers.get('retry-after')),
+    );
+  }
+  // An upstream error may echo a submitted credential in its body.
+  const text = !response.ok && opts.authHeader?.value
+    ? fetched.text.split(opts.authHeader.value).join('[REDACTED]') : fetched.text;
+  let data: T | null = null;
+  if (opts.responseType !== 'text' && text) {
+    try {
+      data = JSON.parse(text) as T;
+    } catch {
+      data = null;
+    }
+  }
+  return {
+    ok: response.ok,
+    status: response.status,
+    text,
+    data,
+    response,
+  };
 }

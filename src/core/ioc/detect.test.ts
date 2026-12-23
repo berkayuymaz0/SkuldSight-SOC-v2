@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { detectIoc, isPublicRoutableIp } from './detect';
 
 describe('detectIoc', () => {
+  it('returns IDN domains in punycode form', () => {
+    expect(detectIoc('пример.рф')).toEqual({ kind: 'domain', value: 'xn--e1afmkfd.xn--p1ai' });
+  });
+
   it.each([
     '$(printf test)', '`printf test`', 'example.com; printf test',
     '8.8.8.8 && printf test', 'powershell -EncodedCommand AAAA',

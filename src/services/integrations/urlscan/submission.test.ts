@@ -234,6 +234,21 @@ describe('URLScan.io submitted scan polling', () => {
     });
   });
 
+  it('does not report a submitted URL as legitimate when the scan ended on another site', async () => {
+    integrationRequest.mockResolvedValue(
+      integrationResponse(200, {
+        task: { uuid: UUID, url: 'https://login-check.example/', time: '2026-11-11T10:00:00.000Z' },
+        page: { url: 'https://www.google.com/', domain: 'www.google.com' },
+        verdicts: { urlscan: { malicious: false, score: -60 } },
+      }),
+    );
+    await expect(getUrlscanScanResult(UUID)).resolves.toMatchObject({
+      ok: true,
+      status: 'complete',
+      result: { classification: 'unknown', latest: { domain: 'www.google.com' } },
+    });
+  });
+
   it('rejects invalid UUIDs before storage or network access', async () => {
     await expect(getUrlscanScanResult('../bad')).resolves.toEqual({
       ok: false,

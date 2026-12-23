@@ -1,4 +1,5 @@
 // One abuse.ch credential form; sources retain independent enable and pacing settings.
+import { confirmKeyRemoval } from '@/ui/options/confirm-dialog';
 import { sendMessage } from '@/messaging/protocol';
 import { isErrorMessageKey } from '@/i18n/error-keys';
 import { ABUSECH_SOURCES, ABUSECH_VAULT_ID, type AbusechSourceId } from '@/shared/integrations/abusech';
@@ -6,13 +7,15 @@ import { ABUSECH_API_KEY_SAVED_AT, STORAGE_KEYS } from '@/shared/storage-keys';
 import { isFormDirty, resetFormDirtyState, withFormSubmit } from '../../form-dirty';
 import { saveIntegrationForm } from '../../settings/integration-form-save';
 import { setButtonBusy, showToast, t } from '../../settings/shared';
-import { setAbusechIntegrationHealth, type IntegrationHealth } from '../../integration-status';
+import { setKeyPlaceholder } from '../../key-visibility';
+import { registerStatusRepaint, setAbusechIntegrationHealth, type IntegrationHealth } from '../../integration-status';
 
 function input(): HTMLInputElement | null {
   return document.querySelector<HTMLInputElement>('#abusech-api-key');
 }
 
-const abusechToneBySource = new Map<AbusechSourceId, string>();
+/** What each source line says; `draft` lines are about a typed, unsaved key. */
+const sourceStatus = new Map<AbusechSourceId, { key: string; tone: string; draft: boolean }>();
 
 function toneToHealth(tone: string): IntegrationHealth {
   if (tone === 'ok') return 'ok';
@@ -22,62 +25,46 @@ function toneToHealth(tone: string): IntegrationHealth {
   return 'not_configured';
 }
 
-function worstAbusechHealth(): IntegrationHealth {
-  const rank: Record<IntegrationHealth, number> = {
-    bad: 4,
-    expired: 3,
-    checking: 2,
-    not_configured: 1,
-    ok: 0,
-  };
-  let worst: IntegrationHealth = 'ok';
-  for (const tone of abusechToneBySource.values()) {
-    const health = toneToHealth(tone);
-    if (rank[health] > rank[worst]) {
-      worst = health;
-    }
+const TONE_ORDER = ['ok', 'muted', 'checking', 'warn', 'bad'];
+
+/** The credential is shared: the summary repeats the sources' text unless they differ. */
+function hubStatus(): { key: string; tone: string } {
+  const rows = [...sourceStatus.values()];
+  const tone = rows.reduce(
+    (worst, row) => (TONE_ORDER.indexOf(row.tone) > TONE_ORDER.indexOf(worst) ? row.tone : worst),
+    'ok',
+  );
+  const worst = rows.filter((row) => row.tone === tone);
+  const key = worst[0]?.key ?? 'optStatusAbusechOptional';
+  if (rows.some((row) => row.key !== key)) {
+    return { key: tone === 'bad' ? 'optAbusechTestPartial' : key, tone };
   }
-  return abusechToneBySource.size === 0 ? 'not_configured' : worst;
+  return { key: key === 'optStatusNotConfigured' ? 'optStatusAbusechOptional' : key, tone };
 }
 
-function syncHubStatus(): void {
-  const hub = document.getElementById('abusech-integration-status');
-  if (!hub) return;
-  const health = worstAbusechHealth();
-  const tone =
-    health === 'ok'
-      ? 'ok'
-      : health === 'bad'
-        ? 'bad'
-        : health === 'expired'
-          ? 'warn'
-          : health === 'checking'
-            ? 'checking'
-            : 'muted';
-  const key =
-    health === 'ok'
-      ? 'popupConnOk'
-      : health === 'bad'
-        ? 'optAbusechTestPartial'
-        : health === 'expired'
-          ? 'optStatusKeyExpired'
-          : health === 'checking'
-            ? 'popupConnChecking'
-            : 'optStatusAbusechOptional';
-  hub.hidden = false;
-  hub.className = 'conn-status conn-status-' + tone;
-  hub.textContent = t(key);
-}
-
-function status(id: AbusechSourceId, key: string, tone = 'muted'): void {
-  const node = document.getElementById(id + '-integration-status');
+function paintLine(node: HTMLElement | null, key: string, tone: string): void {
   if (!node) return;
   node.hidden = false;
   node.className = 'conn-status conn-status-' + tone;
   node.textContent = t(key);
-  abusechToneBySource.set(id, tone);
-  setAbusechIntegrationHealth(worstAbusechHealth());
-  syncHubStatus();
+}
+
+function paintStatuses(): void {
+  for (const [id, { key, tone }] of sourceStatus) {
+    paintLine(document.getElementById(id + '-integration-status'), key, tone);
+  }
+  const hub = document.getElementById('abusech-integration-status');
+  const { key, tone } = hubStatus();
+  paintLine(hub, key, tone);
+  syncToggle();
+}
+
+function status(id: AbusechSourceId, key: string, tone = 'muted', draft = false): void {
+  sourceStatus.set(id, { key, tone, draft });
+  paintStatuses();
+  const hub = document.getElementById('abusech-integration-status');
+  if (hub) registerStatusRepaint(hub, paintStatuses);
+  if (!draft) setAbusechIntegrationHealth(toneToHealth(hubStatus().tone));
 }
 
 function syncToggle(): void {
@@ -95,9 +82,16 @@ function syncToggle(): void {
 export async function loadAbusechApiKeys(preserveDraft = false): Promise<void> {
   const field = input();
   if (!field) return;
-  const presence = await sendMessage('HAS_API_KEY', { integrationId: ABUSECH_VAULT_ID });
+  let presence: Awaited<ReturnType<typeof sendMessage<'HAS_API_KEY'>>> | undefined;
+  try {
+    presence = await sendMessage('HAS_API_KEY', { integrationId: ABUSECH_VAULT_ID });
+  } catch (err) {
+    console.error('[SkuldSight:options:abusechPresence]', err instanceof Error ? err.name : 'Error');
+    for (const { id } of ABUSECH_SOURCES) status(id, 'errorAbusechUnavailable', 'bad');
+    return;
+  }
   if (!preserveDraft || !field.value.trim()) field.value = '';
-  field.placeholder = t(presence?.hasKey ? 'optApiKeySavedPlaceholder' : 'optAbusechKeyPlaceholder');
+  setKeyPlaceholder(field, presence?.hasKey ? 'optApiKeySavedPlaceholder' : 'optAbusechKeyPlaceholder');
   syncToggle();
   for (const { id } of ABUSECH_SOURCES) {
     status(id, presence?.expired ? 'optStatusKeyExpired' : presence?.hasKey
@@ -124,32 +118,37 @@ export function bindAbusechOptions(): void {
     const override = field?.value.trim();
     // A shared key can have service-specific access failures; report each independently.
     void Promise.all(ABUSECH_SOURCES.map(async ({ id }) => {
-      status(id, 'popupConnChecking', 'checking');
+      status(id, 'popupConnChecking', 'checking', !!override);
       try {
         const result = await sendMessage('TEST_INTEGRATION_CONNECTION', { integrationId: id, ...(override ? { apiKey: override } : {}) });
-        const key = result?.ok ? 'popupConnOk'
+        const key = result?.ok ? (override ? 'optStatusDraftOk' : 'popupConnOk')
           : result?.error === 'no_api_key' ? 'errorAbusechNoKey'
           : result?.error === 'unauthorized' ? 'errorAbusechUnauthorized'
           : isErrorMessageKey(result?.errorKey) ? result.errorKey!
           : isErrorMessageKey(result?.detail) ? result.detail!
           : 'errorAbusechUnavailable';
-        status(id, key, result?.ok ? 'ok' : 'bad');
+        status(id, key, !result?.ok ? 'bad' : override ? 'warn' : 'ok', !!override);
         return result?.ok === true;
       } catch (err) {
         console.error(
           '[SkuldSight:options:abusechTest]',
           err instanceof Error ? err.name : 'Error',
         );
-        status(id, 'errorAbusechUnavailable', 'bad');
+        status(id, 'errorAbusechUnavailable', 'bad', !!override);
         return false;
       }
     })).then(results => {
-      showToast(t(results.every(Boolean) ? 'popupConnOk' : 'optAbusechTestPartial'), results.every(Boolean) ? 'success' : 'error');
+      const allOk = results.every(Boolean);
+      showToast(
+        t(allOk ? (override ? 'optStatusDraftOk' : 'popupConnOk') : hubStatus().key),
+        !allOk ? 'error' : override ? 'warn' : 'success',
+      );
     }).finally(() => setButtonBusy(test, false));
   });
 
   const clear = document.querySelector<HTMLButtonElement>('#btn-clear-abusech-key');
-  clear?.addEventListener('click', () => {
+  clear?.addEventListener('click', async () => {
+    if (!(await confirmKeyRemoval('abuse.ch'))) return;
     setButtonBusy(clear, true);
     void sendMessage('CLEAR_API_KEY', { integrationId: ABUSECH_VAULT_ID }).then(async () => {
       if (field) field.value = '';
@@ -166,7 +165,11 @@ export function bindAbusechOptions(): void {
       .finally(() => setButtonBusy(clear, false));
   });
 
-  field?.addEventListener('input', syncToggle);
+  field?.addEventListener('input', () => {
+    syncToggle();
+    // The tested draft was edited: its result no longer applies.
+    if ([...sourceStatus.values()].some((row) => row.draft)) void loadAbusechApiKeys(true);
+  });
   document.getElementById('btn-toggle-abusech-key')?.addEventListener('click', () => {
     if (field?.value.trim()) field.type = field.type === 'password' ? 'text' : 'password';
     syncToggle();

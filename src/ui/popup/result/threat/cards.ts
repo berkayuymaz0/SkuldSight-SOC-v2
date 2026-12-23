@@ -1,7 +1,7 @@
 // Peer kart registry kayıtları — VT / Abuse / URLScan / USOM.
 import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
 
-import { t } from '@/i18n';
+import { lang, t } from '@/i18n';
 import { abusechCardRenderers } from './render-abusech';
 import { otxCardRenderer } from './render-otx';
 import { abuseThreatFromScore, ABUSE_DOMINANT_PEER_SCORE, vtThreatFromStats } from '@/shared/threat-level';
@@ -475,46 +475,16 @@ export type RenderPeerThreatCardsOptions = {
   bodies?: 'all' | 'selected';
 };
 
+/** Everything a body is drawn from: the peer's own data and the UI language. */
 function peerBodySignature(payload: ScanResultPayload, peerId: string): string {
-  const slot = getPeerSlot(payload, peerId) ?? {};
-  // Unwrap nested peer bags ({ urlscan: {...} }, { abuseipdb: {...} }, …).
-  const detail = resolvePeerDetail(payload, peerId) ?? null;
-  const latest =
-    detail?.latest && typeof detail.latest === 'object'
-      ? (detail.latest as Record<string, unknown>)
-      : undefined;
-  const signals = peerSignals(payload, peerId);
-  const reports = Array.isArray(detail?.reports) ? detail.reports.length : '';
-  const matches = Array.isArray(detail?.matches) ? detail.matches.length : '';
-  const brandsRaw = latest?.brands ?? detail?.brands;
-  const brands = Array.isArray(brandsRaw)
-    ? `${brandsRaw.length}:${brandsRaw.slice(0, 3).map(String).join(',')}`
-    : '';
-  return [
+  return JSON.stringify([
+    lang(),
+    payload.ioc,
     peerSlotStatus(payload, peerId),
-    String(slot.errorKey ?? ''),
-    String(slot.error ?? ''),
-    String(signals?.threatLevel ?? ''),
-    String(detail?.found ?? ''),
-    String(
-      detail?.score ??
-        latest?.score ??
-        signals?.score ??
-        detail?.abuseConfidenceScore ??
-        '',
-    ),
-    String(detail?.listed ?? ''),
-    String(detail?.pulseCount ?? ''),
-    String(detail?.classification ?? ''),
-    String(latest?.uuid ?? detail?.uuid ?? ''),
-    String(detail?.total ?? ''),
-    String(detail?.totalReports ?? ''),
-    String(reports),
-    String(matches),
-    brands,
-    String(latest?.title ?? detail?.title ?? '').slice(0, 48),
-    String(latest?.pageUrl ?? latest?.domain ?? ''),
-  ].join('\0');
+    getPeerSlot(payload, peerId),
+    resolvePeerDetail(payload, peerId),
+    peerSignals(payload, peerId),
+  ]);
 }
 
 /** Drop body-signature cache (new IoC / full remount). */

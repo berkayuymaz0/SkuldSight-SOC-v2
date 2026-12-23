@@ -72,6 +72,9 @@ export const scanBatchRequestSchema = z.object({
   stripNoise: z.boolean().optional(),
   /** Preferred: BG resolves abuse skip from this preference. */
   batchUseAbuse: z.boolean().optional(),
+  /** Run id + file name: let the background save a run whose popup went away. */
+  batchId: z.string().max(120).optional(),
+  fileName: z.string().max(400).optional(),
   /** Legacy compat — must be known catalog ids when present. */
   skipIntegrationIds: z.array(integrationIdSchema).optional(),
 });

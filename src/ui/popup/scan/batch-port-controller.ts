@@ -19,6 +19,7 @@ import {
   collapseScanInput,
   hideError,
   resolveErrorMessage,
+  setErrorText,
   setLoading,
   showCopyToast,
   showError,
@@ -35,6 +36,7 @@ import {
   setBatchLineStatus,
 } from './batch-csv';
 import { saveBatchSummary } from './batch-history';
+import { closeBatchLineDetail, openBatchLineDetail } from './batch-line-detail';
 import { syncBatchDownloadButton } from './file-input';
 import {
   clearBatchPort,
@@ -77,24 +79,25 @@ function finalizeBatchScanInterrupted(
   items: BatchLineEl[],
   processedBatchIndexes: Set<number>,
   cancelledByUser: boolean,
-  errorText?: string,
+  errorSource: unknown = () => t('errorBatchDisconnected'),
 ): void {
   if (cancelledByUser) {
     finishBatchScanCancelled();
     return;
   }
 
+  closeBatchLineDetail();
   setLoading(false);
   stopQueuePoll();
   syncBatchStopButton(false);
   clearBatchPort();
+  if (popupState.lastBatchSummaryRows.length) {
+    void saveBatchSummary(popupState.lastBatchSummaryRows, popupState.lastBatchExportRows);
+  }
   void updateQueueBadge();
   markPendingBatchLinesCancelled(items, processedBatchIndexes);
   // Keep batch progress visible — do not hide resultWrap via showError.
-  if (dom.errorMsg) {
-    dom.errorMsg.textContent = errorText ?? t('errorBatchDisconnected');
-    dom.errorMsg.hidden = false;
-  }
+  setErrorText(errorSource);
   if (dom.resultWrap) {
     dom.resultWrap.hidden = false;
   }
@@ -151,22 +154,24 @@ export function runBatchScan(lines: string[], session: number): void {
   clearElement(dom.batchLinesEl);
   setBatchProgress(0, total);
 
-  const pendingLabel = t('batchPending');
   const items: BatchLineEl[] = lines.map((line, idx) => {
     const li = document.createElement('li') as BatchLineEl;
     li.className = 'batch-line';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'batch-line-btn';
+    btn.disabled = true;
     const lineText = document.createElement('span');
     lineText.className = 'batch-line-text';
     lineText.textContent = line;
     const st = document.createElement('span');
-    st.className = 'batch-line-status is-pending';
-    st.textContent = pendingLabel;
+    li._buttonEl = btn;
     li._lineTextEl = lineText;
     li._statusEl = st;
-    li.appendChild(lineText);
-    li.appendChild(st);
+    setBatchLineStatus(li, () => t('batchPending'), 'is-pending');
+    btn.append(lineText, st);
+    li.appendChild(btn);
     li.dataset.index = String(idx);
-    li.setAttribute('aria-label', `${line}, ${pendingLabel}`);
     return li;
   });
   appendFragment(dom.batchLinesEl, items);
@@ -185,7 +190,7 @@ export function runBatchScan(lines: string[], session: number): void {
       syncBatchStopButton(false);
       resetBatchExport();
       clearBatchScanUi();
-      showError(wakeErr.message || t('errorExtension'));
+      showError(() => wakeErr.message || t('errorExtension'));
       return;
     }
 
@@ -279,7 +284,7 @@ export function runBatchScan(lines: string[], session: number): void {
           setBatchProgress(completed, total);
 
           if (lineMsg.status === 'empty') {
-            setBatchLineStatus(li, t('batchEmpty'), 'is-empty');
+            setBatchLineStatus(li, () => t('batchEmpty'), 'is-empty');
             appendBatchExportRow(lineMsg, popupState.lastBatchSourceLines, idx);
             return;
           }
@@ -295,11 +300,16 @@ export function runBatchScan(lines: string[], session: number): void {
             if (tl === 'clean') cls = 'is-clean';
             if (tl === 'malicious') cls = 'is-malicious';
             else if (tl === 'suspicious') cls = 'is-suspicious';
-            setBatchLineStatus(li, threatLabelFromLevel(tl), cls);
+            setBatchLineStatus(li, () => threatLabelFromLevel(tl), cls);
+            const btn = li._buttonEl;
+            if (btn && msg.result) {
+              const payload = msg.result as ScanResultPayload;
+              btn.disabled = false;
+              btn.title = t('batchLineOpen');
+              btn.addEventListener('click', () => openBatchLineDetail(payload, btn));
+            }
           } else {
-            const errText = resolveErrorMessage(lineMsg);
-            setBatchLineStatus(li, errText, 'is-error');
-            li.title = errText;
+            setBatchLineStatus(li, () => resolveErrorMessage(lineMsg), 'is-error');
           }
           appendBatchExportRow(lineMsg, popupState.lastBatchSourceLines, idx);
         }
@@ -319,9 +329,11 @@ export function runBatchScan(lines: string[], session: number): void {
               : popupState.lastBatchExportRows,
             popupState.lastBatchExportRows,
           );
-          collapseScanInput();
-          if (dom.resultCard) {
-            dom.resultCard.hidden = true;
+          if (!popupState.batchDetailOpen) {
+            collapseScanInput();
+            if (dom.resultCard) {
+              dom.resultCard.hidden = true;
+            }
           }
           syncBatchDownloadButton();
         }
@@ -334,7 +346,7 @@ export function runBatchScan(lines: string[], session: number): void {
             items,
             processedBatchIndexes,
             false,
-            resolveErrorMessage({
+            () => ({
               error: msg.error || t('errorBatchFailed'),
               errorKey: msg.errorKey,
             }),
@@ -353,6 +365,8 @@ export function runBatchScan(lines: string[], session: number): void {
       lines,
       stripNoise: true,
       batchUseAbuse: popupState.batchUseAbuse,
+      batchId: popupState.batchRunId,
+      fileName: popupState.lastImportedFileName,
     });
   });
 }

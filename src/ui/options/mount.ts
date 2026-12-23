@@ -41,20 +41,6 @@ function ensureDashboardMounted(): Promise<void> {
   return dashboardMountPromise;
 }
 
-function bindGeneralAnchorNav(): void {
-  document.querySelectorAll<HTMLAnchorElement>('.general-anchor-link').forEach((link) => {
-    link.addEventListener('click', (e) => {
-      e.preventDefault();
-      const target = link.getAttribute('href');
-      void trySetActiveOptionsTab('general').then(() => {
-        if (target) {
-          document.querySelector(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      });
-    });
-  });
-}
-
 /** Options sayfasının tam bootstrap'i: şablon, dinleyiciler ve ilk hydrate. */
 export async function mountOptions(): Promise<void> {
   buildOptionsTemplates();
@@ -70,7 +56,6 @@ export async function mountOptions(): Promise<void> {
         void ensureDashboardMounted();
       }
     });
-    bindGeneralAnchorNav();
     initFormDirtyTracking();
     bindUnsavedBar();
     bindApiKeyVisibilityToggles();

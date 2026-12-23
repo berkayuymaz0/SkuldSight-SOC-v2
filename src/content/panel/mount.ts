@@ -1,5 +1,6 @@
 // Sayfa içi IoC detay paneli — mount, konumlandırma ve önbellek.
 
+import { mountIsolated } from '@/content/ui-root';
 import { isRectInViewport } from '@/content/badge-visibility';
 import { shortenHash } from '@/content/content-utils';
 import {
@@ -70,7 +71,8 @@ export function ensureDomainPanel(): HTMLDivElement {
   cs.domainPanel.setAttribute('data-vt-theme', cs.contentTheme);
   applyPanelScale(cs.domainPanel, cs.contentPanelScale);
   cs.domainPanel.hidden = true;
-  document.documentElement.appendChild(cs.domainPanel);
+  // Closed shadow host: a hostile page cannot read or rewrite the verdict.
+  mountIsolated(cs.domainPanel, 'data-vt-domain-panel');
   return cs.domainPanel;
 }
 
@@ -86,6 +88,7 @@ export function hideDomainPanel(): void {
   cs.domainPanel.removeAttribute('data-vt-panel-result-sig');
   cs.domainPanel.replaceChildren();
   cs.panelLastScanResult = null;
+  cs.panelRedraw = null;
   cs.panelAnchorMark = null;
   if (panelRepositionRaf !== 0) {
     cancelAnimationFrame(panelRepositionRaf);
@@ -123,8 +126,8 @@ function readMarkAnchorRect(mark: IocMark): DOMRect | null {
   }
 }
 
-const PANEL_FALLBACK_WIDTH_PX = 248;
-const PANEL_FALLBACK_HEIGHT_PX = 132;
+const PANEL_FALLBACK_WIDTH_PX = 304;
+const PANEL_FALLBACK_HEIGHT_PX = 210;
 
 function applyPanelPositionFromRect(rect: DOMRect): void {
   const panel = ensureDomainPanel();

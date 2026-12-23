@@ -72,6 +72,16 @@ describe('port-session-reducer', () => {
     expect(d.kind).toBe('apply_wait');
   });
 
+  it('keeps the port open while a peer with an early verdict is still enriching', () => {
+    const decision = decideSingleScanPortMessage({
+      type: 'SCAN_RESULT',
+      phase: 'partial',
+      pendingPeers: ['vt'],
+      result: { ok: true, peerSlots: { vt: { status: 'ok' } } },
+    });
+    expect(decision.kind).toBe('apply_wait');
+  });
+
   it('keeps apply_wait on partial ok:false while peers pending', () => {
     const d = decideSingleScanPortMessage({
       type: 'SCAN_RESULT',

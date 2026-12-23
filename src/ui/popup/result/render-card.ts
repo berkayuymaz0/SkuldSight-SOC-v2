@@ -1,5 +1,7 @@
 // Tarama sonuç kartı — hero, ilişki önizlemesi, sandbox/MITRE ve VT yeniden analiz akışı.
 
+import { formatWhen } from '@/ui/popup/result/format-when';
+import { defangIoc } from '@/core/ioc/defang';
 import { t } from '@/i18n';
 import { signatureStatusI18nKey } from '@/shared/summary';
 import {
@@ -182,13 +184,18 @@ export async function handleVtReanalyzeClick(): Promise<void> {
       return;
     }
     if (res?.ok && res.scan?.ok) {
-      // Reanalyze sync-only — USOM/Abuse gibi önceki async peer’leri koru.
+      // Yalnız VT yenilendi — diğer peer kartlarını koru.
       const merged = mergePreservedPeersAfterVtReanalyze(
         popupState.lastResultPayload as Record<string, unknown> | null,
         res.scan as Record<string, unknown>,
       ) as ScanResultPayload;
       renderResult(merged);
       showVtReanalyzeStatus(t('vtReanalyzeComplete'), 'success');
+      return;
+    }
+    if (res?.ok && res.scan) {
+      // Analysis finished but its report could not be read: the shown result stays.
+      showVtReanalyzeStatus(t(res.scan.errorKey || 'errorVtReanalyzeFailed', res.scan.errorVars), 'error');
       return;
     }
     if (res?.ok && res.poll?.ok === false) {
@@ -240,7 +247,7 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
     dom.resultCard.hidden = false;
   }
   syncScanResultOpenClass();
-  if (payload.ioc && dom.input) {
+  if (payload.ioc && dom.input && !popupState.inputHasDraft) {
     dom.input.value = payload.ioc;
   }
   markScanHadResult();
@@ -248,6 +255,11 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
   dom.resultCard?.setAttribute('data-level', normalizeUiThreatLevel(payload.threatLevel));
   if (dom.resultKind) {
     dom.resultKind.textContent = (payload.iocKind || '').toUpperCase();
+  }
+  if (dom.btnCopyIocSafe) {
+    // Hashes and bare IPv6 have nothing to make unclickable.
+    dom.btnCopyIocSafe.hidden =
+      !payload.ioc || defangIoc(payload.ioc, payload.iocKind ?? '') === payload.ioc;
   }
   renderHeroFromPayload(payload);
   renderThreatDashboard(payload);
@@ -424,7 +436,7 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
                 ? t(signatureStatusI18nKey(st))
                 : row.value;
           } else {
-            val.textContent = row.value;
+            val.textContent = formatWhen(row.value);
           }
           wrap.appendChild(lab);
           wrap.appendChild(val);

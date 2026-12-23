@@ -1,6 +1,6 @@
 // Sayfa metninde IoC tespiti — highlight işaretleme, risk durumu ve kullanıcı ayarları.
 
-import { setLang, t } from '@/i18n';
+import { lang, resolveUiLang, setLang, t } from '@/i18n';
 import type { ContentSettings } from '@/content/content-settings';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary/config';
 
@@ -86,11 +86,15 @@ function refreshVisibleChip(): void {
 
 /** Kullanıcının seçtiği dili eklenti UI’sine yansıtır (host `<html lang>` dokunulmaz). */
 export function syncContentLang(isTr: boolean): void {
-  const lang = isTr ? 'tr' : 'en';
-  setLang(lang);
-  cs.hoverChip?.setAttribute('lang', lang);
-  cs.domainPanel?.setAttribute('lang', lang);
+  const next = isTr ? 'tr' : 'en';
+  const changed = next !== lang();
+  setLang(next);
+  cs.hoverChip?.setAttribute('lang', next);
+  cs.domainPanel?.setAttribute('lang', next);
   refreshVisibleChip();
+  if (changed) {
+    cs.panelRedraw?.();
+  }
 }
 
 /** Popup'tan gelen açık/koyu tema tercihini chip ve panele uygular. */
@@ -122,7 +126,7 @@ export function shouldBlockOnPageIoc(): boolean {
 /** Background'dan gelen tüm content script ayarlarını uygular. */
 export function applyContentSettings(data?: ContentSettings | null): void {
   const settings = data ?? {};
-  syncContentLang(settings.vtUiLang === 'tr');
+  syncContentLang(resolveUiLang(settings.vtUiLang) === 'tr');
   applyContentTheme(settings.vtPopupTheme === 'light' ? 'light' : 'dark');
   cs.contentIocListMode = normalizeContentIocListMode(settings.vtContentIocListMode);
   cs.blacklistRules.length = 0;

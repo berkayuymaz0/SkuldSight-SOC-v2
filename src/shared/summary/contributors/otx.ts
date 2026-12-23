@@ -1,4 +1,4 @@
-import { sanitizeOtxReportUrl } from '@/shared/integrations/otx';
+import { otxPulseCountText, sanitizeOtxReportUrl } from '@/shared/integrations/otx';
 import { resolvePeerDetail } from '@/shared/scan/peer-slot-read';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import type { SummaryContributor } from './registry';
@@ -18,9 +18,9 @@ export const otxSummaryContributor: SummaryContributor = {
   renderSection: (_section, slice, t) => {
     if (slice.status !== 'ok' || !slice.data) return [];
     const data = slice.data;
-    const count = typeof data.pulseCount === 'number' ? data.pulseCount : 0;
-    const detail = data.found === true ? t('otxPulseCount', { count }) : t('otxNoDataShort');
-    const lines = [t('otxSummaryHeader', { detail }), t('otxContextHint')];
+    const detail = data.found === true ? t('otxPulseCount', { count: otxPulseCountText(data) }) : t('otxNoDataShort');
+    const lines = [t('otxSummaryHeader', { detail })];
+    if (data.found === true) lines.push(t('otxContextHint'));
     if (Array.isArray(data.pulses)) for (const raw of data.pulses.slice(0, 3)) {
       if (!raw || typeof raw !== 'object') continue;
       const pulse = raw as Record<string, unknown>;

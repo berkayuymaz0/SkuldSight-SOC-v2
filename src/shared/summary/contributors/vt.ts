@@ -11,6 +11,7 @@ import {
   formatReputationSummary,
   type TranslateFn,
 } from '../fields';
+import { localizedIocKind } from '../fields';
 import type { CopySummaryProfileId } from '../types';
 import type { PeerFactSlice, SummaryPayloadLike, SummarySectionDef } from '../types';
 import type { SummaryContributor } from './registry';
@@ -234,7 +235,7 @@ function renderSection(
 
   if (sectionId === 'vt.detections') {
     if (d.notFound) {
-      lines.push(t('resultVtNotFound', { kind: String(d.kind || payload.iocKind || '') }));
+      lines.push(t('resultVtNotFound', { kind: localizedIocKind(String(d.kind || payload.iocKind || ''), t) }));
       return lines;
     }
     if (Number(d.sum) > 0 || Number(d.mal) > 0 || Number(d.susp) > 0) {

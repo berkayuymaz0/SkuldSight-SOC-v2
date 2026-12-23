@@ -172,4 +172,46 @@ describe('mergePreservedPeersAfterVtReanalyze', () => {
     expect((merged.peerSlots as Record<string, unknown>).usom).toBeTruthy();
     expect(merged.threatLevel).toBe('malicious');
   });
+
+  describe('verdict and failed refreshes', () => {
+    type Card = { id: string; status: string; signals?: { threatLevel: string }; detail: null };
+    const card = (id: string, status: string, level?: string): Card => ({
+      id, status, detail: null, ...(level ? { signals: { threatLevel: level } } : {}),
+    });
+    const payload = (cards: Card[], level: string): Record<string, unknown> => ({
+      ok: true, ioc: '1.1.1.1', iocKind: 'ip', threatLevel: level,
+      presentation: { ok: true, ioc: '1.1.1.1', iocKind: 'ip', aggregateThreat: level, cards },
+    });
+
+    it('keeps a malicious Abuse card when its refresh fails', () => {
+      const merged = mergePreservedPeersAfterVtReanalyze(
+        payload([card('vt', 'ok', 'clean'), card('abuse', 'ok', 'malicious')], 'malicious'),
+        payload([card('vt', 'ok', 'clean'), card('abuse', 'error')], 'clean'),
+      );
+      expect(merged.threatLevel).toBe('malicious');
+      expect(merged.peerSlots).toMatchObject({ abuse: { status: 'ok' } });
+    });
+
+    it('keeps the whole previous result when the VT report could not be read', () => {
+      const previous = payload([card('vt', 'ok', 'malicious'), card('usom', 'ok', 'clean')], 'malicious');
+      const next = payload([card('vt', 'error'), card('abuse', 'ok', 'clean')], 'unknown');
+      expect(mergePreservedPeersAfterVtReanalyze(previous, next)).toBe(previous);
+    });
+
+    it('does not state "clean" while a preserved peer is still pending', () => {
+      const merged = mergePreservedPeersAfterVtReanalyze(
+        payload([card('vt', 'ok', 'clean'), card('usom', 'pending')], 'unknown'),
+        payload([card('vt', 'ok', 'clean')], 'clean'),
+      );
+      expect(merged.threatLevel).toBe('unknown');
+    });
+
+    it('lets a fresh VT verdict replace the old one', () => {
+      const merged = mergePreservedPeersAfterVtReanalyze(
+        payload([card('vt', 'ok', 'malicious'), card('usom', 'ok', 'clean')], 'malicious'),
+        payload([card('vt', 'ok', 'clean')], 'clean'),
+      );
+      expect(merged.threatLevel).toBe('clean');
+    });
+  });
 });

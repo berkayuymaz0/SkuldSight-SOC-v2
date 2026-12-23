@@ -25,7 +25,7 @@ export {
   renderPresetMatrix,
   renderVtPresetMatrix,
   renderAbusePresetMatrix,
-  resetScanPresetsToDefaults,
+  revertPresetInputs,
   resetVtScanPresetsToDefaults,
   resetAbuseScanPresetsToDefaults,
 } from './presets';
@@ -54,6 +54,7 @@ export { bindUiModePicker, syncUiModeInputs } from './ui-mode';
 export {
   initPageIocListsUi,
   setPageIocListsFromStorage,
+  commitPendingPageRule,
   getPageIocListPayload,
   refreshPageIocListsI18n,
 } from './page-ioc-lists';

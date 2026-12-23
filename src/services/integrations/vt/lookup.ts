@@ -16,11 +16,12 @@ import {
   type VtStats,
 } from '@/services/integrations/vt';
 import type { LookupContext } from '@/services/integrations/types';
+import { bindThrottlePriority, peekThrottlePriority } from '@/services/rate-limiter';
 import { getStoredApiKeyState, storageGet } from '@/services/storage';
 import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 import { normalizeApiKeyTtlDays, STORAGE_KEYS } from '@/shared/core';
 import { peerData } from '@/core/integrations';
-import { toLookupError } from '@/core/integrations/provider-error';
+import { makeProviderError, toLookupError } from '@/core/integrations/provider-error';
 import { prepareUrlForExternalScan } from '@/shared/ioc';
 import type { RuntimeFlags } from '@/shared/presets';
 
@@ -45,6 +46,15 @@ function resolveScanFlags(ctx: LookupContext): RuntimeFlags {
     return fromSettings as RuntimeFlags;
   }
   return SKIP_EXTRAS_FLAGS;
+}
+
+/** Peer deadline headroom left for returning the result once extras are cut off. */
+const VT_EXTRAS_MARGIN_MS = 2_000;
+/** Headroom after the last analysis poll: one 16 s limiter slot plus the final report GET. */
+const VT_POLL_MARGIN_MS = 25_000;
+
+function hasExtras(detected: DetectedIoc, skipExtras: boolean, flags: RuntimeFlags): boolean {
+  return !skipExtras && (flags.relPreview || (flags.mitre && detected.kind === 'file'));
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -78,7 +88,7 @@ async function fetchIp(ip: string, signal?: AbortSignal): Promise<unknown> {
 
 async function fetchUrlObject(
   urlStr: string,
-  opts: { skipPolling?: boolean; signal?: AbortSignal } = {},
+  opts: { skipPolling?: boolean; signal?: AbortSignal; deadlineAt?: number } = {},
 ): Promise<unknown> {
   const meta = { iocKind: 'url' };
   const signal = opts.signal;
@@ -91,7 +101,9 @@ async function fetchUrlObject(
     } catch (e) {
       throwIfAborted(signal);
       const err = e as VtApiError;
-      if (err.vtStatus !== 404) {
+      // Without polling (batch) a submission could not be read back: report "not in VT"
+      // instead of publishing the URL and spending two more requests.
+      if (err.vtStatus !== 404 || !shouldPoll) {
         throw e;
       }
     }
@@ -118,7 +130,14 @@ async function fetchUrlObject(
     throw err;
   }
   if (shouldPoll && postedType === 'analysis') {
-    await pollVtAnalysis(postedId, { iocKind: 'url', signal });
+    const poll = await pollVtAnalysis(postedId, {
+      iocKind: 'url',
+      signal,
+      deadlineAt: opts.deadlineAt != null ? opts.deadlineAt - VT_POLL_MARGIN_MS : undefined,
+    });
+    if (!poll.ok) {
+      throw makeProviderError('VirusTotal analysis still running', 'errorVtAnalysisPending');
+    }
   }
   throwIfAborted(signal);
   const fetchId = postedType === 'url' ? postedId : urlToVtId(urlStr);
@@ -156,7 +175,7 @@ async function resolveDetectedForVt(ctx: LookupContext): Promise<DetectedIoc> {
 
 async function fetchVtByKind(
   detected: DetectedIoc,
-  opts: { skipPolling?: boolean; signal?: AbortSignal } = {},
+  opts: { skipPolling?: boolean; signal?: AbortSignal; deadlineAt?: number } = {},
 ): Promise<unknown | null> {
   const signal = opts.signal;
   switch (detected.kind) {
@@ -173,6 +192,55 @@ async function fetchVtByKind(
   }
 }
 
+/**
+ * Relationship / MITRE requests. Each waits for its own rate-limiter slot (16 s on the
+ * public quota), so they get a budget that ends before the peer deadline: running out
+ * of time costs these details, never the verdict.
+ */
+async function attachVtExtras(
+  payload: ScanPayload,
+  detected: DetectedIoc,
+  data: unknown,
+  scanFlags: RuntimeFlags,
+  scan?: AbortSignal,
+  deadlineAt?: number,
+): Promise<void> {
+  const budgetAc = new AbortController();
+  const timer = deadlineAt != null
+    ? setTimeout(
+        () => budgetAc.abort(new DOMException('VT extras budget exhausted', 'TimeoutError')),
+        Math.max(0, deadlineAt - VT_EXTRAS_MARGIN_MS - Date.now()),
+      )
+    : undefined;
+  const budget = scan ? AbortSignal.any([scan, budgetAc.signal]) : budgetAc.signal;
+  const priority = peekThrottlePriority(scan);
+  if (priority != null) {
+    bindThrottlePriority(budget, priority);
+  }
+  const signals = { scan, budget };
+  try {
+    if (scanFlags.relPreview) {
+      const secondary = scanFlags.relSecondary ? VT_REL_SECONDARY_BY_KIND[detected.kind] : null;
+      const goOn =
+        (await attachRelationshipPreview(
+          payload, detected, data, VT_REL_PREVIEW_BY_KIND[detected.kind], 'relationshipPreview', signals,
+        )) &&
+        (!secondary || (await attachRelationshipPreview(
+          payload, detected, data, secondary, 'relationshipPreviewSecondary', signals,
+        )));
+      if (!goOn) {
+        return;
+      }
+    }
+    if (scanFlags.mitre && detected.kind === 'file') {
+      const file = (data as { data?: { id?: string; attributes?: Record<string, unknown> } })?.data;
+      await fetchFileMitreTechniques(payload, file?.attributes, file?.id, signals);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function buildVtDetailPayload(
   detected: DetectedIoc,
   data: unknown,
@@ -180,9 +248,11 @@ async function buildVtDetailPayload(
     skipExtras: boolean;
     scanFlags: RuntimeFlags;
     signal?: AbortSignal;
+    deadlineAt?: number;
+    onVerdict?: (result: IntegrationLookupResult) => void;
   },
 ): Promise<{ detail: Record<string, unknown>; level: ThreatLevel }> {
-  const { skipExtras, scanFlags, signal } = opts;
+  const { skipExtras, scanFlags, signal, deadlineAt, onVerdict } = opts;
   throwIfAborted(signal);
   const stats = extractStats(data) as VtStats;
   const level = threatLevel(stats);
@@ -209,33 +279,16 @@ async function buildVtDetailPayload(
   }
   enrichScanPayload(payload, detected, data, attrs, scanFlags);
 
-  if (!skipExtras && scanFlags.relPreview) {
-    const cfg = VT_REL_PREVIEW_BY_KIND[detected.kind];
-    await attachRelationshipPreview(
-      payload,
-      detected,
-      data,
-      cfg,
-      'relationshipPreview',
-      signal,
-    );
-    const secCfg = scanFlags.relSecondary ? VT_REL_SECONDARY_BY_KIND[detected.kind] : null;
-    if (secCfg) {
-      await attachRelationshipPreview(
-        payload,
-        detected,
-        data,
-        secCfg,
-        'relationshipPreviewSecondary',
-        signal,
-      );
-    }
+  // The verdict is complete here; everything below only adds detail.
+  onVerdict?.(toVtPeerResult(toVtDetail(payload), level));
+  if (!skipExtras) {
+    await attachVtExtras(payload, detected, data, scanFlags, signal, deadlineAt);
   }
+  return { detail: toVtDetail(payload), level };
+}
 
-  if (!skipExtras && scanFlags.mitre && detected.kind === 'file') {
-    await fetchFileMitreTechniques(payload, attrs, vtJson?.data?.id, signal);
-  }
-
+/** VT-only fields of the payload (peer-neutral ones live outside the VT slot). */
+function toVtDetail(payload: ScanPayload): Record<string, unknown> {
   const {
     ok: _ok,
     ioc: _ioc,
@@ -254,7 +307,7 @@ async function buildVtDetailPayload(
     ...vtDetail
   } = payload as ScanPayload & Record<string, unknown>;
 
-  return { detail: vtDetail as Record<string, unknown>, level };
+  return vtDetail as Record<string, unknown>;
 }
 
 function toVtPeerResult(
@@ -293,8 +346,10 @@ function isVtNotFoundError(e: unknown): e is VtApiError {
   }
   const err = e as VtApiError & { vtCode?: string; response?: { status?: number } };
   const status = Number(err.vtStatus ?? err.response?.status) || 0;
-  if (status === 404) {
-    return true;
+  if (status > 0) {
+    // A known HTTP status is authoritative: a 5xx/403 body mentioning
+    // "not found" must stay an error, not become a clean "not in VT" result.
+    return status === 404;
   }
   if (err.errorKey === 'errorVtNotFound') {
     return true;
@@ -356,6 +411,7 @@ export async function lookupVt(ctx: LookupContext): Promise<IntegrationLookupRes
     const data = await fetchVtByKind(detected, {
       skipPolling: skipExtras || ctx.vt?.skipPolling === true,
       signal,
+      deadlineAt: ctx.deadlineAt,
     });
     if (data == null) {
       return { integrationId: 'vt', status: 'skipped' };
@@ -365,6 +421,8 @@ export async function lookupVt(ctx: LookupContext): Promise<IntegrationLookupRes
       skipExtras,
       scanFlags,
       signal,
+      deadlineAt: ctx.deadlineAt,
+      onVerdict: hasExtras(detected, skipExtras, scanFlags) ? ctx.onPartial : undefined,
     });
     return toVtPeerResult(detail, level);
   } catch (e) {

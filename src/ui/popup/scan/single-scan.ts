@@ -2,11 +2,23 @@
 
 import { t } from '@/i18n';
 
-import { closeResult, dismissScanResultView, stopQueuePoll } from '@/ui/popup/result';
+import { saveScanDraft } from '@/shared/scan/input-draft';
+import { isPrivateIpInput, isRecognizedIoc, parseScanInput } from '@/shared/scan/input-lines';
+
+import {
+  closeResult,
+  dismissScanResultView,
+  forgetPinnedResult,
+  stopQueuePoll,
+} from '@/ui/popup/result';
 
 import { dom, popupState } from '@/ui/popup/state';
 
-import { isScanBusy, setScanInputExpanded, showError } from '@/ui/popup/helpers';
+import { isScanBusy, setScanInputExpanded, showInputError } from '@/ui/popup/helpers';
+
+import { logPopupError } from '@/ui/popup/helpers/safe-log';
+
+import { closeBatchLineDetail } from './batch-line-detail';
 
 import { setFileActionMode, validateBatchLines } from './file-input';
 
@@ -35,11 +47,38 @@ export function cancelInFlightScanUi(): void {
 
 /** Result card X — must cancel Phase B / Stop, not only hide the card. */
 export function closeResultAndCancel(): void {
+  if (popupState.batchDetailOpen) {
+    closeBatchLineDetail();
+    return;
+  }
+  forgetPinnedResult();
   cancelInFlightScanUi();
   closeResult();
 }
 
+/** Escape: only a finished result on the Scan tab; a running scan is stopped with its button. */
+export function handleEscape(): boolean {
+  if (popupState.activeTab !== 'scan' || !dom.resultWrap || dom.resultWrap.hidden) {
+    return false;
+  }
+  if (popupState.batchDetailOpen) {
+    closeBatchLineDetail();
+    return true;
+  }
+  if (isBatchScanStopVisible() || isSingleScanStopVisible() || isScanBusy()) {
+    return false;
+  }
+  forgetPinnedResult();
+  expandScanInput();
+  return true;
+}
+
 export function expandScanInput(): void {
+  if (isBatchScanStopVisible()) {
+    // The list was only folded away; opening it again must not stop the batch.
+    setScanInputExpanded(true);
+    return;
+  }
   // Escape / collapse must cancel in-flight work — hiding UI alone leaves the
   // port alive so a late partial/final can reopen pending result chrome.
   cancelInFlightScanUi();
@@ -60,36 +99,40 @@ export function expandScanInput(): void {
   dom.input?.focus();
 }
 
-export function getLinesFromInput(): string[] {
-  const raw = dom.input?.value || '';
-  return raw
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-}
-
 export function runScan(): void {
   if (isScanBusy()) {
     return;
   }
-  const lines = getLinesFromInput();
+  const { lines, duplicates } = parseScanInput(dom.input?.value || '');
   dismissScanResultView();
-  popupState.recentOpenRequestId += 1;
 
-  if (lines.length === 0) {
+  const reject = (message: () => string): void => {
     cancelInFlightScans();
     stopQueuePoll();
-    showError(t('errorEmptyIoc'));
+    showInputError(message);
+  };
+  if (lines.length === 0) {
+    reject(() => t('errorEmptyIoc'));
     return;
   }
   const limitCheck = validateBatchLines(lines);
   if (!limitCheck.ok) {
-    cancelInFlightScans();
-    stopQueuePoll();
-    showError(t(limitCheck.errorKey, limitCheck.errorVars));
+    reject(() => t(limitCheck.errorKey, limitCheck.errorVars));
+    return;
+  }
+  if (lines.length === 1 && !isRecognizedIoc(lines[0]!)) {
+    const value = lines[0]!;
+    reject(() => t('errorInvalidIoc', { value: value.length > 60 ? `${value.slice(0, 57)}…` : value }));
+    return;
+  }
+  if (lines.length === 1 && isPrivateIpInput(lines[0]!)) {
+    reject(() => t('errorPrivateIp'));
     return;
   }
 
+  popupState.inputHasDraft = false;
+  void saveScanDraft('').catch((err) => logPopupError('popup:draftClear', err));
+  popupState.batchDuplicates = duplicates;
   popupState.scanSessionId += 1;
   const session = popupState.scanSessionId;
   if (lines.length === 1) {
@@ -98,4 +141,3 @@ export function runScan(): void {
     runBatchScan(lines, session);
   }
 }
-

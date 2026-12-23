@@ -30,7 +30,6 @@ import { isLookupTimeoutError, toLookupError } from '@/core/integrations/provide
 import {
   getProviderDegradeReason,
   isProviderDegraded,
-  markProviderDegraded,
 } from '@/services/integrations/provider-health';
 import { bindThrottlePriority } from '@/services/rate-limiter/request-priority';
 
@@ -95,7 +94,7 @@ export async function readEnabledMap(): Promise<Record<string, boolean>> {
   return normalizeIntegrationEnabledMap(resolveIntegrationEnabledRaw(data));
 }
 
-async function resolveLookupSettings(
+export async function resolveLookupSettings(
   detected: DetectedIoc,
   opts: FanOutOptions,
 ): Promise<Record<string, unknown>> {
@@ -113,7 +112,7 @@ async function resolveLookupSettings(
 }
 
 /** scanFullUrls=false iken query/hash kırp — tüm peer'lara aynı değer gider. */
-async function resolveDetectedForPeers(
+export async function resolveDetectedForPeers(
   detected: DetectedIoc,
   settings: Record<string, unknown>,
 ): Promise<DetectedIoc> {
@@ -173,9 +172,10 @@ function peerLookupTimeoutMs(
   return PEER_LOOKUP_TIMEOUT_MS;
 }
 
-async function runPluginLookup(
+export async function runPluginLookup(
   plugin: { id: string; lookup: (ctx: LookupContext) => Promise<IntegrationLookupResult> },
   ctx: LookupContext,
+  onPartial?: (result: IntegrationLookupResult) => void,
 ): Promise<IntegrationLookupResult> {
   if (ctx.signal?.aborted) throw ctx.signal.reason;
   const timeoutMs = peerLookupTimeoutMs(plugin.id, ctx);
@@ -188,14 +188,16 @@ async function runPluginLookup(
   if (priority != null) {
     bindThrottlePriority(signal, priority);
   }
-  const peerCtx: LookupContext = { ...ctx, signal };
+  const peerCtx: LookupContext = { ...ctx, signal, deadlineAt: Date.now() + timeoutMs, onPartial };
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
   const timeoutResult = new Promise<IntegrationLookupResult>((resolve) => {
     timeoutId = setTimeout(() => {
       timeoutId = null;
       // Abort in-flight lookup (cooperative plugins) before settling the race.
+      // No health mark here: this deadline also covers local rate-limit queueing
+      // and retry back-off, so it is not evidence of a provider outage. Upstream
+      // timeouts are recorded by the HTTP layer (recordProviderTimeout).
       abortTimeout();
-      markProviderDegraded(plugin.id, 'timeout');
       resolve({
         integrationId: plugin.id,
         status: 'error',
@@ -324,19 +326,9 @@ export async function runPeerLookups(
   return mergeIntegrationLookups(resolved.value, resolved.kind, lookups);
 }
 
-/** Phase B: async peer'ları çalıştırıp mevcut sonuca birleştirir. */
-export async function runAsyncPeerLookups(
-  detected: DetectedIoc,
-  base: ScanResult,
-  opts: Omit<FanOutOptions, 'phase'> = {},
-): Promise<ScanResult> {
-  const asyncResult = await runPeerLookups(detected, { ...opts, phase: 'async' });
-  return mergeScanResults(base, asyncResult);
-}
-
 export type PeerStreamProgress = {
   accumulated: ScanResult;
-  /** Empty on the initial pending snapshot before any peer completes. */
+  /** Empty when no peer completed: the initial snapshot, or an early partial result. */
   completedId: string;
   pendingIds: string[];
 };
@@ -454,9 +446,31 @@ export async function runPeerLookupsStreaming(
     return mergeChain;
   };
 
+  // Early verdict of a peer that is still enriching: shown now, but the peer stays in
+  // `pendingIds` so the stream does not turn final before its complete result.
+  const applyPartialResult = (lookup: IntegrationLookupResult): void => {
+    mergeChain = mergeChain.then(() => {
+      if (!onPeerComplete || opts.signal?.aborted || !pending.has(lookup.integrationId)) {
+        return;
+      }
+      const single = mergeIntegrationLookups(resolved.value, resolved.kind, [lookup]);
+      accumulated = mergeScanResults(accumulated, single);
+      const progress: PeerStreamProgress = {
+        accumulated,
+        completedId: '',
+        pendingIds: [...pending],
+      };
+      notifyChain = notifyChain
+        .then(() => Promise.resolve(onPeerComplete(progress)))
+        .catch((err) => {
+          logBackgroundError('scan:fanOut:notifyPartial', err);
+        });
+    });
+  };
+
   await Promise.all(
     plugins.map(async (p) => {
-      const lookup = await runPluginLookup(p, ctx);
+      const lookup = await runPluginLookup(p, ctx, applyPartialResult);
       await applyPeerResult(lookup);
     }),
   );

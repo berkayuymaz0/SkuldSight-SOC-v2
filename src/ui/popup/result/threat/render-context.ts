@@ -1,8 +1,9 @@
 // VT tehdit paneli — grafik, özel karar ve dashboard orchestration.
 
-import { t } from '@/i18n';
+import { lang, t } from '@/i18n';
 
 import { vtThreatFromStats } from '@/shared/threat-level';
+import { cleanVerdictBlocker } from '@/shared/scan/aggregate-threat';
 import {
   getPeerSlot,
   isVtUnavailable,
@@ -10,6 +11,7 @@ import {
   resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
+import { localizedIocKind } from '@/shared/summary/fields';
 
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
@@ -61,7 +63,23 @@ function updateHybridVerdict(payload: ScanResultPayload): void {
   }
   const combined = normalizeUiThreatLevel(payload.threatLevel);
   dom.resultVerdict.className = `result-verdict is-${combined}`;
-  dom.resultVerdict.textContent = threatLabelFromLevel(combined);
+  dom.resultVerdict.textContent = combined === 'neutral'
+    ? neutralVerdictLabel(payload)
+    : threatLabelFromLevel(combined);
+}
+
+/**
+ * No hostile signal yet: say why there is no "clean" either — still scanning,
+ * or VirusTotal failed — instead of a bare "neutral".
+ */
+function neutralVerdictLabel(payload: ScanResultPayload): string {
+  if (Array.isArray(payload.pendingPeers) && payload.pendingPeers.length > 0) {
+    return t('threatScanning');
+  }
+  const blocker = cleanVerdictBlocker(payload.presentation?.cards ?? []);
+  if (blocker === 'pending') return t('threatScanning');
+  if (blocker === 'vtFailed') return t('threatIncomplete');
+  return threatLabelFromLevel('neutral');
 }
 
 function renderAnalysisFreshness(payload: ScanResultPayload): void {
@@ -92,7 +110,7 @@ function vtEmptyOrErrorMessage(payload: ScanResultPayload): string {
     const kind =
       resolveVtUiField<string>(payload, 'vtNotFoundKind') ||
       String(payload.iocKind || '').trim();
-    return t('resultVtNotFound', { kind });
+    return t('resultVtNotFound', { kind: localizedIocKind(kind, t) });
   }
   const slot = getPeerSlot(payload, 'vt');
   const errorKey = slot?.errorKey;
@@ -134,8 +152,7 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   }
   const pending =
     vtStatus === 'pending' ||
-    isPeerPending(payload, 'vt') ||
-    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('vt'));
+    isPeerPending(payload, 'vt');
   if (pending) {
     dom.resultVtInlineSummary.textContent = '…';
     return;
@@ -172,6 +189,7 @@ function vtChartSignature(
     'analysisFreshness',
   );
   return [
+    lang(),
     String(payload.iocKind || ''),
     String(payload.ioc || ''),
     peerSlotStatus(payload, 'vt') ?? '',
@@ -305,6 +323,10 @@ export function renderThreatDashboard(
   }
   const caption = dom.resultPeerSlots?.querySelector('.result-chart-caption');
   if (caption) caption.textContent = t('resultVtEnginesCaption');
+  if (dom.btnVtReanalyze) {
+    dom.btnVtReanalyze.title = t('vtReanalyzeTitle');
+    dom.btnVtReanalyze.setAttribute('aria-label', t('vtReanalyzeTitle'));
+  }
   const showUsom = shouldShowUsomCard(payload);
   // Body sig cache cleared sync inside mountPeerSlots on IoC change.
   mountPeerSlots(payload);

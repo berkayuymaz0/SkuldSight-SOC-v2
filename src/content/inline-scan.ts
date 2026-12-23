@@ -3,7 +3,6 @@
 import { sendToBackground } from '@/content/send-to-background';
 import {
   applyMarkRiskStateForAll,
-  ct,
   inlineCacheKey,
 } from '@/content/page-ioc';
 import {
@@ -19,7 +18,10 @@ import {
   renderPanelResult,
 } from '@/content/panel/index';
 import { cs, type ContentScanResult, type IocMark } from '@/content/state';
-import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import {
+  finalizePendingScanPayload,
+  finalizeWithTerminalResult,
+} from '@/shared/scan/finalize-pending-payload';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 import { bumpSessionAndDisconnect } from '@/shared/scan/port-session-cancel';
 import { createSingleScanPortSession } from '@/shared/scan/port-session';
@@ -37,6 +39,16 @@ function refreshChipAfterVerdict(kind: IocMark['kind'], value: string): void {
   void import('@/content/highlight/hover-chip').then((mod) => {
     mod.refreshHoverChipIfShowing(kind, value);
   });
+}
+
+/** Draws the panel now and remembers how, so a language change can draw it again. */
+function drawPanel(mark: IocMark, render: (panel: HTMLElement, label: string) => void): void {
+  cs.panelRedraw = () => {
+    render(ensureDomainPanel(), panelDisplayLabel(mark.kind, mark.value));
+    attachPanelHandlers(mark.value);
+    positionPanelNearMark(mark);
+  };
+  cs.panelRedraw();
 }
 
 /** Use cached result when available, otherwise trigger background scan. */
@@ -66,11 +78,7 @@ export function showCachedOrScanPanel(mark: IocMark): void {
       },
     });
     cs.panelLastScanResult = cached;
-    const panel = ensureDomainPanel();
-    const label = panelDisplayLabel(iocKind, value);
-    renderPanelResult(panel, label, cached, iocKind);
-    attachPanelHandlers(value);
-    positionPanelNearMark(mark);
+    drawPanel(mark, (panel, label) => renderPanelResult(panel, label, cached, iocKind));
     applyMarkRiskStateForAll(iocKind, value, cached);
     refreshChipAfterVerdict(iocKind, value);
     return;
@@ -100,14 +108,10 @@ function runInlineScan(mark: IocMark): void {
   });
   const generation = cs.inlineScanGeneration;
 
-  const panel = ensureDomainPanel();
-  const label = panelDisplayLabel(iocKind, value);
   cs.panelLastScanResult = null;
   moveMarksForValue(iocKind, value, 'pending');
   refreshChipAfterVerdict(iocKind, value);
-  renderPanelLoading(panel, label);
-  attachPanelHandlers(value);
-  positionPanelNearMark(mark);
+  drawPanel(mark, renderPanelLoading);
 
   // Overall timer + helpers before SW wake/connect — connect throw must not stick loading.
   let handled = false;
@@ -139,7 +143,7 @@ function runInlineScan(mark: IocMark): void {
     sessionHandle?.finish();
   }
 
-  function finishWithError(message: string): void {
+  function finishWithError(errorKey: string): void {
     if (handled || isStale()) {
       // Still abort SW work if dismiss raced after connect.
       if (!handled && isPanelDismissedForCurrentScan()) {
@@ -159,14 +163,22 @@ function runInlineScan(mark: IocMark): void {
     cs.panelLastScanResult = null;
     applyMarkRiskStateForAll(iocKind, value, { ok: false });
     refreshChipAfterVerdict(iocKind, value);
-    renderPanelError(panel, label, message || ct('domainBadgeScanFailed'));
-    attachPanelHandlers(value);
-    positionPanelNearMark(mark);
+    drawPanel(mark, (panel, label) => renderPanelError(panel, label, { errorKey }));
     sessionHandle?.finish();
   }
 
+  /** Dismissed or superseded: without a result the marks must not stay "scanning". */
+  function cancelSession(): void {
+    const unresolved = !handled && !cs.panelLastScanResult;
+    finishPort();
+    if (unresolved) {
+      moveMarksForValue(iocKind, value, 'unknown');
+      refreshChipAfterVerdict(iocKind, value);
+    }
+  }
+
   // Register before SW wake so dismiss/restart during wake still clears the overall timer.
-  cs.inlineScanSessionCleanup = finishPort;
+  cs.inlineScanSessionCleanup = cancelSession;
 
   timeoutTimer = window.setTimeout(() => {
     if (handled) {
@@ -180,10 +192,13 @@ function runInlineScan(mark: IocMark): void {
       finalizePartialAsTerminal();
       return;
     }
-    finishWithError(ct('errorScanTimeout'));
+    finishWithError('errorScanTimeout');
   }, INLINE_SCAN_TIMEOUT_MS);
 
-  function finalizePartialAsTerminal(errorKey?: string): void {
+  function finalizePartialAsTerminal(
+    errorKey?: string,
+    terminal?: ContentScanResult | null,
+  ): void {
     if (handled || isStale()) {
       if (!handled && isPanelDismissedForCurrentScan()) {
         finishPort();
@@ -200,7 +215,11 @@ function runInlineScan(mark: IocMark): void {
       cs.inlineScanPort = null;
     }
     const last = cs.panelLastScanResult;
-    if (last && hasAnyPendingPeer(last)) {
+    if (last && terminal && errorKey) {
+      applyPanelResult(finalizeWithTerminalResult(last, terminal, errorKey), 'final', {
+        cache: false,
+      });
+    } else if (last && hasAnyPendingPeer(last)) {
       applyPanelResult(
         finalizePendingScanPayload(
           last,
@@ -232,9 +251,7 @@ function runInlineScan(mark: IocMark): void {
     }
     applyMarkRiskStateForAll(iocKind, value, finalRes);
     refreshChipAfterVerdict(iocKind, value);
-    renderPanelResult(panel, label, finalRes, iocKind);
-    attachPanelHandlers(value);
-    positionPanelNearMark(mark);
+    drawPanel(mark, (panel, label) => renderPanelResult(panel, label, finalRes, iocKind));
   }
 
   wakeServiceWorkerThen(() => {
@@ -268,7 +285,7 @@ function runInlineScan(mark: IocMark): void {
             finalizePartialAsTerminal(decision.errorKey);
             return;
           }
-          finishWithError(ct(decision.errorKey as 'errorNoResponse'));
+          finishWithError(decision.errorKey);
         },
         onDisconnect: () => {
           if (cs.inlineScanPort === sessionHandle?.port) {
@@ -286,7 +303,7 @@ function runInlineScan(mark: IocMark): void {
             finalizePartialAsTerminal(decision.errorKey);
             return;
           }
-          finishWithError(ct(decision.errorKey as 'errorExtension'));
+          finishWithError(decision.errorKey);
         },
         onDecision: (decision) => {
           if (handled || isStale()) {
@@ -301,7 +318,7 @@ function runInlineScan(mark: IocMark): void {
               reason: 'missing_result',
               hasPartialProgress: false,
             });
-            finishWithError(ct(interrupt.errorKey as 'errorNoResponse'));
+            finishWithError(interrupt.errorKey);
             return;
           }
 
@@ -313,7 +330,10 @@ function runInlineScan(mark: IocMark): void {
               result,
             });
             if (interrupt.kind === 'soft_finalize') {
-              finalizePartialAsTerminal(interrupt.errorKey);
+              finalizePartialAsTerminal(
+                interrupt.errorKey,
+                decision.result as ContentScanResult | null,
+              );
               return;
             }
             handled = true;
@@ -328,15 +348,10 @@ function runInlineScan(mark: IocMark): void {
             cs.panelLastScanResult = null;
             applyMarkRiskStateForAll(iocKind, value, { ok: false });
             refreshChipAfterVerdict(iocKind, value);
-            renderPanelError(
-              panel,
-              label,
-              (decision.result as ContentScanResult) || {
-                errorKey: softTerminalErrorKeyFor('error_finish'),
-              },
-            );
-            attachPanelHandlers(value);
-            positionPanelNearMark(mark);
+            const failure = (decision.result as ContentScanResult) || {
+              errorKey: softTerminalErrorKeyFor('error_finish'),
+            };
+            drawPanel(mark, (panel, label) => renderPanelError(panel, label, failure));
             sessionHandle?.finish();
             return;
           }
@@ -351,16 +366,7 @@ function runInlineScan(mark: IocMark): void {
           }
 
           if (decision.kind === 'apply_finish') {
-            const finalRes = decision.result as ContentScanResult;
-            applyPanelResult(finalRes, decision.phase);
-            if (finalRes.persistError || finalRes.asyncPeersFailed) {
-              const note = document.createElement('div');
-              note.className = 'vt-domain-panel-status';
-              note.textContent = finalRes.persistError
-                ? ct('toastScanPersistFailed')
-                : ct('toastAsyncPeersIncomplete');
-              panel.appendChild(note);
-            }
+            applyPanelResult(decision.result as ContentScanResult, decision.phase);
             finishPort();
           }
         },
@@ -371,7 +377,8 @@ function runInlineScan(mark: IocMark): void {
         '[SkuldSight:content:inlineScan:connect]',
         err instanceof Error ? err.name : 'Error',
       );
-      finishWithError(ct('errorExtension'));
+      // After an extension update this old page script has no runtime left; only a reload helps.
+      finishWithError(chrome.runtime?.id ? 'errorExtension' : 'errorExtensionReloaded');
       return;
     }
 

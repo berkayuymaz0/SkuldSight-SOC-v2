@@ -13,8 +13,9 @@ export interface TextRange {
   hashType?: 'md5' | 'sha1' | 'sha256';
 }
 
+// `(?<![xX])`: `0x…` / `\x…` hex literals (e.g. Ethereum tx hashes) are not file hashes.
 const FILE_HASH_TEXT_RE =
-  /(?<![a-fA-F0-9])([a-fA-F0-9]{64}|[a-fA-F0-9]{40}|[a-fA-F0-9]{32})(?![a-fA-F0-9])/g;
+  /(?<![a-fA-F0-9xX])([a-fA-F0-9]{64}|[a-fA-F0-9]{40}|[a-fA-F0-9]{32})(?![a-fA-F0-9])/g;
 
 export function isFileHashToken(raw: unknown): FileHashToken | null {
   const v = String(raw ?? '').trim().toLowerCase();

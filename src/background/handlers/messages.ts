@@ -1,6 +1,6 @@
 // runtime.onMessage üzerinden gelen tüm isteklerin merkezi kayıt noktası.
 
-import { getTotalQueueDepth, scanQueueDepth } from '@/services/rate-limiter';
+import { waitingScanCount } from '@/services/rate-limiter';
 import { getContentSettings, storageSet } from '@/services/storage';
 import { CONTENT_PANEL_SCALE_KEY } from '@/shared/storage-keys';
 
@@ -16,7 +16,7 @@ export function registerMessageHandlers(): void {
   });
 
   registerMessageHandler('GET_QUEUE', async () => ({
-    pending: scanQueueDepth() + getTotalQueueDepth(),
+    pending: waitingScanCount(),
   }));
 
   registerMessageHandler('SET_CONTENT_PANEL_SCALE', async (data) => {

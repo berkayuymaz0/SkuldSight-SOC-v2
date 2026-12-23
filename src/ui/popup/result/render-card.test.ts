@@ -97,6 +97,20 @@ describe('result UI consistency', () => {
     expect(document.activeElement).toBe(cell('vt'));
     expect(dom.resultWrap?.hidden).toBe(false);
   });
+  it('says why there is no verdict instead of "neutral" (scanning / VT failed)', () => {
+    const scanning = payload([vt()], 'unknown');
+    scanning.pendingPeers = ['abuse'];
+    render(scanning);
+    expect(dom.resultVerdict?.textContent).toBe(t('threatScanning'));
+
+    render(payload([{ id: 'vt', status: 'error', error: '429', detail: null },
+      { id: 'usom', status: 'ok', signals: { threatLevel: 'unknown', listed: false }, detail: null }], 'unknown'));
+    expect(dom.resultVerdict?.textContent).toBe(t('threatIncomplete'));
+
+    render(payload([vt('unknown')], 'unknown'));
+    expect(dom.resultVerdict?.textContent).toBe(t('threatNeutral'));
+  });
+
   it('clears hostile tones when a subsequent result is clean, including zero-count badges', () => {
     render(payload([vt('malicious')], 'malicious'));
     expect(cell('vt').classList.contains('is-sev-malicious')).toBe(true);
@@ -108,8 +122,8 @@ describe('result UI consistency', () => {
     expect(dom.resultChartRatio?.querySelector('.is-mal, .is-susp')).toBeNull();
   });
 
-  it.each([25, 49, 50, 74, 75, 100])('uses the same Abuse verdict and meter tone for score %i', score => {
-    const level = score >= 75 ? 'malicious' : score >= 50 ? 'suspicious' : 'clean';
+  it.each([24, 25, 49, 50, 74, 75, 100])('uses the same Abuse verdict and meter tone for score %i', score => {
+    const level = score >= 75 ? 'malicious' : score >= 25 ? 'suspicious' : 'clean';
     const p = payload([vt(), { id: 'abuse', status: 'ok', signals: { score, threatLevel: level },
       detail: { abuseipdb: { ok: true, score } } }], level);
     p.iocKind = p.presentation!.iocKind = 'ip';
@@ -146,6 +160,13 @@ describe('result UI consistency', () => {
     expect(dom.resultRelError?.hidden).toBe(true);
     expect(dom.resultRelError?.textContent).toBe('');
     expect(dom.resultRelList?.textContent).toContain('abc');
+  });
+
+  it.each([
+    ['SEVERITY_NONE', 0], ['NONE', 0], ['SEVERITY_UNKNOWN', 0], ['SEVERITY_LOW', 1], ['SEVERITY_HIGH', 1],
+  ])('shows the severity chip only when it adds information: %s', (level, count) => {
+    render(payload([vt('clean', { hero: { chips: [{ type: 'severity', level, value: level }] } })]));
+    expect(document.querySelectorAll('.result-hero-chip.is-severity')).toHaveLength(count);
   });
 
   it('preserves the threat family when the hero omits label chips', () => {

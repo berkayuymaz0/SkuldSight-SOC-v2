@@ -6,6 +6,10 @@ const CSV_FORMULA_PREFIX_RE =
 
 /** CSV hücresini formül injection ve özel karakterlere karşı güvenli hale getirir. */
 export function escapeCsvField(val: unknown): string {
+  // A finite number is never a formula: keep negatives (VT reputation) numeric in Excel.
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return String(val);
+  }
   const s = val == null ? '' : String(val);
   const guarded = CSV_FORMULA_PREFIX_RE.test(s) ? `'${s}` : s;
   if (/[",\n\r]/.test(guarded)) {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { makeProviderError } from '@/core/integrations/provider-error';
-import { detectIoc } from '@/core/ioc/detect';
+import { canonicalIp, detectIoc } from '@/core/ioc/detect';
 import { sanitizeOtxReportUrl, type OtxResult } from '@/shared/integrations/otx';
 
 const text = z.string().nullish();
@@ -16,6 +16,16 @@ const responseSchema = z.object({
   validation: z.array(z.object({ source: text, name: text, message: text })).nullish(),
   country_name: text, asn: text,
 });
+
+/** Same indicator in another spelling: OTX expands IPv6 and percent-encodes URLs. */
+function isSameIndicator(returned: string, requested: string): boolean {
+  const got = detectIoc(returned);
+  const want = detectIoc(requested);
+  if (got.kind !== want.kind) return false;
+  if (got.value === want.value) return true;
+  if (got.kind === 'ip') return canonicalIp(got.value) === canonicalIp(want.value);
+  return got.kind === 'url' && new URL(got.value).href === new URL(want.value).href;
+}
 
 /** OTX's zone-less timestamps are UTC (the official SDK applies UTC as well). */
 export function otxDate(value: string | null | undefined): string {
@@ -41,7 +51,7 @@ export function parseOtxResponse(raw: unknown, indicator: string, indicatorType:
   const row = parsed.data;
   // Refuse a mismatched response; URL paths and queries retain their case.
   const expectedType = indicatorType === 'file' ? detectIoc(indicator).hashType : indicatorType.toLowerCase();
-  if (detectIoc(row.indicator).value !== indicator || row.type.toLowerCase() !== expectedType?.toLowerCase()) {
+  if (!isSameIndicator(row.indicator, indicator) || row.type.toLowerCase() !== expectedType?.toLowerCase()) {
     throw makeProviderError('Mismatched OTX indicator', 'errorOtxMalformed');
   }
   const seen = new Set<string>();

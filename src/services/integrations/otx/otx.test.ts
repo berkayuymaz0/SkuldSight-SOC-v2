@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LookupContext } from '@/services/integrations/types';
-import { sanitizeOtxReportUrl } from '@/shared/integrations/otx';
+import { otxPulseCountText, sanitizeOtxReportUrl } from '@/shared/integrations/otx';
 import { mergeIntegrationLookups, peerData } from '@/services/scan/result';
 
 const { request, keyState } = vi.hoisted(() => ({ request: vi.fn(), keyState: vi.fn() }));
@@ -9,7 +9,7 @@ vi.mock('@/services/storage', () => ({ getStoredApiKeyState: keyState }));
 
 import { queryOtx } from './client';
 import { lookupOtx } from './lookup';
-import { otxDate, parseOtxResponse } from './parse';
+import { emptyOtxResult, otxDate, parseOtxResponse } from './parse';
 import { otxPlugin } from './plugin';
 
 const ctx: LookupContext = { detected: { kind: 'domain', value: 'example.com' } };
@@ -45,6 +45,8 @@ describe('OTX provider', () => {
 
   it.each([
     ['ip', '8.8.8.8', 'IPv4', 'IPv4'], ['ip', '2606:4700:4700::1111', 'IPv6', 'IPv6'],
+    ['domain', 'bbc.co.uk', 'domain', 'domain'], ['domain', 'www.bbc.co.uk', 'hostname', 'hostname'],
+    ['domain', 'github.io', 'domain', 'domain'], ['domain', 'test.duckdns.org', 'hostname', 'hostname'],
     ['url', 'https://example.com/Path?q=Case', 'url', 'url'],
     ['file', 'a'.repeat(32), 'file', 'md5'], ['file', 'a'.repeat(40), 'file', 'sha1'], ['file', 'a'.repeat(64), 'file', 'sha256'],
   ] as const)('routes %s %s to the official general path', async (kind, indicator, slug, type) => {
@@ -152,6 +154,22 @@ describe('OTX response parsing', () => {
   it('normalizes dates and rejects invalid dates', () => {
     expect(otxDate('2026-11-01T12:00:00+03:00')).toBe('2026-11-01T09:00:00.000Z');
     for (const value of [undefined, null, 'bad', '2026-13-99T00:00:00', '2026-02-30T00:00:00', '2026-01-01T24:00:00', '01/02/2026']) expect(otxDate(value)).toBe('');
+  });
+  it.each([
+    ['2606:4700:4700::1111', '2606:4700:4700:0:0:0:0:1111', 'IPv6'],
+    ['http://example.com/a b', 'http://example.com/a%20b', 'url'],
+  ])('accepts the spelling OTX returns for %s', (requested, returned, type) => {
+    expect(parseOtxResponse({ ...raw, indicator: returned, type }, requested, type))
+      .toMatchObject({ found: true, indicator: requested });
+  });
+  it('still rejects a different IPv6 address', () => {
+    expect(() => parseOtxResponse({ ...raw, indicator: '2606:4700:4700:0:0:0:0:1001', type: 'IPv6' },
+      '2606:4700:4700::1111', 'IPv6')).toThrow();
+  });
+  it('links hostname reports and marks a capped pulse count', () => {
+    expect(emptyOtxResult('www.bbc.co.uk', 'hostname').reportUrl)
+      .toBe('https://otx.alienvault.com/indicator/hostname/www.bbc.co.uk');
+    expect([0, 7, 50].map(pulseCount => otxPulseCountText({ pulseCount }))).toEqual(['0', '7', '50+']);
   });
   it('keeps URL path case distinct', () => {
     expect(() => parseOtxResponse({ ...raw, type: 'url', indicator: 'https://example.com/Path' },

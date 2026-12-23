@@ -14,15 +14,16 @@ describe('no-match scan failure', () => {
     ).toBe(true);
   });
 
-  it('detects ky-style status code 404 as no-match', () => {
+  it('does not infer no-match from error text alone', () => {
+    // e.g. another provider's top-level error, or an upstream 5xx page body.
     expect(
       isNoMatchScanFailure({
         ok: false,
-        errorKey: 'errorVtGeneric',
-        error: 'Request failed with status code 404: GET https://www.virustotal.com/api/v3/files/abc',
-        errorVars: { status: '?', detail: 'Request failed with status code 404' },
+        errorKey: 'errorUrlscanUnauthorized',
+        error: 'API key not found',
+        peerSlots: { vt: { status: 'error', errorKey: 'errorVtGeneric', error: '<html>404 Not Found</html>' } },
       }),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('does not treat auth failures as no-match', () => {

@@ -21,6 +21,10 @@ export async function queryAbusech(
     const host = new URL(ioc).hostname;
     if (detectIoc(host).kind === 'ip') assertPublicRoutableIp(host);
   }
+  if (kind === 'url') {
+    // Exact-match lookups: records carry no fragment, and scheme/host case is not significant.
+    ioc = ioc.replace(/#.*$/s, '').replace(/^[a-z]+:\/\/[^/?#]+/i, (origin) => origin.toLowerCase());
+  }
   let path = '/api/v1/';
   let body: string | URLSearchParams;
   if (id === 'threatfox') {

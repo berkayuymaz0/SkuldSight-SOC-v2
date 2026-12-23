@@ -1,6 +1,7 @@
 // URLScan.io tehdit paneli — bölümülü özet + isteğe bağlı screenshot (DOM/view).
 
-import { t } from '@/i18n';
+import { formatWhen } from '@/ui/popup/result/format-when';
+import { pluralKey, t } from '@/i18n';
 import type { GetUrlscanScreenshotResponse } from '@/messaging/protocol';
 import { sanitizeUrlscanResultUrl } from '@/shared/integrations/urlscan';
 import { getPeerSlot, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
@@ -183,9 +184,6 @@ function stringList(value: unknown): string {
     : '';
 }
 
-function formatIsoShort(value: unknown): string {
-  return String(value || '').slice(0, 16).replace('T', ' ');
-}
 
 function appendSection(
   host: HTMLElement,
@@ -481,6 +479,12 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
   if (classification === 'legitimate') status.classList.add('is-clean');
   status.textContent = classificationLabel(classification);
   host.appendChild(status);
+  if (detail.verdictUnavailable === true) {
+    const note = document.createElement('p');
+    note.className = 'result-usom-note';
+    note.textContent = t('urlscanVerdictUnavailable');
+    host.appendChild(note);
+  }
 
   const latest =
     detail.latest && typeof detail.latest === 'object'
@@ -494,11 +498,11 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
     appendDetailRow(grid, t('urlscanFieldTotal'), String(detail.total ?? 0));
     appendDetailRow(grid, t('urlscanFieldCategories'), stringList(latest?.categories));
     appendDetailRow(grid, t('urlscanFieldBrands'), stringList(latest?.brands));
-    appendDetailRow(grid, t('urlscanFieldScannedAt'), formatIsoShort(latest?.scannedAt));
+    appendDetailRow(grid, t('urlscanFieldScannedAt'), formatWhen(latest?.scannedAt));
     appendDetailRow(
       grid,
       t('urlscanFieldSearchWindow'),
-      t('urlscanDaysValue', { days: urlscanSearchWindowDays(detail) }),
+      t(pluralKey('urlscanDaysValue', urlscanSearchWindowDays(detail)), { days: urlscanSearchWindowDays(detail) }),
     );
   });
 
@@ -538,7 +542,7 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
       appendDetailRow(
         grid,
         t('urlscanFieldDomainAge'),
-        t('urlscanDaysValue', { days: latest.domainAgeDays }),
+        t(pluralKey('urlscanDaysValue', latest.domainAgeDays), { days: latest.domainAgeDays }),
       );
     }
     if (typeof latest?.requestCount === 'number') {
@@ -554,19 +558,19 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
 
   appendSection(host, 'urlscanSectionTls', (grid) => {
     appendDetailRow(grid, t('urlscanFieldTlsIssuer'), String(latest?.tlsIssuer || ''));
-    appendDetailRow(grid, t('urlscanFieldTlsValidFrom'), formatIsoShort(latest?.tlsValidFrom));
+    appendDetailRow(grid, t('urlscanFieldTlsValidFrom'), formatWhen(latest?.tlsValidFrom));
     if (typeof latest?.tlsValidDays === 'number') {
       appendDetailRow(
         grid,
         t('urlscanFieldTlsValidity'),
-        t('urlscanDaysValue', { days: latest.tlsValidDays }),
+        t(pluralKey('urlscanDaysValue', latest.tlsValidDays), { days: latest.tlsValidDays }),
       );
     }
     if (typeof latest?.tlsAgeDays === 'number') {
       appendDetailRow(
         grid,
         t('urlscanFieldTlsAge'),
-        t('urlscanDaysValue', { days: latest.tlsAgeDays }),
+        t(pluralKey('urlscanDaysValue', latest.tlsAgeDays), { days: latest.tlsAgeDays }),
       );
     }
   });

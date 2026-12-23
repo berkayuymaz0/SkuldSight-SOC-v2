@@ -1,9 +1,10 @@
 // Siber haber feed'i — kaynak/kategori filtresi, arama ve okundu durumu.
 
-import { t } from '@/i18n';
+import { pluralKey, t } from '@/i18n';
 import { newsSourceCategoryLabel } from '@/i18n/news-category';
 
 import type { FeedItem } from '@/core/schemas/feeds';
+import { foldForSearch } from '@/shared/fold-for-search';
 import { uniqueNewsKey, type NewsKeyInput } from '@/shared/news-key';
 import { STORAGE_KEYS } from '@/shared/core';
 import {
@@ -13,10 +14,11 @@ import {
   sanitizeNewsSourcePrefs,
   type NewsSourceCategory,
 } from '@/shared/news-sources';
+import { newsSourceTagHue } from '@/shared/news-tag-hue';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 
 import { logPopupError } from '@/ui/popup/helpers/safe-log';
-import { dom, NEWS_READ_MAP_KEY, popupState, type FeedPayload } from '@/ui/popup/state';
+import { dom, NEWS_READ_MAP_KEY, NEWS_SEEN_KEYS_KEY, popupState, type FeedPayload } from '@/ui/popup/state';
 
 import {
   appendFragment,
@@ -27,7 +29,6 @@ import {
 
 import { formatNewsDate, formatNewsDateShort, normalizeExternalHttpUrl, setNewsStatus } from './shared';
 import { collapseNewsSearchIfEmpty, syncNewsSourceFilterUi } from './news-search-ui';
-import { applyNewsSourceTagStyle } from './news-tag-style';
 
 export type NewsCategoryFilter = 'all' | NewsSourceCategory;
 
@@ -80,13 +81,65 @@ let newsReadMapWriteChain: Promise<void> = Promise.resolve();
  * (bkz. `services/analytics.ts` `enqueueLocalDataWrite`).
  */
 function saveNewsReadMap(): void {
-  popupState.newsReadMap = pruneNewsReadMap(popupState.newsReadMap);
-  const snapshot = { ...popupState.newsReadMap };
   newsReadMapWriteChain = newsReadMapWriteChain
+    .then(async () => {
+      // Another popup or side panel may have marked items since this one opened.
+      const data = await storageGet([NEWS_READ_MAP_KEY]);
+      popupState.newsReadMap = pruneNewsReadMap({
+        ...((data[NEWS_READ_MAP_KEY] as Record<string, boolean> | undefined) ?? {}),
+        ...popupState.newsReadMap,
+      });
+      await storageSet({ [NEWS_READ_MAP_KEY]: { ...popupState.newsReadMap } });
+    })
     .catch((err) => {
       logPopupError('popup:newsReadMapWrite', err);
-    })
-    .then(() => storageSet({ [NEWS_READ_MAP_KEY]: snapshot }));
+    });
+}
+
+/** Read marks written by another open surface. */
+export function applyNewsReadMapFromStorage(raw: unknown): void {
+  const incoming = (raw as Record<string, boolean> | undefined) ?? {};
+  if (Object.keys(incoming).every((key) => popupState.newsReadMap[key])) {
+    return;
+  }
+  popupState.newsReadMap = { ...popupState.newsReadMap, ...incoming };
+  if (popupState.lastNewsPayload) {
+    renderNews(popupState.lastNewsPayload);
+  }
+}
+
+/** Seen-list cap; the feed itself holds at most 120 items. */
+const NEWS_SEEN_MAX_KEYS = 500;
+
+/** Items known when this visit to the tab began; null = no visit is open. */
+let visitBaseline: Set<string> | null = null;
+
+/** The tab was left or the panel hidden: the next load starts a new visit. */
+export function endNewsVisit(): void {
+  visitBaseline = null;
+}
+
+/** Marks what arrived since the last visit, then records everything listed now as seen. */
+async function trackNewsVisit(items: readonly FeedItem[]): Promise<void> {
+  if (popupState.activeTab !== 'news') {
+    return;
+  }
+  const keys = items.map((item) => uniqueNewsKey(item)).filter(Boolean);
+  const data = await storageGet([NEWS_SEEN_KEYS_KEY]);
+  const raw = data[NEWS_SEEN_KEYS_KEY];
+  const seen = Array.isArray(raw) ? raw.map(String) : null;
+  // Very first visit: nothing to compare with, so nothing is called new.
+  visitBaseline ??= new Set(seen ?? keys);
+  popupState.newsNewKeys = {};
+  for (const key of keys) {
+    if (!visitBaseline.has(key)) {
+      popupState.newsNewKeys[key] = true;
+    }
+  }
+  const next = [...new Set([...keys, ...(seen ?? [])])].slice(0, NEWS_SEEN_MAX_KEYS);
+  if (!seen || next.join('\n') !== seen.join('\n')) {
+    await storageSet({ [NEWS_SEEN_KEYS_KEY]: next });
+  }
 }
 
 /** Mount hydrate prune sonrası storage yazımını aynı zincire alır. */
@@ -198,7 +251,7 @@ export function syncNewsFilterBarUi(eventCount = 0): void {
     btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
   });
   if (dom.newsEventCount) {
-    dom.newsEventCount.textContent = t('newsEventCount', { count: String(eventCount) });
+    dom.newsEventCount.textContent = t(pluralKey('newsEventCount', eventCount), { count: String(eventCount) });
   }
   if (dom.btnNewsClearFilters) {
     dom.btnNewsClearFilters.hidden = !hasActiveNewsFilters();
@@ -271,7 +324,7 @@ export function renderNews(payload: FeedPayload | null): void {
   const filterVal = dom.newsSourceFilter ? dom.newsSourceFilter.value : 'all';
   const categoryVal = popupState.newsCategoryValue || 'all';
   const searched = scopedItems.filter((item) => {
-    if (filterVal !== 'all' && item.source !== filterVal) {
+    if (filterVal !== 'all' && item.source.trim() !== filterVal) {
       return false;
     }
     if (categoryVal !== 'all' && resolveItemCategory(item) !== categoryVal) {
@@ -279,14 +332,12 @@ export function renderNews(payload: FeedPayload | null): void {
     }
     return true;
   });
-  const q = popupState.newsSearchValue.trim().toLowerCase();
+  const q = foldForSearch(popupState.newsSearchValue.trim());
   const items = searched.filter((item) => {
     if (!q) {
       return true;
     }
-    const title = item.title.toLowerCase();
-    const summary = (item.summary || '').toLowerCase();
-    return title.includes(q) || summary.includes(q);
+    return foldForSearch(`${item.title}\n${item.summary || ''}\n${item.source}`).includes(q);
   });
   const filtering = hasActiveNewsFilters();
   const keySig = items.map((item) => uniqueNewsKey(item)).join('\0');
@@ -316,29 +367,48 @@ export function renderNews(payload: FeedPayload | null): void {
       const link = document.createElement('a');
       link.className = 'news-item-link';
       applySafeExternalLink(link, normalizeExternalHttpUrl(item.link));
-      link.addEventListener('click', () => {
+      const onOpened = (): void => {
         markNewsItemRead(item);
         li.classList.add('is-read');
         li.querySelector('.news-item-badge-new')?.remove();
+      };
+      link.addEventListener('click', onOpened);
+      link.addEventListener('auxclick', (e) => {
+        if (e.button === 1) {
+          onOpened();
+        }
       });
 
       const category = resolveItemCategory(item);
       const topline = document.createElement('span');
       topline.className = 'news-item-topline';
-      const date = document.createElement('span');
-      date.className = 'news-item-date';
-      date.textContent = formatNewsDateShort(item.pubDate);
-      topline.appendChild(date);
+      const dateText = formatNewsDateShort(item.pubDate);
+      if (dateText) {
+        const date = document.createElement('span');
+        date.className = 'news-item-date';
+        date.textContent = dateText;
+        topline.appendChild(date);
+      }
       if (category) {
-        const sep = document.createElement('span');
-        sep.className = 'news-item-topline-sep';
-        sep.setAttribute('aria-hidden', 'true');
-        sep.textContent = '·';
-        const catEl = document.createElement('span');
-        catEl.className = 'news-item-topline-category';
-        catEl.textContent = newsSourceCategoryLabel(category);
-        topline.appendChild(sep);
-        topline.appendChild(catEl);
+        const label = document.createElement('span');
+        label.className = 'news-item-category';
+        label.textContent = newsSourceCategoryLabel(category);
+        topline.appendChild(label);
+      }
+
+      const tags = document.createElement('span');
+      tags.className = 'news-item-tags';
+      const source = document.createElement('span');
+      const sourceName = item.source.trim();
+      source.className = 'news-item-source';
+      source.style.setProperty('--news-tag-h', String(newsSourceTagHue(sourceName)));
+      source.textContent = sourceName;
+      tags.appendChild(source);
+      if (isNew) {
+        const badge = document.createElement('span');
+        badge.className = 'news-item-badge-new';
+        badge.textContent = t('newsBadgeNew');
+        tags.appendChild(badge);
       }
 
       const title = document.createElement('span');
@@ -355,23 +425,9 @@ export function renderNews(payload: FeedPayload | null): void {
         summary.textContent = summaryText;
         link.appendChild(summary);
       }
-
-      const tags = document.createElement('span');
-      tags.className = 'news-item-tags';
-      if (isNew) {
-        const badge = document.createElement('span');
-        badge.className = 'news-item-badge-new';
-        badge.textContent = t('newsBadgeNew');
-        tags.appendChild(badge);
-      }
-      const source = document.createElement('span');
-      const sourceName = item.source.trim();
-      applyNewsSourceTagStyle(source, sourceName);
-      source.textContent = sourceName;
-      tags.appendChild(source);
+      link.appendChild(tags);
 
       li.appendChild(link);
-      li.appendChild(tags);
       newsRows.push(li);
     });
     appendFragment(dom.newsList, newsRows);
@@ -385,14 +441,24 @@ export function renderNews(payload: FeedPayload | null): void {
   }
   if (payload?.stale) {
     setNewsStatus(t('newsUsingCache'), false);
+  } else if (payload?.failedSources?.length) {
+    const names = payload.failedSources;
+    setNewsStatus(
+      t('newsSourcesFailed', {
+        n: names.length,
+        names: names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : ''),
+      }),
+      false,
+    );
   } else if (payload?.warning) {
-    setNewsStatus(payload.warning, false);
+    setNewsStatus(t('newsErrorLoad'), false);
   } else {
     setNewsStatus('', false);
   }
+  if (dom.newsStatus) dom.newsStatus.title = payload?.warning ?? '';
 }
 
-/** Background'dan haber feed'ini çeker; yeni gelen maddeleri yeni rozetiyle işaretler. */
+/** Background'dan haber feed'ini çeker; son ziyaretten beri gelenler "Yeni" rozeti alır. */
 export async function loadNews(forceRefresh: boolean, autoRefresh = false): Promise<void> {
   if (popupState.newsLoading) {
     return;
@@ -412,22 +478,7 @@ export async function loadNews(forceRefresh: boolean, autoRefresh = false): Prom
       setNewsStatus(t('newsErrorLoad'), true);
       return;
     }
-    if (popupState.lastNewsPayload && Array.isArray(res.items)) {
-      const prevKeys: Record<string, boolean> = {};
-      popupState.lastNewsPayload.items.forEach((item) => {
-        const key = uniqueNewsKey(item);
-        if (key) {
-          prevKeys[key] = true;
-        }
-      });
-      Object.keys(popupState.newsNewKeys).forEach((k) => delete popupState.newsNewKeys[k]);
-      res.items.forEach((item) => {
-        const key = uniqueNewsKey(item);
-        if (key && !prevKeys[key]) {
-          popupState.newsNewKeys[key] = true;
-        }
-      });
-    }
+    await trackNewsVisit(res.items ?? []).catch((err) => logPopupError('popup:newsSeen', err));
     renderNews(res);
     popupState.lastNewsFetchAt = Date.now();
   } catch (err) {

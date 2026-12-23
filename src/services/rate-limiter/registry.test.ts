@@ -151,33 +151,51 @@ describe('rate-limiter registry', () => {
     await vi.runOnlyPendingTimersAsync();
   });
 
-  it('rejects waiting jobs promptly on settings replacement while preserving running work', async () => {
-    applyRateLimitConfig({ vt: { enabled: true, intervalMs: 1_000, intervalCap: 1 } });
-    let release!: (value: string) => void;
-    const running = throttle('vt', () => new Promise<string>(resolve => { release = resolve; }));
-    const obsolete = vi.fn(async () => 'obsolete');
-    const queued = throttle('vt', obsolete);
-    const rejected = expect(queued).rejects.toMatchObject({ name: 'AbortError' });
-    expect(queueDepth('vt')).toBe(2);
+  it('moves waiting jobs to the rebuilt queue and keeps the old spacing', async () => {
+    applyRateLimitConfig({ vt: { enabled: true, intervalMs: 5_000, intervalCap: 1 } });
+    const starts: Array<[string, number]> = [];
+    const t0 = Date.now();
+    const job = (name: string) => throttle('vt', async () => {
+      starts.push([name, Date.now() - t0]);
+      return name;
+    });
+    const first = job('first');
+    const waiting = job('waiting');
+    await vi.advanceTimersByTimeAsync(100);
 
-    applyRateLimitConfig({ vt: { enabled: true, intervalMs: 2_000, intervalCap: 1 } });
-    await rejected;
-    expect(obsolete).not.toHaveBeenCalled();
-    release('completed');
-    await expect(running).resolves.toBe('completed');
-    await expect(throttle('vt', async () => 'new queue')).resolves.toBe('new queue');
+    // Settings change while `waiting` is queued: it must not fail, and the new
+    // queue must not start before the last request's window (4 s) has passed.
+    applyRateLimitConfig({ vt: { enabled: true, intervalMs: 4_000, intervalCap: 1 } });
+    const late = job('late');
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    await expect(Promise.all([first, waiting, late])).resolves.toEqual(['first', 'waiting', 'late']);
+    expect(starts).toEqual([['first', 0], ['waiting', 4_000], ['late', 8_000]]);
   });
 
-  it('settles every waiting job when throttling is disabled', async () => {
+  it('runs waiting jobs directly when throttling is disabled', async () => {
     applyRateLimitConfig({ vt: { enabled: true, intervalMs: 1_000, intervalCap: 1 } });
     await throttle('vt', async () => 'first');
-    const obsolete = vi.fn(async () => 'obsolete');
-    const waiting = [throttle('vt', obsolete), throttle('vt', obsolete)];
-    const rejected = waiting.map(promise => expect(promise).rejects.toMatchObject({ name: 'AbortError' }));
+    const fn = vi.fn(async () => 'ran');
+    const waiting = [throttle('vt', fn), throttle('vt', fn)];
     applyRateLimitConfig({ vt: { enabled: false, intervalMs: 1_000, intervalCap: 1 } });
-    await Promise.all(rejected);
-    expect(obsolete).not.toHaveBeenCalled();
-    await expect(throttle('vt', async () => 'unthrottled')).resolves.toBe('unthrottled');
+    await expect(Promise.all(waiting)).resolves.toEqual(['ran', 'ran']);
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for an in-progress storage config load before queueing', async () => {
+    const { storageGet } = await import('@/services/storage');
+    let resolveLoad!: (value: Record<string, unknown>) => void;
+    vi.mocked(storageGet).mockReturnValueOnce(new Promise((resolve) => { resolveLoad = resolve; }));
+    const { applyStorageConfig } = await import('./registry');
+    const load = applyStorageConfig();
+    const fn = vi.fn(async () => 'ok');
+    const pending = throttle('vt', fn);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fn).not.toHaveBeenCalled();
+    resolveLoad({ integrationRateLimits: { vt: { enabled: false, intervalMs: 1_000, intervalCap: 1 } } });
+    await load;
+    await expect(pending).resolves.toBe('ok');
   });
 
   it('keeps external cancellation working for a queued job', async () => {

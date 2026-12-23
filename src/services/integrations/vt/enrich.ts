@@ -32,30 +32,55 @@ export const VT_REL_SECONDARY_BY_KIND: Record<string, { relationship: string; li
   domain: { relationship: 'communicating_files', limit: 10 },
 };
 
+/** A spent quota or deadline would fail the next optional request too. */
+function stopsFurtherExtras(e: unknown, signal?: AbortSignal): boolean {
+  return signal?.aborted === true || (e as VtApiError)?.vtStatus === 429;
+}
+
+/** Outer abort (user/peer deadline) propagates; the extras budget only ends the extras. */
+function rethrowIfScanAborted(e: unknown, extras: VtExtrasSignals): void {
+  const extrasOnly = extras.budget?.aborted === true && !extras.scan?.aborted;
+  if (extras.scan?.aborted || ((e as Error)?.name === 'AbortError' && !extrasOnly)) {
+    throw e;
+  }
+}
+
+export interface VtExtrasSignals {
+  /** Scan / peer deadline. */
+  scan?: AbortSignal;
+  /** Ends before the peer deadline so the main verdict is still returned. */
+  budget?: AbortSignal;
+}
+
+/** Each optional step resolves to false when the remaining ones should be skipped. */
 export async function attachRelationshipPreview(
   payload: ScanPayload,
   detected: DetectedIoc,
   data: unknown,
   cfg: { relationship: string; limit?: number } | null | undefined,
   targetKey: 'relationshipPreview' | 'relationshipPreviewSecondary' = 'relationshipPreview',
-  signal?: AbortSignal,
-): Promise<void> {
+  signals: VtExtrasSignals = {},
+): Promise<boolean> {
   const vtData = data as { data?: { id?: string } };
   const objId = vtData?.data?.id;
   if (!cfg || !objId) {
-    return;
+    return true;
   }
   const path = relationshipPreviewPath(detected.kind, objId, cfg);
   if (!path) {
-    return;
+    return true;
   }
+  const signal = signals.budget ?? signals.scan;
   try {
-    const relJson = await vtFetch(path, { method: 'GET', signal }, { iocKind: detected.kind });
+    const relJson = await vtFetch(
+      path,
+      { method: 'GET', signal },
+      { iocKind: detected.kind, optional: true },
+    );
     payload[targetKey] = parseRelationshipPreviewResponse(detected.kind, cfg.relationship, relJson);
+    return true;
   } catch (e) {
-    if ((e as Error)?.name === 'AbortError' || signal?.aborted) {
-      throw e;
-    }
+    rethrowIfScanAborted(e, signals);
     const err = e as VtApiError;
     const relErr: RelPreview = {
       relationship: cfg.relationship,
@@ -63,12 +88,15 @@ export async function attachRelationshipPreview(
       count: null,
       error: err?.message ? String(err.message) : 'Request failed',
     };
-    if (err?.vtStatus === 403) {
+    if (signal?.aborted) {
+      relErr.errorKey = 'errorPeerTimeout';
+    } else if (err?.vtStatus === 403) {
       relErr.errorKey = 'errorVtRelationshipPremium';
     } else if (err?.errorKey) {
       relErr.errorKey = err.errorKey;
     }
     payload[targetKey] = relErr;
+    return !stopsFurtherExtras(e, signal);
   }
 }
 
@@ -122,7 +150,7 @@ export async function fetchFileMitreTechniques(
   payload: ScanPayload,
   attrs: Record<string, unknown> | undefined,
   fileId: string | undefined,
-  signal?: AbortSignal,
+  signals: VtExtrasSignals = {},
 ): Promise<void> {
   const fromObj = extractMitreFromFileAttributes(attrs);
   if (fromObj.ids.length > 0) {
@@ -130,22 +158,21 @@ export async function fetchFileMitreTechniques(
     return;
   }
   if (fileId) {
+    const signal = signals.budget ?? signals.scan;
     try {
       const behJson = await vtFetch(
         `/files/${encodeURIComponent(fileId)}/behaviours?limit=5`,
         { method: 'GET', signal },
-        { iocKind: 'file' },
+        { iocKind: 'file', optional: true },
       );
       const beh = extractMitreFromBehavioursJson(behJson);
       beh.source = 'sandbox';
       payload.mitreTechniques = beh;
     } catch (e) {
-      if ((e as Error)?.name === 'AbortError' || signal?.aborted) {
-        throw e;
-      }
+      rethrowIfScanAborted(e, signals);
       const err = e as Error;
       payload.mitreTechniques = {
-        error: err?.message ? String(err.message) : 'Request failed',
+        error: signal?.aborted ? 'Request timed out' : err?.message ? String(err.message) : 'Request failed',
       } as unknown as ScanPayload['mitreTechniques'];
     }
   }

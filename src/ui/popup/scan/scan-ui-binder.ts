@@ -53,16 +53,32 @@ export function markPendingBatchLinesCancelled(
   items: BatchLineEl[],
   processedBatchIndexes: Set<number>,
 ): void {
-  const cancelledLabel = t('batchCancelled');
   items.forEach((li, idx) => {
     if (processedBatchIndexes.has(idx)) {
       return;
     }
-    setBatchLineStatus(li, cancelledLabel, 'is-cancelled');
+    setBatchLineStatus(li, () => t('batchCancelled'), 'is-cancelled');
   });
 }
 
+let lastProgress: [completed: number, total: number] = [0, 0];
+
+/** After a language change: the batch list on screen is written again. */
+export function repaintBatchLines(): void {
+  const lines = Array.from(dom.batchLinesEl?.children ?? []) as BatchLineEl[];
+  if (!lines.length) {
+    return;
+  }
+  for (const li of lines) {
+    if (li._label && li._statusEl) {
+      setBatchLineStatus(li, li._label, li._statusEl.className.replace('batch-line-status', '').trim());
+    }
+  }
+  setBatchProgress(...lastProgress);
+}
+
 export function setBatchProgress(completed: number, total: number): void {
+  lastProgress = [completed, total];
   const frac = total ? Math.round((completed / total) * 100) : 0;
   if (dom.batchBarFill) {
     dom.batchBarFill.style.width = `${frac}%`;
@@ -73,7 +89,10 @@ export function setBatchProgress(completed: number, total: number): void {
     }
   }
   if (dom.batchProgressLabel) {
-    dom.batchProgressLabel.textContent = `${completed} / ${total}`;
+    dom.batchProgressLabel.textContent = [
+      `${completed} / ${total}`,
+      popupState.batchDuplicates ? t('batchDuplicatesSkipped', { n: popupState.batchDuplicates }) : '',
+    ].filter(Boolean).join(' · ');
   }
 }
 

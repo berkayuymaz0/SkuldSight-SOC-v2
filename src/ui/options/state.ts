@@ -75,8 +75,6 @@ export interface OptionsDom {
   setupChecklist: HTMLElement | null;
   setupChecklistDismiss: HTMLButtonElement | null;
   btnThemeToggle: HTMLButtonElement | null;
-  themeIconSun: HTMLElement | null;
-  themeIconMoon: HTMLElement | null;
   btnToggleVtKey: HTMLButtonElement | null;
   btnToggleAbuseKey: HTMLButtonElement | null;
   btnToggleUrlscanKey: HTMLButtonElement | null;
@@ -154,8 +152,6 @@ export const dom: OptionsDom = {
   setupChecklist: document.getElementById('setup-checklist'),
   setupChecklistDismiss: document.getElementById('btn-setup-checklist-dismiss') as HTMLButtonElement | null,
   btnThemeToggle: document.getElementById('btn-theme-toggle') as HTMLButtonElement | null,
-  themeIconSun: document.querySelector('.options-theme-icon-sun'),
-  themeIconMoon: document.querySelector('.options-theme-icon-moon'),
   btnToggleVtKey: document.getElementById('btn-toggle-vt-key') as HTMLButtonElement | null,
   btnToggleAbuseKey: document.getElementById('btn-toggle-abuse-key') as HTMLButtonElement | null,
   btnToggleUrlscanKey: document.getElementById('btn-toggle-urlscan-key') as HTMLButtonElement | null,

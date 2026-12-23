@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { DEMO_IOCS } from './fixtures/mock-responses.mjs';
+import { closedUi } from '../scripts/lib/closed-ui.mjs';
 import { launchDemoSession, STORE_ASSETS_DIR } from './lib/session.mjs';
 
 const RAW_DIR = join(STORE_ASSETS_DIR, 'raw');
@@ -108,6 +109,8 @@ async function capturePopupResult(session) {
   await ensureScanReady(page);
   await runSingleScan(page, DEMO_IOCS.ipMalicious);
 
+  // Engine results tell a first-time visitor more than the last source that answered.
+  await page.click('.result-peer-cell--vt');
   // The card body scrolls independently of the hero; keep it at the top.
   await page.evaluate(() => document.getElementById('result-card-body')?.scrollTo(0, 0));
   await settle(page);
@@ -137,6 +140,11 @@ async function capturePopupBatch(session) {
   await page.waitForSelector('#batch-wrap:not([hidden])', { timeout: 30_000 });
   // Wait for the run to finish so the CSV export affordance is visible.
   await page.waitForSelector('#btn-batch-download:not([hidden])', { timeout: 120_000 });
+  // Show the list from its first line, without a hovered row.
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('*')) if (el.scrollTop) el.scrollTop = 0;
+  });
   await settle(page);
   await shot(page, 'popup-batch');
   await page.close();
@@ -166,9 +174,9 @@ async function captureOptionsAnalytics(session) {
   await page.goto(session.url('options.html'), { waitUntil: 'domcontentloaded' });
 
   await page.click('#tab-analytics');
-  // ECharts renders into canvases; wait until several are painted, then let animations finish.
+  // ECharts renders into canvases (trend and type mix); wait for both, then let animations finish.
   await page.waitForFunction(
-    () => document.querySelectorAll('#dashboard-root canvas').length >= 4,
+    () => document.querySelectorAll('#dashboard-root canvas').length >= 2,
     undefined,
     { timeout: 40_000 },
   );
@@ -245,17 +253,9 @@ async function resolveIndicator(page, key) {
   const target = page.locator(`[data-ioc="${key}"]`).first();
   await target.scrollIntoViewIfNeeded();
   await target.hover();
-  await page.waitForSelector('.vt-ioc-chip', { state: 'visible', timeout: 15_000 });
-  await page.click('.vt-ioc-chip');
-  await page.waitForSelector('.vt-domain-panel', { state: 'visible', timeout: 15_000 });
-  await page.waitForFunction(
-    () => {
-      const panel = document.querySelector('.vt-domain-panel');
-      return panel && !panel.querySelector('.vt-panel-loading');
-    },
-    undefined,
-    { timeout: 30_000 },
-  );
+  const ui = await closedUi(page);
+  await ui.click('.vt-ioc-chip');
+  await ui.waitFor('.vt-panel-verdict:not(.is-partial)', () => true, 30_000);
   await page.waitForTimeout(400);
 }
 

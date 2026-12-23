@@ -4,7 +4,7 @@ import { storageSet } from '@/shared/storage-gateway';
 
 import { dom, POPUP_ACTIVE_TAB_KEY, popupState } from '@/ui/popup/state';
 
-import { loadNews, loadNewsSourceFilterPrefs } from './news';
+import { endNewsVisit, loadNews, loadNewsSourceFilterPrefs } from './news';
 import { syncNewsSearchExpanded } from './news-search-ui';
 
 /** Kayıtlı sekme değerini scan|news'e indirger (eski usom → news). */
@@ -60,13 +60,11 @@ export function setActiveTab(nextTab: string, persist = true): void {
       }, 110);
     }
   }
-  if (dom.tabScan) {
-    dom.tabScan.classList.toggle('is-active', popupState.activeTab === 'scan');
-    dom.tabScan.setAttribute('aria-pressed', popupState.activeTab === 'scan' ? 'true' : 'false');
-  }
-  if (dom.tabNews) {
-    dom.tabNews.classList.toggle('is-active', popupState.activeTab === 'news');
-    dom.tabNews.setAttribute('aria-pressed', popupState.activeTab === 'news' ? 'true' : 'false');
+  for (const [tab, id] of [[dom.tabScan, 'scan'], [dom.tabNews, 'news']] as const) {
+    const active = next === id;
+    tab?.classList.toggle('is-active', active);
+    tab?.setAttribute('aria-selected', active ? 'true' : 'false');
+    tab?.setAttribute('tabindex', active ? '0' : '-1');
   }
   if (dom.panelScan) {
     dom.panelScan.hidden = popupState.activeTab !== 'scan';
@@ -77,6 +75,8 @@ export function setActiveTab(nextTab: string, persist = true): void {
   if (popupState.activeTab === 'news') {
     syncNewsSearchExpanded();
     void loadNewsSourceFilterPrefs().then(() => loadNews(false));
+  } else {
+    endNewsVisit();
   }
   if (persist) {
     void storageSet({ [POPUP_ACTIVE_TAB_KEY]: popupState.activeTab });

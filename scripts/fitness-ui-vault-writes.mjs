@@ -25,7 +25,8 @@ function runRg(args) {
 }
 
 const hits = runRg([
-  '-n',
+  // -U: the object is usually written over several lines.
+  '-nU',
   String.raw`storageSet\([^)]*(${VAULT_KEYS})`,
   'src/ui',
 ]);

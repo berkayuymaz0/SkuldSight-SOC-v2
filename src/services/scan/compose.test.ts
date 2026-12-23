@@ -17,6 +17,15 @@ function baseResult(partial: Partial<ScanResult> & Pick<ScanResult, 'byIntegrati
 }
 
 describe('composeAggregateThreat', () => {
+  it('reports unknown instead of clean while peers are pending', () => {
+    const result = baseResult({ byIntegration: {
+      urlscan: { integrationId: 'urlscan', status: 'ok', data: peerData({}, { threatLevel: 'clean' }) },
+    } });
+    expect(composeAggregateThreat(result)).toBe('clean');
+    expect(composeAggregateThreat(result, ['vt'])).toBe('unknown');
+    expect(composePresentation(result, { pendingPeerIds: ['vt'] }).aggregateThreat).toBe('unknown');
+  });
+
   it('does not hide an independent malicious match behind a clean IP score+level pair', () => {
     const result = baseResult({ byIntegration: {
       vt: { integrationId: 'vt', status: 'ok', data: peerData({}, { threatLevel: 'clean' }) },

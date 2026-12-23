@@ -1,11 +1,13 @@
 // OTX uses the existing SW vault messages and Options form/write queue.
+import { confirmKeyRemoval } from '@/ui/options/confirm-dialog';
 import { sendMessage } from '@/messaging/protocol';
 import { isErrorMessageKey } from '@/i18n/error-keys';
 import { OTX_API_KEY_SAVED_AT, API_KEY_TTL_DAYS_KEY, STORAGE_KEYS } from '@/shared/storage-keys';
 import { resetFormDirtyState, withFormSubmit } from '../../form-dirty';
 import { saveIntegrationForm } from '../../settings/integration-form-save';
 import { setButtonBusy, showToast, t } from '../../settings/shared';
-import { setOtxIntegrationHealth, type IntegrationHealth } from '../../integration-status';
+import { setKeyPlaceholder } from '../../key-visibility';
+import { registerStatusRepaint, setOtxIntegrationHealth, type IntegrationHealth } from '../../integration-status';
 
 const input = () => document.querySelector<HTMLInputElement>('#otx-api-key');
 let statusRevision = 0;
@@ -18,14 +20,20 @@ function toneToHealth(tone: string): IntegrationHealth {
   return 'not_configured';
 }
 
-function status(key: string, tone = 'muted'): void {
+/** `draft`: the text is about a typed, unsaved key, so the tab badge keeps the saved key's state. */
+function status(key: string, tone = 'muted', draft = false): void {
   statusRevision++;
   const node = document.getElementById('otx-integration-status');
   if (!node) return;
-  node.hidden = false;
-  node.className = 'conn-status conn-status-' + tone;
-  node.textContent = t(key);
-  setOtxIntegrationHealth(toneToHealth(tone));
+  const paint = () => {
+    node.hidden = false;
+    node.className = 'conn-status conn-status-' + tone;
+    node.textContent = t(key);
+    syncToggle();
+  };
+  paint();
+  registerStatusRepaint(node, paint);
+  if (!draft) setOtxIntegrationHealth(toneToHealth(tone));
 }
 
 function syncToggle(): void {
@@ -52,7 +60,7 @@ export async function loadOtxApiKey(preserveDraft = false): Promise<void> {
       return;
     }
     if (!preserveDraft && field.value === initialValue) field.value = '';
-    field.placeholder = t(presence.hasKey ? 'optApiKeySavedPlaceholder' : 'optOtxKeyPlaceholder');
+    setKeyPlaceholder(field, presence.hasKey ? 'optApiKeySavedPlaceholder' : 'optOtxKeyPlaceholder');
     syncToggle();
     // A delayed presence load must not overwrite a test result or a new draft.
     if (revision === statusRevision) status(field.value.trim() ? 'optOtxKeyDraft'
@@ -93,20 +101,21 @@ export function bindOtxOptions(): void {
     const override = field?.value.trim();
     void sendMessage('TEST_INTEGRATION_CONNECTION', { integrationId: 'otx', ...(override ? { apiKey: override } : {}) })
       .then(result => {
-        const key = result?.ok ? 'popupConnOk'
+        const key = result?.ok ? (override ? 'optStatusDraftOk' : 'popupConnOk')
           : result?.error === 'unknown_integration' || result?.error === 'invalid_payload' ? 'errorOtxReloadRequired'
           : isErrorMessageKey(result?.errorKey) ? result.errorKey!
           : isErrorMessageKey(result?.detail) ? result!.detail! : 'errorOtxUnavailable';
-        status(key, result?.ok ? 'ok' : 'bad');
-        showToast(t(key), result?.ok ? 'success' : 'error');
+        status(key, !result?.ok ? 'bad' : override ? 'warn' : 'ok', !!override);
+        showToast(t(key), !result?.ok ? 'error' : override ? 'warn' : 'success');
       }).catch((err) => {
         console.error('[SkuldSight:options:otxTest]', err instanceof Error ? err.name : 'Error');
-        status('errorOtxUnavailable', 'bad');
+        status('errorOtxUnavailable', 'bad', !!override);
         showToast(t('errorOtxUnavailable'), 'error');
       }).finally(() => setButtonBusy(test, false));
   });
   const clear = document.querySelector<HTMLButtonElement>('#btn-clear-otx-key');
-  clear?.addEventListener('click', () => {
+  clear?.addEventListener('click', async () => {
+    if (!(await confirmKeyRemoval('AlienVault OTX'))) return;
     setButtonBusy(clear, true);
     void sendMessage('CLEAR_API_KEY', { integrationId: 'otx' }).then(async result => {
       if (result?.ok !== true) {
@@ -145,7 +154,6 @@ export function bindOtxOptions(): void {
       area === 'local' &&
       (changes[OTX_API_KEY_SAVED_AT] ||
         changes[API_KEY_TTL_DAYS_KEY] ||
-        changes.vtUiLang ||
         changes[STORAGE_KEYS.vaultEpoch])
     ) {
       void loadOtxApiKey(true);

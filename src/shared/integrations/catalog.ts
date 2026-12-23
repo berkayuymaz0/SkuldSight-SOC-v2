@@ -56,6 +56,8 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
       default: { enabled: true, intervalMs: 16_000, intervalCap: 1 },
     },
     retry: { maxAttempts: 3, backoffBaseMs: 16_000, backoffMaxMs: 60_000 },
+    // Explicit: otherwise ky's 10 s default applies to relationship/enrich calls.
+    httpTimeoutMs: 25_000,
     optionsTabId: 'vt',
     resultCardOrder: 10,
     enabledByDefault: true,
@@ -74,6 +76,7 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
       default: { enabled: false, intervalMs: 5_000, intervalCap: 1 },
     },
     retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 8_000 },
+    httpTimeoutMs: 15_000,
     optionsTabId: 'abuse',
     resultCardOrder: 20,
     enabledByDefault: true,

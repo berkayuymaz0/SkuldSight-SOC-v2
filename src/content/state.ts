@@ -98,6 +98,8 @@ export const cs = {
   /** Clears overall scan timer + finishes the port session; set while an inline scan is live. */
   inlineScanSessionCleanup: null as (() => void) | null,
   domainPanel: null as HTMLDivElement | null,
+  /** Draws the open panel again, e.g. after a language change; null while it is closed. */
+  panelRedraw: null as (() => void) | null,
   /**
    * IoC mark whose Range anchors the open panel across scroll.
    * Prefer this over a hover-chip element (chip is hidden on scroll → 0×0 rect).

@@ -2,12 +2,11 @@
 
 import { t } from '@/i18n';
 import { createDownloadIcon } from '@/shared/ui-icons';
-import { vtThreatFromStats } from '@/shared/threat-level';
 
 import { setActiveTab } from '@/ui/popup/feeds';
 import { logPopupError } from '@/ui/popup/helpers/safe-log';
 
-import { renderResult, stopQueuePoll, threatLabelFromLevel } from '@/ui/popup/result';
+import { leaveBatchLineDetail, renderResult, stopQueuePoll, threatLabelFromLevel } from '@/ui/popup/result';
 
 import {
   dom,
@@ -26,30 +25,32 @@ import {
   showCopyToast,
 } from '@/ui/popup/helpers';
 
-import { buildBatchCsv, downloadCsvBlob, summarizeBatchRows } from './batch-csv';
+import { gunzipFromBase64 } from '@/shared/csv-pack';
+
+import { buildBatchHistorySummary } from '@/shared/scan/batch-export';
+
+import { downloadCsvBlob } from './batch-csv';
 
 import { cancelInFlightScans } from './scan-lifecycle';
 
-import { applyPeerLookupResponse } from '@/ui/popup/helpers/peer-lookup';
-import type { RunIntegrationLookupResponse } from '@/messaging/protocol';
-import { resolveAbuseDetail, resolveVtUiField } from '@/shared/scan/peer-slot-read';
+import { getCatalogEntry } from '@/shared/integrations/catalog';
 import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
 import type { ScanPresentationView } from '@/shared/scan/presentation';
 
-import { recentPeerPresence, recentSeverityLevel } from './recent-row';
-import { formatRecentDate, formatRecentRelative } from './recent-time';
+import { recentPeerIds, recentSeverityLevel } from './recent-row';
+import { ageSince, formatRecentDate, setRelativeTime } from './recent-time';
 
-export { formatRecentDate, formatRecentRelative } from './recent-time';
+export { formatRecentDate, formatRecentRelative, refreshRelativeTimes } from './recent-time';
 
 export async function saveBatchSummary(rows: BatchSummaryRow[], exportRows: BatchExportRow[]): Promise<void> {
   if (!rows.length) {
     return;
   }
-  const summary = summarizeBatchRows(rows) as Record<string, unknown>;
-  if (exportRows.length > 0) {
-    summary.csv = buildBatchCsv(exportRows);
-    summary.csvFileName = `vt-batch-${new Date(summary.ts as number).toISOString().replace(/[:.]/g, '-')}.csv`;
-  }
+  const summary = buildBatchHistorySummary(rows, exportRows, {
+    id: popupState.batchRunId,
+    fileName: popupState.lastImportedFileName,
+    planned: popupState.lastBatchSourceLines.length,
+  });
   await sendToBackground('SAVE_BATCH_HISTORY', { summary });
   await loadRecentList({ force: true });
   await loadBatchHistoryList({ force: true });
@@ -78,6 +79,7 @@ export function payloadFromRecentEntry(e: Record<string, unknown>): ScanResultPa
     relationshipPreviewSecondary: e.relationshipPreviewSecondary as ScanResultPayload['relationshipPreviewSecondary'],
     mitreTechniques: e.mitreTechniques as ScanResultPayload['mitreTechniques'],
     customVerdict: e.customVerdict as ScanResultPayload['customVerdict'],
+    ...(Number(e.ts) > 0 ? { savedAt: Number(e.ts) } : {}),
   };
   if (payload.iocKind === 'ip') {
     if (e.abuseipdb) payload.abuseipdb = e.abuseipdb as Record<string, unknown>;
@@ -94,7 +96,10 @@ export function payloadFromRecentEntry(e: Record<string, unknown>): ScanResultPa
     payload.sandboxVerdicts = e.sandboxVerdicts as ScanResultPayload['sandboxVerdicts'];
   }
   if (e.analysisFreshness && typeof e.analysisFreshness === 'object') {
-    payload.analysisFreshness = e.analysisFreshness as ScanResultPayload['analysisFreshness'];
+    payload.analysisFreshness = ageSince(
+      e.analysisFreshness as ScanResultPayload['analysisFreshness'],
+      e.ts,
+    );
   }
   if (e.vtObjectId) {
     payload.vtObjectId = String(e.vtObjectId);
@@ -174,6 +179,9 @@ function setListStatus(
 
 function setRecentStatus(kind: RecentStatusKind, message: string): void {
   setListStatus(dom.recentEmpty, dom.recentEmptyHint, kind, message);
+  if (dom.recentShowAll) {
+    dom.recentShowAll.hidden = true;
+  }
 }
 
 function setBatchHistoryStatus(kind: RecentStatusKind, message: string): void {
@@ -192,79 +200,72 @@ function buildGeneralRecentItem(e: Record<string, unknown>): HTMLLIElement {
   const level = recentSeverityLevel(e.threatLevel);
   const levelLabel = threatLabelFromLevel(level);
   btn.setAttribute('aria-label', t('recentOpenSavedAria', { ioc: iocText || '—', level: levelLabel }));
-  btn.title = t('recentOpenSavedTitle');
+  btn.title = recentRowDetails(e, iocText);
 
   const ioc = document.createElement('span');
   ioc.className = 'recent-item-ioc';
   ioc.textContent = iocText;
-  if (iocText) {
-    ioc.title = iocText;
-  }
 
-  const threatContext = e.threatContext as { suggestedLabel?: string } | undefined;
-  const labelHint = threatContext?.suggestedLabel
-    ? String(threatContext.suggestedLabel).slice(0, 48)
-    : '';
-  if (labelHint) {
-    const labelChip = document.createElement('span');
-    labelChip.className = 'recent-item-label';
-    labelChip.textContent = labelHint;
-    labelChip.title = labelHint;
-    btn.appendChild(ioc);
-    btn.appendChild(labelChip);
-  } else {
-    btn.appendChild(ioc);
-  }
-
-  const meta = document.createElement('span');
-  meta.className = 'recent-item-meta';
-
+  const verdict = document.createElement('span');
+  verdict.className = 'recent-item-verdict';
   const sev = document.createElement('span');
   sev.className = `recent-sev is-${level}`;
   sev.textContent = levelLabel;
-
-  const kind = document.createElement('span');
-  kind.className = 'recent-item-kind';
-  kind.textContent = String(e.kind || '').toUpperCase();
-
-  const when = document.createElement('span');
-  when.className = 'recent-item-when';
-  when.textContent = formatRecentRelative(e.ts);
-  const abs = formatRecentDate(e.ts);
-  if (abs) {
-    when.title = abs;
-  }
-
-  meta.appendChild(sev);
-  meta.appendChild(kind);
-  meta.appendChild(when);
-
+  verdict.appendChild(sev);
+  // Stays visible: a verdict reached without VirusTotal is weaker.
   if (e.vtUnavailable === true) {
     const stub = document.createElement('span');
     stub.className = 'recent-item-stub';
     stub.textContent = t('recentVtUnavailable');
-    meta.appendChild(stub);
+    verdict.appendChild(stub);
   }
 
-  const peers = recentPeerPresence(e);
-  if (peers.vt || peers.abuse || peers.usom) {
-    const strip = document.createElement('span');
-    strip.className = 'recent-peer-strip';
-    strip.setAttribute('aria-hidden', 'true');
-    (['vt', 'abuse', 'usom'] as const).forEach((id) => {
-      if (!peers[id]) return;
-      const dot = document.createElement('span');
-      dot.className = `recent-peer-dot is-${id}`;
-      dot.dataset.peer = id;
-      strip.appendChild(dot);
-    });
-    meta.appendChild(strip);
-  }
+  const when = document.createElement('span');
+  when.className = 'recent-item-when';
+  setRelativeTime(when, e.ts);
 
-  btn.appendChild(meta);
+  btn.append(ioc, verdict, when);
   btn.addEventListener('click', () => openRecentEntry(e));
   li.appendChild(btn);
   return li;
+}
+
+/** Tooltip: full indicator, then kind, threat label, sources and exact time. */
+function recentRowDetails(e: Record<string, unknown>, iocText: string): string {
+  const threatContext = e.threatContext as { suggestedLabel?: string } | undefined;
+  const sources = recentPeerIds(e).map((id) => t(getCatalogEntry(id)?.displayNameKey ?? id));
+  const details = [
+    String(e.kind || '').toUpperCase(),
+    String(threatContext?.suggestedLabel || '').slice(0, 48),
+    sources.join(', '),
+    formatRecentDate(e.ts),
+  ].filter(Boolean);
+  return [iocText, details.join(' · ')].filter(Boolean).join('\n');
+}
+
+/** Rows shown before "Show all"; keeps the list from filling a tall side panel. */
+export const RECENT_COLLAPSED_ROWS = 5;
+let recentExpanded = false;
+
+function applyRecentCollapse(): void {
+  const rows = Array.from(dom.recentList?.children ?? []) as HTMLElement[];
+  rows.forEach((row, index) => {
+    row.hidden = !recentExpanded && index >= RECENT_COLLAPSED_ROWS;
+  });
+  const button = dom.recentShowAll;
+  if (button) {
+    button.hidden = rows.length <= RECENT_COLLAPSED_ROWS;
+    button.textContent = recentExpanded ? t('recentShowLess') : t('recentShowAll', { n: rows.length });
+    button.setAttribute('aria-expanded', String(recentExpanded));
+  }
+}
+
+export function toggleRecentExpanded(): void {
+  recentExpanded = !recentExpanded;
+  applyRecentCollapse();
+  if (!recentExpanded) {
+    dom.recentShowAll?.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 let recentLoadId = 0;
@@ -278,6 +279,7 @@ let lastBatchHistoryOkAt = 0;
 export function resetHistoryLoadCoalesceForTests(): void {
   lastRecentListOkAt = 0;
   lastBatchHistoryOkAt = 0;
+  recentExpanded = false;
 }
 
 export type HistoryLoadOptions = { force?: boolean };
@@ -314,6 +316,7 @@ export async function loadRecentList(opts: HistoryLoadOptions = {}): Promise<voi
       dom.recentList,
       entries.map((e) => buildGeneralRecentItem(e)),
     );
+    applyRecentCollapse();
     lastRecentListOkAt = Date.now();
   } catch (err) {
     logPopupError('popup:recentLoad', err);
@@ -323,14 +326,10 @@ export async function loadRecentList(opts: HistoryLoadOptions = {}): Promise<voi
   }
 }
 
-// Seçilen geçmiş kaydını giriş alanına yükler, gerekirse AbuseIPDB ile zenginleştirip sonucu gösterir.
-
-export async function openRecentEntry(e: Record<string, unknown>): Promise<void> {
+/** Shows a history row exactly as it was saved; nothing is sent to a provider. */
+export function openRecentEntry(e: Record<string, unknown>): void {
   cancelInFlightScans();
   stopQueuePoll();
-  popupState.recentOpenRequestId += 1;
-  const requestId = popupState.recentOpenRequestId;
-  const sessionId = popupState.scanSessionId;
   const payload = payloadFromRecentEntry(e);
   if (!payload) {
     return;
@@ -338,49 +337,32 @@ export async function openRecentEntry(e: Record<string, unknown>): Promise<void>
   if (popupState.activeTab !== 'scan') {
     setActiveTab('scan', false);
   }
+  popupState.inputHasDraft = false;
   if (dom.input) {
     dom.input.value = String(e.ioc || '');
   }
   hideError();
+  leaveBatchLineDetail();
   if (dom.batchWrap) {
     dom.batchWrap.hidden = true;
   }
+  renderResult(payload);
+}
 
-  const finish = () => {
-    if (requestId !== popupState.recentOpenRequestId || sessionId !== popupState.scanSessionId) {
-      return;
-    }
-    renderResult(payload);
-  };
-
-  // Prefer presentation/peerSlots (ADR-010) — flat peer bags are deleted by applyPresentation.
-  if (payload.iocKind === 'ip' && !resolveAbuseDetail(payload)) {
-    try {
-      const vtLevel =
-        payload.threatLevelVt ||
-        vtThreatFromStats(resolveVtUiField<ScanResultPayload['stats']>(payload, 'stats')) ||
-        payload.threatLevel ||
-        'clean';
-      if (!payload.threatLevelVt) {
-        payload.threatLevelVt = vtLevel;
-      }
-      const res = await sendToBackground<RunIntegrationLookupResponse>('RUN_INTEGRATION_LOOKUP', {
-        integrationId: 'abuse',
-        ioc: payload.ioc,
-        iocKind: 'ip',
-      });
-      if (requestId !== popupState.recentOpenRequestId || sessionId !== popupState.scanSessionId) {
-        return;
-      }
-      applyPeerLookupResponse(payload as Record<string, unknown>, res);
-    } catch (err) {
-      // Abuse enrich is optional — keep history row without peer detail.
-      logPopupError('popup:batchHistory:abuseLookup', err);
-    }
-    finish();
-    return;
-  }
-  finish();
+/** Sıfır olmayan sayılar, adlarıyla: "18 zararlı · 7 şüpheli". */
+function batchCountParts(counts: Record<string, number>): string[] {
+  const n = (key: string): number => Number(counts[key]) || 0;
+  return (
+    [
+      ['batchCountMalicious', n('malicious')],
+      ['batchCountSuspicious', n('suspicious')],
+      ['batchCountClean', n('clean')],
+      ['batchCountUnknown', n('unknown')],
+      ['batchCountError', n('error') + n('empty')],
+    ] as const
+  )
+    .filter(([, count]) => count > 0)
+    .map(([key, count]) => t(key, { n: count }));
 }
 
 // Kayıtlı toplu tarama özetlerini geçmiş panelinde liste halinde render eder.
@@ -404,14 +386,12 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
       const name = entry.fileName ? String(entry.fileName) : t('batchSummaryUnknownFile');
       const total = Math.max(0, Number(entry.total) || 0);
       const meta =
-        t('batchSummaryMeta', {
-          total,
-          mal: Number(counts.malicious) || 0,
-          susp: Number(counts.suspicious) || 0,
-          clean: Number(counts.clean) || 0,
-          err: (Number(counts.error) || 0) + (Number(counts.empty) || 0),
-        }) + (Number(counts.unknown) > 0 ? ` · ${threatLabelFromLevel('unknown')}: ${counts.unknown}` : '') +
-        (entry.ts ? ` · ${formatRecentRelative(entry.ts)}` : '');
+        [
+          Number(entry.planned) > total
+            ? t('batchSummaryPartial', { done: total, total: Number(entry.planned) })
+            : t('batchSummaryTotal', { total }),
+          ...batchCountParts(counts),
+        ].join(' · ');
       const top = Array.isArray(entry.topRiskItems) ? entry.topRiskItems.slice(0, 2) : [];
       const titleEl = document.createElement('div');
       titleEl.className = 'batch-history-title';
@@ -419,6 +399,11 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
       const metaEl = document.createElement('div');
       metaEl.className = 'batch-history-meta';
       metaEl.textContent = meta;
+      if (entry.ts) {
+        const when = document.createElement('span');
+        setRelativeTime(when, entry.ts);
+        metaEl.append(' · ', when);
+      }
       const abs = formatRecentDate(entry.ts);
       if (abs) {
         metaEl.title = abs;
@@ -440,7 +425,7 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
       btnDownload.appendChild(createDownloadIcon());
       btnDownload.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        downloadBatchHistoryCsv(entry);
+        void downloadBatchHistoryCsv(entry);
       });
       actionsEl.appendChild(btnDownload);
       li.appendChild(titleEl);
@@ -454,8 +439,16 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
 
 // Geçmişte saklanan toplu tarama CSV içeriğini dosya olarak indirir.
 
-export function downloadBatchHistoryCsv(entry: BatchHistoryEntry): void {
-  const csv = entry.csv ? String(entry.csv) : '';
+export async function downloadBatchHistoryCsv(entry: BatchHistoryEntry): Promise<void> {
+  let csv = entry.csv ? String(entry.csv) : '';
+  if (entry.csvGz) {
+    try {
+      csv = await gunzipFromBase64(String(entry.csvGz));
+    } catch (err) {
+      logPopupError('popup:batchHistoryCsv', err);
+      csv = '';
+    }
+  }
   if (!csv) {
     showCopyToast(t('batchActionNoTable'));
     return;

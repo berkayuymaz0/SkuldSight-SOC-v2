@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { appendBatchSummaryRowFromMessage, escapeCsvField, summarizeBatchRows } from './batch-csv';
+import { escapeCsvField } from '@/shared/csv-escape';
+import { summarizeBatchRows } from '@/shared/scan/batch-export';
+
+import { appendBatchSummaryRowFromMessage } from './batch-csv';
 import { popupState } from '@/ui/popup/state';
 
 describe('batch unknown verdicts', () => {

@@ -4,6 +4,8 @@ import { t } from '@/i18n';
 
 import { MAX_BATCH_LINE_LEN, MAX_BATCH_LINES } from '@/messaging';
 
+import { saveScanDraft } from '@/shared/scan/input-draft';
+import { parseScanInput } from '@/shared/scan/input-lines';
 import { createFileUploadIcon } from '@/shared/ui-icons';
 
 import { dom, popupState } from '@/ui/popup/state';
@@ -15,6 +17,8 @@ import {
   showError,
   updateScanQuotaHint,
 } from '@/ui/popup/helpers';
+
+import { logPopupError } from '@/ui/popup/helpers/safe-log';
 
 const MAX_BATCH_FILE_BYTES = 1024 * 1024;
 
@@ -38,9 +42,9 @@ function unquoteCsvCell(s: string): string {
   }
   return s;
 }
-// Virgül, noktalı virgül veya sekme ile ayrılmış satırdan ilk sütunu okur.
+// Ayrılmış satırdan (tırnak kurallarıyla) ilk sütunu okur.
 
-function firstColumnFromDelimited(line: string): string {
+function firstColumnFromDelimited(line: string, delimiters: ReadonlySet<string>): string {
   const value = String(line || '').trim();
   if (!value) {
     return '';
@@ -59,16 +63,24 @@ function firstColumnFromDelimited(line: string): string {
       cell += ch;
       continue;
     }
-    if (!inQuotes && (ch === '\t' || ch === ';' || ch === ',')) {
+    if (!inQuotes && delimiters.has(ch!)) {
       break;
     }
     cell += ch;
   }
   return unquoteCsvCell(cell.trim());
 }
-// Dosya içeriğinden yorum ve başlık satırlarını atlayarak taranacak IoC listesini çıkarır.
+const CSV_DELIMITERS: ReadonlySet<string> = new Set([',', ';', '\t']);
+// Tabs never occur in an IoC: Excel "Text (Tab delimited)" .txt exports still work.
+const TEXT_DELIMITERS: ReadonlySet<string> = new Set(['\t']);
 
-function parseFileToIocLines(text: string): string[] {
+/**
+ * Dosya içeriğinden yorum ve başlık satırlarını atlayarak taranacak IoC listesini çıkarır.
+ * `.csv`: first column (`,` `;` tab, quotes honoured). Anything else: the whole line is the
+ * IoC (only a tab splits) — URLs with `,` or `;` (query, `;jsessionid=`) stay intact.
+ */
+export function parseFileToIocLines(text: string, fileName = ''): string[] {
+  const delimiters = /\.csv$/i.test(fileName.trim()) ? CSV_DELIMITERS : TEXT_DELIMITERS;
   let content = String(text || '');
   if (content.charCodeAt(0) === 0xfeff) {
     content = content.slice(1);
@@ -80,7 +92,7 @@ function parseFileToIocLines(text: string): string[] {
     if (!trimmed || trimmed.indexOf('#') === 0) {
       continue;
     }
-    const cell = firstColumnFromDelimited(trimmed);
+    const cell = firstColumnFromDelimited(trimmed, delimiters);
     if (cell) {
       out.push(cell);
     }
@@ -92,6 +104,23 @@ function parseFileToIocLines(text: string): string[] {
     }
   }
   return out;
+}
+
+/** File bytes → text: UTF-16 (BOM; Windows "Unicode text" exports) or UTF-8. */
+export function decodeIocFileBytes(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+  }
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+function forgetImportedFile(): void {
+  popupState.lastImportedFileName = '';
+  popupState.lastImportedLinesKey = '';
 }
 
 /** Input kartı file btn her zaman load — download yalnız #btn-batch-download. */
@@ -143,35 +172,48 @@ export function wireScanFileInput(): void {
     }
     if (f.size > MAX_BATCH_FILE_BYTES) {
       dom.fileIocList!.value = '';
-      showError(t('errorBatchFileTooLarge'));
+      showError(() => t('errorBatchFileTooLarge'));
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      const lines = parseFileToIocLines(String(reader.result || ''));
-      popupState.lastImportedFileName = f.name || '';
+      const result = reader.result;
+      const text = result instanceof ArrayBuffer ? decodeIocFileBytes(result) : String(result || '');
+      const { lines, duplicates } = parseScanInput(parseFileToIocLines(text, f.name || '').join('\n'));
       dom.fileIocList!.value = '';
       if (lines.length === 0) {
-        showError(t('fileImportEmpty'));
+        forgetImportedFile();
+        showError(() => t('fileImportEmpty'));
         return;
       }
       const limitCheck = validateBatchLines(lines);
       if (!limitCheck.ok) {
-        showError(t(limitCheck.errorKey, limitCheck.errorVars));
+        forgetImportedFile();
+        showError(() => t(limitCheck.errorKey, limitCheck.errorVars));
         return;
       }
+      popupState.lastImportedFileName = f.name || '';
+      popupState.lastImportedLinesKey = lines.join('\n');
       if (dom.input) {
         dom.input.value = lines.join('\n');
+        popupState.inputHasDraft = true;
       }
       setFileActionMode('load');
       hideError();
-      setFileImportStatus(t('fileImportLoaded', { n: lines.length }));
+      setFileImportStatus(() =>
+        [
+          t('fileImportLoaded', { n: lines.length }),
+          duplicates ? t('batchDuplicatesSkipped', { n: duplicates }) : '',
+        ].filter(Boolean).join(' · '),
+      );
+      void saveScanDraft(lines.join('\n')).catch((err) => logPopupError('popup:draftSave', err));
       void updateScanQuotaHint();
     };
     reader.onerror = () => {
       dom.fileIocList!.value = '';
-      showError(t('fileReadError'));
+      forgetImportedFile();
+      showError(() => t('fileReadError'));
     };
-    reader.readAsText(f, 'UTF-8');
+    reader.readAsArrayBuffer(f);
   });
 }

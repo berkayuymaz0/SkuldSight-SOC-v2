@@ -348,14 +348,19 @@ function setSelectedPeer(
       const payloadAtOpen = lastPayload;
       if (payloadAtOpen) {
         syncSelectedPeerReportLink(payloadAtOpen, peerId!, chrome.detailReport);
+        const openedPeerId = peerId;
+        // Lazy chunks resolve later: use the newest payload, and skip if the
+        // selection moved or the result was cleared meanwhile.
+        const currentPayload = (): ScanResultPayload | null =>
+          selectedPeerId === openedPeerId ? lastPayload : null;
         void import('./peer-retry').then(({ syncPeerRetryButtons }) => {
-          if (!payloadAtOpen) return;
-          syncPeerRetryButtons(payloadAtOpen);
+          const latest = currentPayload();
+          if (latest) syncPeerRetryButtons(latest);
         });
         // Mid-stream may have skipped non-selected bodies — paint on open.
         void import('./cards').then(({ renderPeerThreatCards }) => {
-          if (!payloadAtOpen) return;
-          renderPeerThreatCards(payloadAtOpen, { bodies: 'selected' });
+          const latest = currentPayload();
+          if (latest) renderPeerThreatCards(latest, { bodies: 'selected' });
         });
       } else {
         clearElement(chrome.detailReport);

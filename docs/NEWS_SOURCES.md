@@ -12,7 +12,16 @@ Onaylı RSS haber kaynakları `src/shared/news-sources.ts` içinde tanımlıdır
 - Parse limit: `NEWS_MAX_ITEMS_PER_FEED` (8) → merge `NEWS_MAX_ITEMS_PER_SOURCE` (8), toplam `NEWS_MAX_ITEMS` (120).
 - Chrome haber bildirimlerini tetikleyen auto-refresh alarmı saatte bir çalışır
   (`NEWS_AUTO_REFRESH_INTERVAL_MINUTES = 60`). Haber önbelleğinin 10 dakikalık TTL'i
-  manuel yenileme ve popup yükleme davranışı için ayrı tutulur.
+  manuel yenileme ve popup yükleme davranışı için ayrı tutulur. Otomatik yolda tazelik
+  ve bildirim eşiği `60 dk − NEWS_AUTO_REFRESH_SLACK_MS (5 dk)`'dir: fetchedAt alarm
+  tikinden birkaç ms sonra yazıldığı için tam 60 dk eşiği her ikinci tiki atlatıyordu.
+- Kaynaklar `NEWS_FEED_FETCH_CONCURRENCY` (3) genişliğinde bir havuzla çekilir; yavaş bir
+  kaynak diğerlerini dalga sonuna kadar bekletmez.
+- Parse regex'siz blok taraması ve doğrusal kök/yorum kontrolüyle yapılır (2 MB'lık bozuk
+  yanıt SW'yi kilitlemez). Başlıklarda önce etiket sökülür sonra entity çözülür
+  (`&lt;script&gt;` metin olarak kalır); açıklamalarda CDATA dışı XML katmanı önce çözülür
+  (kaçışlı HTML işaretleme olarak temizlenir). Göreli bağlantılar feed URL'sine göre
+  çözülür; yalnız http/https kabul edilir. UI tüm alanları `textContent` ile basar.
 
 ## Varsayılan etkin kaynaklar
 

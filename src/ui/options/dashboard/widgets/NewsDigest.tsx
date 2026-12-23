@@ -1,10 +1,19 @@
 import type { ReactElement } from 'react';
 import { Newspaper } from 'lucide-react';
 
+import { uiLocale } from '@/i18n';
 import { normalizeExternalHttpUrl } from '@/shared/safe-external-url';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { EmptyState } from '../components/EmptyState';
 import type { TranslateFn } from '../lib/i18n';
+
+/** Feeds deliver ISO or RFC 822 dates; text that does not parse is shown as is. */
+function formatPubDate(raw: string): string {
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime())
+    ? raw
+    : date.toLocaleString(uiLocale(), { dateStyle: 'medium', timeStyle: 'short' });
+}
 
 export function NewsDigest({
   items,
@@ -34,7 +43,7 @@ export function NewsDigest({
                       href={href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="tw:text-sm tw:font-medium tw:text-accent tw:hover:underline"
+                      className="dash-news-link tw:text-sm tw:font-medium"
                     >
                       {item.title}
                     </a>
@@ -43,7 +52,7 @@ export function NewsDigest({
                   )}
                   <div className="tw:mt-0.5 tw:text-xs tw:text-muted">
                     {item.source}
-                    {item.pubDate ? ` · ${item.pubDate}` : ''}
+                    {item.pubDate ? ` · ${formatPubDate(item.pubDate)}` : ''}
                   </div>
                 </li>
               );

@@ -5,7 +5,7 @@
 //
 //   node store-assets/compose.mjs
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -181,6 +181,13 @@ async function render(page, html, name, size) {
 }
 
 /* ---------------------------------------------------------------------- pipeline */
+
+// Checked first: a failed capture must not cost the finished images.
+const missing = SCREENSHOTS.filter(({ raw }) => !existsSync(join(RAW_DIR, `${raw}.png`)));
+if (missing.length) {
+  console.error(`Missing captures: ${missing.map(({ raw }) => raw).join(', ')}. Run npm run store:capture first.`);
+  process.exit(1);
+}
 
 rmSync(OUT_DIR, { recursive: true, force: true });
 mkdirSync(OUT_DIR, { recursive: true });

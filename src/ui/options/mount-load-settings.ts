@@ -1,5 +1,6 @@
 // Options sayfası — storage'dan ilk ayar yüklemesi.
 
+import { resolveUiLang } from '@/i18n';
 import {
   INTEGRATION_ENABLED_KEY,
   INTEGRATION_ENABLED_KEY_LEGACY,
@@ -18,7 +19,7 @@ import { STORAGE_KEYS, normalizeApiKeyTtlDays } from '@/shared/core';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 
 import { hydrateNewsSourcePrefs } from './news-sources';
-import { resetFormDirtyState } from './form-dirty';
+import { resetAllFormDirtyStates, resetFormDirtyState } from './form-dirty';
 import { refreshAllIntegrationStatuses } from './integration-status';
 import { setIntegrationEnabledToForm } from './integrations';
 import { notifySetupChecklistRefresh } from './onboarding';
@@ -69,7 +70,7 @@ export async function loadInitialSettings(): Promise<void> {
   ];
 
   const data = await storageGet(keys);
-  const nextLang = data.vtUiLang === 'tr' ? 'tr' : 'en';
+  const nextLang = resolveUiLang(data.vtUiLang);
   setLang(nextLang);
   if (dom.uiLang) {
     dom.uiLang.value = nextLang;
@@ -108,7 +109,7 @@ export async function loadInitialSettings(): Promise<void> {
   }
   resetFormDirtyState('general-form');
   if (dom.contentIocBadges) {
-    dom.contentIocBadges.checked = data.vtContentIocBadges !== false;
+    dom.contentIocBadges.checked = data.vtContentIocBadges === true;
   }
   if (dom.scanFullUrls) {
     dom.scanFullUrls.checked = data[STORAGE_KEYS.scanFullUrls] === true;
@@ -124,7 +125,7 @@ export async function loadInitialSettings(): Promise<void> {
     chip: data.vtContentIocChip,
   });
   refreshPageIocListsI18n();
-  syncPageIocControlsEnabled(data.vtContentIocBadges !== false);
+  syncPageIocControlsEnabled(data.vtContentIocBadges === true);
   syncPageIocRequirementCallout();
   resetFormDirtyState('page-badges-form');
   resetFormDirtyState('vt-integration-form');
@@ -139,6 +140,7 @@ export async function loadInitialSettings(): Promise<void> {
   resetFormDirtyState('copy-summary-form');
   renderPresetInputs(normalizeScanPresetsStorage(data[SCAN_PRESETS_KEY]));
   updateAllRateLimitLabels();
+  resetAllFormDirtyStates();
 
   await refreshAllIntegrationStatuses();
   notifySetupChecklistRefresh();

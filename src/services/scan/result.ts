@@ -22,22 +22,16 @@ export interface ScanResult {
   errorVars?: Record<string, string | number>;
 }
 
-/** VT corpus miss (404 / errorVtNotFound) → ok boş sonuç; merge savunması. */
+/** VT corpus miss (errorVtNotFound) → ok boş sonuç; merge savunması. */
 function coerceNotFoundLookup(row: IntegrationLookupResult): IntegrationLookupResult {
   if (row.status !== 'error' || row.integrationId !== 'vt') {
     return row;
   }
-  const kind = String(row.errorVars?.kind || '').trim();
-  const msg = String(row.error || '').toLowerCase();
-  const isNotFound =
-    row.errorKey === 'errorVtNotFound' ||
-    msg.includes('not found') ||
-    msg.includes('notfounderror') ||
-    /status code 404\b/.test(msg) ||
-    /\b404\b/.test(msg);
-  if (!isNotFound) {
+  // Only the classified 404 key — message text may be an upstream error page.
+  if (row.errorKey !== 'errorVtNotFound') {
     return row;
   }
+  const kind = String(row.errorVars?.kind || '').trim();
   return {
     integrationId: 'vt',
     status: 'ok',

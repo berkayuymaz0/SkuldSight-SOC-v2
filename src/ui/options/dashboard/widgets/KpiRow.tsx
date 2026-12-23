@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 
 import { Sparkline, type SparklineTone } from '../charts/Sparkline';
@@ -55,7 +55,6 @@ function KpiCard({
   value,
   delta,
   sparkline,
-  accent,
   spark,
   tone,
   format = (n) => String(Math.round(n)),
@@ -64,18 +63,14 @@ function KpiCard({
   value: number;
   delta: number | null;
   sparkline: number[];
-  accent?: string;
   spark: SparklineTone;
   tone: DeltaTone;
   format?: (n: number) => string;
 }): ReactElement {
   return (
-    <Card
-      className="dash-card-kpi tw:min-w-0"
-      style={{ '--dash-accent': accent } as CSSProperties}
-    >
+    <Card className="tw:min-w-0">
       <CardContent className="tw:flex tw:flex-col tw:gap-1.5">
-        <span className="tw:truncate tw:text-[0.68rem] tw:font-semibold tw:uppercase tw:tracking-wide tw:text-muted">
+        <span className="dash-kpi-label tw:truncate">
           {label}
         </span>
         <div className="tw:flex tw:items-end tw:justify-between tw:gap-2">
@@ -112,7 +107,6 @@ export function KpiRow({
         value={kpi.malicious.value}
         delta={kpi.malicious.pct}
         sparkline={kpi.malicious.sparkline}
-        accent="var(--danger)"
         spark="danger"
         tone="threat"
       />
@@ -121,7 +115,6 @@ export function KpiRow({
         value={kpi.suspicious.value}
         delta={kpi.suspicious.pct}
         sparkline={kpi.suspicious.sparkline}
-        accent="var(--warn)"
         spark="warn"
         tone="threat"
       />
@@ -130,7 +123,6 @@ export function KpiRow({
         value={kpi.errorRate.value}
         delta={kpi.errorRate.pct}
         sparkline={kpi.errorRate.sparkline}
-        accent="var(--muted)"
         spark="muted"
         tone="threat"
         format={(n) => `${n.toFixed(0)}%`}
@@ -140,7 +132,6 @@ export function KpiRow({
         value={kpi.abuseLookups.value}
         delta={kpi.abuseLookups.pct}
         sparkline={kpi.abuseLookups.sparkline}
-        accent="var(--info, var(--accent))"
         spark="info"
         tone="neutral"
       />

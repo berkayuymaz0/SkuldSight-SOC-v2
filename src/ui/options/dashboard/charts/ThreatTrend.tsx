@@ -112,7 +112,8 @@ export function ThreatTrend({
                 areaStyle: { opacity: s.area },
                 smooth: true,
                 showSymbol: false,
-                lineStyle: { width: index >= 3 ? 1.25 : 1.5 },
+                // A stacked all-zero series would trace the total in its own colour.
+                lineStyle: { width: s.data.every((n) => n === 0) ? 0 : index >= 3 ? 1.25 : 1.5 },
                 data: s.data,
               },
         ),

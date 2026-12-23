@@ -2,6 +2,7 @@
 
 import type { RunIntegrationLookupResponse } from '@/messaging/protocol';
 import { t } from '@/i18n';
+import { aggregateThreatFromPeers } from '@/shared/scan/aggregate-threat';
 import { peerSlotStatus } from '@/shared/scan/peer-status';
 import { clearElement, sendToBackground } from '@/ui/popup/helpers';
 import { applyPeerLookupResponse } from '@/ui/popup/helpers/peer-lookup';
@@ -20,8 +21,9 @@ const inFlight = new Set<string>();
 
 const IOC_KINDS = new Set(['ip', 'domain', 'url', 'file']);
 
-export function isPeerRetryInFlight(peerId: string): boolean {
-  return inFlight.has(peerId);
+/** Scoped to the shown result: a retry left running for another IOC must not block this one. */
+function inFlightKey(payload: ScanResultPayload | null | undefined, peerId: string): string {
+  return [popupState.scanSessionId, payload?.iocKind, payload?.ioc, peerId].join('|');
 }
 
 /** Error-only retry — not disabled/skipped/pending; requires ioc + kind. */
@@ -30,7 +32,7 @@ export function canRetryPeer(
   peerId: string,
 ): boolean {
   if (!payload || !peerId) return false;
-  if (inFlight.has(peerId)) return true; // still show control while busy
+  if (inFlight.has(inFlightKey(payload, peerId))) return true; // still show control while busy
   const status = peerSlotStatus(payload, peerId);
   if (status !== 'error') return false;
   const ioc = String(payload.ioc ?? '').trim();
@@ -54,9 +56,7 @@ function stampPeerPending(payload: ScanResultPayload, peerId: string): void {
 
   const presentation = payload.presentation;
   if (presentation?.cards?.length) {
-    payload.presentation = {
-      ...presentation,
-      cards: presentation.cards.map((card) =>
+    const cards = presentation.cards.map((card) =>
         card.id === peerId
           ? {
               ...card,
@@ -66,13 +66,16 @@ function stampPeerPending(payload: ScanResultPayload, peerId: string): void {
               errorVars: undefined,
             }
           : card,
-      ),
-    };
+    );
+    // "Clean" is not final while a peer is being asked again.
+    const aggregateThreat = aggregateThreatFromPeers(String(payload.iocKind ?? ''), cards) || 'unknown';
+    payload.presentation = { ...presentation, cards, aggregateThreat };
+    payload.threatLevel = aggregateThreat;
   }
 }
 
 function syncRetryButtonLabel(btn: HTMLButtonElement, peerId: string): void {
-  const busy = inFlight.has(peerId);
+  const busy = inFlight.has(inFlightKey(popupState.lastResultPayload, peerId));
   btn.disabled = busy;
   btn.setAttribute('aria-busy', busy ? 'true' : 'false');
   btn.textContent = busy ? t('resultPeerRetryBusy') : t('resultPeerRetry');
@@ -121,7 +124,7 @@ export function syncPeerRetryButtons(payload: ScanResultPayload): void {
   }
 
   const peerId = getSelectedPeerId();
-  if (peerId && (canRetryPeer(payload, peerId) || inFlight.has(peerId))) {
+  if (peerId && canRetryPeer(payload, peerId)) {
     ensurePeerRetryButton(host, peerId);
     host.hidden = false;
   } else {
@@ -137,7 +140,8 @@ export function syncPeerRetryButtons(payload: ScanResultPayload): void {
 /** User-initiated single-peer lookup; updates presentation/peerSlots then re-renders. */
 export async function retryPeerLookup(peerId: string): Promise<void> {
   const payload = popupState.lastResultPayload;
-  if (!payload || !canRetryPeer(payload, peerId) || inFlight.has(peerId)) {
+  const key = inFlightKey(payload, peerId);
+  if (!payload || !canRetryPeer(payload, peerId) || inFlight.has(key)) {
     return;
   }
 
@@ -148,7 +152,7 @@ export async function retryPeerLookup(peerId: string): Promise<void> {
   }
 
   const sessionAtStart = popupState.scanSessionId;
-  inFlight.add(peerId);
+  inFlight.add(key);
   stampPeerPending(payload, peerId);
   await rerenderResult(payload);
 
@@ -193,7 +197,7 @@ export async function retryPeerLookup(peerId: string): Promise<void> {
     });
     await rerenderResult(popupState.lastResultPayload);
   } finally {
-    inFlight.delete(peerId);
+    inFlight.delete(key);
     if (popupState.lastResultPayload) {
       syncPeerRetryButtons(popupState.lastResultPayload);
     }

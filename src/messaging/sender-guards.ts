@@ -83,7 +83,9 @@ export function getSenderContext(sender: Runtime.MessageSender | undefined): Sen
   if (isOwnExtensionPageUrl(url, OPTIONS_PATH)) {
     return 'options';
   }
-  if (sender.tab?.url && /^https:\/\//i.test(String(sender.tab.url))) {
+  // Content script: the sending frame's own URL (always present, and right for
+  // an https iframe inside an http page); tab URL only as a fallback.
+  if (sender.tab && /^https:\/\//i.test(String(sender.url || sender.tab.url || ''))) {
     return 'content';
   }
   if (!sender.tab) {

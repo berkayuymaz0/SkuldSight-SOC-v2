@@ -38,8 +38,11 @@ const EMPTY_VT_STATS: VtStats = {
   typeUnsupported: 0,
 };
 
-/** Peer signal'larından aggregate threat; IP'de skor+threat birleşimi. */
-export function composeAggregateThreat(result: ScanResult): string | undefined {
+/** Peer signal'larından aggregate threat (en yüksek seviye; eksik kapsamda temiz → unknown). */
+export function composeAggregateThreat(
+  result: ScanResult,
+  pendingPeerIds: readonly string[] = [],
+): string | undefined {
   const signalRows: Array<{ id: string; status: string; signals?: PeerSignals }> = [];
   for (const [id, row] of Object.entries(result.byIntegration)) {
     signalRows.push({
@@ -47,6 +50,11 @@ export function composeAggregateThreat(result: ScanResult): string | undefined {
       status: row.status,
       signals: unwrapPeerData(row.data).signals,
     });
+  }
+  for (const id of pendingPeerIds) {
+    if (!(id in result.byIntegration)) {
+      signalRows.push({ id, status: 'pending' });
+    }
   }
 
   return aggregateThreatFromPeers(result.iocKind, signalRows);
@@ -84,7 +92,7 @@ export function composePresentation(
   result: ScanResult,
   opts?: ComposePresentationOpts,
 ): ScanPresentation {
-  const aggregateThreat = composeAggregateThreat(result);
+  const aggregateThreat = composeAggregateThreat(result, opts?.pendingPeerIds);
   const includeLegacy = opts?.includeLegacy === true;
 
   let legacy: ScanPayload | undefined;

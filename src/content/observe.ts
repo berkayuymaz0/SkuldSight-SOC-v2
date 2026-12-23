@@ -32,8 +32,10 @@ import {
   hideHoverChip,
 } from '@/content/highlight';
 import {
+  bumpScanEpoch,
   processVisibleTextIocs,
   pruneMarksInSubtree,
+  type ScanPassResult,
 } from '@/content/observe-scan';
 
 /** Restart-worthy settings (kinds / lists / enable). Density/chip/theme are partial. */
@@ -56,11 +58,37 @@ let pendingViewportPass = false;
 /** Open shadow roots already attached to the shared MutationObserver. */
 const observedShadowRoots = new WeakSet<ShadowRoot>();
 
+/**
+ * Attributes that commonly reveal hidden text without inserting nodes (accordions,
+ * tabs, "show more", <details open>). data-* and our own attributes are not listed.
+ */
+export const REVEAL_ATTRIBUTES = ['class', 'style', 'hidden', 'open', 'aria-expanded'] as const;
+
 const OBSERVE_OPTS: MutationObserverInit = {
   childList: true,
   subtree: true,
   characterData: true,
+  attributes: true,
+  attributeFilter: [...REVEAL_ATTRIBUTES],
 };
+
+/**
+ * Upper bound on how long continuous mutations (e.g. a rAF-driven style animation)
+ * may keep postponing a scheduled scan.
+ */
+export const DOMAIN_SCAN_MAX_WAIT_MS = 1_000;
+let scanFirstScheduledAt: number | null = null;
+
+/**
+ * A viewport pass that stopped at the text-node limit resumes on the next flush:
+ * nodes scanned in this epoch are skipped, so each pass makes progress.
+ */
+function continueViewportPassIfNeeded(pass: ScanPassResult): void {
+  if (pass.hitNodeLimit && canAcceptMoreMarksNow()) {
+    pendingViewportPass = true;
+    scheduleDomainScan();
+  }
+}
 
 /** Sync density / chip / theme without tearing down marks. */
 function applyPartialAppearancePrefs(): void {
@@ -153,7 +181,7 @@ function flushPendingDomainScan(): void {
   // scans that would double-walk the same visible nodes.
   if (wantViewport) {
     cs.pendingMutationRoots.clear();
-    processVisibleTextIocs(docRoot, scanHooks);
+    continueViewportPassIfNeeded(processVisibleTextIocs(docRoot, scanHooks));
     return;
   }
 
@@ -202,6 +230,7 @@ function flushPendingDomainScan(): void {
 
 /** Cancel scheduled debounce and idle-callback scans. */
 export function cancelScheduledDomainScan(): void {
+  scanFirstScheduledAt = null;
   if (cs.domainScanDebounceTimer !== null) {
     window.clearTimeout(cs.domainScanDebounceTimer);
     cs.domainScanDebounceTimer = null;
@@ -222,6 +251,8 @@ function scheduleScrollDomainScan(): void {
   }
   cs.scrollScanDebounceTimer = window.setTimeout(() => {
     cs.scrollScanDebounceTimer = null;
+    // New visible window: nodes scanned at the previous position are eligible again.
+    bumpScanEpoch();
     pendingViewportPass = true;
     scheduleDomainScan();
   }, SCROLL_SCAN_DEBOUNCE_MS);
@@ -239,7 +270,18 @@ function scheduleDomainScan(): void {
   if (tearDownOnPageIocIfGated()) {
     return;
   }
+  const now = Date.now();
+  if (
+    scanFirstScheduledAt !== null &&
+    (cs.domainScanDebounceTimer !== null || cs.domainScanIdleId !== null) &&
+    now - scanFirstScheduledAt >= DOMAIN_SCAN_MAX_WAIT_MS
+  ) {
+    // Continuous mutations: let the pending scan fire instead of postponing it forever.
+    return;
+  }
+  const firstAt = scanFirstScheduledAt ?? now;
   cancelScheduledDomainScan();
+  scanFirstScheduledAt = firstAt;
   const delay = domainScanDebounceMs(
     cs.pendingMutationRoots.size,
     pendingViewportPass,
@@ -247,6 +289,7 @@ function scheduleDomainScan(): void {
   const run = () => {
     cs.domainScanDebounceTimer = null;
     cs.domainScanIdleId = null;
+    scanFirstScheduledAt = null;
     flushPendingDomainScan();
   };
   // Always honor minimum debounce; optionally flush during idle after delay.
@@ -281,10 +324,20 @@ function queueMutationRoot(el: Element): void {
 
 /** MutationObserver callback: queue changed subtrees and schedule scans. */
 function onMutationForDomains(mutations: MutationRecord[]): void {
+  // Navigation API is the primary SPA signal; this catches browsers/frames without it.
+  checkPageUrlChanged();
   let dirty = false;
   for (let i = 0; i < mutations.length; i++) {
     const m = mutations[i]!;
     if (isInsideOwnVtDecoration(m.target)) {
+      continue;
+    }
+    if (m.type === 'attributes') {
+      // Class/style/hidden/open toggles can reveal text without inserting nodes.
+      if (m.target instanceof Element) {
+        queueMutationRoot(m.target);
+        dirty = true;
+      }
       continue;
     }
     if (m.type === 'characterData') {
@@ -362,8 +415,10 @@ export function startDomainObserver(): void {
   pendingViewportPass = false;
   cancelScheduledDomainScan();
   ensureHighlights();
+  bumpScanEpoch();
+  lastSeenHref = String(location.href || '');
   const docRoot = document.body || document.documentElement;
-  processVisibleTextIocs(docRoot, scanHooks);
+  const firstPass = processVisibleTextIocs(docRoot, scanHooks);
   cs.observer = new MutationObserver(onMutationForDomains);
   const observeTarget = document.documentElement || document.body;
   if (observeTarget) {
@@ -373,6 +428,7 @@ export function startDomainObserver(): void {
     attachShadowObservers(docRoot);
   }
   lastPipelineSignature = pipelineRestartSignature();
+  continueViewportPassIfNeeded(firstPass);
 }
 
 /** Start or stop observer based on settings; avoid full restart for density/chip/theme. */
@@ -404,33 +460,46 @@ export function applyContentIocSettings(): void {
   startDomainObserver();
 }
 
-/** Re-evaluate gate after in-page (SPA) URL changes. */
-function onPageUrlMaybeChanged(): void {
-  // Force restart signature mismatch so list gate re-evaluates for new URL.
-  lastPipelineSignature = '';
+let lastSeenHref = '';
+
+/**
+ * Re-evaluate the URL list gate after in-page (SPA) navigation. Only acts when the
+ * href really changed (replaceState with the same URL is common), and lets
+ * applyContentIocSettings decide: blocked → tear down, newly allowed → start,
+ * still allowed → keep existing marks (new content arrives via mutations).
+ */
+function checkPageUrlChanged(): void {
+  const href = String(location.href || '');
+  if (href === lastSeenHref) {
+    return;
+  }
+  lastSeenHref = href;
   applyContentIocSettings();
 }
 
 let historyHooksBound = false;
 let uiListenersBound = false;
 
-function patchHistoryNavigationHooks(): void {
+type NavigationLike = EventTarget & { currentEntry?: unknown };
+
+/**
+ * Content scripts run in an isolated world: wrapping history.pushState here never
+ * sees the page's own calls. The Navigation API's `currententrychange` is a DOM
+ * event, so it reaches isolated-world listeners for pushState/replaceState/traversal.
+ */
+function bindPageNavigationListeners(): void {
   if (historyHooksBound) {
     return;
   }
   historyHooksBound = true;
-  const wrap = (method: 'pushState' | 'replaceState') => {
-    const original = history[method].bind(history);
-    history[method] = ((...args: Parameters<History['pushState']>) => {
-      const result = original(...args);
-      onPageUrlMaybeChanged();
-      return result;
-    }) as History['pushState'];
-  };
-  wrap('pushState');
-  wrap('replaceState');
-  window.addEventListener('popstate', onPageUrlMaybeChanged);
-  window.addEventListener('hashchange', onPageUrlMaybeChanged);
+  lastSeenHref = String(location.href || '');
+  const nav = (window as Window & { navigation?: NavigationLike }).navigation;
+  if (nav && typeof nav.addEventListener === 'function') {
+    nav.addEventListener('currententrychange', checkPageUrlChanged);
+    return;
+  }
+  window.addEventListener('popstate', checkPageUrlChanged);
+  window.addEventListener('hashchange', checkPageUrlChanged);
 }
 
 /** Register global listeners for panel close, hover chip, and scroll rescan. */
@@ -440,7 +509,7 @@ export function registerContentUiListeners(): void {
   }
   uiListenersBound = true;
   registerHoverChipListeners();
-  patchHistoryNavigationHooks();
+  bindPageNavigationListeners();
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') {
@@ -458,6 +527,8 @@ export function registerContentUiListeners(): void {
   });
 
   window.addEventListener('resize', scheduleRepositionOpenPanelOnScroll);
+  // A resize changes the visible window just like a scroll does.
+  window.addEventListener('resize', scheduleScrollDomainScan, { passive: true });
   const vv = window.visualViewport;
   if (vv) {
     vv.addEventListener('resize', scheduleRepositionOpenPanelOnScroll);

@@ -1,10 +1,13 @@
 /**
  * @vitest-environment happy-dom
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { setLang } from '@/i18n';
 
 import {
   panelResultSignature,
+  renderPanelError,
   renderPanelLoading,
   renderPanelResult,
 } from '@/content/panel/render';
@@ -46,7 +49,8 @@ describe('content panel render', () => {
     } }), 'domain');
     expect(panel.querySelector('.vt-panel-peer.is-context')?.textContent).toContain('OTX');
     expect(panel.querySelector('.vt-panel-peer.is-clean')).toBeNull();
-    expect(panel.querySelector('.vt-panel-peer.is-mal')).toBeNull();
+    // The VirusTotal row is the only red one.
+    expect(Array.from(panel.querySelectorAll('.vt-panel-peer.is-mal .vt-panel-peer-tag'), (n) => n.textContent)).toEqual(['VirusTotal']);
   });
 
   it('renderPanelLoading shows progress and skeleton placeholders', () => {
@@ -72,7 +76,7 @@ describe('content panel render', () => {
     const hero = panel.querySelector('.vt-panel-hero.vt-panel-verdict');
     expect(hero?.className).toContain('is-malicious');
     expect(hero?.className).not.toContain('is-partial');
-    expect(panel.querySelector('.vt-panel-hero-main .vt-domain-panel-domain')?.textContent).toBe(
+    expect(panel.querySelector('.vt-panel-ioc-row .vt-domain-panel-domain')?.textContent).toBe(
       'evil.example',
     );
     expect(panel.querySelector('.vt-panel-verdict-label')?.textContent).toBeTruthy();
@@ -166,15 +170,17 @@ describe('content panel render', () => {
     expect(keys.every((k) => Boolean(k && k.trim()))).toBe(true);
     const values = Array.from(panel.querySelectorAll('.vt-panel-fact-v')).map((n) => n.textContent);
     expect(values.some((v) => v === '2026-07-23')).toBe(true);
-    expect(values.some((v) => v === '2026-07-24')).toBe(true);
+    // The analysis age is already in words; its date is in the tooltip.
+    expect(values).not.toContain('2026-07-24');
+    expect(panel.querySelector('.vt-panel-fact[title="2026-07-24"]')).toBeTruthy();
   });
 
   it('renders zero detections without red or yellow chips', () => {
     renderPanelResult(panel, 'example.com', baseResult({ threatLevel: 'clean',
       stats: { malicious: 0, suspicious: 0, undetected: 60 } }), 'domain');
-    expect(panel.querySelector('.vt-domain-panel-chip.is-mal')).toBeNull();
-    expect(panel.querySelector('.vt-domain-panel-chip.is-susp')).toBeNull();
-    expect(panel.querySelectorAll('.vt-domain-panel-chip')).toHaveLength(3);
+    const row = panel.querySelector('.vt-panel-peer');
+    expect(row?.className).toBe('vt-panel-peer');
+    expect(row?.querySelector('.vt-panel-peer-sum')?.textContent).toBe('0 / 60');
   });
 
   it('does not invent VT counters when VT is pending and another provider matched', () => {
@@ -187,7 +193,8 @@ describe('content panel render', () => {
           detail: { threatfox: { ok: true, found: true } } },
       },
     }), 'domain');
-    expect(panel.querySelector('.vt-domain-panel-metrics')).toBeNull();
+    expect(panel.querySelector('.vt-panel-verdict-ratio')).toBeNull();
+    expect(panel.querySelector('.vt-panel-peer.is-pending')?.textContent).toContain('VirusTotal');
     expect(panel.textContent).toContain('URLScan');
     expect(panel.textContent).toContain('ThreatFox');
     expect(panel.querySelectorAll('.vt-panel-peer.is-mal')).toHaveLength(2);
@@ -302,5 +309,48 @@ describe('content panel render', () => {
     expect(a).not.toBe(c);
     expect(a).toContain('malware');
     expect(b).toContain('phishing');
+  });
+});
+
+describe('panel in words', () => {
+  let panel: HTMLDivElement;
+  beforeEach(() => {
+    panel = document.createElement('div');
+  });
+  afterEach(() => setLang('en'));
+
+  it('draws the same result again after a language change', () => {
+    renderPanelResult(panel, 'evil.example', baseResult(), 'domain');
+    setLang('tr');
+    renderPanelResult(panel, 'evil.example', baseResult(), 'domain');
+    expect(panel.querySelector('.vt-panel-verdict-label')?.textContent).toBe('Zararlı');
+    expect(panel.querySelector('.vt-panel-facts')?.textContent).toContain('Alan adı');
+  });
+
+  it('is a named dialog and announces the verdict in one lasting status line', () => {
+    renderPanelLoading(panel, 'evil.example');
+    const live = panel.querySelector('[role="status"]');
+    renderPanelResult(panel, 'evil.example', baseResult(), 'domain');
+    expect(panel.getAttribute('role')).toBe('dialog');
+    expect(panel.getAttribute('aria-label')).toContain('evil.example');
+    expect(panel.querySelector('[role="status"]')).toBe(live);
+    expect(live?.textContent).toBe('evil.example: Malicious, 14 / 74');
+  });
+
+  it('marks cut text and keeps the whole of it in the tooltip', () => {
+    const long = 'trojan.'.repeat(12);
+    renderPanelResult(panel, 'evil.example', baseResult({ threatContext: { suggestedLabel: long } }), 'domain');
+    const tag = panel.querySelector<HTMLElement>('.vt-panel-verdict-tag');
+    expect(tag?.textContent?.endsWith('…')).toBe(true);
+    expect(tag?.title).toBe(long);
+    renderPanelError(panel, 'evil.example', { error: 'x'.repeat(300) });
+    expect(panel.querySelector('.is-error')?.textContent?.endsWith('…')).toBe(true);
+  });
+
+  it('keeps the "not saved" note above the actions through a redraw', () => {
+    renderPanelResult(panel, 'evil.example', baseResult(), 'domain');
+    renderPanelResult(panel, 'evil.example', baseResult({ persistError: true }), 'domain');
+    expect(panel.querySelectorAll('.vt-domain-panel-status.is-note')).toHaveLength(1);
+    expect(panel.lastElementChild?.className).toBe('vt-domain-panel-actions');
   });
 });

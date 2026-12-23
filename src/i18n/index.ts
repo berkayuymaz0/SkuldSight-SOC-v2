@@ -47,6 +47,34 @@ export function setLang(code: string): void {
   activeTable = messages[currentLang] ?? messages.en;
 }
 
+/** Browser UI language tag, e.g. `tr-TR`; empty where the API is missing (tests). */
+function browserUiLanguage(): string {
+  try {
+    return globalThis.chrome?.i18n?.getUILanguage?.() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** The saved choice wins; without one the browser's own language decides. */
+export function resolveUiLang(saved: unknown): LangCode {
+  if (saved === 'tr' || saved === 'en') {
+    return saved;
+  }
+  return /^tr\b/i.test(browserUiLanguage()) ? 'tr' : 'en';
+}
+
+/** Locale for dates: the browser's region when it speaks the UI language, else the language itself. */
+export function uiLocale(): string {
+  const browser = browserUiLanguage();
+  return browser.toLowerCase().split('-')[0] === currentLang ? browser : currentLang;
+}
+
+/** `keyOne` for exactly one item. Both tables carry the pair, so any translate function works. */
+export function pluralKey(key: string, n: unknown): string {
+  return Number(n) === 1 ? `${key}One` : key;
+}
+
 function interpolate(str: string, vars: I18nVars): string {
   return str.replace(/\{(\w+)\}/g, (_, k: string) =>
     Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : `{${k}}`,

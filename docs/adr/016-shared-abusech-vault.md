@@ -10,7 +10,7 @@ Three catalog peers share one Abuse.ch API key product surface.
 
 ## Decision
 
-**Balanced:** One vault key (`abusechApiKey` family) spanning `threatfox|urlhaus|malwarebazaar`; Options single abuse.ch tab; `withAbusechVault` serializes SW access. Catalog `requiresApiKey` + vault id drift-tested.
+**Balanced:** One vault key (`abusechApiKey` family) spanning `threatfox|urlhaus|malwarebazaar`; Options single abuse.ch tab; `withVault` serializes SW access (since 2.3.3 review: one queue for every vault id, not only abuse.ch). Catalog `requiresApiKey` + vault id drift-tested.
 
 ## Alternatives considered
 

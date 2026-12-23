@@ -1,6 +1,6 @@
 {
   "name": "skuldsight-soc",
-  "version": "2.3.3",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "fixture": "npx --yes serve fixtures -p 8765",
     "build": "npm run sync:html && wxt build",
     "sync:html": "node scripts/sync-sidepanel-html.mjs",
-    "zip": "wxt zip",
+    "zip": "npm run sync:html && wxt zip",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
@@ -22,6 +22,9 @@
     "fitness:ui-vault-writes": "node scripts/fitness-ui-vault-writes.mjs",
     "fitness:shared-scan-barrel": "node scripts/fitness-shared-scan-barrel.mjs",
     "fitness": "npm run fitness:chrome-core && npm run fitness:layer-imports && npm run fitness:ui-flat-peers && npm run fitness:catalog-drift && npm run fitness:ui-vault-writes && npm run fitness:shared-scan-barrel",
+    "smoke:ui": "node scripts/ui-runtime-smoke.mjs",
+    "smoke:security": "node scripts/security-runtime-smoke.mjs",
+    "smoke:dev": "node scripts/content-dev-smoke.mjs",
     "store:probe": "node store-assets/probe.mjs",
     "store:capture": "node store-assets/capture.mjs",
     "store:compose": "node store-assets/compose.mjs",

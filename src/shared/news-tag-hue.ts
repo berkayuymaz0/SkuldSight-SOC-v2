@@ -1,9 +1,6 @@
 // Haber kaynak rozeti HSL hue eşlemesi (Chrome-free).
 
-import {
-  getCatalogSourceByName,
-  type NewsSourceDefinition,
-} from '@/shared/news-sources';
+import { getCatalogSourceByName } from '@/shared/news-sources';
 
 /** Kaynak rozeti renk tonu (HSL hue, 0–359). */
 const NEWS_SOURCE_TAG_HUES: Readonly<Record<string, number>> = {
@@ -41,9 +38,4 @@ export function newsSourceTagHue(sourceName: string): number {
   }
   const fallbackKey = entry?.id ?? (sourceName.trim().toLowerCase() || 'news');
   return hashStringHue(fallbackKey);
-}
-
-/** Test için katalog kaynağı hue eşlemesi. */
-export function newsSourceTagHueForCatalogEntry(entry: NewsSourceDefinition): number {
-  return NEWS_SOURCE_TAG_HUES[entry.id] ?? hashStringHue(entry.id);
 }

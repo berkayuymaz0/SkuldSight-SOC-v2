@@ -8,8 +8,7 @@ vi.mock('@/services/storage', () => ({
   storageSet: (...args: unknown[]) => storageSet(...args),
 }));
 vi.mock('@/services/rate-limiter', () => ({
-  getTotalQueueDepth: vi.fn(() => 0),
-  scanQueueDepth: vi.fn(() => 0),
+  waitingScanCount: vi.fn(() => 0),
 }));
 vi.mock('./feed-message-handlers', () => ({ registerFeedMessageHandlers: vi.fn() }));
 vi.mock('./history-message-handlers', () => ({ registerHistoryMessageHandlers: vi.fn() }));

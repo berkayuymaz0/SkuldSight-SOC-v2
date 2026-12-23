@@ -76,7 +76,8 @@ describe('applyPresentationToFlatPayload', () => {
   });
 
   it.each([
-    [{ malicious: 2 }, 'malicious'],
+    [{ malicious: 3 }, 'malicious'],
+    [{ malicious: 2 }, 'suspicious'],
     [{ suspicious: 1 }, 'suspicious'],
     [{ undetected: 60 }, 'clean'],
   ] as const)('preserves retained VT stats when no separate signal is stored %#', (stats, expected) => {

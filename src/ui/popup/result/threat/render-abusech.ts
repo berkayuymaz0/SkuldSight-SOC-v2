@@ -1,3 +1,4 @@
+import { formatWhen } from '@/ui/popup/result/format-when';
 import { t } from '@/i18n';
 import { ABUSECH_SOURCES, sanitizeAbusechReportUrl, type AbusechSourceId } from '@/shared/integrations/abusech';
 import { peerHasRenderableData, peerSignals, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
@@ -53,7 +54,7 @@ export function renderAbusechBlock(payload: ScanResultPayload, id: AbusechSource
       ['indicator', 'abusechIndicator'], ['malware', 'abusechMalware'], ['threatType', 'abusechThreatType'],
       ['confidence', 'abusechConfidence'], ['firstSeen', 'abusechFirstSeen'], ['lastSeen', 'abusechLastSeen'],
       ['status', 'abusechUrlStatus'], ['fileName', 'abusechFileName'], ['fileType', 'abusechFileType'], ['reporter', 'abusechReporter'],
-    ]) field(section, label!, match[key!]);
+    ]) field(section, label!, key === 'firstSeen' || key === 'lastSeen' ? formatWhen(match[key]) : match[key!]);
     if (Array.isArray(match.tags)) field(section, 'abusechTags', match.tags.filter(v => typeof v === 'string').join(', '));
     const href = sanitizeAbusechReportUrl(match.reportUrl, id);
     if (href) {
@@ -80,7 +81,10 @@ export const abusechCardRenderers: PeerCardRenderer[] = ABUSECH_SOURCES.map(({ i
       : 'abusechNoDataShort');
   },
   chipLevel: payload => peerSlotStatus(payload, id) === 'ok' ? peerSignals(payload, id)?.threatLevel || 'neutral' : 'neutral',
-  isHostile: payload => peerSlotStatus(payload, id) === 'ok' && peerSignals(payload, id)?.listed === true,
+  isHostile: payload => {
+    const level = peerSignals(payload, id)?.threatLevel;
+    return peerSlotStatus(payload, id) === 'ok' && (level === 'malicious' || level === 'suspicious');
+  },
   dominanceScore: payload => peerSignals(payload, id)?.listed === true ? 260 : null,
   buildBody: body => {
     const root = document.createElement('div');

@@ -28,6 +28,9 @@ export const dom: PopupDom = {
   batchLinesEl: null,
   resultWrap: null,
   btnResultClose: null,
+  btnBatchBack: null,
+  btnCopyIoc: null,
+  btnCopyIocSafe: null,
   resultCard: null,
   resultKind: null,
   resultIoc: null,
@@ -95,6 +98,7 @@ export const dom: PopupDom = {
   noKeyHint: null,
   queueBadge: null,
   recentList: null,
+  recentShowAll: null,
   recentEmpty: null,
   recentEmptyHint: null,
   batchEmptyHint: null,
@@ -167,6 +171,9 @@ export function bindDomRefs(): void {
   dom.batchBarFill = document.getElementById('batch-bar-fill');
   dom.batchLinesEl = document.getElementById('batch-lines') as HTMLUListElement | null;
   dom.resultWrap = document.getElementById('result-wrap');
+  dom.btnBatchBack = document.getElementById('btn-batch-back') as HTMLButtonElement | null;
+  dom.btnCopyIoc = document.getElementById('btn-copy-ioc') as HTMLButtonElement | null;
+  dom.btnCopyIocSafe = document.getElementById('btn-copy-ioc-safe') as HTMLButtonElement | null;
   dom.btnResultClose = document.getElementById('btn-result-close') as HTMLButtonElement | null;
   dom.resultCard = document.getElementById('result-card');
   dom.resultKind = document.getElementById('result-kind');
@@ -236,6 +243,7 @@ export function bindDomRefs(): void {
   dom.noKeyHint = document.getElementById('no-key-hint');
   dom.queueBadge = document.getElementById('queue-badge');
   dom.recentList = document.getElementById('recent-list') as HTMLUListElement | null;
+  dom.recentShowAll = document.getElementById('recent-show-all') as HTMLButtonElement | null;
   dom.recentEmpty = document.getElementById('recent-empty');
   dom.recentEmptyHint = document.getElementById('recent-empty-hint') as HTMLButtonElement | null;
   dom.batchEmptyHint = document.getElementById('batch-empty-hint') as HTMLButtonElement | null;

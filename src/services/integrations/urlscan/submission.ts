@@ -10,7 +10,11 @@ import { urlscanResultUrl } from '@/shared/integrations/urlscan';
 import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 import { z } from 'zod';
 
-import { parseUrlscanResultResponse, type UrlscanSearchResult } from './parse';
+import {
+  parseUrlscanResultResponse,
+  scopeUrlscanVerdictToTarget,
+  type UrlscanSearchResult,
+} from './parse';
 import { urlscanHttpErrorFields } from './urlscan';
 
 const URLSCAN_SCAN_ENDPOINT = 'https://urlscan.io/api/v1/scan';
@@ -332,6 +336,12 @@ export async function submitUrlscanScan(
   }
 }
 
+/** The submitted URL is the target; a redirect elsewhere cannot vouch for it. */
+function scopedSubmittedResult(result: UrlscanSearchResult): UrlscanSearchResult {
+  const submittedUrl = result.latest?.submittedUrl ?? '';
+  return scopeUrlscanVerdictToTarget(result, { kind: 'url', value: submittedUrl });
+}
+
 export async function getUrlscanScanResult(uuidInput: string): Promise<UrlscanScanResult> {
   const uuid = String(uuidInput || '').trim().toLowerCase();
   if (!UUID_RE.test(uuid)) return actionError('errorUrlscanInvalidIoc');
@@ -373,7 +383,7 @@ export async function getUrlscanScanResult(uuidInput: string): Promise<UrlscanSc
     const result: UrlscanScanResult = {
       ok: true,
       status: 'complete',
-      result: parseUrlscanResultResponse(response.data ?? {}),
+      result: scopedSubmittedResult(parseUrlscanResultResponse(response.data ?? {})),
     };
     await forgetSubmission(uuid);
     return result;

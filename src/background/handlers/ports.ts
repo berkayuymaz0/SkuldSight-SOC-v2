@@ -20,6 +20,7 @@ import {
 import { resolveBatchSkipIntegrationIds } from '@/messaging/port-protocol';
 import {
   analyticsEntryFromPayload,
+  appendBatchHistoryAndRecent,
   recordScanStatsMany,
 } from '@/services/analytics';
 import {
@@ -38,7 +39,15 @@ import {
 } from '@/services/scan';
 import { normalizeIocInput } from '@/shared/core';
 import { detectIoc } from '@/core/ioc/detect';
+import type { ScanResultPayload } from '@/core/schemas/ui-scan-payload';
 import { logBackgroundError } from '@/shared/log-background-error';
+import {
+  batchExportRowFromMessage,
+  batchSummaryRowFromMessage,
+  buildBatchHistorySummary,
+  type BatchExportRow,
+  type BatchSummaryRow,
+} from '@/shared/scan/batch-export';
 import type { ScanEvent } from '@/shared/scan-events';
 
 
@@ -285,6 +294,43 @@ export function registerPortHandlers(): void {
           const analyticsEntries: ReturnType<typeof analyticsEntryFromPayload>[] = [];
           const scanEvents: ScanEvent[] = [];
           const batchResultByLine = new Map<string, WireScanRunResult>();
+          const summaryRows: BatchSummaryRow[] = [];
+          const exportRows: BatchExportRow[] = [];
+          const recordLine = (
+            index: number,
+            line: { status?: 'empty'; line?: string; result?: object },
+          ): void => {
+            const row = {
+              type: 'BATCH_LINE',
+              status: line.status,
+              line: line.line,
+              ...line.result,
+            } as ScanResultPayload;
+            summaryRows.push(batchSummaryRowFromMessage(row));
+            exportRows.push(
+              batchExportRowFromMessage(row, lines[index] ?? '', index, {
+                fileName: msg.fileName ?? '',
+                useAbuse: msg.batchUseAbuse !== false,
+              }),
+            );
+          };
+          /** The popup saves runs it sees through; this covers the ones it did not. */
+          const saveInterrupted = async (): Promise<void> => {
+            if (!msg.batchId || !summaryRows.length) {
+              return;
+            }
+            try {
+              await appendBatchHistoryAndRecent(
+                buildBatchHistorySummary(summaryRows, exportRows, {
+                  id: msg.batchId,
+                  fileName: msg.fileName,
+                  planned: total,
+                }),
+              );
+            } catch (err) {
+              logBackgroundError('ports:vt-batch:saveInterrupted', err);
+            }
+          };
           for (let i = 0; i < lines.length; i++) {
             if (disconnected || runSignal.aborted) {
               break;
@@ -295,6 +341,7 @@ export function registerPortHandlers(): void {
               if (disconnected || runSignal.aborted) {
                 break;
               }
+              recordLine(i, { status: 'empty' });
               if (
                 !postEncodedOrAbort(
                   port,
@@ -312,12 +359,14 @@ export function registerPortHandlers(): void {
               }
               continue;
             }
+            const lineStartedAt = Date.now();
             try {
               const cachedResult = batchResultByLine.get(prepared);
               if (cachedResult) {
                 if (disconnected || runSignal.aborted) {
                   break;
                 }
+                recordLine(i, { line: prepared, result: cachedResult });
                 if (
                   !postEncodedOrAbort(
                     port,
@@ -335,7 +384,6 @@ export function registerPortHandlers(): void {
                 }
                 continue;
               }
-              const lineStartedAt = Date.now();
               const result = await handleScanInputStreaming(
                 prepared,
                 'batch',
@@ -352,6 +400,7 @@ export function registerPortHandlers(): void {
               }
               const wireResult = toWireScanPayload(result);
               batchResultByLine.set(prepared, wireResult);
+              recordLine(i, { line: prepared, result: wireResult });
               if (wireResult.ok) {
                 analyticsEntries.push(analyticsEntryFromPayload(wireResult));
               }
@@ -381,12 +430,13 @@ export function registerPortHandlers(): void {
               }
               logBackgroundError('ports:vt-batch:line', err);
               const mapped = scanErrorResult(err);
+              recordLine(i, { line: prepared, result: mapped });
               const detected = detectIoc(prepared);
               const lineEvt =
                 detected.kind !== 'unknown'
                   ? buildScanEventFromPayload(
                       { ...mapped, ioc: prepared, iocKind: detected.kind },
-                      { source: 'batch', startedAt: Date.now() },
+                      { source: 'batch', startedAt: lineStartedAt },
                     )
                   : null;
               if (lineEvt) scanEvents.push(lineEvt);
@@ -415,7 +465,8 @@ export function registerPortHandlers(): void {
               logBackgroundError('ports:vt-batch:persist', err);
             }
             try {
-              await appendScanEvents(scanEvents);
+              // Collected oldest first; the log expects newest first.
+              await appendScanEvents(scanEvents.slice().reverse());
             } catch (err) {
               logBackgroundError('ports:vt-batch:appendEvents', err);
             }
@@ -424,10 +475,13 @@ export function registerPortHandlers(): void {
           if (disconnected || runSignal.aborted) {
             // Flush completed lines so dashboard/analytics keep partial batch progress.
             await flushBatchSideEffects();
+            await saveInterrupted();
             return;
           }
           await flushBatchSideEffects();
-          postEncodedOrAbort(port, encodeBatchDone(), markDead, 'batch');
+          if (!postEncodedOrAbort(port, encodeBatchDone(), markDead, 'batch')) {
+            await saveInterrupted();
+          }
         })().catch((err) => {
           if (disconnected || runSignal.aborted) {
             return;

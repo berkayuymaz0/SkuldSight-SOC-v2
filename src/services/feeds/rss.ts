@@ -123,6 +123,28 @@ async function fetchSourceFeedItems(source: NewsSourceDefinition): Promise<FeedI
   }));
 }
 
+/** Sıra korunarak en fazla `limit` iş aynı anda; sonuçlar Promise.allSettled biçiminde. */
+export async function settleWithConcurrency<T, R>(
+  inputs: readonly T[],
+  limit: number,
+  run: (input: T) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(inputs.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < inputs.length) {
+      const index = next++;
+      try {
+        results[index] = { status: 'fulfilled', value: await run(inputs[index]!) };
+      } catch (reason) {
+        results[index] = { status: 'rejected', reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), inputs.length) }, worker));
+  return results;
+}
+
 function formatPartialFetchWarning(errors: string[]): string {
   if (errors.length === 0) {
     return '';
@@ -155,21 +177,20 @@ async function fetchNewsFeedNowUncoalesced(sources: NewsSourceDefinition[], gene
     }
   }
 
-  const settled: PromiseSettledResult<FeedItem[]>[] = [];
-  for (let offset = 0; offset < sources.length; offset += NEWS_FEED_FETCH_CONCURRENCY) {
-    const chunk = sources.slice(offset, offset + NEWS_FEED_FETCH_CONCURRENCY);
-    const part = await Promise.allSettled(chunk.map((source) => fetchSourceFeedItems(source)));
-    settled.push(...part);
-  }
+  // Havuz: bir kaynak bitince sıradaki başlar. Önceki 3'lü dalgalar en yavaş
+  // kaynağı (12 sn timeout) bekliyordu; tek yavaş host tüm dalgayı durduruyordu.
+  const settled = await settleWithConcurrency(sources, NEWS_FEED_FETCH_CONCURRENCY, fetchSourceFeedItems);
 
   const merged: FeedItem[] = [];
   const errors: string[] = [];
+  const failedSources: string[] = [];
   for (let i = 0; i < settled.length; i++) {
     const row = settled[i]!;
     const source = sources[i]!;
     if (row.status === 'fulfilled') {
       merged.push(...(row.value || []));
     } else {
+      failedSources.push(source.name);
       errors.push(
         row.reason && row.reason.message
           ? String(row.reason.message)
@@ -205,6 +226,7 @@ async function fetchNewsFeedNowUncoalesced(sources: NewsSourceDefinition[], gene
     fetchedAt,
     cached: false,
     warning,
+    ...(failedSources.length ? { failedSources } : {}),
   };
 }
 
@@ -295,6 +317,10 @@ export function notifyNewNewsItems(count: number, sourceNames: string[]): void {
   }
   void ensureUiLangHydrated()
     .then(() => {
+      // The preference may only be known after hydration on a cold worker.
+      if (!isNotifyNewsEnabled()) {
+        return;
+      }
       let msg = t(count === 1 ? 'notifyNewsCountOne' : 'notifyNewsCount', { count });
       const list = Array.isArray(sourceNames) ? sourceNames : [];
       if (list.length > 0) {

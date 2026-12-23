@@ -7,12 +7,7 @@
 export {
   scanIoc,
   scanIocStreaming,
-  runScanPrepared,
   runScanPreparedStreaming,
-  handleScanInput,
-  /** @deprecated Prefer streaming; retained for reanalyze/tests (ADR-011 secondary). */
-  completeAsyncScanPeers,
-  needsAsyncPeerPhase,
   prepareScanContext,
   toWireScanPayload,
 } from './orchestrator';
@@ -44,9 +39,11 @@ export { composePresentation, composeAggregateThreat } from './compose';
 /** @internal */
 export type { ScanPresentation, ScanPresentationCard } from './compose';
 /** @internal Prefer submodule import in new code. */
-export { runPeerLookups, runAsyncPeerLookups, runPeerLookupsStreaming, readEnabledMap } from './fan-out';
+export { runPeerLookups, runPeerLookupsStreaming, readEnabledMap } from './fan-out';
 
-export { clearScanCache, buildScanCacheKey } from './scan-cache';
+export { clearScanCache, invalidateScanCacheFor, buildScanCacheKey } from './scan-cache';
+export { runSinglePeerLookup } from './single-peer';
+export type { SinglePeerRefresh } from './single-peer';
 export {
   PopupLive,
   ContentCached,
@@ -58,13 +55,10 @@ export {
 } from './policy';
 export type { ScanPolicy, ScanPhaseMode } from './policy';
 export {
-  /** @deprecated Prefer `handleScanInputStreaming` (ADR-011). */
-  runScanWithSideEffects,
-  /** @deprecated Prefer `handleScanInputStreaming` (ADR-011). */
-  handleScanInputWithSource,
   handleScanInputStreaming,
   persistFinalScanResult,
   persistPartialScanResult,
+  persistRefreshedPeers,
   scanErrorResult,
 } from './with-side-effects';
 export type { ScanSource, ScanSideEffectOptions } from './with-side-effects';

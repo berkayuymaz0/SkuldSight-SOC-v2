@@ -1,9 +1,10 @@
 // Kullanıcı girdisini IoC türüne (IP, domain, URL, hash) ayırır; özel/rezerve IP'leri dış taramaya kapatır.
 
-import { isDomainToken } from '@/core/ioc/validate/domain';
+import { isDomainToken, toAsciiDomain } from '@/core/ioc/validate/domain';
 import { isFileToken } from '@/core/ioc/validate/file';
 import {
   assertPublicRoutableIp,
+  canonicalIp,
   isIpToken,
   isIpv6,
   isPublicRoutableIp,
@@ -23,6 +24,7 @@ export interface DetectedIoc {
 
 export {
   assertPublicRoutableIp,
+  canonicalIp,
   isIpv6,
   isPublicRoutableIp,
   PrivateIpError,
@@ -53,7 +55,8 @@ export function detectIoc(raw: unknown): DetectedIoc {
   }
 
   if (isDomainToken(s)) {
-    return { kind: 'domain', value: s.toLowerCase() };
+    // Providers index IDNs by their punycode form.
+    return { kind: 'domain', value: toAsciiDomain(s) };
   }
 
   return { kind: 'unknown', value: s, reason: 'no-match' };

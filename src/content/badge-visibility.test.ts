@@ -12,7 +12,6 @@ import {
   pruneOffscreenMarks,
   reclaimMarkBudget,
   removeMark,
-  removeStaleMarksForTextNode,
 } from '@/content/highlight/marks';
 import { applyMarkRiskStateForAll } from '@/content/page-ioc';
 import { cs, MAX_MARKS, type IocMark } from '@/content/state';
@@ -171,16 +170,6 @@ describe('mark lifecycle', () => {
     pruneDetachedMarks();
     expect(cs.iocMarks).toHaveLength(1);
     expect(cs.iocMarks[0]).toBe(live);
-  });
-
-  it('removeStaleMarksForTextNode drops mismatched snapshots', () => {
-    const textNode = {} as Text;
-    const stale = mockMark({ textNode, snapshot: 'old', value: 'a.io' });
-    const fresh = mockMark({ textNode, snapshot: 'new', value: 'b.io' });
-    cs.iocMarks.push(stale, fresh);
-    removeStaleMarksForTextNode(textNode, 'new');
-    expect(cs.iocMarks).toHaveLength(1);
-    expect(cs.iocMarks[0]).toBe(fresh);
   });
 
   it('ensureMarkBudget / reclaimMarkBudget prunes detached marks at capacity', () => {

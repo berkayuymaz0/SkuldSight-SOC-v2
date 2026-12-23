@@ -26,7 +26,13 @@ export {
   resetQueueNotifyHandlerForTests,
 } from './notify-hook';
 
-export { enqueueScan, enqueueBatchScan, queueDepth as scanQueueDepth, resetScanQueueForTests } from './scan-queue';
+export {
+  enqueueScan,
+  enqueueBatchScan,
+  queueDepth as scanQueueDepth,
+  resetScanQueueForTests,
+  waitingScanCount,
+} from './scan-queue';
 export type { ScanQueueLane, EnqueueScanOptions } from './scan-queue';
 
 export {

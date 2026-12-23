@@ -1,5 +1,6 @@
 // Options ayar formları — catalog tabanlı entegrasyon rate limit ayarları.
 
+import { pluralKey } from '@/i18n';
 import { getCatalogEntry, INTEGRATION_CATALOG } from '@/shared/integrations/catalog';
 import {
   clampIntervalMs,
@@ -62,7 +63,7 @@ export function updateRateLimitLabel(integration: IntegrationId): void {
   const def = defaultFor(integration);
   const v = clampIntervalSec(interval?.value, def.intervalMs);
   if (label) {
-    label.textContent = t('optRateSeconds', { n: v });
+    label.textContent = t(pluralKey('optRateSeconds', v), { n: v });
   }
 }
 
