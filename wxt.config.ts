@@ -83,7 +83,7 @@ export default defineConfig({
     name: 'SkuldSight SOC',
     minimum_chrome_version: '105',
     description:
-      'SOC IOC scanner: VirusTotal, AbuseIPDB, OTX, URLScan, abuse.ch & USOM lookups, batch scans and on-page IOC highlights.',
+      'Check suspicious IPs, domains, URLs and file hashes without leaving the page. One clear verdict, single or bulk lookups.',
     permissions: [
       'storage',
       'contextMenus',
