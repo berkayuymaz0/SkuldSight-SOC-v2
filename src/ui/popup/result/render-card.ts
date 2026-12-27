@@ -1,5 +1,6 @@
 // Tarama sonuç kartı — hero, ilişki önizlemesi, sandbox/MITRE ve VT yeniden analiz akışı.
 
+import { showScannedIoc } from '@/ui/popup/helpers/scan-form';
 import { formatWhen } from '@/ui/popup/result/format-when';
 import { defangIoc } from '@/core/ioc/defang';
 import { t } from '@/i18n';
@@ -22,9 +23,12 @@ import {
   needsPresentationSync,
   syncPresentationToRuntimePayload,
 } from '@/shared/scan/presentation';
+import { coverageGaps, hasFailedPeer } from '@/shared/scan/coverage';
+import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 import { mergePreservedPeersAfterVtReanalyze } from '@/shared/scan/merge-reanalyze-peers';
 import { resolveVtDetails, resolveVtUiField } from '@/shared/scan/peer-slot-read';
 import { syncResultFooterLinks } from './peer-footer';
+import { noteScanned } from '@/ui/popup/scanned-iocs';
 import { syncNoteBlock } from './note-block';
 import { syncSiemMenu } from './siem-menu';
 import {
@@ -191,7 +195,7 @@ export async function handleVtReanalyzeClick(): Promise<void> {
         popupState.lastResultPayload as Record<string, unknown> | null,
         res.scan as Record<string, unknown>,
       ) as ScanResultPayload;
-      renderResult(merged);
+      renderResult(merged, { preserveScroll: true });
       showVtReanalyzeStatus(t('vtReanalyzeComplete'), 'success');
       return;
     }
@@ -230,6 +234,13 @@ export async function handleVtReanalyzeClick(): Promise<void> {
     }
   }
 }
+/** Offered where the shown answer is old or has a gap; a complete fresh one needs no second scan. */
+function syncRescanButton(payload: ScanResultPayload): void {
+  if (dom.btnRescan) {
+    dom.btnRescan.hidden = hasAnyPendingPeer(payload) ||
+      !(payload.savedAt || hasFailedPeer(payload) || coverageGaps(payload).stopped.length);
+  }
+}
 /** Tek IoC tarama sonucunu hero, tehdit paneli, ilişki ve detay bloklarıyla çizer. */
 export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?: boolean } = {}): void {
   hideError();
@@ -249,8 +260,8 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
     dom.resultCard.hidden = false;
   }
   syncScanResultOpenClass();
-  if (payload.ioc && dom.input && !popupState.inputHasDraft) {
-    dom.input.value = payload.ioc;
+  if (payload.ioc && !popupState.inputHasDraft) {
+    showScannedIoc(payload.ioc);
   }
   markScanHadResult();
   collapseScanInput();
@@ -263,6 +274,8 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
     dom.btnCopyIocSafe.hidden =
       !payload.ioc || defangIoc(payload.ioc, payload.iocKind ?? '') === payload.ioc;
   }
+  syncRescanButton(payload);
+  noteScanned(payload);
   syncNoteBlock(payload);
   syncSiemMenu(payload);
   renderHeroFromPayload(payload);

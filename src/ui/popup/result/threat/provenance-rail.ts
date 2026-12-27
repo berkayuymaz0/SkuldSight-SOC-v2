@@ -1,9 +1,11 @@
 // Uyum satırı — zararlı / şüpheli / hata / bekleyen (temiz sayısı yok; all-clean cümlesi ayrı).
 
 import { pluralKey, t, uiLocale } from '@/i18n';
-import { isPeerPending } from '@/shared/scan/peer-status';
+import { getCatalogEntry } from '@/shared/integrations/catalog';
+import { coverageGaps, isIncompleteVerdict } from '@/shared/scan/coverage';
+import { hasAnyPendingPeer, isPeerPending } from '@/shared/scan/peer-status';
 import { resolveVtUiField } from '@/shared/scan/peer-slot-read';
-import { clearElement } from '@/ui/popup/helpers';
+import { clearElement, openOptions } from '@/ui/popup/helpers';
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
 
@@ -110,6 +112,48 @@ export function clearProvenanceRail(): void {
   dom.resultProvenanceRail.classList.remove('is-corroborated', 'is-all-clean');
 }
 
+function sourceNames(ids: readonly string[]): string {
+  return ids
+    .map((id) => {
+      const entry = getCatalogEntry(id);
+      return entry ? t(entry.displayNameKey) : id;
+    })
+    .join(', ');
+}
+
+/** Says which sources gave no answer although the scan is over, and how to bring them back. */
+export function renderCoverageLine(payload: ScanResultPayload): void {
+  const host = dom.resultCoverage;
+  if (!host) {
+    return;
+  }
+  const { expired, stopped, vtNotAsked } = coverageGaps(payload);
+  const parts = [
+    stopped.length ? t('coverageStopped', { sources: sourceNames(stopped) }) : '',
+    expired.length ? t('coverageExpired', { sources: sourceNames(expired) }) : '',
+    vtNotAsked && !hasAnyPendingPeer(payload) ? t('coverageVtNotAsked') : '',
+  ].filter(Boolean);
+  clearElement(host);
+  host.hidden = parts.length === 0;
+  if (!parts.length) {
+    return;
+  }
+  const text = document.createElement('span');
+  text.textContent = parts.join(' ');
+  host.append(text);
+  const fixId = expired[0] ?? (vtNotAsked ? 'vt' : undefined);
+  if (fixId) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-secondary btn-small';
+    btn.textContent = t('openSettings');
+    btn.addEventListener('click', () => {
+      openOptions(`integrations/${getCatalogEntry(fixId)?.optionsTabId ?? 'vt'}`);
+    });
+    host.append(' ', btn);
+  }
+}
+
 /** L0 trust hint — kaldırıldı; uyum satırı kapsar. */
 export function renderTrustHint(_payload: ScanResultPayload): void {
   const el = dom.resultTrustHint;
@@ -154,7 +198,9 @@ export function renderL0Freshness(payload: ScanResultPayload): void {
 /** Live region metni — kind + verdict (+ pending). */
 export function buildResultLiveAnnounce(payload: ScanResultPayload): string {
   const kind = String(payload.iocKind || '').toUpperCase() || '—';
-  const verdict = threatLabelFromLevel(normalizeUiThreatLevel(payload.threatLevel));
+  const level = normalizeUiThreatLevel(payload.threatLevel);
+  const verdict =
+    level === 'neutral' && isIncompleteVerdict(payload) ? t('threatIncomplete') : threatLabelFromLevel(level);
   const pending: string[] = [];
   for (const id of getMountedPeerIds()) {
     const r = getPeerCardRenderer(id);

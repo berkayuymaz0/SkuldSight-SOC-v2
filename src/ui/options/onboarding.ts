@@ -55,7 +55,7 @@ export async function refreshSetupChecklist(): Promise<void> {
 
   // Key presence decides, not the live test: that answers late, or never when offline.
   const vt = await sendMessage('HAS_API_KEY', { integrationId: 'vt' });
-  if (vt?.ok !== true || vt.hasKey) {
+  if (vt?.ok !== true) {
     host.hidden = true;
     return;
   }
@@ -68,19 +68,18 @@ export async function refreshSetupChecklist(): Promise<void> {
   const keylessEnabled = ASKING_KEYLESS_IDS.some((id) => enabledMap[id] === true);
   const presetsVisited = data[OPTIONS_SETUP_PRESETS_VISITED_KEY] === true;
 
-  setStepDone('vt-key', false);
-  setStepDone('vt-test', false);
+  setStepDone('vt-key', vt.hasKey);
   setStepDone('abuse-key', hasAbuseKey);
   setStepDone('usom-enable', usomEnabled);
   setStepDone('keyless-enable', keylessEnabled);
   setStepDone('presets', presetsVisited);
 
-  host.hidden = false;
+  host.hidden = vt.hasKey && hasAbuseKey && usomEnabled && keylessEnabled && presetsVisited;
 }
 
 async function markPresetsVisited(): Promise<void> {
   await storageSet({ [OPTIONS_SETUP_PRESETS_VISITED_KEY]: true });
-  setStepDone('presets', true);
+  notifySetupChecklistRefresh();
 }
 
 function scrollToVtKey(): void {
@@ -125,10 +124,6 @@ export function bindSetupChecklist(): void {
   });
 
   stepButton('vt-key')?.addEventListener('click', scrollToVtKey);
-  stepButton('vt-test')?.addEventListener('click', () => {
-    scrollToVtKey();
-    dom.btnTestApi?.click();
-  });
   stepButton('abuse-key')?.addEventListener('click', scrollToAbuseKey);
   stepButton('usom-enable')?.addEventListener('click', scrollToUsomSettings);
   stepButton('keyless-enable')?.addEventListener('click', scrollToKeylessSettings);

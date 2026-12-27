@@ -775,3 +775,23 @@ html[data-theme="light"] #dashboard-root {
     animation: none !important;
   }
 }
+
+.dash-health-chip-off {
+  opacity: 0.6;
+}
+
+.dash-row-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.dash-row-btn:hover {
+  color: var(--text);
+}

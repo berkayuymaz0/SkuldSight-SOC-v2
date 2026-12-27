@@ -1,8 +1,10 @@
 // Sonuç kartındaki analist notu: gösterme ve yerinde düzenleme. Hükmü etkilemez.
 
+import { detectIoc } from '@/core/ioc/detect';
 import { lang, t } from '@/i18n';
-import type { SaveAnnotationResponse } from '@/messaging/protocol';
+import type { GetNoteTagsResponse, SaveAnnotationResponse } from '@/messaging/protocol';
 import type { Annotation, AnnotationKind } from '@/shared/annotations';
+import { normalizeIocInput } from '@/shared/core';
 import { readNoteDraft, saveNoteDraft } from '@/ui/notes/note-draft';
 import {
   noteButton,
@@ -30,12 +32,16 @@ let editing = false;
 let editorLang = '';
 /** Unsaved text; also kept for the browser session, since the popup closes on any click outside. */
 let draft: NoteEditorState | null = null;
+/** `updatedAt` of the note the open editor started from; 0 when there was none. */
+let base = 0;
+let knownTags: string[] = [];
 
 function keepDraft(current: Target, state: NoteEditorState | null): void {
+  const kept = state && { ...state, base };
   if (current === target) {
-    draft = state;
+    draft = kept;
   }
-  void saveNoteDraft(current, state).catch((err) => logPopupError('popup:noteDraft', err));
+  void saveNoteDraft(current, kept).catch((err) => logPopupError('popup:noteDraft', err));
 }
 
 const host = () => document.getElementById('result-note');
@@ -71,12 +77,16 @@ function paint(): void {
           closeEditor();
         },
         onDelete: () => void remove(),
+        confirmDelete: true,
+        suggestedTags: knownTags,
+        conflict: base !== (annotation?.updatedAt ?? 0),
       }),
     );
     return;
   }
   const edit = noteButton('result-foot-link note-edit', t(annotation ? 'noteEdit' : 'noteAdd'), () => {
     editing = true;
+    base = annotation?.updatedAt ?? 0;
     paint();
     host()?.querySelector('textarea')?.focus();
   });
@@ -104,7 +114,18 @@ async function save(next: NoteDraft): Promise<void> {
     return;
   }
   try {
-    const res = await sendToBackground<SaveAnnotationResponse>('SAVE_ANNOTATION', { ...current, ...next });
+    // A note that is already shown next to the draft may be replaced: the user saw it.
+    const seen = annotation?.updatedAt ?? 0;
+    const res = await sendToBackground<SaveAnnotationResponse>('SAVE_ANNOTATION', { ...current, ...next, base: seen });
+    if (!res.ok && res.errorKey === 'errorNoteChanged') {
+      if (current === target) {
+        annotation = res.annotation;
+        draft = { ...next, pendingTag: '', base };
+        paint();
+        host()?.querySelector('textarea')?.focus();
+      }
+      return;
+    }
     if (!res.ok) {
       const full = res.errorKey === 'errorNotesFull';
       showCopyToast(t(full ? 'errorNotesFull' : 'noteSaveFailed'));
@@ -153,9 +174,10 @@ async function load(restoreDraft = false): Promise<void> {
     status = 'loading';
   }
   try {
-    const [res, kept] = await Promise.all([
+    const [res, kept, tags] = await Promise.all([
       sendToBackground<{ ok: boolean; annotation?: Annotation | null }>('GET_ANNOTATION', current),
       restoreDraft ? readNoteDraft(current).catch(() => null) : null,
+      sendToBackground<GetNoteTagsResponse>('GET_NOTE_TAGS').catch(() => null),
     ]);
     if (!res.ok) {
       throw new Error('load_failed');
@@ -164,8 +186,10 @@ async function load(restoreDraft = false): Promise<void> {
     if (current === target && !editing) {
       annotation = res.annotation ?? null;
       status = 'loaded';
+      knownTags = tags?.tags ?? [];
       if (kept) {
         draft = kept;
+        base = kept.base ?? annotation?.updatedAt ?? 0;
         editing = true;
       }
       paint();
@@ -193,6 +217,24 @@ function repaintEditor(): void {
 
 /** Called on every render of the card; reloads only when the indicator changes. */
 export function syncNoteBlock(payload: { ioc?: string; iocKind?: string }): void {
+  const root = host();
+  if (root?.closest('#note-slot')) {
+    document.getElementById('result-card-body')?.before(root);
+  }
+  syncTarget(payload);
+}
+
+/** A private address or a failed scan has no card, but it can have a note. */
+export function showNoteWithoutResult(line: string): void {
+  const { kind, value } = detectIoc(normalizeIocInput(line));
+  const root = host();
+  if (root) {
+    document.getElementById('note-slot')?.append(root);
+  }
+  syncTarget({ ioc: value, iocKind: kind });
+}
+
+function syncTarget(payload: { ioc?: string; iocKind?: string }): void {
   const { ioc, iocKind } = payload;
   if (target && target.ioc === ioc && target.iocKind === iocKind) {
     // Same result again (a source answered, or the language changed).

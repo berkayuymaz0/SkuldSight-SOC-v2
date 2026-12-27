@@ -34,7 +34,6 @@ export type UrlscanSubmissionUiState = {
   errorKey?: string;
   errorVars?: Record<string, string | number>;
   result?: Record<string, unknown>;
-  sessionId?: number;
 };
 
 const submissionUiState = new Map<string, UrlscanSubmissionUiState>();
@@ -185,7 +184,6 @@ export function startUrlscanSubmission(
   const next: UrlscanSubmissionUiState = {
     phase: 'submitting',
     attempts: 0,
-    sessionId: popupState.scanSessionId,
   };
   putSubmissionState(key, next);
   notifySubmissionView(key, payload);
@@ -198,7 +196,6 @@ export function startUrlscanSubmission(
       if (submissionUiState.get(key) !== next) return;
       if (!response.ok) {
         putSubmissionState(key, {
-          sessionId: next.sessionId,
           phase: 'error',
           attempts: 0,
           errorKey: response.errorKey,
@@ -208,7 +205,6 @@ export function startUrlscanSubmission(
         return;
       }
       const pending: UrlscanSubmissionUiState = {
-        sessionId: next.sessionId,
         phase: 'pending',
         attempts: 0,
         uuid: response.uuid,
@@ -224,7 +220,6 @@ export function startUrlscanSubmission(
       logPopupError('popup:urlscan:submit', err);
       if (submissionUiState.get(key) !== next) return;
       putSubmissionState(key, {
-        sessionId: next.sessionId,
         phase: 'error',
         attempts: 0,
         errorKey: 'errorUrlscanUnavailable',

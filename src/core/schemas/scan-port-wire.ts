@@ -123,6 +123,18 @@ export const batchLineMessageSchema = z.preprocess((raw) => {
 
 export const batchDoneMessageSchema = z.object({
   type: z.literal('BATCH_DONE'),
+  /** Set when the run ended before its last line: VirusTotal takes no more requests. */
+  stopped: z.literal('vtQuota').optional(),
+});
+
+/**
+ * The run is alive but has no new line. Sent regularly, so that the service worker is not shut
+ * down and the popup can tell a slow line from a dead one.
+ */
+export const batchWaitMessageSchema = z.object({
+  type: z.literal('BATCH_WAIT'),
+  /** Epoch ms; set while the run pauses for VirusTotal's request limit. */
+  resumeAt: z.number().optional(),
 });
 
 export const batchErrorMessageSchema = z.object({
@@ -134,15 +146,20 @@ export const batchErrorMessageSchema = z.object({
 
 export type BatchLineMessage = z.infer<typeof batchLineMessageSchema>;
 export type BatchDoneMessage = z.infer<typeof batchDoneMessageSchema>;
+export type BatchWaitMessage = z.infer<typeof batchWaitMessageSchema>;
 export type BatchErrorMessage = z.infer<typeof batchErrorMessageSchema>;
 
 export function safeParseBatchPortMessage(raw: unknown): {
   success: true;
-  data: BatchLineMessage | BatchDoneMessage | BatchErrorMessage;
+  data: BatchLineMessage | BatchWaitMessage | BatchDoneMessage | BatchErrorMessage;
 } | { success: false } {
   const line = batchLineMessageSchema.safeParse(raw);
   if (line.success) {
     return { success: true, data: line.data };
+  }
+  const wait = batchWaitMessageSchema.safeParse(raw);
+  if (wait.success) {
+    return { success: true, data: wait.data };
   }
   const done = batchDoneMessageSchema.safeParse(raw);
   if (done.success) {

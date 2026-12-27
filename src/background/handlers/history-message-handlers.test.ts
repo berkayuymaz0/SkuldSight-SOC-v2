@@ -37,6 +37,7 @@ describe('CLEAR_HISTORY_SECTION', () => {
     clearLog.mockClear();
     store.set('vtRecentHistory', [{ ioc: 'evil.example', ts: 1 }, { type: 'batch-summary', id: 'b1', ts: 2 }]);
     store.set('vtBatchHistory', [{ id: 'b1' }]);
+    store.set(STORAGE_KEYS.analytics, { totalScans: 9 });
     store.set(STORAGE_KEYS.contextScanResult, { ioc: 'evil.example', ts: 1, payload: { ok: true } });
   });
 
@@ -44,6 +45,7 @@ describe('CLEAR_HISTORY_SECTION', () => {
     await handlers.get('CLEAR_HISTORY_SECTION')!({ section: 'general' });
     expect(store.get('vtRecentHistory')).toEqual([]);
     expect(store.has(STORAGE_KEYS.contextScanResult)).toBe(false);
+    expect(store.has(STORAGE_KEYS.analytics)).toBe(false);
     expect(store.get('vtBatchHistory')).toEqual([{ id: 'b1' }]);
     expect(clearLog).toHaveBeenCalledWith(undefined);
   });
@@ -53,6 +55,7 @@ describe('CLEAR_HISTORY_SECTION', () => {
     expect(store.get('vtRecentHistory')).toEqual([{ ioc: 'evil.example', ts: 1 }]);
     expect(store.get('vtBatchHistory')).toEqual([]);
     expect(store.has(STORAGE_KEYS.contextScanResult)).toBe(true);
+    expect(store.has(STORAGE_KEYS.analytics)).toBe(true);
     const keep = clearLog.mock.calls[0]![0]!;
     expect(keep({ source: 'batch' })).toBe(false);
     expect(keep({ source: 'popup' })).toBe(true);

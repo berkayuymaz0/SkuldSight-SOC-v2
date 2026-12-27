@@ -13,10 +13,11 @@ import {
   persistContextScanResult,
   UI_MODE_KEY,
 } from '@/services/settings/uimode';
-import { contextNotificationWindowId } from '@/services/notifications';
-import { storageGet } from '@/services/storage';
+import { contextNotificationWindowId, newsNotificationWindowId } from '@/services/notifications';
+import { storageGet, storageSet } from '@/services/storage';
 import { normalizeIocInput } from '@/shared/core';
 import { logBackgroundError } from '@/shared/log-background-error';
+import { OPEN_NEWS_KEY, STORAGE_KEYS } from '@/shared/storage-keys';
 
 import {
   ContextFull,
@@ -104,7 +105,7 @@ async function reportMultipleIocs(text: string): Promise<void> {
   await notifyContextMenuScanOutcome(payload);
 }
 
-// Menü tıklamasında seçili metni context kaynağıyla tarar (streaming core; progress no-op).
+// Menü tıklamasında seçili metni context kaynağıyla tarar (streaming core; kısmi sonuçlar paylaşılan kayda yazılır).
 export function registerContextMenuHandler(): void {
   chrome.contextMenus.onClicked.addListener((info, tab) => {
     const text = (info.selectionText || '').trim();
@@ -129,9 +130,27 @@ export function registerContextMenuHandler(): void {
   });
 }
 
-// Sağ tık taraması bildirimine tıklanınca sonucu popup/yan panelde açar.
+/** The tab is set first but not awaited: waiting would cost the click its user gesture. */
+function openNews(windowId: number): void {
+  void storageSet({ [STORAGE_KEYS.popupActiveTab]: 'news' }).catch((err) => logBackgroundError('news:openTab', err));
+  // For a panel that is open already.
+  void chrome.storage.session?.set({ [OPEN_NEWS_KEY]: Date.now() }).catch((err) => logBackgroundError('news:openTab', err));
+  void openSkuldSightUi({ tab: windowId ? { windowId } : null }).then(async ({ ok }) => {
+    if (!ok) await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html') });
+  }).catch((err) => logBackgroundError('news:open', err));
+}
+
+// Sağ tık taraması ve haber bildirimine tıklanınca sonucu popup/yan panelde açar.
 export function registerContextNotificationClick(): void {
   chrome.notifications.onClicked.addListener((id) => {
+    const newsWindowId = newsNotificationWindowId(id);
+    if (newsWindowId !== null) {
+      openNews(newsWindowId);
+      void Promise.resolve(chrome.notifications.clear(id)).catch((err) =>
+        logBackgroundError('context-menu:notificationClear', err),
+      );
+      return;
+    }
     const windowId = contextNotificationWindowId(id);
     if (windowId === null) {
       return;

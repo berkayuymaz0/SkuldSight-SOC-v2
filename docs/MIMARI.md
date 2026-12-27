@@ -253,7 +253,7 @@ sequenceDiagram
   BG->>Store: persistFinal plus history
 ```
 
-> Not: Batch (`vt-batch`) ve context-menu de **streaming core** kullanır (`handleScanInputStreaming`). Batch satırları partial'ı yok sayar (final only); `skipAsyncPeers` → async peer id'leri `skipIntegrationIds`'e genişletilir. Reanalyze = sync-only `scanIoc` + `skipAsyncPeers` (non-streaming Phase B 2026-12-20'de kaldırıldı; ADR-011). Wire DTO: `services/scan/wire.ts` (`toRunResult` / `toWireScanPayload`). Peer hang bulkhead: `PEER_LOOKUP_TIMEOUT_MS` (45s Abuse/USOM) + `VT_PEER_LOOKUP_TIMEOUT_MS` (180s VT poll); client Phase-B `PHASE_B_TIMEOUT_MS = max(PEER, VT)` (180s) — [`src/shared/scan/timeouts.ts`](../src/shared/scan/timeouts.ts). Timeout matrisi: [`MESAJLASMA.md`](./MESAJLASMA.md).
+> Not: Batch (`vt-batch`) ve context-menu de **streaming core** kullanır (`handleScanInputStreaming`). Batch satırları partial'ı yok sayar (final only) ve USOM dahil bütün açık kaynakları sorar. Reanalyze = sync-only `scanIoc` + `skipAsyncPeers` (non-streaming Phase B 2026-12-20'de kaldırıldı; ADR-011). Wire DTO: `services/scan/wire.ts` (`toRunResult` / `toWireScanPayload`). Peer hang bulkhead: `PEER_LOOKUP_TIMEOUT_MS` (45s Abuse/USOM) + `VT_PEER_LOOKUP_TIMEOUT_MS` (180s VT poll); client Phase-B `PHASE_B_TIMEOUT_MS = max(PEER, VT)` (180s) — [`src/shared/scan/timeouts.ts`](../src/shared/scan/timeouts.ts). Timeout matrisi: [`MESAJLASMA.md`](./MESAJLASMA.md).
 
 
 ## Batch tarama akışı
@@ -261,7 +261,8 @@ sequenceDiagram
 1. Popup/options `vt-batch` portunu açar (content script batch yapamaz).
 2. `SCAN_BATCH` mesajı satır listesi taşır (max 250 satır, satır başına 4096 karakter).
 3. Her satır için scan pipeline `bypassCache` + satır `signal` ile çalışır; disconnect abort eder.
-4. Sonuçlar `BATCH_LINE` / `BATCH_DONE` / `BATCH_ERROR` ile port'a iletilir.
+4. Sonuçlar `BATCH_LINE` / `BATCH_DONE` / `BATCH_ERROR` ile port'a iletilir. Satır gelmeyen sürede `BATCH_WAIT` taramanın sürdüğünü bildirir.
+5. VirusTotal hız sınırında (429) liste bekletilir; kota bittiyse tarama durur ve taranmayan satırlar giriş alanına döner.
 
 ## Feed akışı
 

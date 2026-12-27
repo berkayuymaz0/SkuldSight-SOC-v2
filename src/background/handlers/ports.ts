@@ -15,6 +15,7 @@ import {
   encodeBatchDone,
   encodeBatchError,
   encodeBatchLine,
+  encodeBatchWait,
   encodeScanResult,
 } from '@/messaging/port-encode';
 import { resolveBatchSkipIntegrationIds } from '@/messaging/port-protocol';
@@ -37,6 +38,8 @@ import {
   type ScanSource,
   type WireScanRunResult,
 } from '@/services/scan';
+import { fetchVtQuotas } from '@/services/integrations/vt';
+import { rateLimitedUntil } from '@/services/integrations/provider-health';
 import { normalizeIocInput } from '@/shared/core';
 import { detectIoc } from '@/core/ioc/detect';
 import type { ScanResultPayload } from '@/core/schemas/ui-scan-payload';
@@ -49,8 +52,46 @@ import {
   type BatchSummaryRow,
 } from '@/shared/scan/batch-export';
 import type { ScanEvent } from '@/shared/scan-events';
+import { BATCH_HEARTBEAT_MS } from '@/shared/scan/timeouts';
 
 
+
+/** Pauses for one line before the limit counts as a used-up quota. */
+const MAX_VT_PAUSES = 3;
+/** Used when the limit no longer says how long it lasts. */
+const VT_PAUSE_MS = 15_000;
+
+/** VirusTotal was asked for this line, or skipped, and its request limit was the reason. */
+function hitVtRateLimit(result: WireScanRunResult): boolean {
+  const vt = result.presentation?.cards?.find((card) => card.id === 'vt');
+  return (
+    vt?.status === 'error' &&
+    (vt.errorKey === 'errorVtRateLimit' ||
+      (vt.errorKey === 'errorProviderDegraded' && vt.errorVars?.reason === 'http-429'))
+  );
+}
+
+/** True when VirusTotal itself says that the day's or month's requests are used up. */
+async function isVtQuotaUsedUp(): Promise<boolean> {
+  const quotas = await fetchVtQuotas().catch(() => null);
+  return [quotas?.daily, quotas?.monthly].some((bucket) => !!bucket && bucket.used >= bucket.allowed);
+}
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const done = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
 
 function safePortPost(port: chrome.runtime.Port, msg: unknown): boolean {
   try {
@@ -331,7 +372,31 @@ export function registerPortHandlers(): void {
               logBackgroundError('ports:vt-batch:saveInterrupted', err);
             }
           };
-          for (let i = 0; i < lines.length; i++) {
+          let resumeAt: number | undefined;
+          const sayAlive = (): boolean =>
+            postEncodedOrAbort(port, encodeBatchWait(resumeAt ? { resumeAt } : {}), markDead, 'batch');
+          const heartbeat = setInterval(() => {
+            if (disconnected || runSignal.aborted) {
+              clearInterval(heartbeat);
+              return;
+            }
+            sayAlive();
+          }, BATCH_HEARTBEAT_MS);
+          runSignal.addEventListener('abort', () => clearInterval(heartbeat), { once: true });
+          /** Waits out VirusTotal's limit. False: the quota is used up, so waiting cannot help. */
+          const waitForVt = async (pauses: number): Promise<boolean> => {
+            if (pauses > MAX_VT_PAUSES || (await isVtQuotaUsedUp())) {
+              return false;
+            }
+            resumeAt = rateLimitedUntil('vt') || Date.now() + VT_PAUSE_MS;
+            if (!runSignal.aborted && sayAlive()) {
+              await pause(resumeAt - Date.now() + 250, runSignal);
+            }
+            resumeAt = undefined;
+            return true;
+          };
+          let stoppedByQuota = false;
+          lineLoop: for (let i = 0; i < lines.length; i++) {
             if (disconnected || runSignal.aborted) {
               break;
             }
@@ -384,7 +449,7 @@ export function registerPortHandlers(): void {
                 }
                 continue;
               }
-              const result = await handleScanInputStreaming(
+              const scanLine = () => handleScanInputStreaming(
                 prepared,
                 'batch',
                 {
@@ -395,10 +460,19 @@ export function registerPortHandlers(): void {
                 // Batch cares about final only — ignore per-peer partials.
                 undefined,
               );
+              let wireResult = toWireScanPayload(await scanLine());
+              // A line without VirusTotal is not a finished line: wait and ask again.
+              for (let pauses = 1; !runSignal.aborted && hitVtRateLimit(wireResult); pauses++) {
+                if (!(await waitForVt(pauses))) {
+                  stoppedByQuota = !runSignal.aborted;
+                  break lineLoop;
+                }
+                if (runSignal.aborted) break;
+                wireResult = toWireScanPayload(await scanLine());
+              }
               if (disconnected || runSignal.aborted) {
                 break;
               }
-              const wireResult = toWireScanPayload(result);
               batchResultByLine.set(prepared, wireResult);
               recordLine(i, { line: prepared, result: wireResult });
               if (wireResult.ok) {
@@ -458,6 +532,8 @@ export function registerPortHandlers(): void {
             }
           }
 
+          clearInterval(heartbeat);
+
           async function flushBatchSideEffects(): Promise<void> {
             try {
               await recordScanStatsMany(analyticsEntries);
@@ -479,7 +555,7 @@ export function registerPortHandlers(): void {
             return;
           }
           await flushBatchSideEffects();
-          if (!postEncodedOrAbort(port, encodeBatchDone(), markDead, 'batch')) {
+          if (!postEncodedOrAbort(port, encodeBatchDone(stoppedByQuota ? { stopped: 'vtQuota' } : {}), markDead, 'batch')) {
             await saveInterrupted();
           }
         })().catch((err) => {

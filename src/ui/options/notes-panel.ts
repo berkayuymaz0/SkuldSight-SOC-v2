@@ -7,6 +7,7 @@ import {
   MAX_ANNOTATIONS,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
+  isPresetTag,
   tagLabel,
   type Annotation,
 } from '@/shared/annotations';
@@ -24,6 +25,9 @@ let notes: Annotation[] = [];
 let visibleRows = PAGE_SIZE;
 /** Open editors by record; the value is the unsaved text, null while nothing was typed. */
 const editing = new Map<string, NoteEditorState | null>();
+
+/** Records that changed on another surface while their editor was open here. */
+const changedElsewhere = new Set<string>();
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
 const keyOf = (note: Annotation) => `${note.kind}:${note.value}`;
@@ -43,6 +47,22 @@ function assertOk<T extends { ok: boolean }>(res: T): Extract<T, { ok: true }> {
 
 /** Same letters for every spelling of i, so "incident" finds "Incident" in Turkish too. */
 const fold = (text: string) => text.toLowerCase().replaceAll('i\u0307', 'i').replaceAll('ı', 'i');
+
+/** Plain text for a ticket: indicator, tags, note. */
+export function notesAsText(rows: readonly Annotation[]): string {
+  return rows
+    .map((note) => [
+      note.value,
+      note.tags.length ? `${t('noteTagsLabel')}: ${note.tags.map((tag) => tagLabel(tag, t)).join(', ')}` : '',
+      note.note,
+    ].filter(Boolean).join('\n'))
+    .join('\n\n');
+}
+
+async function copyNotes(rows: readonly Annotation[]): Promise<void> {
+  await navigator.clipboard.writeText(notesAsText(rows));
+  showToast(t(pluralKey('optNotesCopied', rows.length), { n: rows.length }));
+}
 
 function filteredNotes(): Annotation[] {
   const query = (byId<HTMLInputElement>('notes-search')?.value ?? '').trim();
@@ -99,15 +119,28 @@ function renderRow(note: Annotation): HTMLLIElement {
       renderNoteEditor({
         initial: note,
         draft: editing.get(keyOf(note)),
+        conflict: changedElsewhere.has(keyOf(note)),
+        suggestedTags: [...new Set(notes.flatMap(({ tags }) => tags))].filter((tag) => !isPresetTag(tag)),
         onChange: (state) => editing.set(keyOf(note), state),
         onCancel: () => {
+          changedElsewhere.delete(keyOf(note));
           editing.delete(keyOf(note));
           paintList();
           focusRowButton(note);
         },
         onSave: (draft) => {
-          void sendMessage('SAVE_ANNOTATION', { ...target, ...draft })
+          void sendMessage('SAVE_ANNOTATION', { ...target, ...draft, base: note.updatedAt })
             .then(async (res) => {
+              if (!res.ok && res.errorKey === 'errorNoteChanged') {
+                const { annotation } = res;
+                editing.set(keyOf(note), { ...draft, pendingTag: '' });
+                changedElsewhere.add(keyOf(note));
+                notes = notes.map((other) => (keyOf(other) === keyOf(note) ? annotation : other));
+                paintList();
+                rowOf(note)?.querySelector('textarea')?.focus();
+                return;
+              }
+              changedElsewhere.delete(keyOf(note));
               const { annotation } = assertOk(res);
               editing.delete(keyOf(note));
               // Saving without tags and text removes the record.
@@ -132,7 +165,9 @@ function renderRow(note: Annotation): HTMLLIElement {
   edit.setAttribute('aria-label', `${t('noteEdit')}: ${note.value}`);
   const del = noteButton('btn btn-secondary btn-small', t('noteDelete'), () => void remove());
   del.setAttribute('aria-label', `${t('noteDelete')}: ${note.value}`);
-  actions.append(edit, del);
+  const copy = noteButton('btn btn-secondary btn-small', t('collectCopy'), () => void copyNotes([note]).catch(fail));
+  copy.setAttribute('aria-label', `${t('collectCopy')}: ${note.value}`);
+  actions.append(edit, copy, del);
   row.append(...renderNoteContent(note), actions);
   return row;
 }
@@ -163,6 +198,7 @@ function paintList(): void {
     count.textContent = t(pluralKey('optNotesCount', notes.length), { n: notes.length });
   }
   byId('btn-notes-more')!.hidden = shown.length <= visibleRows;
+  byId<HTMLButtonElement>('btn-notes-copy')!.disabled = !shown.length;
   byId<HTMLButtonElement>('btn-notes-export')!.disabled = !notes.length;
   byId<HTMLButtonElement>('btn-notes-clear')!.disabled = !notes.length;
 }
@@ -287,6 +323,7 @@ export function bindNotesPanel(): void {
     visibleRows += PAGE_SIZE;
     paintList();
   });
+  byId('btn-notes-copy')?.addEventListener('click', () => void copyNotes(filteredNotes()).catch(fail));
   byId('btn-notes-export')?.addEventListener('click', () => void exportNotes().catch(fail));
   byId('btn-notes-clear')?.addEventListener('click', () => void clearNotes().catch(fail));
   const file = byId<HTMLInputElement>('notes-file');

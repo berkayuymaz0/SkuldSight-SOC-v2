@@ -2,6 +2,7 @@
 
 import { waitingScanCount } from '@/services/rate-limiter';
 import { getContentSettings, storageSet } from '@/services/storage';
+import { siteRuleFor, withSiteExcluded } from '@/shared/page-ioc';
 import { CONTENT_PANEL_SCALE_KEY } from '@/shared/storage-keys';
 
 import { registerAnnotationMessageHandlers } from './annotation-message-handlers';
@@ -22,6 +23,18 @@ export function registerMessageHandlers(): void {
 
   registerMessageHandler('SET_CONTENT_PANEL_SCALE', async (data) => {
     await storageSet({ [CONTENT_PANEL_SCALE_KEY]: data.scale });
+    return { ok: true };
+  });
+
+  registerMessageHandler('EXCLUDE_THIS_SITE', async (_data, sender) => {
+    const host = siteRuleFor(String(sender.url ?? ''));
+    const settings = await getContentSettings();
+    // On an allowlist the site was named on purpose; that is changed in the settings.
+    if (!host || settings.vtContentIocListMode === 'whitelist') {
+      return { ok: false };
+    }
+    const next = withSiteExcluded(settings.vtDomainBadgeBlacklist, host, true);
+    await storageSet({ vtDomainBadgeBlacklist: next });
     return { ok: true };
   });
 

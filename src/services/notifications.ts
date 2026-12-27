@@ -22,6 +22,19 @@ export function contextNotificationWindowId(id: string): number | null {
   return Number.parseInt(id.slice(CONTEXT_ID_PREFIX.length), 10) || 0;
 }
 
+const NEWS_ID_PREFIX = 'skuldsight-news-';
+
+/** Holds the window in use, where a click opens the news. */
+export async function newsNotificationId(): Promise<string> {
+  const windowId = await chrome.windows.getLastFocused().then(({ id }) => id, () => undefined);
+  return `${NEWS_ID_PREFIX}${String(windowId ?? 0)}-${String(Date.now())}`;
+}
+
+/** Window of a news notification (0 = unknown), or null for other kinds. */
+export function newsNotificationWindowId(id: string): number | null {
+  return id.startsWith(NEWS_ID_PREFIX) ? Number.parseInt(id.slice(NEWS_ID_PREFIX.length), 10) || 0 : null;
+}
+
 // Aynı türdeki bildirimlerin üst üste binmemesi için benzersiz kimlik üretir.
 function uniqueNotificationId(kind: NotificationKind): string {
   return `skuldsight-${kind}-${String(Date.now())}`;

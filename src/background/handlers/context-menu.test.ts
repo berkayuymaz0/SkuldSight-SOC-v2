@@ -149,12 +149,20 @@ describe('context notification', () => {
     click({ selectionText: '8.8.8.8', menuItemId: 'vt-check-ioc' }, { windowId: 7 });
     await notifyContextMenuScanOutcome(payload('clean', []));
     expect(contextNotificationWindowId(notes[0]!.id)).toBe(7);
-    clickNote('skuldsight-news-1');
+    clickNote('skuldsight-queue-1');
     await flush();
     expect(popupOpen).not.toHaveBeenCalled();
     clickNote(notes[0]!.id);
     await flush();
     expect(popupOpen).toHaveBeenCalledOnce();
+  });
+
+  it('opens the news tab from a news notification', async () => {
+    clickNote('skuldsight-news-7-123');
+    await flush();
+    expect(popupOpen).toHaveBeenCalledOnce();
+    expect(await chrome.storage.local.get('vtPopupActiveTab')).toEqual({ vtPopupActiveTab: 'news' });
+    expect(chrome.notifications.clear).toHaveBeenCalledWith('skuldsight-news-7-123');
   });
 });
 

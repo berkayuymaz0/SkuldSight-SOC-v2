@@ -1,6 +1,6 @@
 // Profil + fact bag → düz metin özet.
 
-import { pluralKey } from '@/i18n';
+import { pluralKey, uiLocale } from '@/i18n';
 import { localizedIocKind, type TranslateFn } from './fields';
 import { buildSummaryFacts } from './facts';
 import { ensureSummaryContributorsRegistered } from './contributors/register-all';
@@ -23,6 +23,7 @@ import { localizedThreatLevel, peerDisplayName } from './threat-labels';
 import { peerErrorLine } from './peer-error';
 import { defangText } from '@/core/ioc/defang';
 import { getPeerSlot, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
+import { coverageGaps, isIncompleteVerdict } from '@/shared/scan/coverage';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 
 export type RenderCopySummaryOptions = {
@@ -68,6 +69,7 @@ function renderCoreSection(
   bag: SummaryFactBag,
   t: TranslateFn,
   profile: CopySummaryProfileId,
+  incomplete = false,
 ): string[] {
   const { core } = bag;
   const lines: string[] = [];
@@ -85,7 +87,7 @@ function renderCoreSection(
     if (core.threatLevel) {
       lines.push(
         t('summaryThreatLevel', {
-          level: localizedThreatLevel(core.threatLevel, t),
+          level: incomplete ? t('threatIncomplete') : localizedThreatLevel(core.threatLevel, t),
         }),
       );
     }
@@ -122,6 +124,33 @@ function renderCoreSection(
     return lines;
   }
   return lines;
+}
+
+/** Always printed: a ticket must show how old the result is and what is missing from it. */
+function coverageLines(payload: SummaryPayloadLike, bag: SummaryFactBag, t: TranslateFn): string[] {
+  const { expired, stopped, vtNotAsked } = coverageGaps(payload);
+  const names = (ids: readonly string[]): string => ids.map(peerDisplayName).join(', ');
+  const at = bag.core.completedAt;
+  return [
+    at
+      ? t('summaryScannedAt', {
+          time: new Date(at).toLocaleString(uiLocale(), {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          }) + ` (${utcOffset(at)})`,
+        })
+      : '',
+    stopped.length ? t('summaryNotCompleted', { sources: names(stopped) }) : '',
+    expired.length ? t('summaryKeysExpired', { sources: names(expired) }) : '',
+    vtNotAsked ? t('summaryVtNotAsked') : '',
+  ].filter(Boolean);
+}
+
+/** The reader of a ticket may sit in another time zone. */
+function utcOffset(at: number): string {
+  const minutes = -new Date(at).getTimezoneOffset();
+  const rest = Math.abs(minutes) % 60;
+  return `UTC${minutes < 0 ? '-' : '+'}${Math.floor(Math.abs(minutes) / 60)}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`;
 }
 
 function appendPeerSections(
@@ -204,6 +233,8 @@ export function renderCopySummary(
 
   const lines: string[] = [];
   const deferredLinkLines: string[] = [];
+  const level = bag.core.threatLevel;
+  const incomplete = (!level || level === 'unknown') && isIncompleteVerdict(p);
 
   if (hasAnyPendingPeer(p)) {
     lines.push(t('summaryPeersPending'));
@@ -213,8 +244,9 @@ export function renderCopySummary(
     if (sec.id === 'links') continue;
     if (!sectionAppliesToKind(sec, kind)) continue;
     if (!isSectionEnabled(config, profile, sec.id, kind)) continue;
-    lines.push(...renderCoreSection(sec.id, bag, t, profile));
+    lines.push(...renderCoreSection(sec.id, bag, t, profile, incomplete));
   }
+  lines.push(...coverageLines(p, bag, t));
 
   appendPeerSections(lines, deferredLinkLines, p, bag, config, profile, kind, t);
 

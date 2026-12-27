@@ -107,6 +107,7 @@ function extractCore(payload: SummaryPayloadLike): CoreFactBag {
     iocKind: (kind as IocKindId) || kind,
     threatLevel: payload.threatLevel ? String(payload.threatLevel).trim() : '',
     scannedAt,
+    completedAt: Number(payload.savedAt) || Number(payload.ts) || null,
     analysisDays:
       days != null && Number.isFinite(Number(days)) ? Number(days) : null,
     peerLevels,

@@ -119,6 +119,7 @@ Pre-release: gereksiz permission eklenmediğini doğrulayın.
 | Context matrisi | `MESSAGE_CONTEXT_MATRIX` — mesaj tipi × gönderen context |
 | Port allowlist | `ALLOWED_PORTS`: `vt-single`, `vt-batch` |
 | Batch port | Yalnızca popup/options (`canConnectPort`) |
+| `OPEN_UI.rescan` | Yalnızca options sayfasından kabul edilir; web sayfasındaki panel bununla tarama başlatamaz |
 | Payload doğrulama | Zod şemaları + `isValidSingleScanMessage` / `isValidBatchScanMessage` |
 | Payload limitleri | Tekil: 4096 char; batch: 250 satır × 4096 char |
 | Content rate limit | Tab başına 10 tarama / 60 saniye |
@@ -141,7 +142,7 @@ Yayımlanacak metin: [PRIVACY.md](./PRIVACY.md). Veri akışı değişirse ikisi
 
 Bağlantı testi yalnızca kullanıcı başlatınca açık kaynaklara anahtarsız ve IOC'siz istek gönderir. Kaynak başına sonuç sayaçları `chrome.storage.session` içinde kalır, IOC veya adres içermez; rapor yalnızca kullanıcı kopyalarsa panoya yazılır.
 
-Analist notları, etiketler, SIEM şablonları ve sayfadan toplanan metin cihazdan çıkmaz. Toplanan IOC'ler, kullanıcı seçip "Tara" dediğinde normal tarama gibi gönderilir. Notlar JSON olarak yalnızca kullanıcının kendi indirdiği dosyaya yazılır.
+Analist notları, etiketler, SIEM şablonları, sayfadan toplanan metin ve bağlantı adresleri cihazdan çıkmaz. Toplanan IOC'ler, kullanıcı seçip "Tara" dediğinde normal tarama gibi gönderilir. Notlar JSON olarak yalnızca kullanıcının kendi indirdiği dosyaya yazılır.
 
 ## API key yönetimi
 

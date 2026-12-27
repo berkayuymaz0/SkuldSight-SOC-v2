@@ -82,3 +82,27 @@ it('discards the draft when the user leaves without saving', async () => {
   expect(area().value).toBe(DEFAULT_SIEM_TEMPLATES.kql.ip);
   expect(isFormDirty('siem-form')).toBe(false);
 });
+
+it('saves the number of days and refuses a wrong one', async () => {
+  const days = get<HTMLInputElement>('siem-days');
+  const set = (value: string) => { days.value = value; days.dispatchEvent(new Event('input', { bubbles: true })); };
+  expect(days.value).toBe('7');
+  set('0');
+  submit();
+  expect(stored.vtSiemDays).toBeUndefined();
+  set('30');
+  expect(get('siem-preview').textContent).toContain('ago(30d)');
+  expect(isFormDirty('siem-form')).toBe(true);
+  submit();
+  await vi.waitFor(() => expect(isFormDirty('siem-form')).toBe(false));
+  expect(stored.vtSiemDays).toBe(30);
+});
+
+it('names the quotes that are missing and a placeholder it does not know', () => {
+  pick('siem-platform', 'spl');
+  pick('siem-kind', 'url');
+  type('url={{ioc}}');
+  expect(get('siem-error').textContent).toContain('"…"');
+  type('url="{{ioc}}" user={{user}}');
+  expect(get('siem-error').textContent).toContain('{{user}}');
+});

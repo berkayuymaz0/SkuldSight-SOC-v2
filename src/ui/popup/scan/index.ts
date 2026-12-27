@@ -19,7 +19,10 @@ import { setPivotScanHandler } from '@/ui/popup/result';
 import { t } from '@/i18n';
 import { isScanBusy, showCopyToast } from '@/ui/popup/helpers';
 
-import { runScan } from './single-scan';
+import { setSavedRowScanHandler } from './batch-history';
+import { runScan, scanValues } from './single-scan';
+
+setSavedRowScanHandler((value) => void scanValues([value]));
 
 setPivotScanHandler(() => {
   if (isScanBusy()) {

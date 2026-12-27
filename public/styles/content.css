@@ -480,6 +480,7 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   gap: 8px;
   padding: 9px 12px 11px;
   border-top: 1px solid var(--vt-p-line);
+  flex-wrap: wrap;
 }
 
 .vt-domain-panel-copy {
@@ -494,6 +495,13 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   color: var(--vt-p-text);
   font: 600 12px/1.3 var(--vt-font-ui, system-ui, sans-serif);
   cursor: pointer;
+}
+
+.vt-domain-panel-copy.is-quiet {
+  flex-basis: 100%;
+  border-color: transparent;
+  color: var(--vt-p-muted);
+  font-weight: 400;
 }
 
 .vt-domain-panel-copy:hover {

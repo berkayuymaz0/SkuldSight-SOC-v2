@@ -5,15 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const run = vi.hoisted(() => vi.fn());
 const busy = vi.hoisted(() => ({ value: false }));
-vi.mock('./single-scan', () => ({ runScan: run }));
+vi.mock('./port-client', () => ({ runSingleScan: run, runBatchScan: run, stopBatchScan: vi.fn(), stopSingleScan: vi.fn() }));
 vi.mock('@/ui/popup/helpers', async (original) => ({
   ...(await original<object>()), isScanBusy: () => busy.value, showCopyToast: vi.fn(),
 }));
 
 import { setLang } from '@/i18n';
-import { dom, popupState } from '@/ui/popup/state';
+import { dom, popupState, type ScanResultPayload } from '@/ui/popup/state';
+import { noteScanned } from '@/ui/popup/scanned-iocs';
 import { setActiveTab } from '@/ui/popup/feeds';
-import { estimateVtMinutes, repaintPageCollect, resetPageCollectForTests, wirePageCollect } from './page-collect';
+import { repaintPageCollect, resetPageCollectForTests, wirePageCollect } from './page-collect';
+import { batchMinutes } from '@/shared/scan/vt-pace';
 import { collectFromTab } from './page-collect-port';
 
 type Listener = (value?: unknown) => void;
@@ -125,7 +127,7 @@ describe('Page tab', () => {
     expect(ticks()).toEqual([false, false, false]);
     expect(document.querySelector('.page-collect-list img')).toBeNull();
     expect(scanButton().hidden).toBe(true);
-    expect(document.querySelector('.page-collect-copy')!.textContent).toBe('Copy all');
+    expect(document.querySelector('.page-collect-copy')!.textContent).toBe('Copy all (2)');
     expect(document.querySelector('.page-collect-status')!.textContent).toContain('Click an IoC');
   });
 
@@ -177,6 +179,82 @@ describe('Page tab', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(reads()).toBe(1);
     expect(ticks()).toEqual([true, false, true]);
+  });
+
+  it('does not say "none found" about a page it could not read completely', async () => {
+    byId('btn-page-refresh').click();
+    await answer([], '');
+    expect(byId('page-status').textContent).toContain('could not be read completely');
+    byId('btn-page-refresh').click();
+    await answer(IOCS, '');
+    expect(byId('page-collect').textContent).toContain('IoCs may be missing');
+    byId('btn-page-refresh').click();
+    await answer([]);
+    expect(byId('page-status').textContent).not.toContain('completely');
+  });
+
+  it('reads the new page by itself while nothing is ticked, once it has loaded', async () => {
+    updated(7, { status: 'loading' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(1);
+    updated(7, { status: 'complete' });
+    await answer([{ kind: 'ip', value: '45.10.1.1', count: 1 }], 'other.example.net');
+    expect(reads()).toBe(2);
+    expect(byId('page-stale').hidden).toBe(true);
+    setActiveTab('scan');
+    activated({ tabId: 9, windowId: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads()).toBe(2);
+  });
+
+  it('shows the verdict of rows that were scanned, whatever started the scan', async () => {
+    noteScanned({ ok: true, ioc: '185.220.101.4', iocKind: 'ip', threatLevel: 'malicious' } as ScanResultPayload);
+    noteScanned({ ok: true, ioc: 'login.microsoft.com', iocKind: 'domain', threatLevel: 'clean', savedAt: 1 } as ScanResultPayload);
+    setActiveTab('scan');
+    setActiveTab('page');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(open('185.220.101.4').querySelector('.is-malicious')).not.toBeNull();
+    expect(open('microsoft').querySelector('.page-collect-verdict')).toBeNull();
+  });
+
+  it('moves through the list with the arrow keys, one row in the Tab order', () => {
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const tabbable = () => [...document.querySelectorAll<HTMLElement>('.page-collect-open')].filter((row) => row.tabIndex === 0);
+    expect(tabbable()).toEqual([open('185.220.101.4')]);
+    open('185.220.101.4').focus();
+    press('ArrowDown');
+    expect(document.activeElement).toBe(open('microsoft'));
+    press('End');
+    expect(document.activeElement).toBe(open('evil.com'));
+    press('ArrowDown');
+    expect(tabbable()).toEqual([open('evil.com')]);
+  });
+
+  it('lists link targets apart and copies without them, also as [.]', async () => {
+    const written: string[] = [];
+    vi.stubGlobal('navigator', { clipboard: { writeText: async (text: string) => { written.push(text); } } });
+    byId('btn-page-refresh').click();
+    await answer([{ kind: 'url', value: 'https://hidden.example.org/x', count: 1, link: true }, ...IOCS]);
+    const rows = [...document.querySelectorAll('.page-collect-list li')].map((row) => row.className);
+    expect(rows.slice(-2)).toEqual(['page-collect-group', 'page-collect-row']);
+    document.querySelector<HTMLButtonElement>('.page-collect-copy')!.click();
+    document.querySelector<HTMLButtonElement>('.page-collect-safe')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(written).toEqual(['185.220.101.4\n<img src=x>.evil.com', '185[.]220[.]101[.]4\n<img src=x>[.]evil[.]com']);
+  });
+
+  it('cuts a too long choice down to what one batch takes', async () => {
+    byId('btn-page-refresh').click();
+    await answer(Array.from({ length: 260 }, (_, i) => ({ kind: 'domain', value: `h${i}.evil.net`, count: 1 })));
+    const keep = () => document.querySelector<HTMLButtonElement>('.page-collect-keep')!;
+    expect(keep().hidden).toBe(true);
+    document.querySelector<HTMLInputElement>('.page-collect-all input')!.click();
+    expect(scanButton().disabled).toBe(true);
+    keep().click();
+    expect(ticks().filter(Boolean)).toHaveLength(250);
+    expect(scanButton().disabled).toBe(false);
+    expect(keep().hidden).toBe(true);
   });
 
   it('stays put while another scan runs', () => {
@@ -231,8 +309,9 @@ describe('Page tab', () => {
     expect(ticks()).toHaveLength(3);
   });
 
-  it('marks the list as old on another page, until the reader is back or reads again', async () => {
+  it('marks the list as old while something is ticked, until the reader is back or reads again', async () => {
     const note = byId('page-stale');
+    box('evil.com').click();
     activated({ tabId: 9, windowId: 2 });
     updated(9, { status: 'loading' });
     updated(7, { title: 'x' });
@@ -256,5 +335,5 @@ describe('Page tab', () => {
 it('estimates minutes from the saved VirusTotal pace', () => {
   popupState.scanPresets = {} as typeof popupState.scanPresets;
   const pacing = { enabled: true, intervalMs: 16_000, intervalCap: 1 };
-  expect(estimateVtMinutes(Array(30).fill('ip'), pacing, 'quick')).toBe(8);
+  expect(batchMinutes(30, pacing)).toBe(8);
 });

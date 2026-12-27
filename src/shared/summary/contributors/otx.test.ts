@@ -25,7 +25,7 @@ describe('OTX summary contributor', () => {
       ok: true, found: true, pulseCount: 1, pulses: [{ name: 'Research context', reportUrl: 'https://evil.com/' }],
     } } } };
     const slice = source.contribute(payload, { kind: 'domain' });
-    const lines = source.renderSection('otx.context', slice, key => key, payload, { profile: 'triage' });
+    const lines = source.renderSection('otx.context', slice, key => key, payload, { profile: 'report' });
     expect(lines).toContain('otxSummaryPulse');
     expect(lines).toContain('otxContextHint');
     expect(lines.join('\n')).not.toContain('evil.com');

@@ -1,5 +1,30 @@
 # Sürüm Notları
 
+## Yayımlanmadı
+
+### Hüküm ve sonuç
+- VirusTotal anahtarının süresi dolduysa veya tarama durdurulduysa kart "Temiz" değil "Eksik" der. VirusTotal kapalıysa ya da anahtarı hiç girilmediyse kart, sayfa paneli ve özet "VirusTotal sorulmadı" yazar.
+- Sağ tık taraması eski sonucu ekranda bırakmaz. Sayfa panelindeki "SkuldSight'ta aç" doğru göstergeyi açar.
+- Özet tarama zamanını yazar; Triage özetinde her kaynak bir satırdır.
+
+### Toplu tarama
+- 12 dakikalık toplam süre sınırı kalktı. Yarıda kalan taramada biten satırlar kalır, taranmayanlar giriş alanına döner.
+- USOM da sorulur. VirusTotal hız sınırında liste bekler, kota bittiğinde durur.
+- Hükme göre süzme, yalnızca hatalıları yeniden tarama ve zararlı/şüpheliler için tek SIEM sorgusu eklendi.
+
+### Sayfa sekmesi ve notlar
+- Görünen metinde yer almayan bağlantı hedefleri ayrı bir grupta listelenir. Taranan satırlar işaretlenir.
+- Notu olan göstergeler listelerde işaretlidir. Başka yerde değişen not sessizce ezilmez.
+- Sayfa panelinden ve Sayfa sekmesinden "Bu siteyi işaretleme" seçilebilir.
+
+### SIEM
+- URL ve alan adı sorguları ana makine adını da arar. Sentinel'in kendi şablonları vardır. Gün sayısı tek ayardır; kaydedilmiş özel şablonlar değişmez.
+
+### Ayarlar, haberler ve pano
+- Anahtarların silineceği tarih görünür, son 3 günde uyarı çıkar. Reddedilen anahtar ile ağ sorunu ayrı yazılır.
+- Haberler kayıtlı listeyi hemen gösterir. Haber bildirimi başlıkları yazar ve tıklanınca Haberler'i açar.
+- Pano satırlarında kopyalama, hata nedeni ve yeniden tarama vardır. Geçmişi temizlemek panonun toplamlarını da siler.
+
 ## 2.5.0
 
 ### Yeni

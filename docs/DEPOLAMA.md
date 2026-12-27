@@ -77,6 +77,7 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `newsSeenKeys` | `vtNewsSeenKeys` | Önceki ziyaretlerde listelenen haberler (en çok 500); olmayanlar "Yeni" rozeti alır |
 | `newsCache` | `vtNewsCache` | RSS cache |
 | `newsFetchedAt` | `vtNewsFetchedAt` | RSS son fetch zamanı |
+| `newsFailedSources` | `vtNewsFailedSources` | Son çekimde yanıt vermeyen kaynakların adları |
 | `newsSourcePrefs` | `vtNewsSourcePrefs` | Aktif/sıralı haber kaynak tercihleri |
 | `popupActiveTab` | `vtPopupActiveTab` | Popup aktif sekme: `scan`, `page` veya `news` |
 | `analytics` | `vtAnalytics` | Kullanım istatistikleri (`byDay` günlük sayaç; **60 gün** prune — `DEFAULT_ANALYTICS_DAYS_KEEP`) |
@@ -99,6 +100,7 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `annotations` | `vtAnnotations` | Analist notları ve etiketleri (`tür + değer` anahtarı). Yalnız SW yazar; en çok 2.000 kayıt, not 1.000 karakter, 10 etiket. URL notu taranan adrese bağlıdır: "tam URL gönder" kapalıyken sorgu parametreleri atılır, bu yüzden yalnızca parametresi farklı adresler aynı notu paylaşır. "Geçmişi temizle" dokunmaz; TTL yok |
 | `siemTemplates` | `vtSiemTemplates` | Yalnızca değiştirilen SIEM şablonları; hazır olanlar koddadır |
 | `siemPlatform` | `vtSiemPlatform` | Son seçilen SIEM platformu |
+| `siemDays` | `vtSiemDays` | Hazır SIEM sorgularının geriye baktığı gün sayısı (1–365, varsayılan 7) |
 | `referenceDropV4` / `referenceDropV6` | `vtReferenceDropV4` / `vtReferenceDropV6` | Spamhaus DROP listesi `{ fetchedAt, rows: [cidr, sbl][] }`; 24 saat geçerli, en çok 7 gün kullanılır |
 | `referenceKev` | `vtReferenceKev` | CISA KEV listesindeki CVE numaraları `{ fetchedAt, rows }`; aynı süreler |
 
@@ -123,7 +125,9 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `vtNotifyQueued` | Kuyruk bildirimi tercihi |
 | `vtNotifyNews` | Haber bildirimi tercihi |
 | `vtNotifyContext` | Context menu tarama bildirimi |
-| `skuldsightScanDraft` | (session) Pop-up giriş alanındaki taslak; tarama başlayınca silinir, diske yazılmaz |
+| `skuldsightScanDraft` | (session) Pop-up giriş alanındaki taslak; ilk sonuç gelince veya toplu tarama bitince silinir, diske yazılmaz |
+| `skuldsightNewsVisit` | (session) Haber ziyaretinin başındaki bilinen haberler; ziyaret 30 dakikalık arada sürer |
+| `skuldsightOpenNews` | (session) Haber bildirimine tıklanma anı; açık panel Haberler'e geçer |
 | `skuldsightNoteDraft:<tür>:<IoC>` | (session) Pop-up'ta yazılıp kaydedilmemiş not; kaydedince veya vazgeçince silinir, diske yazılmaz |
 | `skuldsightNetworkStats` | (session) Kaynak başına ağ sonucu sayıları; IOC, adres veya anahtar içermez |
 | `skuldsightScanIntent` | (session) Scan session intent — BG yazar; popup/sidepanel Stop UI port disconnect ile iptal eder ([ADR-011](./adr/011-single-streaming-pipeline.md) B5) |
@@ -199,7 +203,7 @@ Her yazımda liste `slice(0, MAX_*)` ile kırpılır. Recent/batch: aynı `id`/`
 
 **Recent History v2 (ADR-010):** Kayıt hem flat liste alanlarını hem `presentation.cards` tutar. Zengin VT alanları (hero/details/engineBreakdown/ilişki vb.) **yalnız flat**'te saklanır; presentation VT `detail` hafif stub (stats / threatLevel / permalink) — `chrome.storage.local` kota için çift yazım yok. Wire sparse ise flat, **ham** VT presentation detail'den seed edilir (`seedPayloadFromVtPresentation`); saklanan presentation VT detail sonra stub'lanır. Abuse/URLScan/USOM detail özet + hata `errorKey`/`errorVars` (URLScan canonical-only; screenshot data URL history'ye yazılmaz). Eski stub kayıtlar Recent'ten açılınca eksik kalır — IoC'yi yeniden tara.
 
-Temizleme: `CLEAR_HISTORY_SECTION` mesajı (`section: 'batch' | 'general'`).
+Temizleme: `CLEAR_HISTORY_SECTION` mesajı (`section: 'batch' | 'general'`). `general`, `vtAnalytics` sayaçlarını da siler.
 
 ## Feed cache
 

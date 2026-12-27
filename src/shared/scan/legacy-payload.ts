@@ -157,6 +157,8 @@ export interface UsomPayloadSummary {
  */
 export interface ScanPayload {
   ok?: boolean;
+  /** When the sources answered (epoch ms); a cached result keeps its own time. */
+  ts?: number;
   ioc?: string;
   iocKind?: string;
   stats?: VtStats;

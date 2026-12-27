@@ -159,7 +159,7 @@ describe('stopSingleScan', () => {
     expect(rendered.pendingPeers).toEqual([]);
     expect(rendered.asyncPeersPending).toBe(false);
     expect(rendered.peerSlots.usom.status).toBe('skipped');
-    expect(rendered.peerSlots.usom.errorKey).toBeUndefined();
+    expect(rendered.peerSlots.usom.errorKey).toBe('errorPeerStopped');
     expect(popupState.lastResultPayload?.peerSlots?.usom?.status).toBe('skipped');
   });
 
@@ -186,7 +186,7 @@ describe('stopSingleScan', () => {
       },
     };
     onMessage?.({ type: 'SCAN_RESULT', phase: 'partial', result: partial });
-    expect(renderResult).toHaveBeenCalledExactlyOnceWith(partial);
+    expect(renderResult).toHaveBeenCalledExactlyOnceWith(partial, { preserveScroll: false });
     expect(dom.btnScan?.disabled).toBe(true);
     expect(dom.btnSingleStop?.hidden).toBe(false);
     expect(mountPeerSlots).not.toHaveBeenCalled();
@@ -202,7 +202,7 @@ describe('stopSingleScan', () => {
 
     const final = { ...partial, pendingPeers: [], asyncPeersPending: false, peerSlots: { threatfox: partial.peerSlots.threatfox, usom: { status: 'ok' } } };
     onMessage?.({ type: 'SCAN_RESULT', phase: 'final', result: final });
-    expect(renderResult).toHaveBeenLastCalledWith(final);
+    expect(renderResult).toHaveBeenLastCalledWith(final, { preserveScroll: true });
     expect(renderResult).toHaveBeenCalledTimes(2);
     expect(dom.btnScan?.disabled).toBe(false);
     expect(dom.btnSingleStop?.hidden).toBe(true);

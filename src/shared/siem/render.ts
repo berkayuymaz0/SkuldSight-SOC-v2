@@ -4,6 +4,7 @@ import { canonicalIp } from '@/core/ioc/detect';
 
 import { escapeSiemValue } from './escape';
 import {
+  buildSiemQuery,
   DEFAULT_SIEM_TEMPLATES,
   SIEM_KINDS,
   SIEM_PLATFORMS,
@@ -22,9 +23,21 @@ export function isSiemKind(value: unknown): value is SiemKind {
   return (SIEM_KINDS as readonly unknown[]).includes(value);
 }
 
-export type SiemTemplateProblem = 'missing-ioc' | 'unquoted' | 'too-long';
+export type SiemTemplateProblem = 'missing-ioc' | 'unquoted' | 'too-long' | 'unknown-placeholder';
 
-const QUOTES: Record<SiemPlatform, readonly string[]> = {
+export const SIEM_PLACEHOLDERS = ['ioc', 'host', 'hashField', 'days', 'date', 'uuid'] as const;
+
+export const DEFAULT_SIEM_DAYS = 7;
+export const MAX_SIEM_DAYS = 365;
+
+/** How far back the built-in queries look. */
+export function normalizeSiemDays(raw: unknown): number {
+  const days = typeof raw === 'number' ? Math.round(raw) : NaN;
+  return days >= 1 && days <= MAX_SIEM_DAYS ? days : DEFAULT_SIEM_DAYS;
+}
+
+/** Quotes that protect a value on each platform. */
+export const SIEM_QUOTES: Record<SiemPlatform, readonly string[]> = {
   kql: ['"', "'"],
   sentinel: ['"', "'"],
   spl: ['"'],
@@ -35,7 +48,7 @@ const QUOTES: Record<SiemPlatform, readonly string[]> = {
 /** True when an odd number of the platform's quotes stands before the position on its line. */
 function isQuotedAt(platform: SiemPlatform, template: string, index: number): boolean {
   const before = template.slice(template.lastIndexOf('\n', index) + 1, index);
-  const open = QUOTES[platform].filter((quote) => before.split(quote).length % 2 === 0);
+  const open = SIEM_QUOTES[platform].filter((quote) => before.split(quote).length % 2 === 0);
   // KQL's @'…' takes a backslash literally, so an escaped quote would still end it.
   return open.length > 0 && open.every((quote) => before[before.lastIndexOf(quote) - 1] !== '@');
 }
@@ -53,13 +66,20 @@ export function siemTemplateProblem(
     return 'too-long';
   }
   const uses = [...template.matchAll(/\{\{(?:ioc|host)\}\}/g)];
-  if (!template.includes('{{ioc}}')) {
+  if (!uses.length) {
     return 'missing-ioc';
   }
   if (kind === 'url' && uses.some((use) => !isQuotedAt(platform, template, use.index))) {
     return 'unquoted';
   }
-  return null;
+  return unknownSiemPlaceholder(template) ? 'unknown-placeholder' : null;
+}
+
+/** The first `{{name}}` that would stay in the query as it is, or ''. */
+export function unknownSiemPlaceholder(template: string): string {
+  const names = [...template.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)];
+  return names.find(([whole, name]) =>
+    !(SIEM_PLACEHOLDERS as readonly string[]).includes(name!) || whole !== `{{${name}}}`)?.[0] ?? '';
 }
 
 /** Keeps only usable templates that differ from the built-in ones. */
@@ -76,7 +96,8 @@ export function normalizeSiemOverrides(raw: unknown): SiemTemplateOverrides {
       if (
         typeof template === 'string' &&
         template !== DEFAULT_SIEM_TEMPLATES[platform][kind] &&
-        !siemTemplateProblem(platform, kind, template)
+        // Saved before unknown placeholders were refused: such a template stays the user's.
+        [null, 'unknown-placeholder'].includes(siemTemplateProblem(platform, kind, template))
       ) {
         (out[platform] ??= {})[kind] = template;
       }
@@ -123,6 +144,8 @@ export interface SiemRenderInput {
   /** The real value, not the defanged one. */
   ioc: string;
   template: string;
+  /** How far back `{{days}}` looks. */
+  days?: number;
   now?: Date;
   uuid?: string;
 }
@@ -131,20 +154,62 @@ export function renderSiemQuery(input: SiemRenderInput): string {
   const { platform, kind, now = new Date(), uuid = crypto.randomUUID() } = input;
   // Logs hold the short form of an IPv6 address.
   const ioc = kind === 'file' ? input.ioc.toLowerCase() : kind === 'ip' ? canonicalIp(input.ioc) : input.ioc;
-  // QRadar keeps IPv6 addresses in fields of their own.
-  const template =
-    platform === 'aql' && kind === 'ip' && ioc.includes(':')
-      ? input.template.replace(/\b(source|destination)ip\b/g, '$1v6')
-      : input.template;
+  let { template } = input;
+  if (kind === 'ip' && ioc.includes(':')) {
+    template = platform === 'aql'
+      // QRadar keeps IPv6 addresses in fields of their own.
+      ? template.replace(/\b(source|destination)ip\b/g, '$1v6')
+      // Only IPv4 has a mapped form.
+      : template.replaceAll(', "::ffff:{{ioc}}"', '');
+  }
   const values: Record<string, string> = {
     ioc: escapeSiemValue(platform, ioc),
     host: escapeSiemValue(platform, hostOf(kind, ioc)),
     hashField: hashField(ioc),
+    days: String(normalizeSiemDays(input.days)),
     date: localDate(now),
     uuid,
   };
-  // One pass: a placeholder inside the IoC itself is not filled in.
+  return fill(template, values);
+}
+
+/** One pass: a placeholder inside the IoC itself is not filled in. */
+function fill(template: string, values: Record<string, string>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (whole, name: string) =>
     Object.hasOwn(values, name) ? values[name]! : whole,
   );
+}
+
+export interface SiemBulkInput {
+  platform: SiemPlatform;
+  kind: SiemKind;
+  iocs: readonly string[];
+  days?: number;
+  now?: Date;
+  uuid?: string;
+}
+
+const HASH_FIELDS = ['MD5', 'SHA1', 'SHA256'] as const;
+
+/** One query for many indicators of one kind. Always built in: a user's template holds one indicator. */
+export function renderSiemBulkQuery(input: SiemBulkInput): string {
+  const { platform, kind, now = new Date(), uuid = crypto.randomUUID() } = input;
+  const raw = input.iocs.map((ioc) => (kind === 'file' ? ioc.toLowerCase() : kind === 'ip' ? canonicalIp(ioc) : ioc));
+  // Page text in an indicator must not be read as a placeholder.
+  const escape = (value: string) => escapeSiemValue(platform, value);
+  const marks: string[] = [];
+  const hold = (value: string) => `\u0000${marks.push(escape(value)) - 1}\u0000`;
+  const unique = [...new Set(raw)];
+  // Addresses are plain tokens, and the builders look at their form.
+  const iocs = unique.map(kind === 'ip' ? escape : hold);
+  const query = buildSiemQuery(platform, kind, {
+    iocs,
+    hosts: [...new Set(unique.map((ioc) => hostOf(kind, ioc)))].map(hold),
+    hashes: HASH_FIELDS
+      .map((field) => ({ field, values: iocs.filter((_, i) => hashField(unique[i]!) === field) }))
+      .filter(({ values }) => values.length),
+    subject: 'reported indicators',
+  });
+  return fill(query, { days: String(normalizeSiemDays(input.days)), date: localDate(now), uuid })
+    .replace(/\u0000(\d+)\u0000/g, (_, index: string) => marks[Number(index)]!);
 }

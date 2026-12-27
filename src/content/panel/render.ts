@@ -25,6 +25,7 @@ import {
   genericPeerSummaryI18nKey,
   resolvePeerSummaryKindForPeer,
 } from '@/shared/scan/peer-summary';
+import { coverageGaps, hasFailedPeer, isIncompleteVerdict } from '@/shared/scan/coverage';
 import { hasAnyPendingPeer, peerSlotStatus } from '@/shared/scan/peer-status';
 import { abuseThreatFromScore } from '@/shared/threat-level';
 import { ct } from '@/content/page-ioc';
@@ -182,7 +183,8 @@ function appendPanelHead(panel: HTMLElement, label: string, state: string): void
   appendIocRow(panel, label);
 }
 
-function verdictLabelForRisk(risk: BadgeRisk): string {
+function verdictLabel(res: ContentScanResult): string {
+  const risk: BadgeRisk = payloadToBadgeRisk(res);
   if (risk === 'malicious') {
     return ct('panelVerdictMalicious');
   }
@@ -192,7 +194,7 @@ function verdictLabelForRisk(risk: BadgeRisk): string {
   if (risk === 'clean') {
     return ct('panelVerdictClean');
   }
-  return ct('panelVerdictUnknown');
+  return ct(isIncompleteVerdict(res) ? 'panelVerdictIncomplete' : 'panelVerdictUnknown');
 }
 
 /** Meaningful VT severity only — hide NONE/UNKNOWN so they don't contradict the verdict. */
@@ -232,7 +234,7 @@ function appendResultHero(
   );
 
   const main = el('div', 'vt-panel-hero-main');
-  main.appendChild(el('span', 'vt-panel-verdict-label', verdictLabelForRisk(risk)));
+  main.appendChild(el('span', 'vt-panel-verdict-label', verdictLabel(res)));
   const severityChip = resolveSeverityChip(res);
   if (severityChip) {
     main.appendChild(el('span', 'vt-panel-verdict-sev', severityChip));
@@ -268,6 +270,13 @@ export function renderPanelLoading(panel: HTMLElement, domain: string): void {
   panel.appendChild(skel);
 }
 
+function createRetryButton(): HTMLButtonElement {
+  const btn = el('button', 'vt-domain-panel-copy', ct('panelRetry'));
+  btn.type = 'button';
+  btn.setAttribute('data-vt-retry', '1');
+  return btn;
+}
+
 /** Tarama başarısız olduğunda panelde hata mesajı gösterir. */
 export function renderPanelError(panel: HTMLElement, domain: string, error: unknown): void {
   const msg = resolveErrorMessage(
@@ -279,6 +288,9 @@ export function renderPanelError(panel: HTMLElement, domain: string, error: unkn
   openPanelFrame(panel, domain, String(msg));
   appendPanelHead(panel, domain, ct('domainBadgeScanFailed'));
   panel.appendChild(clippedEl('div', 'vt-domain-panel-status is-error', String(msg), PANEL_ERROR_MAX));
+  const actions = el('div', 'vt-domain-panel-actions');
+  actions.appendChild(createRetryButton());
+  panel.appendChild(actions);
 }
 
 function panelMetaValueEmpty(value: unknown): boolean {
@@ -493,8 +505,20 @@ function otherPeerRow(res: ContentScanResult, id: IntegrationCatalogEntry['id'])
 /** The independent sources behind the aggregate verdict, in catalog order. */
 function appendSources(panel: HTMLElement, res: ContentScanResult, iocKind: ContentIocKind): void {
   const host = el('div', 'vt-panel-sources');
+  const { expired, stopped, vtNotAsked } = coverageGaps(res);
   for (const entry of catalogEntriesForResultCards()) {
     const status = peerSlotStatus(res, entry.id);
+    const gapKey = expired.includes(entry.id)
+      ? 'coverageRowExpired'
+      : stopped.includes(entry.id)
+        ? 'coverageRowStopped'
+        : entry.id === 'vt' && vtNotAsked
+          ? 'coverageRowNotAsked'
+          : '';
+    if (gapKey) {
+      appendPeerRow(host, ct(entry.displayNameKey), { text: ct(gapKey), tone: 'is-note' });
+      continue;
+    }
     if (status === 'disabled' || status === 'skipped') continue;
     let row: PeerRow | null;
     if (entry.id === 'vt') row = vtRow(res);
@@ -623,7 +647,7 @@ export function renderPanelResult(
   const { sum: totalEngines, detected } = engineTotals(resolveVtStats(res) ?? {});
   const detectionRatio = !vtNotFound && totalEngines > 0 ? `${detected} / ${totalEngines}` : '—';
   const isPartial = hasAnyPendingPeer(res);
-  const verdict = verdictLabelForRisk(payloadToBadgeRisk(res));
+  const verdict = verdictLabel(res);
   openPanelFrame(
     panel,
     label,
@@ -702,6 +726,15 @@ export function renderPanelResult(
   openUiBtn.type = 'button';
   openUiBtn.setAttribute('data-vt-open-ui', '1');
   actions.append(copyBtn, openUiBtn);
+  if (!isPartial && hasFailedPeer(res)) {
+    actions.prepend(createRetryButton());
+  }
+  if (cs.contentIocListMode === 'blacklist') {
+    const exclude = el('button', 'vt-domain-panel-copy is-quiet', ct('panelExcludeSite'));
+    exclude.type = 'button';
+    exclude.setAttribute('data-vt-exclude-site', '1');
+    actions.append(exclude);
+  }
   panel.appendChild(actions);
 }
 

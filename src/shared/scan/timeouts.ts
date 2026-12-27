@@ -31,10 +31,11 @@ export const SINGLE_SCAN_TIMEOUT_MS = PHASE_B_TIMEOUT_MS;
 /** RUN_INTEGRATION_LOOKUP message path (non-VT peer bulkhead). */
 export const INTEGRATION_LOOKUP_TIMEOUT_MS = PEER_LOOKUP_TIMEOUT_MS;
 
-/** Popup vt-batch client wall — soft disconnect + interrupted finalize. */
-export function batchWallTimeoutMs(lineCount: number): number {
-  return Math.min(
-    Math.max(lineCount, 1) * PEER_LOOKUP_TIMEOUT_MS,
-    PHASE_B_TIMEOUT_MS * 4,
-  );
-}
+/** How often a running batch says that it is alive (Chrome stops an idle worker after 30 s). */
+export const BATCH_HEARTBEAT_MS = 20_000;
+
+/**
+ * Popup vt-batch: with no line and no heartbeat for this long, the run is dead. There is no
+ * limit on the whole run: 250 lines at VirusTotal's public pace take more than an hour.
+ */
+export const BATCH_SILENCE_TIMEOUT_MS = 90_000;

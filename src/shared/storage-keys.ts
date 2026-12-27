@@ -59,6 +59,7 @@ export const STORAGE_KEYS = {
   newsSeenKeys: 'vtNewsSeenKeys',
   newsCache: 'vtNewsCache',
   newsFetchedAt: 'vtNewsFetchedAt',
+  newsFailedSources: 'vtNewsFailedSources',
   newsSourcePrefs: 'vtNewsSourcePrefs',
   /** Last chrome news notification timestamp (ms); hourly throttle SoT. */
   newsLastNotifyAt: 'vtNewsLastNotifyAt',
@@ -81,6 +82,7 @@ export const STORAGE_KEYS = {
   /** Changed SIEM query templates only; the built-in ones live in code. */
   siemTemplates: 'vtSiemTemplates',
   siemPlatform: 'vtSiemPlatform',
+  siemDays: 'vtSiemDays',
   optionsActiveTab: 'vtOptionsActiveTab',
   optionsIntegrationTab: 'vtOptionsIntegrationTab',
   optionsSetupDismissed: 'vtOptionsSetupDismissed',
@@ -100,3 +102,8 @@ export const OPTIONS_ACTIVE_TAB_KEY = STORAGE_KEYS.optionsActiveTab;
 export const OPTIONS_INTEGRATION_TAB_KEY = STORAGE_KEYS.optionsIntegrationTab;
 export const OPTIONS_SETUP_DISMISSED_KEY = STORAGE_KEYS.optionsSetupDismissed;
 export const OPTIONS_SETUP_PRESETS_VISITED_KEY = STORAGE_KEYS.optionsSetupPresetsVisited;
+
+/** chrome.storage.session: a news notification was clicked (ms). */
+export const OPEN_NEWS_KEY = 'skuldsightOpenNews';
+/** chrome.storage.session: what was known when the current visit to the news began. */
+export const NEWS_VISIT_KEY = 'skuldsightNewsVisit';

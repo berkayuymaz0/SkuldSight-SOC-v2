@@ -79,6 +79,10 @@ export function attachPanelHandlers(domain: string): void {
   const copyBtn = cs.domainPanel.querySelector('[data-vt-copy-summary="1"]');
   if (copyBtn && !copyBtn.hasAttribute('data-vt-bound')) {
     copyBtn.setAttribute('data-vt-bound', '1');
+    const answer = (key: string): void => {
+      flashButton(copyBtn, ct(key));
+      if (cs.domainPanel) announcePanel(cs.domainPanel, ct(key));
+    };
     copyBtn.addEventListener('click', (e) => {
       if (!e.isTrusted) return;
       e.preventDefault();
@@ -88,17 +92,53 @@ export function attachPanelHandlers(domain: string): void {
       }
       const summary = buildPanelSummaryLine(cs.panelLastScanResult, domain);
       if (!String(summary || '').trim()) {
-        flashButton(copyBtn, ct('copySummaryEmpty'));
+        answer('copySummaryEmpty');
         return;
       }
       copyTextToClipboard(summary)
         .then(() => {
-          flashButton(copyBtn, ct('copySummaryDone'));
+          answer('copySummaryDone');
         })
         .catch((err) => {
           console.error('[SkuldSight:content:clipboard]', err);
-          flashButton(copyBtn, ct('copySummaryFailed'));
+          answer('copySummaryFailed');
         });
+    });
+  }
+  const retryBtn = cs.domainPanel.querySelector('[data-vt-retry="1"]');
+  if (retryBtn && !retryBtn.hasAttribute('data-vt-bound')) {
+    retryBtn.setAttribute('data-vt-bound', '1');
+    retryBtn.addEventListener('click', (e) => {
+      if (!e.isTrusted) return;
+      e.preventDefault();
+      e.stopPropagation();
+      cs.panelRescan?.();
+    });
+  }
+  const excludeBtn = cs.domainPanel.querySelector('[data-vt-exclude-site="1"]');
+  if (excludeBtn && !excludeBtn.hasAttribute('data-vt-bound')) {
+    excludeBtn.setAttribute('data-vt-bound', '1');
+    let asked = false;
+    excludeBtn.addEventListener('click', (e) => {
+      if (!e.isTrusted) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!asked) {
+        // The marks and this panel go away, so the way back is named first.
+        asked = true;
+        const text = ct('panelExcludeConfirm', { host: location.host });
+        excludeBtn.textContent = text;
+        if (cs.domainPanel) announcePanel(cs.domainPanel, text);
+        return;
+      }
+      void sendToBackground<{ ok?: boolean }>('EXCLUDE_THIS_SITE').then(
+        (res) => {
+          if (!res?.ok) excludeBtn.textContent = ct('panelExcludeFailed');
+        },
+        () => {
+          excludeBtn.textContent = ct('panelExcludeFailed');
+        },
+      );
     });
   }
   const openUiBtn = cs.domainPanel.querySelector('[data-vt-open-ui="1"]');
@@ -108,7 +148,12 @@ export function attachPanelHandlers(domain: string): void {
       if (!e.isTrusted) return;
       e.preventDefault();
       e.stopPropagation();
-      void sendToBackground<{ ok?: boolean }>('OPEN_UI')
+      void sendToBackground<{ ok?: boolean }>(
+        'OPEN_UI',
+        cs.panelAnchorMark
+          ? { iocKind: cs.panelAnchorMark.kind, ioc: cs.panelLastScanResult?.ioc || domain }
+          : undefined,
+      )
         .then((res) => {
           if (res?.ok) {
             return;

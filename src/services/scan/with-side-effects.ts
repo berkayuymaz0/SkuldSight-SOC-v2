@@ -21,7 +21,9 @@ import {
   persistContextScanResult,
   refreshContextScanResult,
 } from '@/services/settings/uimode';
-import { normalizeIocInput } from '@/shared/core';
+import { RECENT_HISTORY_KEY, storageGet } from '@/services/storage';
+import { normalizeIocInput, STORAGE_KEYS } from '@/shared/core';
+import type { RecentHistoryItem } from '@/shared/scan/legacy-payload';
 import { logBackgroundError } from '@/shared/log-background-error';
 import { finalizePendingOnUserCancel } from '@/shared/scan/finalize-pending-payload';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
@@ -55,6 +57,28 @@ function publishContextResult(result: ScanRunResult, ioc: string, contextRunId?:
   const write = contextWriteChain.then(async () => {
     if (contextRunId !== undefined && contextRunId !== latestContextRunId) return;
     await persistContextScanResult(result, ioc);
+  });
+  contextWriteChain = write.catch(() => {});
+  return write;
+}
+
+/**
+ * Puts the saved result of this indicator into the shared slot, so that the popup opens what the
+ * page panel shows and not whatever was scanned last. A row that already holds it is kept: it
+ * may still be streaming.
+ */
+export async function publishRecentResult(iocKind: string, ioc: string): Promise<void> {
+  const write = contextWriteChain.then(async () => {
+    const data = await storageGet([RECENT_HISTORY_KEY, STORAGE_KEYS.contextScanResult]);
+    const current = data[STORAGE_KEYS.contextScanResult] as { payload?: ScanRunResult } | undefined;
+    if (current?.payload?.ioc === ioc && current.payload.iocKind === iocKind) return;
+    const list = Array.isArray(data[RECENT_HISTORY_KEY]) ? data[RECENT_HISTORY_KEY] : [];
+    const row = (list as RecentHistoryItem[]).find((entry) => entry?.ioc === ioc && entry.kind === iocKind);
+    if (!row) return;
+    // The scan that filled the slot before must not write over what the user asked to see.
+    latestContextRunId += 1;
+    const { kind, ts, ...saved } = row;
+    await persistContextScanResult({ ...saved, ok: true, iocKind: kind, savedAt: ts } as unknown as ScanRunResult, ioc);
   });
   contextWriteChain = write.catch(() => {});
   return write;
@@ -157,7 +181,8 @@ export async function persistPartialScanResult(
   if (opts.signal?.aborted) {
     return;
   }
-  if (source !== 'content' && source !== 'popup') {
+  // The panel opened by a right-click must drop the previous verdict at once, so it streams too.
+  if (source === 'batch') {
     return;
   }
   const ioc = String(result.ioc ?? '').trim();
@@ -235,7 +260,7 @@ export async function handleScanInputStreaming(
     await partialPersistChain;
     if (
       !opts.skipPersist &&
-      (source === 'popup' || source === 'content') &&
+      source !== 'batch' &&
       partial &&
       hasAnyPendingPeer(partial)
     ) {

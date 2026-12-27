@@ -20,7 +20,12 @@ export interface NoteDraft {
 /** Everything typed so far, the tag that is not added yet included. */
 export interface NoteEditorState extends NoteDraft {
   pendingTag: string;
+  /** `updatedAt` of the note this text started from; 0 when there was none. */
+  base?: number;
 }
+
+/** From here on the editor says how much room is left. */
+const COUNTER_FROM = MAX_NOTE_LEN - 100;
 
 let idSeq = 0;
 
@@ -69,6 +74,12 @@ export interface NoteEditorOptions {
   onSave: (draft: NoteDraft) => void;
   onCancel: () => void;
   onDelete?: () => void;
+  /** Ask once more on the button itself, where no dialog follows. */
+  confirmDelete?: boolean;
+  /** Tags used on other notes. */
+  suggestedTags?: readonly string[];
+  /** `initial` was saved elsewhere after this draft was started: both are shown. */
+  conflict?: boolean;
 }
 
 export function renderNoteEditor(options: NoteEditorOptions): HTMLFormElement {
@@ -89,8 +100,27 @@ export function renderNoteEditor(options: NoteEditorOptions): HTMLFormElement {
   tagInput.placeholder = t('noteTagInput');
   tagInput.setAttribute('aria-label', t('noteTagInput'));
 
-  const changed = (): void =>
+  if (options.suggestedTags?.length) {
+    const known = el('datalist', '');
+    known.id = `${id}-tags`;
+    known.append(...options.suggestedTags.map((tag) => {
+      const option = document.createElement('option');
+      option.value = tag;
+      return option;
+    }));
+    tagInput.setAttribute('list', known.id);
+    form.append(known);
+  }
+
+  const counter = el('p', 'note-counter');
+  const paintCounter = (): void => {
+    const used = text.value.length;
+    counter.textContent = used >= COUNTER_FROM ? t('noteCounter', { used, max: MAX_NOTE_LEN }) : '';
+  };
+  const changed = (): void => {
+    paintCounter();
     options.onChange?.({ tags, note: text.value, pendingTag: tagInput.value });
+  };
   const setTags = (next: string[]): boolean => {
     const clean = cleanTags(next);
     const full = next.length > MAX_TAGS;
@@ -151,12 +181,37 @@ export function renderNoteEditor(options: NoteEditorOptions): HTMLFormElement {
   text.maxLength = MAX_NOTE_LEN;
   text.value = (options.draft ?? options.initial)?.note ?? '';
 
+  // `maxLength` cuts a long paste without a word.
+  text.addEventListener('paste', (e) => {
+    const pasted = (e.clipboardData?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n').length;
+    const kept = text.value.length - (text.selectionEnd - text.selectionStart);
+    status.textContent = kept + pasted > MAX_NOTE_LEN ? t('noteCut', { max: MAX_NOTE_LEN }) : '';
+  });
+
   const actions = el('div', 'note-actions');
   const save = el('button', 'btn btn-primary btn-small', t('noteSave'));
   save.type = 'submit';
   actions.append(save, noteButton('btn btn-secondary btn-small', t('noteCancel'), options.onCancel));
   if (options.initial && options.onDelete) {
-    actions.append(noteButton('btn btn-danger btn-small', t('noteDelete'), options.onDelete));
+    const onDelete = options.onDelete;
+    let asked = !options.confirmDelete;
+    const remove = noteButton('btn btn-danger btn-small', t('noteDelete'), () => {
+      if (asked) {
+        onDelete();
+        return;
+      }
+      asked = true;
+      remove.textContent = t('noteDeleteConfirm');
+      status.textContent = t('noteDeleteHint');
+    });
+    remove.addEventListener('blur', () => {
+      if (options.confirmDelete && asked) {
+        asked = false;
+        remove.textContent = t('noteDelete');
+        status.textContent = '';
+      }
+    });
+    actions.append(remove);
   }
 
   form.addEventListener('submit', (e) => {
@@ -176,7 +231,17 @@ export function renderNoteEditor(options: NoteEditorOptions): HTMLFormElement {
     }
   });
 
+  if (options.conflict) {
+    const other = el('div', 'note-conflict');
+    other.setAttribute('role', 'status');
+    other.append(
+      el('p', 'note-status', t(options.initial ? 'noteChangedElsewhere' : 'noteDeletedElsewhere')),
+      ...(options.initial ? renderNoteContent(options.initial) : []),
+    );
+    form.append(other);
+  }
   paintTags();
-  form.append(presets, tagRow, label, text, status, actions);
+  paintCounter();
+  form.append(presets, tagRow, label, text, counter, status, actions);
   return form;
 }

@@ -308,3 +308,40 @@
 .setup-step.is-done .setup-step-text {
   color: var(--muted);
 }
+
+.source-off {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.source-off[hidden] {
+  display: none;
+}
+
+.source-expiry {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.source-expiry.is-soon {
+  color: var(--warn);
+}
+
+.get-key-link {
+  justify-self: start;
+  font-size: 0.85rem;
+}
+
+/* A saved key says nothing while the source is off. */
+.section-integrations:has(#vt-integration-status-off:not([hidden])) .integration-tab[data-integration="vt"]::before,
+.section-integrations:has(#abuse-integration-status-off:not([hidden])) .integration-tab[data-integration="abuse"]::before,
+.section-integrations:has(#urlscan-integration-status-off:not([hidden])) .integration-tab[data-integration="urlscan"]::before,
+.section-integrations:has(#otx-integration-status-off:not([hidden])) .integration-tab[data-integration="otx"]::before,
+.section-integrations:has(#usom-integration-status-off:not([hidden])) .integration-tab[data-integration="usom"]::before {
+  border-color: var(--border-strong);
+  background: transparent;
+}

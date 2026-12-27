@@ -107,6 +107,7 @@
           </span>
           <span class="scan-input-compact-chevron" data-ui-icon="chevron-down" aria-hidden="true"></span>
         </button>
+        <button type="button" id="btn-compact-stop" class="btn btn-danger btn-small scan-compact-stop" data-i18n="singleStopScan" hidden>Stop scan</button>
         <div class="scan-input-body">
         <div class="scan-input-surface-head">
           <div class="scan-input-surface-copy">
@@ -195,6 +196,8 @@
         <p id="file-import-status" class="file-import-status" hidden aria-live="polite"></p>
         </div>
         <p id="error-msg" class="error" role="alert" hidden></p>
+        <button type="button" id="btn-error-rescan" class="btn btn-secondary btn-small error-rescan" data-i18n="rescan" hidden>Scan again</button>
+        <div id="note-slot" class="note-slot"></div>
         <p id="no-key-hint" class="hint" hidden>
           <span data-i18n="noApiKey">No API key configured.</span>
           <button type="button" id="btn-options-inline" class="linkish" data-i18n="openSettingsLink">Open settings</button>
@@ -224,6 +227,7 @@
               >
                 Stop scan
               </button>
+              <button type="button" id="btn-batch-retry" class="btn btn-secondary btn-small" hidden></button>
               <button
                 type="button"
                 id="btn-batch-download"
@@ -245,6 +249,14 @@
             aria-labelledby="batch-progress-label"
           >
             <div id="batch-bar-fill" class="batch-bar-fill"></div>
+          </div>
+          <p id="batch-note" class="batch-note" hidden></p>
+          <div id="batch-filters" class="batch-filters" role="group" data-i18n-aria-label="batchFilterAria" hidden></div>
+          <div id="batch-siem" class="batch-siem" role="group" aria-labelledby="batch-siem-label" hidden>
+            <span id="batch-siem-label" data-i18n="batchSiem">SIEM query for malicious and suspicious</span>
+            <select id="batch-siem-platform" class="batch-siem-platform" data-i18n-aria-label="siemChoose" aria-label="Choose the SIEM platform"></select>
+            <div id="batch-siem-kinds" class="batch-siem-kinds"></div>
+            <p id="batch-siem-note" class="batch-siem-note" data-i18n="batchSiemBuiltIn" hidden>Uses the built-in query; your own template holds one indicator.</p>
           </div>
         </div>
         <ul id="batch-lines" class="batch-lines scroll-area" role="list"></ul>
@@ -282,6 +294,7 @@
                 <span class="result-kind" id="result-kind"></span>
                 <span class="result-reputation" id="result-reputation" hidden></span>
                 <span id="result-freshness-l0" class="result-freshness-l0" hidden></span>
+                <button type="button" id="btn-rescan" class="linkish" data-i18n="rescan" hidden>Scan again</button>
               </div>
               <p id="result-hero-subline" class="result-hero-subline" hidden></p>
               <div class="result-hero-badges">
@@ -294,6 +307,7 @@
                 hidden
                 data-i18n-aria-label="resultProvenanceAria"
               ></div>
+              <p id="result-coverage" class="result-coverage" hidden></p>
             </div>
           </div>
         </div>
@@ -352,10 +366,15 @@
         </div>
         <footer class="result-card-footer">
           <div id="result-action-bar" class="result-actions">
-            <button type="button" id="btn-copy-summary" class="result-foot-link result-foot-link--copy">
-              <span class="result-foot-link-icon" data-ui-icon="copy" data-ui-icon-size="14" aria-hidden="true"></span>
-              <span data-i18n="copySummary">Copy summary</span>
-            </button>
+            <div id="summary-action" class="siem-action">
+              <button type="button" id="btn-copy-summary" class="result-foot-link result-foot-link--copy">
+                <span class="result-foot-link-icon" data-ui-icon="copy" data-ui-icon-size="14" aria-hidden="true"></span>
+                <span data-i18n="copySummary">Copy summary</span>
+              </button>
+              <button type="button" id="btn-summary-menu" class="result-foot-link siem-arrow" aria-expanded="false" aria-controls="summary-menu" data-i18n-aria-label="summaryChoose" aria-label="Choose the summary length">
+                <span class="result-foot-link-icon siem-chevron" data-ui-icon="chevron-up" data-ui-icon-size="14" aria-hidden="true"></span>
+              </button>
+            </div>
             <div id="siem-action" class="siem-action">
               <button type="button" id="btn-siem-query" class="result-foot-link"><span id="siem-query-label">SIEM query</span></button>
               <button type="button" id="btn-siem-menu" class="result-foot-link siem-arrow" aria-expanded="false" aria-controls="siem-menu" data-i18n-aria-label="siemChoose" aria-label="Choose the SIEM platform">
@@ -363,9 +382,11 @@
               </button>
             </div>
           </div>
+          <div id="summary-menu" class="siem-menu siem-platforms" role="group" data-i18n-aria-label="summaryChoose" aria-label="Choose the summary length" hidden></div>
           <div id="siem-menu" class="siem-menu" role="group" data-i18n-aria-label="siemMenuAria" aria-label="Copy the query for" hidden>
             <div id="siem-platforms" class="siem-platforms"></div>
             <p id="siem-field-note" class="siem-field-note" data-i18n="siemFieldNote" hidden>QRadar: URL and hash field names differ between organisations. Check the field name in the query.</p>
+            <button type="button" id="btn-siem-templates" class="linkish siem-templates-link" data-i18n="siemEditTemplates">Edit templates</button>
           </div>
         </footer>
       </article>
@@ -423,7 +444,7 @@
         hidden
       >
         <ul id="batch-history-list" class="recent-list scroll-area"></ul>
-        <p id="batch-history-empty" class="recent-empty" data-i18n="emptyFileScans">No file scans yet.</p>
+        <p id="batch-history-empty" class="recent-empty" data-i18n="emptyFileScans">No bulk scans yet.</p>
         <button type="button" id="batch-empty-hint" class="recent-empty-hint" hidden data-i18n="batchEmptyHint">
           Import a file to scan
         </button>
@@ -447,6 +468,11 @@
         </p>
       </div>
       <div id="page-collect" class="page-collect" hidden></div>
+      <p id="page-marking" class="page-marking">
+        <span id="page-marking-state"></span>
+        <button type="button" id="btn-page-marking" class="linkish" hidden></button>
+        <button type="button" id="btn-page-marking-settings" class="linkish" data-i18n="pageMarkingSettings">Marking settings</button>
+      </p>
     </section>
 
     <section id="panel-news" class="tab-panel" role="tabpanel" aria-labelledby="tab-news" hidden>
@@ -524,6 +550,7 @@
               hidden
               data-i18n="newsClearFilters"
             >Clear filters</button>
+            <button type="button" id="btn-news-sources" class="news-clear-filters" data-i18n="newsEditSources">Sources</button>
           </div>
         </div>
         <p id="news-status" class="news-status" hidden aria-live="polite"></p>

@@ -124,8 +124,10 @@ export function isPointerOverChipAffordance(x: number, y: number): boolean {
 }
 
 function paintChip(mark: IocMark, pointer?: { x: number; y: number }): void {
-  // Keep the chip suppressed while the detail panel is open.
-  if (cs.domainPanel && !cs.domainPanel.hidden) {
+  // The open panel already answers for its own IoC; any other one may be asked for.
+  const shown = cs.domainPanel && !cs.domainPanel.hidden ? cs.panelAnchorMark : null;
+  if (shown && shown.kind === mark.kind && shown.value === mark.value) {
+    hideHoverChip();
     return;
   }
   const chip = ensureHoverChip();
@@ -236,6 +238,11 @@ function onPointerMove(ev: MouseEvent): void {
   const target = ev.target;
   if (target instanceof Element && target.closest(`[${HOVER_CHIP_ATTR}="1"]`)) {
     cancelHideChip();
+    return;
+  }
+  // Marks under the panel are not what the pointer is on.
+  if (target instanceof Element && target.closest('[data-vt-domain-panel]')) {
+    if (cs.hoverChipMark) scheduleHideChip();
     return;
   }
   cs.hoverChipPendingPointer = { x: ev.clientX, y: ev.clientY };

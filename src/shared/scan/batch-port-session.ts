@@ -5,10 +5,11 @@ import type {
   BatchDoneMessage,
   BatchErrorMessage,
   BatchLineMessage,
+  BatchWaitMessage,
 } from '@/core/schemas/scan-port-wire';
 import { logBackgroundError } from '@/shared/log-background-error';
 
-export type BatchPortMessage = BatchLineMessage | BatchDoneMessage | BatchErrorMessage;
+export type BatchPortMessage = BatchLineMessage | BatchWaitMessage | BatchDoneMessage | BatchErrorMessage;
 
 export type CreateBatchScanPortSessionOptions = {
   isStale?: () => boolean;

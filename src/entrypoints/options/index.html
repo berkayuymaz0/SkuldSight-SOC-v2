@@ -189,12 +189,6 @@
                 <span class="setup-step-text" data-i18n="optSetupStepVtKey">Add your VirusTotal API key</span>
               </button>
             </li>
-            <li class="setup-step" data-step="vt-test">
-              <button type="button" class="setup-step-btn">
-                <span class="setup-step-check" aria-hidden="true"></span>
-                <span class="setup-step-text" data-i18n="optSetupStepVtTest">Test VirusTotal connection</span>
-              </button>
-            </li>
             <li class="setup-step" data-step="abuse-key">
               <button type="button" class="setup-step-btn">
                 <span class="setup-step-check" aria-hidden="true"></span>
@@ -319,6 +313,7 @@
                     <button type="button" id="btn-toggle-vt-key" class="btn btn-secondary btn-key-toggle" aria-pressed="false" data-i18n-aria-label="optShowApiKey">Show</button>
                   </span>
                 </label>
+                <a class="get-key-link" href="https://www.virustotal.com/gui/my-apikey" target="_blank" rel="noopener noreferrer" data-i18n="optGetKey">Get a key</a>
                 <p class="field-hint" data-i18n="optTestHint">Connection test uses VirusTotal GET /users/me with your API key in the header — not IoC lookups.</p>
                 <div class="actions actions-split">
                   <button type="button" id="btn-test-api" class="btn btn-secondary" data-i18n="optTestConnection">Test connection</button>
@@ -443,6 +438,7 @@
                     <button type="button" id="btn-toggle-abuse-key" class="btn btn-secondary btn-key-toggle" aria-pressed="false" data-i18n-aria-label="optShowApiKey">Show</button>
                   </span>
                 </label>
+                <a class="get-key-link" href="https://www.abuseipdb.com/account/api" target="_blank" rel="noopener noreferrer" data-i18n="optGetKey">Get a key</a>
                 <p class="field-hint" data-i18n="optAbuseTestHint">Tests a lightweight check call (not a full report export).</p>
                 <div class="actions actions-split">
                   <button type="button" id="btn-test-abuse-api" class="btn btn-secondary" data-i18n="optAbuseTestConnection">Test connection</button>
@@ -553,6 +549,7 @@
                     <button type="button" id="btn-toggle-abusech-key" class="btn btn-secondary btn-key-toggle" aria-pressed="false" data-i18n-aria-label="optShowApiKey">Show</button>
                   </span>
                 </label>
+                <a class="get-key-link" href="https://auth.abuse.ch/" target="_blank" rel="noopener noreferrer" data-i18n="optGetKey">Get a key</a>
                 <p class="field-hint" data-i18n="optAbusechKeyHint">Save one Auth-Key for ThreatFox, URLhaus and MalwareBazaar. The existing key retention setting applies to all three sources.</p>
                 <div class="actions actions-split">
                   <button type="button" id="btn-test-abusech-api" class="btn btn-secondary" data-i18n="optTestConnection">Test connection</button>
@@ -712,6 +709,7 @@
                     <button type="button" id="btn-toggle-urlscan-key" class="btn btn-secondary btn-key-toggle" aria-pressed="false" data-i18n-aria-label="optShowApiKey">Show</button>
                   </span>
                 </label>
+                <a class="get-key-link" href="https://urlscan.io/user/profile/" target="_blank" rel="noopener noreferrer" data-i18n="optGetKey">Get a key</a>
                 <p class="field-hint" data-i18n="optUrlscanTestHint">Tests the Search API with a small historical lookup. No new scan is submitted.</p>
                 <div class="actions actions-split">
                   <button type="button" id="btn-test-urlscan-api" class="btn btn-secondary" data-i18n="optUrlscanTestConnection">Test connection</button>
@@ -784,6 +782,7 @@
                     <button type="button" id="btn-toggle-otx-key" class="btn btn-secondary btn-key-toggle" aria-pressed="false" data-i18n-aria-label="optShowApiKey">Show</button>
                   </span>
                 </label>
+                <a class="get-key-link" href="https://otx.alienvault.com/api" target="_blank" rel="noopener noreferrer" data-i18n="optGetKey">Get a key</a>
                 <p class="field-hint" data-i18n="optOtxTestHint">Tests authenticated access to your subscribed pulses. No indicator is submitted.</p>
                 <div class="actions actions-split">
                   <button type="button" id="btn-test-otx-api" class="btn btn-secondary" data-i18n="optTestConnection">Test connection</button>
@@ -1257,6 +1256,10 @@
                     <option value="file" data-i18n="optDashKindFile">File</option>
                   </select>
                 </label>
+                <label class="field" for="siem-days">
+                  <span class="label" data-i18n="optSiemDays">Look back (days)</span>
+                  <input type="text" id="siem-days" inputmode="numeric" maxlength="3" autocomplete="off" />
+                </label>
               </div>
               <div class="field">
                 <div class="siem-template-head">
@@ -1265,7 +1268,7 @@
                 </div>
                 <textarea id="siem-template" class="input siem-template" rows="16" spellcheck="false" autocomplete="off" aria-describedby="siem-error siem-placeholders"></textarea>
                 <p id="siem-error" class="siem-error" aria-live="polite" hidden></p>
-                <p id="siem-placeholders" class="field-hint" data-i18n="optSiemPlaceholders">Filled in when copying: {{ioc}} the indicator, {{host}} the host name of a URL, {{hashField}} MD5, SHA1 or SHA256, {{date}} today, {{uuid}} a new rule id. Keep {{ioc}} inside quotes.</p>
+                <p id="siem-placeholders" class="field-hint" data-i18n="optSiemPlaceholders">Filled in when copying: {{ioc}} the indicator, {{host}} the host name of a URL, {{hashField}} MD5, SHA1 or SHA256, {{days}} the number of days to look back, {{date}} today, {{uuid}} a new rule id. Keep {{ioc}} and {{host}} inside quotes.</p>
                 <p id="siem-options-field-note" class="field-hint" data-i18n="siemFieldNote" hidden>QRadar: URL and hash field names differ between organisations. Check the field name in the query.</p>
               </div>
             </div>
@@ -1462,6 +1465,7 @@
           <ul id="notes-list" class="notes-list"></ul>
           <button type="button" id="btn-notes-more" class="btn btn-secondary" data-i18n="optNotesMore" hidden>Show more</button>
           <div class="actions notes-actions">
+            <button type="button" id="btn-notes-copy" class="btn btn-secondary" data-i18n="optNotesCopyShown">Copy shown notes</button>
             <button type="button" id="btn-notes-export" class="btn btn-secondary" data-i18n="optNotesExport">Export</button>
             <button type="button" id="btn-notes-import" class="btn btn-secondary" data-i18n="optNotesImport">Import</button>
             <button type="button" id="btn-notes-clear" class="btn btn-danger" data-i18n="optNotesClear">Delete all notes</button>

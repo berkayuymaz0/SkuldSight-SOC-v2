@@ -38,6 +38,7 @@ import {
   mountPeerSlots,
 } from './peer-shell';
 import {
+  renderCoverageLine,
   renderL0Freshness,
   renderProvenanceRail,
   renderTrustHint,
@@ -70,7 +71,7 @@ function updateHybridVerdict(payload: ScanResultPayload): void {
 
 /**
  * No hostile signal yet: say why there is no "clean" either — still scanning,
- * or VirusTotal failed — instead of a bare "neutral".
+ * or a source that matters gave no answer — instead of a bare "neutral".
  */
 function neutralVerdictLabel(payload: ScanResultPayload): string {
   if (Array.isArray(payload.pendingPeers) && payload.pendingPeers.length > 0) {
@@ -78,7 +79,7 @@ function neutralVerdictLabel(payload: ScanResultPayload): string {
   }
   const blocker = cleanVerdictBlocker(payload.presentation?.cards ?? []);
   if (blocker === 'pending') return t('threatScanning');
-  if (blocker === 'vtFailed') return t('threatIncomplete');
+  if (blocker) return t('threatIncomplete');
   return threatLabelFromLevel('neutral');
 }
 
@@ -340,6 +341,7 @@ export function renderThreatDashboard(
   const hasAbuseData = shouldShowAbuseCard(payload);
   const hasUsomPanel = showUsom;
   renderProvenanceRail(payload);
+  renderCoverageLine(payload);
   renderTrustHint(payload);
   renderL0Freshness(payload);
   applyDominantPeerOpenPolicy(payload);

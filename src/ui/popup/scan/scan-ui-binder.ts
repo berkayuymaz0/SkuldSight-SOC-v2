@@ -13,6 +13,7 @@ import { stopQueuePoll, updateQueueBadge } from '@/ui/popup/result';
 import { dom, popupState, type BatchLineEl } from '@/ui/popup/state';
 
 import { resetBatchExport, setBatchLineStatus } from './batch-csv';
+import { repaintBatchView, resetBatchView } from './batch-view';
 import { setFileActionMode } from './file-input';
 import {
   disconnectActiveBatchPort as disconnectBatchPortBase,
@@ -75,6 +76,7 @@ export function repaintBatchLines(): void {
     }
   }
   setBatchProgress(...lastProgress);
+  repaintBatchView();
 }
 
 export function setBatchProgress(completed: number, total: number): void {
@@ -134,6 +136,7 @@ export function clearBatchScanUi(): void {
   setScanInputExpanded(true);
   hideError();
   currentBatchProcessedIndexes = new Set();
+  resetBatchView();
 }
 
 export function isBatchScanUiActive(): boolean {

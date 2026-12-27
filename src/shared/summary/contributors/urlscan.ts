@@ -144,18 +144,15 @@ function renderSection(
     ];
     if (data.verdictUnavailable) lines.push(`${peerDisplayName('urlscan')}: ${t('urlscanVerdictUnavailable')}`);
     if (ctx.profile === 'triage') {
+      const parts = [lines[0]];
+      if (data.verdictUnavailable) parts.push(t('urlscanVerdictUnavailable'));
       if (data.score != null && Number.isFinite(Number(data.score))) {
-        const scoreLine = fieldLine(t, 'urlscanFieldScore', Number(data.score));
-        if (scoreLine) lines.push(scoreLine);
+        parts.push(`${t('urlscanFieldScore')}: ${Number(data.score)}`);
       }
       if (data.threatLevelUrlscan) {
-        lines.push(
-          t('summaryPeerThreatLevel', {
-            peer: peerDisplayName('urlscan'),
-            level: localizedThreatLevel(String(data.threatLevelUrlscan), t),
-          }),
-        );
+        parts.push(localizedThreatLevel(String(data.threatLevelUrlscan), t));
       }
+      return [parts.join(' · ')];
     }
     return lines;
   }

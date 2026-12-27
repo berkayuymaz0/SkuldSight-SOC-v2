@@ -7,6 +7,7 @@ import {
   detectIocKind,
 } from '@/shared/ioc';
 import { parseScanInput } from '@/shared/scan/input-lines';
+import { batchMinutes, readVtPacing } from '@/shared/scan/vt-pace';
 import {
   estimateAbuseCallsForPreset,
   estimateVtCallsForPreset,
@@ -138,7 +139,10 @@ export function setFileImportStatus(source: (() => string) | null): void {
 }
 
 // Seçili preset ve IoC türüne göre tahmini API çağrısı ipucunu gösterir.
+let quotaHintRequest = 0;
+
 export async function updateScanQuotaHint(presetId?: string): Promise<void> {
+  const request = ++quotaHintRequest;
   updateScanLineCount();
   if (!dom.scanQuotaHint) {
     return;
@@ -159,14 +163,16 @@ export async function updateScanQuotaHint(presetId?: string): Promise<void> {
   const detected = detectIocKind(lines[0]!);
   const kind = detected !== 'unknown' ? detected : 'file';
   const profile = resolvePresetForKind(popupState.scanPresets, active, kind);
-  const perItemVt = estimateVtCallsForPreset(profile, kind);
-  const perItemAbuse = estimateAbuseCallsForPreset(profile, kind);
   const count = lines.length;
-  const n = perItemVt * count;
-  const abuseN = perItemAbuse * count;
+  // A batch asks each source once per line; the preset's extra requests are for single scans.
+  const n = count > 1 ? count : estimateVtCallsForPreset(profile, kind);
+  const abuseN =
+    count > 1
+      ? popupState.batchUseAbuse ? lines.filter((line) => detectIocKind(line) === 'ip').length : 0
+      : estimateAbuseCallsForPreset(profile, kind);
   let fullHint: string;
   let shortHint: string;
-  if (kind === 'ip' && abuseN > 0) {
+  if (abuseN > 0) {
     if (count > 1) {
       fullHint = t('scanQuotaHintIpMulti', { count, vt: n, abuse: abuseN });
       shortHint = t('scanQuotaHintIpMultiShort', { count, vt: n, abuse: abuseN });
@@ -181,7 +187,13 @@ export async function updateScanQuotaHint(presetId?: string): Promise<void> {
     fullHint = t('scanQuotaHint', { n });
     shortHint = t('scanQuotaHintShort', { n });
   }
-  setScanEstimateHint(fullHint, shortHint);
+  const pacing = count > 1 ? await readVtPacing().catch(() => null) : null;
+  const minutes = pacing ? batchMinutes(count, pacing) : 0;
+  if (request !== quotaHintRequest) {
+    return; // the input changed meanwhile
+  }
+  const time = minutes >= 1 ? ` · ${t('scanMinutes', { n: Math.ceil(minutes) })}` : '';
+  setScanEstimateHint(fullHint + time, shortHint + time);
   await refreshVtQuotaHint();
 }
 
@@ -280,6 +292,20 @@ export function ensureScanInputExpandedAndFocus(target: 'input' | 'file' = 'inpu
 /** What the visible error says, kept so it can be said again in another language. */
 let errorSource: (() => unknown) | null = null;
 
+let rescanLine = '';
+
+/** "Scan again" beside an error that the input itself did not cause; '' takes it away. */
+export function offerRescan(line: string): void {
+  rescanLine = line;
+  if (dom.btnErrorRescan) {
+    dom.btnErrorRescan.hidden = !line;
+  }
+}
+
+export function offeredRescan(): string {
+  return rescanLine;
+}
+
 /** Writes the error line only; the result area stays as it is. */
 export function setErrorText(source: unknown): void {
   errorSource = typeof source === 'function' ? (source as () => unknown) : () => source;
@@ -306,6 +332,7 @@ export function repaintScanMessages(): void {
 // Hata mesajı alanını gizler ve içeriğini temizler.
 export function hideError(): void {
   errorSource = null;
+  offerRescan('');
   if (dom.errorMsg) {
     dom.errorMsg.hidden = true;
     dom.errorMsg.textContent = '';
@@ -324,6 +351,7 @@ export function syncScanResultOpenClass(): void {
 
 // Hata metnini gösterir ve sonuç panelini gizler.
 export function showError(source: unknown): void {
+  offerRescan('');
   setErrorText(source);
   if (dom.input) {
     dom.input.setAttribute('aria-invalid', 'true');
@@ -369,5 +397,19 @@ export function setLoading(on: boolean): void {
   });
   if (dom.btnFileAction) {
     dom.btnFileAction.disabled = on;
+  }
+}
+
+/**
+ * Puts a scanned indicator in the field. The field can have the focus already (it does when a side
+ * panel opens), so the text is selected here too: what is typed or pasted next replaces it.
+ */
+export function showScannedIoc(ioc: string): void {
+  if (!dom.input) {
+    return;
+  }
+  dom.input.value = ioc;
+  if (document.activeElement === dom.input) {
+    dom.input.select();
   }
 }

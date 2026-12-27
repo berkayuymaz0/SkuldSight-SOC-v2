@@ -1,6 +1,7 @@
 // Terminalize stuck pending peer state after Phase B timeout / unexpected disconnect.
 
 import type { PeerSlotLike } from '@/shared/scan/peer-slot-read';
+import { PEER_STOPPED_KEY } from '@/shared/scan/aggregate-threat';
 import { isTerminalPeerStatus } from '@/shared/scan/peer-status';
 
 const DEFAULT_TIMEOUT_ERROR_KEY = 'errorPeerTimeout';
@@ -58,20 +59,20 @@ function skipPendingCard(card: PendingFinalizableCard): PendingFinalizableCard {
     ...card,
     status: 'skipped',
     error: undefined,
-    errorKey: undefined,
+    errorKey: PEER_STOPPED_KEY,
     errorVars: undefined,
   };
 }
 
 function skipPendingSlot(slot: PeerSlotLike | undefined): PeerSlotLike {
   if (!slot || slot.status !== 'pending') {
-    return slot ?? { status: 'skipped' };
+    return slot ?? { status: 'skipped', errorKey: PEER_STOPPED_KEY };
   }
   return {
     ...slot,
     status: 'skipped',
     error: undefined,
-    errorKey: undefined,
+    errorKey: PEER_STOPPED_KEY,
     errorVars: undefined,
   };
 }
@@ -140,7 +141,8 @@ export function finalizePendingScanPayload<T extends PendingFinalizablePayload>(
 }
 
 /**
- * User cancel: clear pending flags and demote pending peers to skipped (not error).
+ * User cancel: clear pending flags and demote pending peers to skipped (not error), marked as stopped
+ * so that no surface reads the result as complete.
  */
 export function finalizePendingOnUserCancel<T extends PendingFinalizablePayload>(payload: T): T {
   const pendingIds = new Set(
@@ -159,7 +161,7 @@ export function finalizePendingOnUserCancel<T extends PendingFinalizablePayload>
     }
     for (const id of pendingIds) {
       if (!peerSlots[id]) {
-        peerSlots[id] = { status: 'skipped' };
+        peerSlots[id] = { status: 'skipped', errorKey: PEER_STOPPED_KEY };
       }
     }
   }

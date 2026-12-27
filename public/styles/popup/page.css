@@ -185,6 +185,27 @@
   color: var(--muted);
 }
 
+.page-collect-group {
+  padding: 0.6rem 0.6rem 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.page-collect-group:not(:first-child) {
+  margin-top: 0.3rem;
+  border-top: 1px solid var(--border);
+}
+
+.page-collect-note:empty {
+  display: none;
+}
+
+.page-collect-verdict {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+}
+
 .page-collect-hint,
 .page-collect-status {
   margin: 0;
@@ -216,4 +237,13 @@
   gap: 0.5rem;
   padding-top: 0.6rem;
   border-top: 1px solid var(--border);
+}
+
+.page-marking {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
 }

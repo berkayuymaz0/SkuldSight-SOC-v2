@@ -70,6 +70,9 @@ export function setSingleStopRunning(running: boolean): void {
   const stopHadFocus = document.activeElement === dom.btnSingleStop;
   dom.btnSingleStop.hidden = !running;
   dom.btnSingleStop.disabled = !running;
+  if (dom.btnCompactStop) {
+    dom.btnCompactStop.hidden = !running;
+  }
   dom.btnSingleStop.classList.remove('is-slot-reserved');
   dom.btnSingleStop.setAttribute('aria-hidden', running ? 'false' : 'true');
   if (dom.btnScan) {
@@ -120,7 +123,7 @@ export function cancelInFlightScans(): void {
   if (needsSoftFinalize && last) {
     const finalized = finalizePendingOnUserCancel(last) as ScanResultPayload;
     popupState.lastResultPayload = finalized;
-    renderResult(finalized);
+    renderResult(finalized, { preserveScroll: true });
   }
 
   popupState.singleUserCancelled = false;

@@ -19,7 +19,8 @@ vi.mock('./presets-runtime', () => ({
   loadScanPresetProfile: vi.fn(async () => 'quick'),
 }));
 
-import { runPeerLookups, runPeerLookupsStreaming } from './fan-out';
+import { applyRateLimitConfig, getRateLimitConfig, resetRateLimiterForTests } from '@/services/rate-limiter/registry';
+import { runPeerLookups, runPeerLookupsStreaming, runPluginLookup } from './fan-out';
 
 function makePlugin(
   partial: Pick<IntegrationPlugin, 'id' | 'capabilities'> & {
@@ -577,7 +578,23 @@ describe('runPeerLookupsStreaming', () => {
     }
   });
 
-  it('uses 45s hang budget for VT when skipPolling is true', async () => {
+  it('gives a batch line its whole VirusTotal interval on top of the hang budget', async () => {
+    applyRateLimitConfig({ vt: { enabled: true, intervalMs: 60_000, intervalCap: 1 } });
+    vi.useFakeTimers();
+    try {
+      const pending = runPluginLookup(
+        { id: 'vt', lookup: () => new Promise((resolve) => setTimeout(() => resolve({ integrationId: 'vt', status: 'ok' }), 70_000)) },
+        { detected: { kind: 'ip', value: '1.1.1.1' }, vt: { skipExtras: true, skipPolling: true }, settings: {} },
+      );
+      await vi.advanceTimersByTimeAsync(71_000);
+      expect((await pending).status).toBe('ok');
+    } finally {
+      vi.useRealTimers();
+      resetRateLimiterForTests();
+    }
+  });
+
+  it('still ends a batch line that hangs beyond the budget and its interval', async () => {
     vi.useFakeTimers();
     try {
       registerPlugin(
@@ -613,7 +630,7 @@ describe('runPeerLookupsStreaming', () => {
           enabledMap: { vt: true },
         },
       );
-      await vi.advanceTimersByTimeAsync(45_000);
+      await vi.advanceTimersByTimeAsync(45_000 + getRateLimitConfig().vt!.intervalMs);
       const result = await pending;
       expect(result.byIntegration.vt?.status).toBe('error');
       expect(result.byIntegration.vt?.errorKey).toBe('errorPeerTimeout');

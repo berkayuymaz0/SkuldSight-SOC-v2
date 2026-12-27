@@ -34,7 +34,7 @@
   <tr>
     <td valign="top"><b>Tek hüküm</b><br>Bütün kaynaklar aynı kartta yanıt verir. Ayrıntı için kaynağı açın veya kaydınıza eklemek için özeti kopyalayın.</td>
     <td valign="top"><b>Sayfadaki her şey</b><br>Sayfa sekmesi, açık sayfadaki göstergeleri listeler. Birine tıklayıp tarayın veya birkaçını seçip birlikte tarayın ya da kopyalayın.</td>
-    <td valign="top"><b>Uzun listeler</b><br>En çok 250 göstergeyi yapıştırın veya dosya olarak bırakın. Kuyruk her kaynağın hız sınırına uyar, sonuçlar CSV olarak iner.</td>
+    <td valign="top"><b>Uzun listeler</b><br>En çok 250 göstergeyi yapıştırın veya dosya seçin. Kuyruk her kaynağın hız sınırına uyar, sonuçlar CSV olarak iner.</td>
   </tr>
 </table>
 

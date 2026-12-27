@@ -59,6 +59,7 @@ export {
   persistFinalScanResult,
   persistPartialScanResult,
   persistRefreshedPeers,
+  publishRecentResult,
   scanErrorResult,
 } from './with-side-effects';
 export type { ScanSource, ScanSideEffectOptions } from './with-side-effects';

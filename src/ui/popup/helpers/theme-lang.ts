@@ -8,6 +8,7 @@ import { applyI18n } from '@/shared/summary';
 import { applyExtensionVersionLabels, getExtensionVersion } from '@/shared/extension-version';
 import { MASCOT_BUBBLES } from '@/ui/popup/mascot-bubbles';
 import { dom, popupState } from '@/ui/popup/state';
+import { logPopupError } from './safe-log';
 import { refreshVtConnectionUi, loadVtApiKeyState, applyNoKeyHint } from './vt-status-cache';
 import { syncFileActionButtonLabel } from '@/ui/popup/scan/file-input';
 import {
@@ -80,7 +81,32 @@ export function openOptions(hash?: string): void {
     });
     return;
   }
-  window.open(url);
+  void showOpenOptions(url).then(async (shown) => {
+    // Not window.open: a page opened that way can come up without the extension APIs, and stays empty.
+    if (!shown) await chrome.tabs.create({ url });
+  }).catch((err) => logPopupError('popup:openOptions', err));
+}
+
+/** Moves an open settings tab to `url`. `getContexts` (Chrome 116+) needs no permission. */
+async function showOpenOptions(url: string): Promise<boolean> {
+  if (!chrome.runtime.getContexts) {
+    return false;
+  }
+  try {
+    const page = url.split('#')[0]!;
+    const open = (await chrome.runtime.getContexts({ contextTypes: ['TAB' as chrome.runtime.ContextType] }))
+      .find(({ documentUrl, tabId }) => documentUrl?.split('#')[0] === page && tabId >= 0);
+    if (!open) {
+      return false;
+    }
+    // The same address again would reload the page and lose what was typed there.
+    await chrome.tabs.update(open.tabId, { active: true, ...(open.documentUrl === url ? {} : { url }) });
+    await chrome.windows.update(open.windowId, { focused: true });
+    return true;
+  } catch (err) {
+    logPopupError('popup:openOptions', err);
+    return false;
+  }
 }
 
 // Maskot konuşma balonu için sıradaki esprili veya teknik metni seçer.
@@ -131,7 +157,7 @@ export function refreshConnStatusLabels(): void {
   if (dom.connStatus.classList.contains('conn-status-ok')) {
     dom.connStatus.textContent = t('popupConnOk');
   } else if (dom.connStatus.classList.contains('conn-status-bad')) {
-    dom.connStatus.textContent = t('popupConnFail');
+    dom.connStatus.textContent = t(dom.connStatus.dataset.failKey || 'popupConnFail');
   } else if (dom.connStatus.classList.contains('conn-status-checking')) {
     dom.connStatus.textContent = t('popupConnChecking');
   }

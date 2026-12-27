@@ -73,11 +73,12 @@ and standard browser information.
 
 - **On-page marking** is off until you turn it on. It reads the text of HTTPS
   pages inside your browser to mark indicators.
-- **The Page tab** reads the text of the open page when you open the tab or
-  refresh the list, and shows the indicators it contains.
+- **The Page tab** reads the text and the link addresses of the open page when you
+  open the tab, when you refresh the list, or when the page changes while the tab
+  is open in the side panel. It shows the indicators they contain.
 - **The right-click menu** uses the text you selected.
 
-Page text is processed on your device. It is not stored and not sent anywhere.
+Page text and link addresses are processed on your device. It is not stored and not sent anywhere.
 Only an indicator that you choose to scan is sent, as described above. The
 extension does not record which pages you visit.
 
@@ -93,7 +94,7 @@ the extension:
 | Recent lookups with their results | You clear them; at most 100 entries |
 | Bulk scan history | You clear it; at most 10 scans |
 | Scan log for the Options dashboard (indicator, verdict, time) | You clear the lookup history; at most 180 days or 5,000 scans |
-| Daily usage counts for the Options dashboard | 60 days |
+| Usage counts for the Options dashboard | You clear the lookup history; daily counts at most 60 days |
 | Notes and tags you write | You delete them; clearing the history does not remove them |
 | Downloaded news and public lists | They are replaced by newer copies |
 

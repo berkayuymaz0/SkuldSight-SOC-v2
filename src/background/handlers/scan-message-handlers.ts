@@ -17,11 +17,15 @@ import {
   clearScanCache,
   invalidateScanCacheFor,
   persistRefreshedPeers,
+  publishRecentResult,
   readEnabledMap,
   requestVtReanalysis,
   runSinglePeerLookup,
   type ScanRunResult,
   type VtReanalyzeMessage,
+  ContextFull,
+  handleScanInputStreaming,
+  policyToOptions,
 } from '@/services/scan';
 import { runConnectionCheck } from '@/services/connection-check';
 import { broadcastScanCacheCleared } from '@/messaging/broadcast';
@@ -29,6 +33,7 @@ import { applyUiMode, openSkuldSightUi } from '@/services/settings/uimode';
 import { hasStoredApiKey, saveStoredApiKey } from '@/services/storage';
 import { toLookupError } from '@/core/integrations/provider-error';
 import { ABUSECH_SOURCES, isAbusechSourceId } from '@/shared/integrations/abusech';
+import { getSenderContext } from '@/messaging/sender-guards';
 import { logBackgroundError } from '@/shared/log-background-error';
 
 import type { MessageHandlerRegistrar } from './message-handler-registry';
@@ -139,8 +144,7 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
   });
 
   register('HAS_API_KEY', async (data) => {
-    const { hasKey, expired } = await hasStoredApiKey(String(data.integrationId));
-    return { ok: true as const, hasKey, expired };
+    return { ok: true as const, ...(await hasStoredApiKey(String(data.integrationId))) };
   });
 
   register('RUN_INTEGRATION_LOOKUP', async (data) => {
@@ -245,7 +249,24 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     return { ok: true as const };
   });
 
-  register('OPEN_UI', async (_data, sender) => {
-    return openSkuldSightUi(sender);
+  register('OPEN_UI', async (data, sender) => {
+    // The panel opens first: an await before it would cost the click its user gesture.
+    const opened = openSkuldSightUi(sender);
+    if (data?.rescan && getSenderContext(sender) === 'options') {
+      const result = await opened;
+      // Without a window the result would go nowhere visible.
+      if (result.ok) {
+        void handleScanInputStreaming(data.ioc, 'context', policyToOptions(ContextFull)).catch((err) =>
+          logBackgroundError('scan:optionsRescan', err),
+        );
+      }
+      return result;
+    }
+    if (data) {
+      await publishRecentResult(data.iocKind, data.ioc).catch((err) =>
+        logBackgroundError('scan:openUiResult', err),
+      );
+    }
+    return opened;
   });
 }

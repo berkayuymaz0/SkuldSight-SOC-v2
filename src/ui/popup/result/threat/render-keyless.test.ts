@@ -79,12 +79,13 @@ describe('keyless source cards', () => {
 
   it('copies one line without data and stays silent when off', () => {
     const contributor = keylessSummaryContributors.find((c) => c.id === 'spamhaus')!;
-    const lines = (slot: Slot) => {
+    const lines = (slot: Slot, profile: 'triage' | 'report' = 'triage') => {
       const p = payload('spamhaus', slot);
-      return contributor.renderSection('spamhaus.status', contributor.contribute(p, { kind: 'ip' }), t, p, { profile: 'triage' });
+      return contributor.renderSection('spamhaus.status', contributor.contribute(p, { kind: 'ip' }), t, p, { profile });
     };
     expect(lines({ status: 'ok', detail: { ok: true, found: false, listed: false } })).toEqual(['Spamhaus DROP: Not listed']);
-    expect(lines({ status: 'ok', detail: listed }).join('\n')).toContain('1.10.16.0/20');
+    expect(lines({ status: 'ok', detail: listed })).toHaveLength(1);
+    expect(lines({ status: 'ok', detail: listed }, 'report').join('\n')).toContain('1.10.16.0/20');
     expect(lines({ status: 'disabled' })).toEqual([]);
   });
 });

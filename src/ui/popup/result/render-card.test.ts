@@ -277,4 +277,34 @@ describe('result UI consistency', () => {
     expect(dom.resultUrlscanBlock?.textContent).toContain('12');
     expect(cell('urlscan').textContent).toMatch(/12/);
   });
+
+  it('finishes a submitted URLScan after another indicator was scanned in between', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    const uuid = '0196d976-07f6-7aae-8a57-aa019145f31e';
+    send.mockResolvedValueOnce({ ok: true, uuid, resultUrl: `https://urlscan.io/result/${uuid}/`, visibility: 'unlisted' })
+      .mockResolvedValueOnce({ ok: true, status: 'complete', result: {
+        ok: true, found: true, classification: 'malicious', total: 1, latest: { uuid, score: 95 },
+      } });
+    const first = () => payload([vt(), { id: 'urlscan', status: 'ok', signals: { threatLevel: 'unknown' },
+      detail: { urlscan: { ok: true, found: false } } }]);
+    render(first());
+    (dom.resultUrlscanBlock?.querySelector('.result-urlscan-submit-button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    popupState.scanSessionId++;
+    render({ ...payload([vt()]), ioc: 'other.example' });
+    popupState.scanSessionId++;
+    render(first());
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(dom.resultUrlscanBlock?.querySelector('.is-progress')).toBeNull();
+    expect(dom.resultCard?.dataset.level).toBe('malicious');
+  });
+
+  it('offers a new scan for a saved or incomplete result only', () => {
+    render(payload([vt()]));
+    expect(dom.btnRescan?.hidden).toBe(true);
+    render({ ...payload([vt()]), savedAt: Date.now() - 60_000 });
+    expect(dom.btnRescan?.hidden).toBe(false);
+    render(payload([vt(), { id: 'urlscan', status: 'error', errorKey: 'errorUrlscanUnavailable', detail: {} }]));
+    expect(dom.btnRescan?.hidden).toBe(false);
+  });
 });

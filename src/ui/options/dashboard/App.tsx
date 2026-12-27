@@ -1,4 +1,4 @@
-import { useMemo, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import { RefreshCw } from 'lucide-react';
 
 import { ActivityHeatmap } from './charts/ActivityHeatmap';
@@ -33,6 +33,7 @@ export function App(): ReactElement {
   const t = useT();
   const { loading, hasLoaded, selectors, news, refresh, rangeId, setRangeId } =
     useDashboardData();
+  const [reloads, setReloads] = useState(0);
 
   const kindLabels = useMemo(
     () => ({
@@ -86,7 +87,10 @@ export function App(): ReactElement {
             type="button"
             variant="outline"
             size="icon"
-            onClick={refresh}
+            onClick={() => {
+              refresh();
+              setReloads((n) => n + 1);
+            }}
             aria-label={t('optDashRefresh')}
             title={t('optDashRefresh')}
           >
@@ -97,7 +101,13 @@ export function App(): ReactElement {
       </header>
 
       <LoadingShell loading={loading} hasLoaded={hasLoaded} variant="kpi">
-        <KpiRow kpi={selectors.kpi} t={t} />
+        <KpiRow
+          kpi={selectors.kpi}
+          note={rangeId === 'all' || !selectors.hasEvents
+            ? ''
+            : t(selectors.canCompare ? 'optDashKpiCompare' : 'optDashKpiNoCompare')}
+          t={t}
+        />
       </LoadingShell>
 
       <div className="tw:grid tw:gap-4 tw:lg:grid-cols-3">
@@ -112,6 +122,7 @@ export function App(): ReactElement {
                 points={selectors.threatTrend}
                 emptyLabel={t('optDashNoData')}
                 labels={verdictLabels}
+                title={t('optDashThreatTrend')}
                 rangeId={rangeId}
               />
             </LoadingShell>
@@ -129,6 +140,7 @@ export function App(): ReactElement {
                 emptyLabel={t('optDashNoData')}
                 labels={kindLabels}
                 totalLabel={t('optDashKpiTotal')}
+                title={t('optDashKindDonut')}
               />
             </LoadingShell>
           </CardContent>
@@ -158,7 +170,7 @@ export function App(): ReactElement {
           </DeferMount>
         </div>
         <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-4">
-          <IntegrationHealth peerStats={selectors.peerStats} t={t} />
+          <IntegrationHealth peerStats={selectors.peerStats} reloads={reloads} t={t} />
           {/* The calendar only spans ~10 week columns, so it stays in the
               narrow column to keep its cells square instead of stretching flat. */}
           <DeferMount className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col">
@@ -174,7 +186,11 @@ export function App(): ReactElement {
                   variant="chart"
                   className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col"
                 >
-                  <ActivityHeatmap cells={selectors.heatmap} emptyLabel={t('optDashNoData')} />
+                  <ActivityHeatmap
+                    cells={selectors.heatmap}
+                    emptyLabel={t('optDashNoData')}
+                    describe={(total, day, count) => t('optDashHeatmapText', { total, day, count })}
+                  />
                 </LoadingShell>
               </CardContent>
             </Card>

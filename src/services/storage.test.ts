@@ -23,7 +23,12 @@ describe('storage (fake-browser)', () => {
     const { saveStoredApiKey, getStoredApiKeyState, hasStoredApiKey } = await import('@/services/storage');
     await saveStoredApiKey('vt', 'vt-test');
     await saveStoredApiKey('otx', 'otx-test');
-    expect(await hasStoredApiKey('otx')).toEqual({ hasKey: true, expired: false });
+    const saved = await hasStoredApiKey('otx');
+    expect(saved).toMatchObject({ hasKey: true, expired: false });
+    expect(Math.abs(saved.expiresAt! - Date.now() - API_KEY_TTL_MS)).toBeLessThan(5_000);
+    await storageSet({ vtApiKeyTtlDays: 7 });
+    expect((await hasStoredApiKey('otx')).expiresAt).toBeLessThan(saved.expiresAt!);
+    await storageSet({ vtApiKeyTtlDays: 14 });
     await storageSet({ otxApiKeySavedAt: Date.now() - API_KEY_TTL_MS - 1 });
     expect(await getStoredApiKeyState('otx')).toEqual({ key: '', expired: true });
     expect(await getStoredApiKeyState('vt')).toEqual({ key: 'vt-test', expired: false });

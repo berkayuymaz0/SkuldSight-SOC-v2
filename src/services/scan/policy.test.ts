@@ -21,7 +21,7 @@ describe('scan policy', () => {
   });
 
   it('policyToOptions maps sync-only to skipAsyncPeers', () => {
-    expect(policyToOptions(BatchFast).skipAsyncPeers).toBe(true);
+    expect(policyToOptions(BatchFast).skipAsyncPeers).toBe(false);
     expect(policyToOptions(ReanalyzeSyncOnly).skipAsyncPeers).toBe(true);
     expect(policyToOptions(ContextFull).skipAsyncPeers).toBe(false);
     expect(policyToOptions(PopupLive).skipAsyncPeers).toBe(false);

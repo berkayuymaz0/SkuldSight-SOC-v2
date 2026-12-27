@@ -4,10 +4,12 @@ import {
   batchDoneMessageSchema,
   batchErrorMessageSchema,
   batchLineMessageSchema,
+  batchWaitMessageSchema,
   scanResultMessageSchema,
   type BatchDoneMessage,
   type BatchErrorMessage,
   type BatchLineMessage,
+  type BatchWaitMessage,
   type ScanResultMessage,
 } from '@/core/schemas/scan-port-wire';
 
@@ -44,6 +46,11 @@ export function encodeBatchLine(
     return encodeFail('BATCH_LINE', parsed.error);
   }
   return parsed.data;
+}
+
+export function encodeBatchWait(fields: Omit<BatchWaitMessage, 'type'> = {}): BatchWaitMessage | null {
+  const parsed = batchWaitMessageSchema.safeParse({ type: 'BATCH_WAIT', ...fields });
+  return parsed.success ? parsed.data : encodeFail('BATCH_WAIT', parsed.error);
 }
 
 export function encodeBatchDone(

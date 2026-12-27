@@ -96,7 +96,7 @@ detectIoc
   → reanalyze: Phase A sync-only (`scanIoc` + `skipAsyncPeers`; prod caller yok — ADR-011)
 ```
 
-Canlı reanalyze ve batch hızlı satır yolu **async peer'ları atlar** (`skipAsyncPeers` → async plugin id'leri `skipIntegrationIds`'e genişletilir). Non-streaming Phase B (`completeAsyncScanPeers`) 2026-12-20'de kaldırıldı — async tamamlama yalnız streaming core ile yapılır ([ADR-011](./adr/011-single-streaming-pipeline.md)).
+Reanalyze **async peer'ları atlar** (`skipAsyncPeers` → async plugin id'leri `skipIntegrationIds`'e genişletilir). Toplu tarama atlamaz; USOM dahil bütün açık kaynaklar sorulur. Non-streaming Phase B (`completeAsyncScanPeers`) 2026-12-20'de kaldırıldı — async tamamlama yalnız streaming core ile yapılır ([ADR-011](./adr/011-single-streaming-pipeline.md)).
 
 - Canonical sonuç: [`src/services/scan/result.ts`](../src/services/scan/result.ts)
 - Envelope (kanonik): [`src/core/integrations/peer-data.ts`](../src/core/integrations/peer-data.ts) — `{ signals?, detail }`  
@@ -283,7 +283,7 @@ URLScan önce historical search çalıştırır (`timing: sync`; IoC: ip/domain/
 
 ## USOM notu
 
-USOM **address** lookup: `timing: async` — streaming yüzeylerde diğer peer'larla birlikte (`phase=all`). Batch `BatchFast` `skipAsyncPeers` ile USOM'u skip listesine alır. USOM **incident** indeksi News kataloğudur. Options → USOM rate-limit kartı (`integrationRateLimits.usom`).
+USOM **address** lookup: `timing: async` — streaming yüzeylerde diğer peer'larla birlikte (`phase=all`). Toplu tarama da (`BatchFast`) USOM'u sorar; hız sınırı satırları yavaşlatabilir. USOM **incident** indeksi News kataloğudur. Options → USOM rate-limit kartı (`integrationRateLimits.usom`).
 
 Resmî kritiklik ölçeğinde 1 en düşük, 10 en yüksek risktir ([SSS](https://siberguvenlik.gov.tr/sss)).
 

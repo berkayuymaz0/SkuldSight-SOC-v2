@@ -72,6 +72,8 @@ export function registerHistoryMessageHandlers(register: MessageHandlerRegistrar
         return;
       }
       await storageSet({ [RECENT_HISTORY_KEY]: [] });
+      // The dashboard's all-time counters describe the same scans.
+      await storageRemove(STORAGE_KEYS.analytics);
       // The pinned last result (popup/side panel reopen) carries an IOC too.
       await storageRemove(STORAGE_KEYS.contextScanResult);
       await clearScanEventLogInChain();

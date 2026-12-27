@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('@/content/send-to-background', () => ({ sendToBackground: vi.fn() }));
+import { sendToBackground } from '@/content/send-to-background';
 import { cs } from '@/content/state';
 import { attachPanelHandlers } from './events';
 import { renderPanelResult } from './render';
@@ -48,4 +49,42 @@ it('copies the indicator as it is and in its safe form, and says so', async () =
   expect(cs.domainPanel!.querySelector('[role="status"]')?.textContent).toContain('evil[.]example');
   await vi.advanceTimersByTimeAsync(1400);
   expect(raw.querySelector('svg')).toBeTruthy();
+});
+
+it('announces a copied summary to screen readers', async () => {
+  await press(cs.domainPanel!.querySelector('[data-vt-copy-summary]')!);
+  const said = cs.domainPanel!.querySelector('[role="status"]')?.textContent;
+  expect(said).toBe(cs.domainPanel!.querySelector('[data-vt-copy-summary]')!.textContent);
+});
+
+it('opens the indicator of this panel, not the last scanned one', async () => {
+  vi.mocked(sendToBackground).mockResolvedValue({ ok: true });
+  await press(cs.domainPanel!.querySelector('[data-vt-open-ui]')!);
+  expect(sendToBackground).toHaveBeenLastCalledWith('OPEN_UI', { iocKind: 'domain', ioc: 'evil.example' });
+});
+
+it('offers another try only when a source failed', async () => {
+  expect(cs.domainPanel!.querySelector('[data-vt-retry]')).toBeNull();
+  const failed = { ok: true, ioc: 'evil.example', iocKind: 'domain', threatLevel: 'unknown', presentation: {
+    ioc: 'evil.example', iocKind: 'domain', ok: true, cards: [{ id: 'vt', status: 'error', detail: null }],
+  } } as NonNullable<typeof cs.panelLastScanResult>;
+  renderPanelResult(cs.domainPanel!, 'evil.example', failed, 'domain');
+  attachPanelHandlers('evil.example');
+  cs.panelRescan = vi.fn();
+  await press(cs.domainPanel!.querySelector('[data-vt-retry]')!);
+  expect(cs.panelRescan).toHaveBeenCalledOnce();
+});
+
+it('never shows a stopped or expired source as clean', () => {
+  const res = { ok: true, ioc: '1.2.3.4', iocKind: 'ip', threatLevel: 'unknown', presentation: {
+    ioc: '1.2.3.4', iocKind: 'ip', ok: true, cards: [
+      { id: 'vt', status: 'disabled', errorKey: 'errorVtKeyExpired', detail: null },
+      { id: 'usom', status: 'skipped', errorKey: 'errorPeerStopped', detail: null },
+    ],
+  } } as NonNullable<typeof cs.panelLastScanResult>;
+  renderPanelResult(cs.domainPanel!, '1.2.3.4', res, 'ip');
+  const text = cs.domainPanel!.textContent;
+  expect(text).toContain('Incomplete');
+  expect(text).toContain('Not asked: saved key expired');
+  expect(text).toContain('Stopped before an answer');
 });

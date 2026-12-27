@@ -42,7 +42,7 @@ export const ContentCached: ScanPolicy = {
 };
 
 /**
- * Batch satır taraması — streaming core + skipAsyncPeers (USOM skip via skip ids).
+ * Batch satır taraması — streaming core, USOM dahil bütün kaynaklar.
  * Extras/recent yok; analytics batch tarafında. VT poll yok (skipPolling) — hang budget = PEER.
  * Cache bypass only — degraded peers still short-circuit (ignoreProviderHealth false).
  */
@@ -53,7 +53,6 @@ export const BatchFast: ScanPolicy = {
   skipExtras: true,
   skipRecent: true,
   skipAnalytics: true,
-  skipAsyncPeers: true,
   skipPolling: true,
   useBatchQueue: true,
 };

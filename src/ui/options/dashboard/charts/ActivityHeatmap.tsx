@@ -9,13 +9,16 @@ import { baseChartTextStyle, type EChartsOption } from './echarts';
 export function ActivityHeatmap({
   cells,
   emptyLabel,
+  describe,
 }: {
   cells: HeatmapCell[];
   emptyLabel: string;
+  describe: (total: number, busiestDay: string, count: number) => string;
 }): ReactElement {
   const colors = useThemeColors();
   const uiLang = useUiLang();
   const dayNames = heatmapDayNames(uiLang);
+  const busiest = cells.reduce<HeatmapCell | undefined>((a, b) => (!a || b.count > a.count ? b : a), undefined);
   const hasData = cells.some((c) => c.count > 0);
   const end = cells[cells.length - 1]?.date;
   const start = cells[0]?.date;
@@ -76,6 +79,7 @@ export function ActivityHeatmap({
   return (
     <ChartFrame
       option={option}
+      text={describe(cells.reduce((sum, c) => sum + c.count, 0), busiest?.date ?? '', busiest?.count ?? 0)}
       deps={[cells, uiLang]}
       empty={emptyLabel}
       className="dash-heatmap tw:min-h-60 tw:flex-1"

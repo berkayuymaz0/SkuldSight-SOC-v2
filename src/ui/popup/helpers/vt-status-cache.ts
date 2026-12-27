@@ -2,6 +2,7 @@
 // ADR-012: raw API key asla storageGet ile okunmaz — yalnızca HAS_API_KEY presence.
 
 import { t } from '@/i18n';
+import { KEY_EXPIRY_WARNING_DAYS, KEY_OWNERS, keyDaysLeft } from '@/shared/integrations/key-owners';
 import { DEFAULT_API_KEY_TTL_DAYS, normalizeApiKeyTtlDays } from '@/shared/core';
 import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 import { storageGet } from '@/shared/storage-gateway';
@@ -24,6 +25,8 @@ interface VtStatusCache {
   hasKey: boolean;
   fetchedAt: number;
   connOk: boolean;
+  /** Error code of the failed test. */
+  error?: string;
   quota: VtQuotaSnapshot | null;
 }
 
@@ -70,7 +73,11 @@ function applyVtQuotaToDom(quota: VtQuotaSnapshot | null): void {
   );
 }
 
-function applyConnStatusToDom(connOk: boolean | 'checking'): void {
+/** A refused key needs a new key; anything else is a matter of the network or the service. */
+const connFailKey = (error?: string): string =>
+  error === 'unauthorized' ? 'popupConnRejected' : error === 'http_429' ? 'popupConnLimited' : 'popupConnFail';
+
+function applyConnStatusToDom(connOk: boolean | 'checking', error?: string): void {
   if (!dom.connStatus) {
     return;
   }
@@ -85,7 +92,8 @@ function applyConnStatusToDom(connOk: boolean | 'checking'): void {
     dom.connStatus.textContent = t('popupConnOk');
     dom.connStatus.className = 'conn-status conn-status-ok';
   } else {
-    dom.connStatus.textContent = t('popupConnFail');
+    dom.connStatus.dataset.failKey = connFailKey(error);
+    dom.connStatus.textContent = t(connFailKey(error));
     dom.connStatus.className = 'conn-status conn-status-bad';
   }
 }
@@ -127,7 +135,8 @@ export function applyNoKeyHint(hasKey: boolean, expired = false, ttlDays?: numbe
   if (!dom.noKeyHint) {
     return;
   }
-  const label = dom.noKeyHint.querySelector('[data-i18n]') as HTMLElement | null;
+  dom.noKeyHint.dataset.tab = 'vt';
+  const label = dom.noKeyHint.querySelector<HTMLElement>('span');
   if (expired) {
     const days = ttlDays ?? DEFAULT_API_KEY_TTL_DAYS;
     const text = t('errorVtKeyExpired', { days });
@@ -142,6 +151,7 @@ export function applyNoKeyHint(hasKey: boolean, expired = false, ttlDays?: numbe
   }
   if (hasKey) {
     dom.noKeyHint.hidden = true;
+    void warnAboutExpiringKeys();
     return;
   }
   dom.noKeyHint.hidden = false;
@@ -153,6 +163,31 @@ export function applyNoKeyHint(hasKey: boolean, expired = false, ttlDays?: numbe
   }
 }
 
+/** In the last days a saved key is named here, before scans start to miss that source. */
+async function warnAboutExpiringKeys(): Promise<void> {
+  const soon = (
+    await Promise.all(
+      KEY_OWNERS.map(async (owner) => {
+        const res = await sendToBackground<{ expiresAt?: number }>('HAS_API_KEY', { integrationId: owner.id }).catch(() => null);
+        return { ...owner, days: res?.expiresAt ? keyDaysLeft(res.expiresAt) : Infinity };
+      }),
+    )
+  ).filter(({ days }) => days <= KEY_EXPIRY_WARNING_DAYS);
+  const label = dom.noKeyHint?.querySelector<HTMLElement>('span');
+  // A missing or expired VirusTotal key found meanwhile matters more.
+  if (!soon.length || !dom.noKeyHint || !label || !popupState.vtKeyReady) {
+    return;
+  }
+  // The number belongs to the text, so a language change writes it again through this function.
+  label.removeAttribute('data-i18n');
+  label.textContent = t('keyExpiresSoon', {
+    keys: soon.map(({ nameKey }) => t(nameKey)).join(', '),
+    days: Math.min(...soon.map(({ days }) => days)),
+  });
+  dom.noKeyHint.dataset.tab = soon[0]!.tab;
+  dom.noKeyHint.hidden = false;
+}
+
 function deriveConnOk(
   connRes: { ok?: boolean } | null | undefined,
   quotaRes: { ok?: boolean } | null | undefined,
@@ -162,7 +197,7 @@ function deriveConnOk(
 
 function applyCachedVtStatus(cache: VtStatusCache): void {
   applyVtQuotaToDom(cache.quota);
-  applyConnStatusToDom(cache.connOk);
+  applyConnStatusToDom(cache.connOk, cache.error);
 }
 
 function shouldReuseVtStatusCache(
@@ -257,7 +292,7 @@ export async function refreshVtConnectionUi(force = false): Promise<void> {
         daily?: { allowed: number; remaining: number };
         monthly?: { allowed: number; remaining: number };
       }>('GET_VT_QUOTAS'),
-      sendToBackground<{ ok?: boolean }>('TEST_INTEGRATION_CONNECTION', {
+      sendToBackground<{ ok?: boolean; error?: string }>('TEST_INTEGRATION_CONNECTION', {
         integrationId: 'vt',
       }),
     ]);
@@ -275,6 +310,7 @@ export async function refreshVtConnectionUi(force = false): Promise<void> {
       hasKey: true,
       fetchedAt: Date.now(),
       connOk,
+      error: connRes?.error,
       quota,
     };
     applyCachedVtStatus(vtStatusCache);

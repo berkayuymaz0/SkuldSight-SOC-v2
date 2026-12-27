@@ -114,6 +114,11 @@ export function getProviderDegradeReason(integrationId: string): string | undefi
   return health.get(integrationId)?.reason;
 }
 
+/** When a source that answered "too many requests" may be asked again; 0 while there is no such limit. */
+export function rateLimitedUntil(integrationId: string): number {
+  return getProviderDegradeReason(integrationId) === 'http-429' ? health.get(integrationId)!.until : 0;
+}
+
 /** Clear one provider so a user-initiated retry is not blocked by TTL. */
 export function clearProviderDegraded(integrationId: string): void {
   health.delete(integrationId);

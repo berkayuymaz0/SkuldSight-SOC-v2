@@ -17,17 +17,21 @@ export function ChartFrame({
   empty,
   emptyIcon = BarChart3,
   className,
+  text,
 }: {
   option: EChartsOption | null;
   deps: unknown[];
   empty?: string;
   emptyIcon?: LucideIcon;
   className?: string;
+  /** What the drawing shows, for people who cannot see it. */
+  text: string;
 }): ReactElement {
   const ref = useEcharts(option, deps);
   return (
     <div className={cn('dash-chart', className)}>
-      <div ref={ref} className="dash-chart-canvas" />
+      <div ref={ref} className="dash-chart-canvas" aria-hidden="true" />
+      {option === null ? null : <p className="sr-only">{text}</p>}
       {option === null && empty ? (
         <EmptyState
           icon={emptyIcon}

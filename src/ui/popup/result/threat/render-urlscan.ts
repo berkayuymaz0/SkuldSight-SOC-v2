@@ -48,7 +48,7 @@ function renderActiveSubmission(key: string, payload: ScanResultPayload): void {
   const active = getActiveSubmissionKey();
   if (active && active !== key) return;
   const state = getSubmissionState(key);
-  if (state?.sessionId !== undefined && state.sessionId !== popupState.scanSessionId) return;
+  // The key is the indicator itself: a submission made before another scan still belongs here.
   const current = popupState.lastResultPayload;
   if (current && submissionKey(current) !== key) return;
   if (state?.phase === 'complete' && state.result && current) {

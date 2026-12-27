@@ -67,6 +67,15 @@
   cursor: pointer;
 }
 
+.input-surface-card:not(.is-compact) .scan-compact-stop {
+  display: none;
+}
+
+.scan-compact-stop,
+.error-rescan {
+  margin-top: 0.5rem;
+}
+
 .input-surface-card.is-compact .scan-input-compact:hover {
   border-color: var(--accent);
 }
@@ -257,7 +266,9 @@ html[data-theme] .btn-file-action.is-icon-only {
 
 .batch-head-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
+  justify-content: flex-end;
 }
 
 .batch-progress-label {
@@ -280,6 +291,86 @@ html[data-theme] .btn-file-action.is-icon-only {
   transition: width 0.25s ease;
 }
 
+.batch-note {
+  margin: 0.45rem 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.batch-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+}
+
+.batch-note[hidden],
+.batch-filters[hidden],
+.batch-line[hidden] {
+  display: none;
+}
+
+.batch-siem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.batch-siem[hidden] {
+  display: none;
+}
+
+.batch-siem .batch-siem-platform {
+  width: auto;
+  padding: 0.2rem 1.5rem 0.2rem 0.5rem;
+  min-height: 1.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.batch-siem-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.batch-siem-note {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.batch-filter {
+  min-height: 1.75rem;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.batch-filter[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--surface-2);
+  font-weight: 650;
+}
+
+.batch-line-reason {
+  margin: -0.3rem 0 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 .batch-lines,
 .recent-list {
   margin: 0;
@@ -293,7 +384,9 @@ html[data-theme] .btn-file-action.is-icon-only {
 
 .batch-line-btn {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
   gap: 0.75rem;
   align-items: baseline;
   width: 100%;
@@ -305,6 +398,10 @@ html[data-theme] .btn-file-action.is-icon-only {
   font-size: 0.8rem;
   text-align: start;
   cursor: pointer;
+}
+
+.batch-line-note:empty {
+  display: none;
 }
 
 .batch-line-btn:disabled {
@@ -499,6 +596,15 @@ html[data-theme] .btn-file-action.is-icon-only {
 }
 
 .batch-history-title {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
   overflow: hidden;
   font-size: 0.84rem;
   font-weight: 600;

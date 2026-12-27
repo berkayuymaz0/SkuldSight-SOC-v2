@@ -14,11 +14,15 @@ import {
 
 import { dom, popupState } from '@/ui/popup/state';
 
-import { isScanBusy, setScanInputExpanded, showInputError } from '@/ui/popup/helpers';
+import { isScanBusy, setScanInputExpanded, showCopyToast, showInputError } from '@/ui/popup/helpers';
 
 import { logPopupError } from '@/ui/popup/helpers/safe-log';
 
+import { showNoteWithoutResult } from '@/ui/popup/result/note-block';
+
 import { closeBatchLineDetail } from './batch-line-detail';
+
+import { failedBatchLines } from './batch-view';
 
 import { setFileActionMode, validateBatchLines } from './file-input';
 
@@ -99,6 +103,35 @@ export function expandScanInput(): void {
   dom.input?.focus();
 }
 
+/**
+ * Scans values chosen on screen (page list, failed lines, saved rows) instead of typed ones.
+ * One value opens the single result, more start a batch. False while another scan runs.
+ */
+export function scanValues(values: readonly string[]): boolean {
+  if (isScanBusy()) {
+    showCopyToast(t('scanBusyNotice'));
+    return false;
+  }
+  if (!values.length || !dom.input) {
+    return false;
+  }
+  // Text typed on the Scan tab and not scanned yet is not ours to throw away.
+  const typed = popupState.inputHasDraft ? dom.input.value : '';
+  dom.input.value = values.join('\n');
+  popupState.inputHasDraft = true;
+  runScan();
+  if (typed.trim()) {
+    dom.input.value = typed;
+    popupState.inputHasDraft = true;
+    void saveScanDraft(typed).catch((err) => logPopupError('popup:draftSave', err));
+  }
+  return true;
+}
+
+export function retryFailedBatchLines(): void {
+  scanValues(failedBatchLines());
+}
+
 export function runScan(): void {
   if (isScanBusy()) {
     return;
@@ -127,11 +160,13 @@ export function runScan(): void {
   }
   if (lines.length === 1 && isPrivateIpInput(lines[0]!)) {
     reject(() => t('errorPrivateIp'));
+    showNoteWithoutResult(lines[0]!);
     return;
   }
 
   popupState.inputHasDraft = false;
-  void saveScanDraft('').catch((err) => logPopupError('popup:draftClear', err));
+  // Deleted by the first result (batch: by its last line), so a popup that closes loses nothing.
+  void saveScanDraft(lines.join('\n')).catch((err) => logPopupError('popup:draftSave', err));
   popupState.batchDuplicates = duplicates;
   popupState.scanSessionId += 1;
   const session = popupState.scanSessionId;

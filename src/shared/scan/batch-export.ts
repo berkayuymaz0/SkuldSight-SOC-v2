@@ -220,6 +220,49 @@ export function buildBatchCsv(rows: BatchExportRow[]): string {
   });
   return lines.join('\r\n');
 }
+/** Splits CSV text written by buildBatchCsv back into cells. */
+function parseCsv(csv: string): string[][] {
+  const rows: string[][] = [[]];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < csv.length; i++) {
+    const ch = csv[i]!;
+    if (quoted) {
+      if (ch !== '"') cell += ch;
+      else if (csv[i + 1] === '"') cell += csv[++i];
+      else quoted = false;
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ',' || ch === '\n') {
+      rows.at(-1)!.push(cell);
+      cell = '';
+      if (ch === '\n') rows.push([]);
+    } else if (ch !== '\r') {
+      cell += ch;
+    }
+  }
+  rows.at(-1)!.push(cell);
+  return rows;
+}
+
+/**
+ * The rows of a saved table. Headers are in the language of that day, so columns go by
+ * position; a table with other columns (saved by an older version) gives null.
+ */
+export function parseBatchCsv(csv: string): BatchExportRow[] | null {
+  const [header, ...rows] = parseCsv(csv);
+  if (header?.length !== BATCH_CSV_COLUMN_DEFS.length) {
+    return null;
+  }
+  return rows
+    .filter((cells) => cells.length === header.length)
+    .map((cells) =>
+      Object.fromEntries(
+        // escapeCsvField puts ' before text that a spreadsheet would run as a formula.
+        BATCH_CSV_COLUMN_DEFS.map(([, key], i) => [key, cells[i]!.replace(/^'(?=\s*[=+\-@])/, '')]),
+      ) as unknown as BatchExportRow,
+    );
+}
 // Tek bir toplu tarama satırının sonucunu CSV dışa aktarma satırına çevirir.
 
 export function batchExportRowFromMessage(

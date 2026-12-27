@@ -232,6 +232,20 @@
   font-weight: 600;
 }
 
+.result-coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+  align-items: center;
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.result-coverage[hidden] {
+  display: none;
+}
+
 .result-card-body {
   display: flex;
   flex-direction: column;
@@ -299,7 +313,8 @@
   transition: transform 0.15s ease;
 }
 
-#btn-siem-menu[aria-expanded='true'] .siem-chevron {
+#btn-siem-menu[aria-expanded='true'] .siem-chevron,
+#btn-summary-menu[aria-expanded='true'] .siem-chevron {
   transform: rotate(180deg);
 }
 
@@ -312,6 +327,20 @@
 
 .siem-menu[hidden] {
   display: none;
+}
+
+.siem-platform.summary-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+}
+
+.summary-profile-hint {
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .siem-platforms {

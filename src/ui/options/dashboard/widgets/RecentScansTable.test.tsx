@@ -5,6 +5,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ScanEvent } from '@/shared/scan-events';
 import { RecentScansTable } from '@/ui/options/dashboard/widgets/RecentScansTable';
 
+const send = vi.hoisted(() => vi.fn());
+vi.mock('@/messaging/protocol', () => ({ sendMessage: send }));
 vi.mock('@/ui/options/dashboard/charts/echarts', () => ({
   useEcharts: () => ({ current: null }),
   echarts: {},
@@ -60,5 +62,20 @@ describe('RecentScansTable', () => {
     fireEvent.change(box, { target: { value: '' } });
     fireEvent.change(screen.getByLabelText('optDashColVerdict'), { target: { value: 'malicious' } });
     expect(screen.getByText('evil.com')).toBeTruthy();
+  });
+
+  it('copies and rescans a row, and says why a scan failed', async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    send.mockResolvedValue({ ok: false });
+    render(<RecentScansTable hasEvents t={t} events={[{ v: 1, id: '1', ts: 1, ioc: 'evil.com', kind: 'domain',
+      verdict: 'error', errorKey: 'errorVtRateLimit', source: 'popup', peers: [] }]} />);
+    expect(screen.getByText('errorVtRateLimit')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('optDashCopyIoc: evil.com'));
+    expect(writeText).toHaveBeenCalledWith('evil.com');
+    fireEvent.click(screen.getByLabelText('rescan: evil.com'));
+    expect(send).toHaveBeenCalledWith('OPEN_UI', { iocKind: 'domain', ioc: 'evil.com', rescan: true });
+    expect(await screen.findByText('optDashRescanFailed')).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });

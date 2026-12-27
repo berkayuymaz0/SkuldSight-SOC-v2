@@ -2,8 +2,10 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { Activity } from 'lucide-react';
 
 import { sendMessage } from '@/messaging/protocol';
-import { ABUSECH_VAULT_ID } from '@/shared/integrations/abusech';
+import { ABUSECH_SOURCES, ABUSECH_VAULT_ID } from '@/shared/integrations/abusech';
 import { KEYLESS_SOURCES } from '@/shared/integrations/keyless';
+import { loadIntegrationEnabledMap } from '../../integrations/enabled';
+import { onOptionsTabChange } from '../../tabs';
 import type { IntegrationPeerStats } from '../data/selectors';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { EmptyState } from '../components/EmptyState';
@@ -12,6 +14,8 @@ import { cn } from '../lib/utils';
 
 interface KeyPresence {
   id: string;
+  /** Turned off in the settings; a key makes no difference then. */
+  off: boolean;
   hasKey: boolean;
   expired: boolean;
 }
@@ -23,12 +27,14 @@ interface VtQuota {
 }
 
 function keyStatusLabel(k: KeyPresence, t: TranslateFn): string {
+  if (k.off) return t('optStatusOff');
   if (k.expired) return t('optDashHealthExpired');
   if (k.hasKey) return t('optDashHealthOk');
   return t('optDashHealthMissing');
 }
 
 function keyChipClass(k: KeyPresence): string {
+  if (k.off) return 'dash-health-chip-off';
   if (k.expired) return 'dash-health-chip-error';
   if (k.hasKey) return 'dash-health-chip-ok';
   return 'dash-health-chip-warn';
@@ -61,17 +67,31 @@ function QuotaRow({ quota }: { quota: VtQuota }): ReactElement | null {
 
 export function IntegrationHealth({
   peerStats,
+  reloads,
   t,
 }: {
   peerStats: IntegrationPeerStats[];
+  /** Counts presses of the refresh button. */
+  reloads: number;
   t: TranslateFn;
 }): ReactElement {
   const [keys, setKeys] = useState<KeyPresence[]>([]);
   const [quotas, setQuotas] = useState<VtQuota[]>([]);
+  const [enabled, setEnabled] = useState<Record<string, boolean>>({});
+  const [opened, setOpened] = useState(0);
+
+  // Keys and sources change on the other tabs of this page.
+  useEffect(() => onOptionsTabChange((tab) => {
+    if (tab === 'analytics') setOpened((n) => n + 1);
+  }), []);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      const map = await loadIntegrationEnabledMap();
+      if (cancelled) return;
+      setEnabled(map);
+      const abusechOff = ABUSECH_SOURCES.every(({ id }) => map[id] === false);
       try {
         const [vt, abuse, urlscan, abusech, otx] = await Promise.all([
           sendMessage('HAS_API_KEY', { integrationId: 'vt' }),
@@ -82,20 +102,23 @@ export function IntegrationHealth({
         ]);
         if (cancelled) return;
         setKeys([
-          { id: 'otx', hasKey: !!otx?.hasKey, expired: !!otx?.expired },
-          { id: 'abuse.ch', hasKey: !!abusech?.hasKey, expired: !!abusech?.expired },
+          { id: 'otx', off: map.otx === false, hasKey: !!otx?.hasKey, expired: !!otx?.expired },
+          { id: 'abuse.ch', off: abusechOff, hasKey: !!abusech?.hasKey, expired: !!abusech?.expired },
           {
             id: 'vt',
+            off: map.vt === false,
             hasKey: !!(vt as { hasKey?: boolean }).hasKey,
             expired: !!(vt as { expired?: boolean }).expired,
           },
           {
             id: 'abuse',
+            off: map.abuse === false,
             hasKey: !!(abuse as { hasKey?: boolean }).hasKey,
             expired: !!(abuse as { expired?: boolean }).expired,
           },
           {
             id: 'urlscan',
+            off: map.urlscan === false,
             hasKey: !!(urlscan as { hasKey?: boolean }).hasKey,
             expired: !!(urlscan as { expired?: boolean }).expired,
           },
@@ -131,12 +154,13 @@ export function IntegrationHealth({
     return () => {
       cancelled = true;
     };
-  }, [t]);
+  }, [t, reloads, opened]);
 
-  const keylessNames = ['usom', ...KEYLESS_SOURCES.map(({ name }) => name)];
+  const keyless = [{ id: 'usom', name: 'usom' }, ...KEYLESS_SOURCES];
+  const keylessNames = keyless.map(({ name }) => name);
   const keyChips: KeyPresence[] = [
     ...keys,
-    ...keylessNames.map((id) => ({ id, hasKey: false, expired: false })),
+    ...keyless.map(({ id, name }) => ({ id: name, off: enabled[id] === false, hasKey: false, expired: false })),
   ];
 
   return (
@@ -152,12 +176,12 @@ export function IntegrationHealth({
               key={k.id}
               className={cn(
                 'dash-health-chip',
-                !keylessNames.includes(k.id) && keyChipClass(k),
+                (k.off || !keylessNames.includes(k.id)) && keyChipClass(k),
               )}
             >
               <span className="dash-health-chip-id">{k.id.toUpperCase()}</span>
               <span className="dash-health-chip-status">
-                {keylessNames.includes(k.id) ? t('optDashHealthNoKey') : keyStatusLabel(k, t)}
+                {!k.off && keylessNames.includes(k.id) ? t('optDashHealthNoKey') : keyStatusLabel(k, t)}
               </span>
             </span>
           ))}

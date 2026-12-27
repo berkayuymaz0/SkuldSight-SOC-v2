@@ -20,6 +20,8 @@ import {
 
 import { logPopupError } from '@/ui/popup/helpers/safe-log';
 
+import { syncBatchSiem } from './batch-siem';
+
 const MAX_BATCH_FILE_BYTES = 1024 * 1024;
 
 export function validateBatchLines(lines: string[]) {
@@ -156,6 +158,7 @@ export function syncBatchDownloadButton(): void {
     dom.batchWrap.hidden === false &&
     popupState.lastBatchExportRows.length > 0;
   dom.btnBatchDownload.hidden = !shouldShow;
+  void syncBatchSiem(shouldShow).catch((err) => logPopupError('popup:batchSiem', err));
 }
 
 export function wireScanFileInput(): void {

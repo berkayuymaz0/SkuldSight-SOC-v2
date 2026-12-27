@@ -3,6 +3,7 @@
 import { resolveUiLang, setLang, t } from '@/i18n';
 import { STORAGE_KEYS } from '@/shared/core';
 import { storageGet } from '@/shared/storage-gateway';
+import { OPEN_NEWS_KEY } from '@/shared/storage-keys';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 import {
   loadNews,
@@ -74,6 +75,7 @@ import {
   copyToClipboard,
   ensureScanInputExpandedAndFocus,
   hideError,
+  offeredRescan,
   openOptions,
   refreshMascotBubbleText,
   repaintScanMessages,
@@ -88,16 +90,22 @@ import {
 } from '@/ui/popup/helpers';
 import { refreshNoteBlock } from '@/ui/popup/result/note-block';
 import { closeSiemMenu, paintSiemTrigger, wireSiemMenu } from '@/ui/popup/result/siem-menu';
+import { closeSummaryMenu, wireSummaryMenu } from '@/ui/popup/result/summary-menu';
+import { refreshNoteMarks } from '@/ui/popup/note-marks';
 import { defangIoc } from '@/core/ioc/defang';
+import { normalizeIocInput } from '@/shared/core';
 import { readScanDraft, saveScanDraft } from '@/shared/scan/input-draft';
 import { hydrateUiIcons } from '@/shared/ui-icons';
 import { updateScanCompactPreview } from '@/ui/popup/helpers/scan-form';
 import { closeBatchLineDetail } from '@/ui/popup/scan/batch-line-detail';
+import { retryFailedBatchLines, scanValues } from '@/ui/popup/scan/single-scan';
 import { invalidateVtStatusCache } from '@/ui/popup/helpers/vt-status-cache';
 
 /** Feed sekmelerinde visibilitychange ile yeniden yükleme arası minimum süre. */
 const FEED_VISIBILITY_REFETCH_MS = 60_000;
 let popupEventListenersBound = false;
+/** The click that focused the field places a caret after the focus event. */
+let keepSelection = false;
 
 function shouldRefetchFeedOnVisible(lastFetchAt: number): boolean {
   return !lastFetchAt || Date.now() - lastFetchAt >= FEED_VISIBILITY_REFETCH_MS;
@@ -156,7 +164,10 @@ async function initLangAndUi(): Promise<void> {
     setActiveTab(savedTab, false);
   }
   const draft = await readScanDraft().catch(() => '');
-  if (draft && dom.input) {
+  if (draft && normalizeIocInput(draft) === pendingRow?.payload?.ioc) {
+    // Its result is on screen: the popup had closed before the first answer came.
+    void saveScanDraft('').catch((err) => logPopupError('popup:draftClear', err));
+  } else if (draft && dom.input) {
     dom.input.value = draft;
     popupState.inputHasDraft = true;
     updateScanCompactPreview();
@@ -213,6 +224,7 @@ function wireEventListeners(): void {
   }
   popupEventListenersBound = true;
   wireSiemMenu();
+  wireSummaryMenu();
   dom.input?.addEventListener('input', () => {
     popupState.inputHasDraft = !!dom.input?.value.trim();
     hideError();
@@ -234,6 +246,30 @@ function wireEventListeners(): void {
   dom.btnScan?.addEventListener('click', runScan);
   dom.btnBatchStop?.addEventListener('click', stopBatchScan);
   dom.btnSingleStop?.addEventListener('click', stopSingleScan);
+  dom.btnCompactStop?.addEventListener('click', stopSingleScan);
+  dom.btnRescan?.addEventListener('click', () => {
+    const ioc = popupState.lastResultPayload?.ioc;
+    if (ioc) {
+      scanValues([ioc]);
+    }
+  });
+  dom.btnErrorRescan?.addEventListener('click', () => {
+    scanValues([offeredRescan()].filter(Boolean));
+  });
+  // The scanned IoC is still in the field: select it, so a paste replaces it. Never a draft.
+  dom.input?.addEventListener('focus', () => {
+    if (dom.input?.value && !popupState.inputHasDraft) {
+      dom.input.select();
+      keepSelection = true;
+    }
+  });
+  dom.input?.addEventListener('mouseup', (e) => {
+    if (keepSelection && dom.input && dom.input.selectionStart === dom.input.selectionEnd) {
+      e.preventDefault();
+      dom.input.select();
+    }
+    keepSelection = false;
+  });
   dom.input?.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -241,10 +277,10 @@ function wireEventListeners(): void {
     }
   });
   dom.btnOptions?.addEventListener('click', () => openOptions());
-  dom.btnOptionsInline?.addEventListener('click', () => openOptions());
+  dom.btnOptionsInline?.addEventListener('click', () => openOptions(`integrations/${dom.noKeyHint?.dataset.tab || 'vt'}`));
   dom.btnResultClose?.addEventListener('click', closeResultAndCancel);
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !e.defaultPrevented && (closeSiemMenu() || handleEscape())) {
+    if (e.key === 'Escape' && !e.defaultPrevented && (closeSiemMenu() || closeSummaryMenu() || handleEscape())) {
       e.preventDefault();
     }
   });
@@ -269,28 +305,6 @@ function wireEventListeners(): void {
     void handleVtReanalyzeClick();
   });
   // Kart footer — global özet; peer detayındaki rapor linkinden ayrı.
-  dom.btnCopySummary?.addEventListener('click', () => {
-    if (!popupState.lastResultPayload?.ioc) {
-      showCopyToast(t('copySummaryFailed'));
-      return;
-    }
-    const text = buildPopupCopySummary(popupState.lastResultPayload);
-    if (!String(text || '').trim()) {
-      showCopyToast(t('copySummaryEmpty'));
-      return;
-    }
-    void copyToClipboard(text)
-      .then(() => {
-        const profile = popupState.copySummaryConfig?.activeProfile || 'triage';
-        const profileLabel =
-          profile === 'report' ? t('optCopyProfileReport') : t('optCopyProfileTriage');
-        showCopyToast(t('copySummaryDoneProfile', { profile: profileLabel }));
-      })
-      .catch((err) => {
-        logPopupError('popup:copySummary', err);
-        showCopyToast(t('copySummaryFailed'));
-      });
-  });
   dom.recentShowAll?.addEventListener('click', toggleRecentExpanded);
   dom.btnClearRecent?.addEventListener('click', () => {
     const section = popupState.activeRecentTab;
@@ -313,6 +327,7 @@ function wireEventListeners(): void {
       });
   });
   dom.btnBatchDownload?.addEventListener('click', downloadBatchCsv);
+  document.getElementById('btn-batch-retry')?.addEventListener('click', retryFailedBatchLines);
   dom.btnThemeToggle?.addEventListener('click', () => {
     const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
     setPopupTheme(next, true);
@@ -337,6 +352,7 @@ function wireEventListeners(): void {
   dom.batchEmptyHint?.addEventListener('click', () => {
     ensureScanInputExpandedAndFocus('file');
   });
+  document.getElementById('btn-news-sources')?.addEventListener('click', () => openOptions('news-sources'));
   dom.btnNewsRefresh?.addEventListener('click', () => void loadNews(true));
 
   wireNewsSearch();
@@ -371,6 +387,7 @@ function wireEventListeners(): void {
     }
     if (area === 'local' && changes[STORAGE_KEYS.annotations]) {
       refreshNoteBlock();
+      refreshNoteMarks();
     }
     if (area === 'local' && changes.vtRecentHistory) {
       void loadRecentList({ force: true });
@@ -437,6 +454,9 @@ function wireEventListeners(): void {
     const batchUseAbuseChange = changes[STORAGE_KEYS.batchUseAbuse];
     if (area === 'local' && batchUseAbuseChange) {
       popupState.batchUseAbuse = batchUseAbuseChange.newValue !== false;
+    }
+    if (area === 'session' && changes[OPEN_NEWS_KEY]?.newValue && popupState.activeTab !== 'news') {
+      setActiveTab('news');
     }
     if (area === 'local' && changes[NEWS_READ_MAP_KEY]) {
       applyNewsReadMapFromStorage(changes[NEWS_READ_MAP_KEY].newValue);

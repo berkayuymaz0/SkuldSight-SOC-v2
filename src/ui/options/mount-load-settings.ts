@@ -23,6 +23,7 @@ import { resetAllFormDirtyStates, resetFormDirtyState } from './form-dirty';
 import { refreshAllIntegrationStatuses } from './integration-status';
 import { setIntegrationEnabledToForm } from './integrations';
 import { notifySetupChecklistRefresh } from './onboarding';
+import { paintKeyExpiries, paintSourceStates } from './source-state';
 import {
   COPY_SUMMARY_CONFIG_KEY,
   COPY_SUMMARY_FIELDS_KEY,
@@ -146,6 +147,6 @@ export async function loadInitialSettings(): Promise<void> {
   updateAllRateLimitLabels();
   resetAllFormDirtyStates();
 
-  await refreshAllIntegrationStatuses();
+  await Promise.all([paintSourceStates(), paintKeyExpiries(), refreshAllIntegrationStatuses()]);
   notifySetupChecklistRefresh();
 }

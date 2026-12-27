@@ -32,7 +32,10 @@ export type CoreFactBag = {
   iocKind: IocKindId | string;
   /** Empty when aggregate threat level is absent on payload. */
   threatLevel: string;
+  /** VirusTotal's own last analysis, not this scan. */
   scannedAt: string | null;
+  /** When this scan finished (epoch ms); null on payloads that never carried it. */
+  completedAt: number | null;
   analysisDays: number | null;
   peerLevels: Record<string, string>;
   links: { id: string; labelKey: string; href: string }[];
@@ -56,6 +59,9 @@ export type SummaryPayloadLike = {
   ok?: boolean;
   ioc?: string;
   iocKind?: string;
+  /** Set on a result reopened from history. */
+  savedAt?: number;
+  ts?: number;
   threatLevel?: string;
   threatLevelVt?: string;
   threatLevelAbuse?: string;

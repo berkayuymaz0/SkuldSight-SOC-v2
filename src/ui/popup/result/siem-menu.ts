@@ -5,6 +5,7 @@ import {
   isSiemKind,
   isSiemPlatform,
   needsFieldCheck,
+  normalizeSiemDays,
   normalizeSiemOverrides,
   renderSiemQuery,
   SIEM_PLATFORM_LABELS,
@@ -15,7 +16,7 @@ import {
 } from '@/shared/siem';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 import { STORAGE_KEYS } from '@/shared/storage-keys';
-import { copyToClipboard, showCopyToast } from '@/ui/popup/helpers';
+import { copyToClipboard, openOptions, showCopyToast } from '@/ui/popup/helpers';
 import { logPopupError } from '@/ui/popup/helpers/safe-log';
 import { popupState } from '@/ui/popup/state';
 
@@ -81,7 +82,7 @@ export function syncSiemMenu(payload: { ioc?: string; iocKind?: string }): void 
   paintSiemTrigger();
 }
 
-async function copyQuery(platform: SiemPlatform, overrides: SiemTemplateOverrides): Promise<void> {
+async function copyQuery(platform: SiemPlatform, { overrides, days }: SiemSettings): Promise<void> {
   const payload = popupState.lastResultPayload;
   const kind = payload?.iocKind;
   if (!payload?.ioc || !isSiemKind(kind)) {
@@ -94,6 +95,7 @@ async function copyQuery(platform: SiemPlatform, overrides: SiemTemplateOverride
         kind,
         ioc: payload.ioc,
         template: siemTemplateFor(overrides, platform, kind),
+        days,
       }),
     );
   } catch (err) {
@@ -103,6 +105,14 @@ async function copyQuery(platform: SiemPlatform, overrides: SiemTemplateOverride
   }
   showCopyToast(t('siemCopied', { platform: SIEM_PLATFORM_LABELS[platform] }));
   closeSiemMenu();
+  rememberSiemPlatform(platform);
+}
+
+export function lastSiemPlatform(): SiemPlatform | null {
+  return lastPlatform;
+}
+
+export function rememberSiemPlatform(platform: SiemPlatform): void {
   if (platform === lastPlatform) {
     return;
   }
@@ -112,12 +122,20 @@ async function copyQuery(platform: SiemPlatform, overrides: SiemTemplateOverride
   );
 }
 
-async function readOverrides(): Promise<SiemTemplateOverrides> {
-  const data = await storageGet([STORAGE_KEYS.siemTemplates]).catch((err): Record<string, unknown> => {
+export interface SiemSettings {
+  overrides: SiemTemplateOverrides;
+  days: number;
+}
+
+export async function readSiemSettings(): Promise<SiemSettings> {
+  const data = await storageGet([STORAGE_KEYS.siemTemplates, STORAGE_KEYS.siemDays]).catch((err): Record<string, unknown> => {
     logPopupError('popup:siemTemplates', err);
     return {};
   });
-  return normalizeSiemOverrides(data[STORAGE_KEYS.siemTemplates]);
+  return {
+    overrides: normalizeSiemOverrides(data[STORAGE_KEYS.siemTemplates]),
+    days: normalizeSiemDays(data[STORAGE_KEYS.siemDays]),
+  };
 }
 
 async function openSiemMenu(): Promise<void> {
@@ -127,7 +145,7 @@ async function openSiemMenu(): Promise<void> {
   if (!menu || !list || !isSiemKind(kind)) {
     return;
   }
-  const overrides = await readOverrides();
+  const settings = await readSiemSettings();
   list.replaceChildren(
     ...SIEM_PLATFORMS.map((platform) => {
       const button = document.createElement('button');
@@ -135,7 +153,7 @@ async function openSiemMenu(): Promise<void> {
       button.className = 'siem-platform';
       button.textContent = SIEM_PLATFORM_LABELS[platform];
       button.setAttribute('aria-pressed', String(platform === lastPlatform));
-      button.addEventListener('click', () => void copyQuery(platform, overrides));
+      button.addEventListener('click', () => void copyQuery(platform, settings));
       return button;
     }),
   );
@@ -157,10 +175,11 @@ function toggleSiemMenu(): void {
 export function wireSiemMenu(): void {
   copyEl()?.addEventListener('click', () => {
     const platform = lastPlatform;
-    if (platform) void readOverrides().then((overrides) => copyQuery(platform, overrides));
+    if (platform) void readSiemSettings().then((settings) => copyQuery(platform, settings));
     else toggleSiemMenu();
   });
   arrowEl()?.addEventListener('click', toggleSiemMenu);
+  document.getElementById('btn-siem-templates')?.addEventListener('click', () => openOptions('siem'));
   document.getElementById('siem-action')?.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowUp' && menuEl()?.hidden) {
       event.preventDefault();

@@ -146,7 +146,7 @@ describe('finalizePendingScanPayload', () => {
 });
 
 describe('finalizePendingOnUserCancel', () => {
-  it('demotes pending peers to skipped without error keys', () => {
+  it('demotes pending peers to skipped and marks them as stopped', () => {
     const out = finalizePendingOnUserCancel({
       ok: true,
       pendingPeers: ['usom'],
@@ -174,7 +174,7 @@ describe('finalizePendingOnUserCancel', () => {
     expect(out.pendingPeers).toEqual([]);
     expect(out.asyncPeersPending).toBe(false);
     expect(out.peerSlots?.usom?.status).toBe('skipped');
-    expect((out.peerSlots?.usom as { errorKey?: string } | undefined)?.errorKey).toBeUndefined();
+    expect((out.peerSlots?.usom as { errorKey?: string } | undefined)?.errorKey).toBe('errorPeerStopped');
     expect((out.peerSlots?.usom as { errorVars?: unknown } | undefined)?.errorVars).toBeUndefined();
     const usomCard = out.presentation?.cards.find((c) => c.id === 'usom');
     expect(usomCard?.status).toBe('skipped');
@@ -196,7 +196,7 @@ describe('finalizePendingOnUserCancel', () => {
       pendingPeers: ['abuse'],
       peerSlots: { vt: { status: 'ok' } } as Record<string, { status: string }>,
     });
-    expect(out.peerSlots?.abuse).toEqual({ status: 'skipped' });
+    expect(out.peerSlots?.abuse).toEqual({ status: 'skipped', errorKey: 'errorPeerStopped' });
   });
 });
 

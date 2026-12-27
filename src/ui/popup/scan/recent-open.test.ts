@@ -2,7 +2,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ send: vi.fn(), render: vi.fn() }));
-vi.mock('@/ui/popup/helpers', () => ({ sendToBackground: mocks.send, hideError: vi.fn(),
+vi.mock('@/ui/popup/helpers', () => ({
+  isScanBusy: () => false, sendToBackground: mocks.send, hideError: vi.fn(),
   setLoading: vi.fn(), appendFragment: vi.fn(), clearElement: vi.fn(), showCopyToast: vi.fn() }));
 vi.mock('@/ui/popup/result', () => ({ renderResult: mocks.render, leaveBatchLineDetail: vi.fn(), stopQueuePoll: vi.fn(),
   threatLabelFromLevel: (value: string) => value }));

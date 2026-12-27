@@ -1,6 +1,7 @@
 // VirusTotal v3 API istemcisi: anahtar yönetimi, kota, analiz poll ve throttle'lı fetch.
 
 import { parseRetryAfterSec, sleep } from '@/services/http-client';
+import { batchThrottlePriority, peekThrottlePriority } from '@/services/rate-limiter';
 import { integrationRequest, type IntegrationRequestResult } from '@/services/integrations/http';
 import { markProviderDegradedFromHttpStatus } from '@/services/integrations/provider-health';
 import { getStoredApiKeyState, storageGet, storageSet } from '@/services/storage';
@@ -494,6 +495,8 @@ export async function vtFetch(
     body: init?.body ?? undefined,
     signal: init?.signal ?? undefined,
     authHeader: { name: 'x-apikey', value: key },
+    // A batch pauses as a whole and says so, instead of waiting unseen inside one line.
+    rateLimitToCaller: peekThrottlePriority(init?.signal ?? undefined) === batchThrottlePriority(),
     // A lost answer does not mean VirusTotal missed the submission.
     ...(init?.method === 'POST' ? { repeatable: false as const } : {}),
     ...(optional ? { trackHealth: false, retry: false as const } : {}),

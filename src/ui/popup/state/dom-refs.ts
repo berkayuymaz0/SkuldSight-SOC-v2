@@ -4,6 +4,9 @@ export const dom: PopupDom = {
   input: null,
   inputSurfaceCard: null,
   btnScanInputExpand: null,
+  btnCompactStop: null,
+  btnRescan: null,
+  btnErrorRescan: null,
   btnScanInputCollapse: null,
   scanCompactPreview: null,
   presetQuick: null,
@@ -38,6 +41,7 @@ export const dom: PopupDom = {
   resultThreatDashboard: null,
   resultPeerSlots: null,
   resultProvenanceRail: null,
+  resultCoverage: null,
   resultTrustHint: null,
   resultFreshnessL0: null,
   resultFootLinks: null,
@@ -149,6 +153,9 @@ export function isSidepanel(): boolean {
 export function bindDomRefs(): void {
   dom.input = document.getElementById('ioc-input') as HTMLTextAreaElement | null;
   dom.inputSurfaceCard = document.getElementById('input-surface-card');
+  dom.btnCompactStop = document.getElementById('btn-compact-stop') as HTMLButtonElement | null;
+  dom.btnRescan = document.getElementById('btn-rescan') as HTMLButtonElement | null;
+  dom.btnErrorRescan = document.getElementById('btn-error-rescan') as HTMLButtonElement | null;
   dom.btnScanInputExpand = document.getElementById('btn-scan-input-expand') as HTMLButtonElement | null;
   dom.btnScanInputCollapse = document.getElementById('btn-scan-input-collapse') as HTMLButtonElement | null;
   dom.scanCompactPreview = document.getElementById('scan-compact-preview');
@@ -183,6 +190,7 @@ export function bindDomRefs(): void {
   dom.resultVerdict = document.getElementById('result-verdict');
   dom.resultPeerSlots = document.getElementById('result-peer-slots');
   dom.resultThreatDashboard = dom.resultPeerSlots;
+  dom.resultCoverage = document.getElementById('result-coverage');
   dom.resultProvenanceRail = document.getElementById('result-provenance-rail');
   dom.resultTrustHint = null;
   dom.resultFreshnessL0 = document.getElementById('result-freshness-l0');

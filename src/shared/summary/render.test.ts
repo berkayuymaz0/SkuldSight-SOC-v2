@@ -69,6 +69,55 @@ describe('renderCopySummary', () => {
     expect(line).toContain('summaryAbuseReports');
   });
 
+  it('writes one line per source in triage, with the malware family', () => {
+    const slots = {
+      vt: { status: 'ok', detail: {
+        stats: { malicious: 40, suspicious: 0, undetected: 20, harmless: 0 }, threatContext: { suggestedLabel: 'trojan.emotet' },
+      } },
+      abuse: { status: 'ok', signals: { threatLevel: 'malicious' }, detail: { abuseipdb: { ok: true, score: 90, totalReports: 7 } } },
+      threatfox: { status: 'ok', detail: { ok: true, found: true, matches: [
+        { malware: 'Emotet', indicator: '1.2.3.4', confidence: 90 }, { malware: 'Emotet', confidence: 50 }, { malware: 'Heodo' },
+      ] } },
+    };
+    const lines = renderCopySummary({ ioc: '1.2.3.4', iocKind: 'ip', threatLevel: 'malicious', peerSlots: slots },
+      { translate: t, profile: 'triage' }).split('\n');
+    const only = (needle: string) => {
+      const found = lines.filter((line) => line.includes(needle));
+      expect(found, needle).toHaveLength(1);
+      return found[0];
+    };
+    expect(only('summaryVtDetections')).toContain('trojan.emotet');
+    expect(only('summaryAbuseScore')).toContain('threatMalicious');
+    expect(only('ThreatFox')).toMatch(/ · Emotet, Heodo$/);
+    expect(lines.join()).not.toContain('summaryDetectionRatio');
+  });
+
+  it('says when the scan ran and which sources are missing', () => {
+    const line = renderCopySummary({
+      ...ipPayload,
+      threatLevel: 'unknown',
+      savedAt: Date.UTC(2026, 0, 5, 12),
+      usom: undefined,
+      peerSlots: {
+        vt: { status: 'skipped', errorKey: 'errorPeerStopped' },
+        abuse: { status: 'disabled', errorKey: 'errorAbuseKeyExpired' },
+        usom: { status: 'ok' },
+      },
+    }, { translate: t, profile: 'triage' });
+    expect(line).toMatch(/summaryScannedAt:.*2026.*UTC/);
+    expect(line).toContain('threatIncomplete');
+    expect(line).toMatch(/summaryNotCompleted:.*VirusTotal/);
+    expect(line).toMatch(/summaryKeysExpired:.*AbuseIPDB/);
+  });
+
+  it('says so when VirusTotal was not asked', () => {
+    const line = renderCopySummary({
+      ...ipPayload, stats: undefined, threatLevel: 'clean',
+      peerSlots: { vt: { status: 'disabled' }, usom: { status: 'ok' } },
+    }, { translate: t, profile: 'triage' });
+    expect(line).toContain('summaryVtNotAsked');
+  });
+
   it('places report links after peer sections', () => {
     const cfg = buildDefaultCopySummaryConfig();
     const line = renderCopySummary(ipPayload, { translate: t, config: cfg, profile: 'triage' });
@@ -151,8 +200,9 @@ describe('renderCopySummary', () => {
         const text = renderCopySummary({ iocKind, ...peerPayload }, { translate: t, profile });
         if (id === 'otx') {
           expect(text).toContain('otxSummaryHeader');
-          expect(text).toContain('otxSummaryPulse');
-          expect(text).toContain('Research context');
+          // The ticket note keeps one line per source; the report has the details.
+          expect(text.includes('otxSummaryPulse')).toBe(profile === 'report');
+          expect(text.includes('Research context')).toBe(profile === 'report');
         } else {
           expect(text).toContain(name);
           expect(text).toContain('Example family');

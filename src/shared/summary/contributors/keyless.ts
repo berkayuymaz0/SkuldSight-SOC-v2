@@ -18,10 +18,13 @@ export const keylessSummaryContributors: SummaryContributor[] = KEYLESS_SOURCES.
     if (status === 'error' || detail?.ok === false) return { status: 'error' };
     return detail ? { status: 'ok', data: detail } : { status: 'pending' };
   },
-  renderSection: (_section, slice, t) => {
+  renderSection: (_section, slice, t, _payload, ctx) => {
     if (slice.status !== 'ok' || !slice.data) return [];
     const { data } = slice;
     const lines = [t('summaryAbusechStatus', { source: name, status: keylessHeadline(id, data, t) })];
+    if (ctx.profile === 'triage') {
+      return [[lines[0], ...(data.stale === true ? keylessNotes(id, data, t).slice(-1) : [])].join(' · ')];
+    }
     // An old list copy weakens "not listed", so the reader must know.
     if (data.found !== true) return data.stale === true ? [...lines, ...keylessNotes(id, data, t)] : lines;
     for (const fact of keylessFacts(id, data, t)) lines.push(`${name} — ${t(fact.labelKey)}: ${fact.value}`);

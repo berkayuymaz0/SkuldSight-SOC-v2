@@ -4,7 +4,7 @@ import { t } from '@/i18n';
 import type { FeedItem, FeedPayload } from '@/core/schemas/feeds';
 import { localStorage, storageSet } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/core';
-import { APP_NAME, showNotification } from '@/services/notifications';
+import { APP_NAME, newsNotificationId, showNotification } from '@/services/notifications';
 import { isNotifyNewsEnabled, ensureUiLangHydrated } from '@/services/settings/uimode';
 import { logBackgroundError } from '@/shared/log-background-error';
 import {
@@ -219,7 +219,11 @@ async function fetchNewsFeedNowUncoalesced(sources: NewsSourceDefinition[], gene
   if (!items.length && errors.length) {
     throw new Error(errors[0] || 'No news items parsed from feeds');
   }
-  await storageSet({ [NEWS_CACHE_KEY]: items, [NEWS_CACHE_AT_KEY]: fetchedAt });
+  await storageSet({
+    [NEWS_CACHE_KEY]: items,
+    [NEWS_CACHE_AT_KEY]: fetchedAt,
+    [STORAGE_KEYS.newsFailedSources]: failedSources,
+  });
   return {
     ok: true,
     items,
@@ -252,7 +256,10 @@ export async function getNewsPayload(forceRefresh = false): Promise<FeedPayload>
   const isFresh =
     cache.length > 0 && fetchedAt > 0 && Date.now() - fetchedAt < NEWS_CACHE_TTL_MS;
   if (!forceRefresh && isFresh) {
-    return { ok: true, items: cache, fetchedAt, cached: true };
+    // The list is still incomplete while it comes from the cache.
+    const failed = await localStorage.getItem(STORAGE_KEYS.newsFailedSources);
+    const failedSources = (Array.isArray(failed) ? failed.map(String) : []).filter((name) => enabledNames.has(name));
+    return { ok: true, items: cache, fetchedAt, cached: true, ...(failedSources.length ? { failedSources } : {}) };
   }
   try {
     const fresh = await fetchNewsFeedNow();
@@ -290,28 +297,20 @@ export function countNewNewsItems(prevItems: FeedItem[], nextItems: FeedItem[]):
   return count;
 }
 
-// Yeni haber öğelerinin kaynak sitelerini benzersiz olarak toplar.
-export function collectNewNewsSources(prevItems: FeedItem[], nextItems: FeedItem[]): string[] {
+// Yeni haberlerin başlıkları, listedeki sırayla (en yeni önce).
+export function collectNewNewsTitles(prevItems: FeedItem[], nextItems: FeedItem[]): string[] {
   const seen = buildSeenKeyMap(prevItems, uniqueNewsKey);
-  const next = Array.isArray(nextItems) ? nextItems : [];
-  const sources: Record<string, boolean> = {};
-  for (let i = 0; i < next.length; i++) {
-    const item = next[i]!;
-    const key = uniqueNewsKey(item);
-    if (!key || seen[key]) {
-      continue;
-    }
-    const source = String(item.source || '').trim();
-    if (!source) {
-      continue;
-    }
-    sources[source] = true;
-  }
-  return Object.keys(sources).sort();
+  return nextItems
+    .filter((item) => {
+      const key = uniqueNewsKey(item);
+      return key && !seen[key];
+    })
+    .map((item) => item.title.trim())
+    .filter(Boolean);
 }
 
-// Yeni haber sayısı ve kaynakları hakkında kullanıcıya chrome bildirimi gösterir.
-export function notifyNewNewsItems(count: number, sourceNames: string[]): void {
+// Yeni haber sayısı ve ilk başlıklar hakkında kullanıcıya chrome bildirimi gösterir.
+export function notifyNewNewsItems(count: number, titles: string[]): void {
   if (!count || count < 1 || !isNotifyNewsEnabled()) {
     return;
   }
@@ -321,14 +320,10 @@ export function notifyNewNewsItems(count: number, sourceNames: string[]): void {
       if (!isNotifyNewsEnabled()) {
         return;
       }
-      let msg = t(count === 1 ? 'notifyNewsCountOne' : 'notifyNewsCount', { count });
-      const list = Array.isArray(sourceNames) ? sourceNames : [];
-      if (list.length > 0) {
-        const shown = list.slice(0, 3).join(', ');
-        const more = list.length > 3 ? ` +${String(list.length - 3)}` : '';
-        msg += ` ${t('notifyNewsSourcesSuffix', { list: `${shown}${more}` })}`;
-      }
-      showNotification('news', `${APP_NAME} — ${t('tabNews')}`, msg);
+      const shown = titles.slice(0, 2).map((title) => (title.length > 90 ? `${title.slice(0, 89)}…` : title));
+      const heading = t(count === 1 ? 'notifyNewsCountOne' : 'notifyNewsCount', { count });
+      void newsNotificationId().then((id) =>
+        showNotification('news', `${APP_NAME} — ${heading}`, shown.join('\n') || t('tabNews'), { replaceId: id }));
     })
     .catch((err) => logBackgroundError('feeds:newsNotifyHydrate', err));
 }

@@ -45,6 +45,8 @@ export interface BatchLineEl extends HTMLLIElement {
   _statusEl?: HTMLSpanElement;
   /** Builds the status text in the current language. */
   _label?: () => string;
+  /** Why the line failed, in the current language. */
+  _reason?: () => string;
 }
 
 /** Tekil tarama oturumu, sonuç ve preset durumu. */
@@ -117,6 +119,9 @@ export interface PopupDom {
   input: HTMLTextAreaElement | null;
   inputSurfaceCard: HTMLElement | null;
   btnScanInputExpand: HTMLButtonElement | null;
+  btnCompactStop: HTMLButtonElement | null;
+  btnRescan: HTMLButtonElement | null;
+  btnErrorRescan: HTMLButtonElement | null;
   btnScanInputCollapse: HTMLButtonElement | null;
   scanCompactPreview: HTMLElement | null;
   presetQuick: HTMLButtonElement | null;
@@ -151,6 +156,7 @@ export interface PopupDom {
   resultThreatDashboard: HTMLElement | null;
   resultPeerSlots: HTMLElement | null;
   resultProvenanceRail: HTMLElement | null;
+  resultCoverage: HTMLElement | null;
   resultTrustHint: HTMLElement | null;
   resultFreshnessL0: HTMLElement | null;
   resultFootLinks: HTMLElement | null;

@@ -12,6 +12,8 @@ import {
   softTerminalErrorKeyFor,
 } from '@/shared/scan';
 
+import { saveScanDraft } from '@/shared/scan/input-draft';
+
 import {
   renderResult,
   startQueuePoll,
@@ -22,11 +24,13 @@ import {
   renderHeroFromPayload,
   renderThreatDashboard,
 } from '@/ui/popup/result/threat';
+import { showNoteWithoutResult } from '@/ui/popup/result/note-block';
 import { syncResultFooterLinks } from '@/ui/popup/result/peer-footer';
 import { normalizeUiThreatLevel } from '@/ui/popup/result/threat/render-context-shared';
 import {
   collapseScanInput,
   hideError,
+  offerRescan,
   resolveErrorMessage,
   setLoading,
   showCopyToast,
@@ -34,6 +38,7 @@ import {
   syncScanResultOpenClass,
   wakeServiceWorkerThen,
 } from '@/ui/popup/helpers';
+import { logPopupError } from '@/ui/popup/helpers/safe-log';
 import { dom, popupState, type ScanResultPayload, SINGLE_SCAN_TIMEOUT_MS } from '@/ui/popup/state';
 
 import { resetBatchExport } from './batch-csv';
@@ -58,7 +63,7 @@ function finishSingleScanCancelled(): void {
   if (last && hasAnyPendingPeer(last)) {
     const finalized = finalizePendingOnUserCancel(last) as ScanResultPayload;
     popupState.lastResultPayload = finalized;
-    renderResult(finalized);
+    renderResult(finalized, { preserveScroll: true });
     // Background owns the serialized context bridge, including abort finalization.
   }
 
@@ -122,6 +127,8 @@ export function runSingleScan(line: string, session: number): void {
     clearSingleScanPort();
     endSingleScanUi();
     showError(() => t('errorScanTimeout'));
+    offerRescan(line);
+    showNoteWithoutResult(line);
     collapseScanInput();
     try {
       sessionHandle?.finish();
@@ -139,6 +146,8 @@ export function runSingleScan(line: string, session: number): void {
       clearSingleScanTimer(session);
       endSingleScanUi();
       showError(() => wakeErr.message || t('errorExtension'));
+      offerRescan(line);
+      showNoteWithoutResult(line);
       return;
     }
 
@@ -164,13 +173,14 @@ export function runSingleScan(line: string, session: number): void {
       endSingleScanUi();
       const last = popupState.lastResultPayload;
       if (last && terminal && errorKey) {
-        renderResult(finalizeWithTerminalResult(last, terminal, errorKey));
+        renderResult(finalizeWithTerminalResult(last, terminal, errorKey), { preserveScroll: true });
       } else if (last && hasAnyPendingPeer(last)) {
         renderResult(
           finalizePendingScanPayload(
             last,
             errorKey ? { errorKey } : undefined,
           ) as ScanResultPayload,
+          { preserveScroll: true },
         );
       }
     }
@@ -195,6 +205,8 @@ export function runSingleScan(line: string, session: number): void {
       } else {
         showError(() => t(decision.errorKey as 'errorNoResponse' | 'errorExtension'));
       }
+      offerRescan(line);
+      showNoteWithoutResult(line);
     }
 
     sessionHandle = createSingleScanPortSession({
@@ -257,6 +269,8 @@ export function runSingleScan(line: string, session: number): void {
           endSingleScanUi();
           void loadRecentList({ force: true });
           showError(decision.result);
+          offerRescan(line);
+          showNoteWithoutResult(line);
           collapseScanInput();
           return;
         }
@@ -267,6 +281,9 @@ export function runSingleScan(line: string, session: number): void {
           if (isFirstResult) {
             sawOkResult = true;
             clearSingleScanTimer(session);
+            if (!popupState.inputHasDraft) {
+              void saveScanDraft('').catch((err) => logPopupError('popup:draftClear', err));
+            }
             setLoading(false);
             // Phase B: Stop still visible — keep Scan disabled + busy until apply_finish.
             if (decision.kind === 'apply_wait' && dom.btnScan) {
@@ -292,7 +309,8 @@ export function runSingleScan(line: string, session: number): void {
             renderThreatDashboard(res, { streamPartial: true });
             syncResultFooterLinks(res);
           } else {
-            renderResult(res);
+            // The last source must not throw a reader back to the top.
+            renderResult(res, { preserveScroll: !isFirstResult });
           }
           if (decision.kind === 'apply_finish') {
             // Phase B may have left Scan disabled after setLoading(false); reopen CTA.

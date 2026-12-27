@@ -2,12 +2,13 @@
 
 import { t } from '@/i18n';
 import { logPopupError } from '@/ui/popup/helpers/safe-log';
+import { showScannedIoc } from '@/ui/popup/helpers/scan-form';
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
 import { isNoMatchScanFailure, promoteNoMatchScanResult } from '@/shared/scan/no-match';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 import { PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
 import { storageRemove } from '@/shared/storage-gateway';
-import { renderCopySummary } from '@/shared/summary';
+import { renderCopySummary, type CopySummaryProfileId } from '@/shared/summary';
 import {
   CONTEXT_SCAN_RESULT_KEY,
   dom,
@@ -35,10 +36,11 @@ import {
 } from './threat';
 
 /** Kullanıcı ayarlarına göre tarama sonucundan panoya kopyalanacak çok satırlı özet üretir. */
-export function buildPopupCopySummary(payload: ScanResultPayload): string {
+export function buildPopupCopySummary(payload: ScanResultPayload, profile?: CopySummaryProfileId): string {
   return renderCopySummary(payload, {
     translate: t,
     config: popupState.copySummaryConfig || undefined,
+    profile,
   });
 }
 
@@ -161,8 +163,8 @@ export function showPendingContextScan(row: { ioc?: string; payload?: ScanResult
   }
   const iocText = row.ioc || row.payload.ioc || '';
   // A result from the page or context menu must not erase what is being typed here.
-  if (dom.input && iocText && !popupState.inputHasDraft) {
-    dom.input.value = iocText;
+  if (iocText && !popupState.inputHasDraft) {
+    showScannedIoc(iocText);
   }
   const payload = row.payload;
   if (payload.ok || hasAnyPendingPeer(payload)) {

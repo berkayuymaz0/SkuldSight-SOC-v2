@@ -60,6 +60,8 @@ export const MAX_MUTATION_ROOTS_PER_FLUSH = 60;
 export const MAX_PENDING_MUTATION_ROOTS = 500;
 export const INLINE_SCAN_CACHE_MAX = 50;
 export const INLINE_SCAN_CACHE_TTL_MS = 5 * 60 * 1000;
+/** A result with a failed source is asked again soon, as in the background cache. */
+export const INLINE_SCAN_CACHE_ERROR_TTL_MS = 30_000;
 // Debounce for mutation-driven domain scans.
 export const DOMAIN_SCAN_DEBOUNCE_MS = 120;
 /** Heavier debounce when mutation backlog / full viewport pass is pending. */
@@ -108,6 +110,8 @@ export const cs = {
   domainPanel: null as HTMLDivElement | null,
   /** Draws the open panel again, e.g. after a language change; null while it is closed. */
   panelRedraw: null as (() => void) | null,
+  /** Scans the open indicator again, past every cache; set with the panel. */
+  panelRescan: null as (() => void) | null,
   /**
    * IoC mark whose Range anchors the open panel across scroll.
    * Prefer this over a hover-chip element (chip is hidden on scroll → 0×0 rect).

@@ -7,7 +7,7 @@ import { STORAGE_KEYS } from '@/shared/storage-keys';
 import { sanitizeFeedItems } from './news/storage';
 import {
   countNewNewsItems,
-  collectNewNewsSources,
+  collectNewNewsTitles,
   getNewsPayload,
   NEWS_CACHE_AT_KEY,
   NEWS_CACHE_KEY,
@@ -32,7 +32,7 @@ export const NEWS_LAST_NOTIFY_AT_KEY = STORAGE_KEYS.newsLastNotifyAt;
 
 async function notifyNewNewsItemsHourly(
   count: number,
-  sourceNames: string[],
+  titles: string[],
 ): Promise<void> {
   if (!count || count < 1) {
     return;
@@ -45,7 +45,7 @@ async function notifyNewNewsItemsHourly(
       return;
     }
     await localStorage.setItem(NEWS_LAST_NOTIFY_AT_KEY, Date.now());
-    notifyNewNewsItems(count, sourceNames);
+    notifyNewNewsItems(count, titles);
   });
 }
 
@@ -73,8 +73,7 @@ export async function refreshNewsWithOptionalNotification(
     return payload;
   }
   const newCount = countNewNewsItems(prevItems, payload.items);
-  const newSources = collectNewNewsSources(prevItems, payload.items);
-  await notifyNewNewsItemsHourly(newCount, newSources);
+  await notifyNewNewsItemsHourly(newCount, collectNewNewsTitles(prevItems, payload.items));
   return payload;
 }
 

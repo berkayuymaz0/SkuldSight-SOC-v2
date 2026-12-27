@@ -9,11 +9,13 @@ let watched: WatchedTab | null = null;
 /** The tab moved on to another document, so going back to it does not help. */
 let reloaded = false;
 let away = false;
-let notify: (stale: boolean) => void = () => {};
+/** `settled`: the page in front has loaded, so it can be read. */
+type Notify = (stale: boolean, settled: boolean) => void;
+let notify: Notify = () => {};
 let bound = false;
 
 /** Starts over with the tab that is being read; earlier changes no longer count. */
-export function watchPage(tab: WatchedTab | null, onChange: (stale: boolean) => void): void {
+export function watchPage(tab: WatchedTab | null, onChange: Notify): void {
   watched = tab;
   reloaded = false;
   away = false;
@@ -25,13 +27,18 @@ export function watchPage(tab: WatchedTab | null, onChange: (stale: boolean) => 
   chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
     if (watched && windowId === watched.windowId) {
       away = tabId !== watched.id;
-      notify(away || reloaded);
+      notify(away || reloaded, true);
     }
   });
   chrome.tabs.onUpdated.addListener((tabId, change) => {
-    if (watched && tabId === watched.id && change.status === 'loading') {
+    if (!watched || tabId !== watched.id) {
+      return;
+    }
+    if (change.status === 'loading') {
       reloaded = true;
-      notify(true);
+      notify(true, false);
+    } else if (change.status === 'complete') {
+      notify(away || reloaded, !away);
     }
   });
 }

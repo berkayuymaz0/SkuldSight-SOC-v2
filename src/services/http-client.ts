@@ -269,11 +269,17 @@ export async function integrationFetchWithRetry(
   url: string | URL,
   options?: KyOptions,
   runAttempt?: AttemptRunner,
-  retry = true,
+  retry: boolean | 'exceptRateLimit' = true,
   transport?: TransportRetry,
 ): Promise<KyFetchRetryResult> {
   const config = getRetryConfigForIntegration(id);
-  return kyFetchWithRetry(url, options, retry ? config : { ...config, maxAttempts: 1 }, runAttempt, transport);
+  return kyFetchWithRetry(url, options, {
+    ...config,
+    ...(retry === false ? { maxAttempts: 1 } : {}),
+    ...(retry === 'exceptRateLimit'
+      ? { retryOnStatus: (status: number) => status !== 429 && shouldRetryHttpStatus(status, config.retryOnStatus) }
+      : {}),
+  }, runAttempt, transport);
 }
 
 export interface IntegrationAuthHeader {
@@ -307,6 +313,8 @@ export interface IntegrationRequestOptions {
   trackHealth?: boolean;
   /** false: one attempt only. For optional calls not worth more quota or waiting. */
   retry?: false;
+  /** true: hand a 429 back at once; the caller waits for the limit itself (batch). */
+  rateLimitToCaller?: boolean;
   /** false: never resend after a lost connection or timeout (it may already have been accepted). */
   repeatable?: false;
   /** Connection test: one attempt that touches neither provider health nor the counters. */
@@ -384,7 +392,8 @@ export async function integrationRequest<T = unknown>(
   }
   let fetched: KyFetchRetryResult;
   try {
-    fetched = await integrationFetchWithRetry(opts.id, opts.url, kyOpts, runAttempt, retry,
+    fetched = await integrationFetchWithRetry(opts.id, opts.url, kyOpts, runAttempt,
+      retry && opts.rateLimitToCaller ? 'exceptRateLimit' : retry,
       retry && opts.repeatable !== false
         ? {
             timeouts: timeoutMs != null && timeoutMs <= MAX_REPEATED_TIMEOUT_MS,

@@ -16,6 +16,8 @@ const toLookupError = vi.fn((err: unknown) => {
   return { error: String(e?.message || 'lookup_failed'), errorKey: 'errorUsomGeneric' };
 });
 
+const scanStreaming = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({})));
+
 vi.mock('@/services/integrations/register-all', () => ({
   ensurePluginsRegistered: () => undefined,
   resetPluginRegistrationFlagForTests: () => undefined,
@@ -27,6 +29,10 @@ vi.mock('@/services/scan', () => ({
   readEnabledMap: (...args: unknown[]) => readEnabledMap(...args),
   requestVtReanalysis: vi.fn(),
   clearScanCache: (...args: unknown[]) => clearScanCache(...args),
+  handleScanInputStreaming: scanStreaming,
+  policyToOptions: () => ({}),
+  ContextFull: {},
+  publishRecentResult: vi.fn(async () => {}),
 }));
 vi.mock('@/core/ioc/detect', () => ({
   detectIoc: (...args: unknown[]) => detectIoc(...args),
@@ -129,4 +135,23 @@ describe('RUN_INTEGRATION_LOOKUP', () => {
     await handlers.get('CLEAR_API_KEY')!({ integrationId: 'threatfox' });
     expect(clearScanCache).toHaveBeenCalledTimes(2);
   });
+});
+
+it('OPEN_UI scans again only for the options page, and only when a window opened', async () => {
+  const { openSkuldSightUi } = await import('@/services/settings/uimode');
+  const handlers = new Map<string, (data: unknown, sender: unknown) => Promise<unknown>>();
+  registerScanMessageHandlers((name, fn) => { handlers.set(name, fn as never); });
+  scanStreaming.mockClear();
+  vi.stubGlobal('chrome', { runtime: { id: 'x' } });
+  const open = (url: string) =>
+    handlers.get('OPEN_UI')!({ iocKind: 'domain', ioc: 'evil.com', rescan: true }, { id: 'x', url, tab: { id: 1, url } });
+  vi.mocked(openSkuldSightUi).mockResolvedValue({ ok: true, mode: 'popup' });
+  await open('https://page.example/');
+  expect(scanStreaming).not.toHaveBeenCalled();
+  await open('chrome-extension://x/options.html#analytics');
+  expect(scanStreaming).toHaveBeenCalledExactlyOnceWith('evil.com', 'context', {});
+  vi.mocked(openSkuldSightUi).mockResolvedValue({ ok: false, mode: 'popup' });
+  await open('chrome-extension://x/options.html#analytics');
+  expect(scanStreaming).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
 });

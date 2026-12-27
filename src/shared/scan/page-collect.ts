@@ -13,6 +13,8 @@ export const COLLECT_TOTAL_TIMEOUT_MS = 3_500;
 export const COLLECT_QUIET_MS = 200;
 /** Across all frames: the list stays usable and a hostile page cannot flood the popup. */
 export const MAX_COLLECT_IOCS_TOTAL = 1_000;
+/** Link targets per frame that the text does not show; the text itself comes first. */
+export const MAX_COLLECT_LINKS_PER_FRAME = 200;
 /** The longest value a scan accepts; the collector leaves longer ones out. */
 export const MAX_PAGE_IOC_LEN = 4_096;
 
@@ -20,6 +22,8 @@ const pageIocSchema = z.object({
   kind: z.enum(['ip', 'domain', 'url', 'file']),
   value: z.string().min(1).max(MAX_PAGE_IOC_LEN),
   count: z.number().int().positive().max(1_000_000),
+  /** Only the target of a link; the page text does not show it. */
+  link: z.literal(true).optional(),
 });
 
 export const pageCollectMessageSchema = z.discriminatedUnion('type', [
@@ -66,6 +70,8 @@ export function mergeCollectedFrames(frames: readonly PageCollectDone[]): Collec
     const known = byKey.get(key);
     if (known) {
       known.count += ioc.count;
+      // Another frame shows it as text.
+      if (!ioc.link) delete known.link;
     } else if (byKey.size >= MAX_COLLECT_IOCS_TOTAL) {
       truncated = true;
     } else {

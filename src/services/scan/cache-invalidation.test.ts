@@ -25,6 +25,12 @@ describe('scan cache settings invalidation', () => {
     expect(broadcast).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the caches when an empty key field is written for the first time', async () => {
+    registerScanCacheInvalidation();
+    await fakeBrowser.storage.onChanged.trigger({ abusechApiKey: { newValue: '' }, abusechApiKeySavedAt: { newValue: 0 } }, 'local');
+    expect(broadcast).not.toHaveBeenCalled();
+  });
+
   it('ignores unrelated UI settings and session writes', async () => {
     registerScanCacheInvalidation();
     await fakeBrowser.storage.onChanged.trigger({ vtPopupTheme: { newValue: 'light' } }, 'local');

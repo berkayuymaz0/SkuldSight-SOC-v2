@@ -6,7 +6,9 @@ import { newsSourceCategoryLabel } from '@/i18n/news-category';
 import type { FeedItem } from '@/core/schemas/feeds';
 import { foldForSearch } from '@/shared/fold-for-search';
 import { uniqueNewsKey, type NewsKeyInput } from '@/shared/news-key';
+import { parseFeedItem } from '@/shared/feeds/parse-feed-item';
 import { STORAGE_KEYS } from '@/shared/core';
+import { NEWS_VISIT_KEY } from '@/shared/storage-keys';
 import {
   defaultNewsSourcePrefs,
   getCatalogSourceByName,
@@ -27,7 +29,7 @@ import {
   sendToBackground,
 } from '@/ui/popup/helpers';
 
-import { formatNewsDate, formatNewsDateShort, normalizeExternalHttpUrl, setNewsStatus } from './shared';
+import { formatNewsDate, formatNewsDateRelative, formatNewsDateShort, normalizeExternalHttpUrl, setNewsStatus } from './shared';
 import { collapseNewsSearchIfEmpty, syncNewsSourceFilterUi } from './news-search-ui';
 
 export type NewsCategoryFilter = 'all' | NewsSourceCategory;
@@ -114,9 +116,30 @@ const NEWS_SEEN_MAX_KEYS = 500;
 /** Items known when this visit to the tab began; null = no visit is open. */
 let visitBaseline: Set<string> | null = null;
 
-/** The tab was left or the panel hidden: the next load starts a new visit. */
+/** Opening an item closes the popup, so a visit goes on after a short break. */
+export const NEWS_VISIT_GAP_MS = 30 * 60 * 1000;
+
+/** The tab was left or the panel hidden: a load after the gap starts a new visit. */
 export function endNewsVisit(): void {
+  if (visitBaseline) {
+    void saveVisit(visitBaseline);
+  }
   visitBaseline = null;
+}
+
+async function saveVisit(baseline: Set<string>): Promise<void> {
+  await chrome.storage.session
+    ?.set({ [NEWS_VISIT_KEY]: { at: Date.now(), keys: [...baseline] } })
+    .catch((err) => logPopupError('popup:newsVisit', err));
+}
+
+async function resumeVisit(): Promise<Set<string> | null> {
+  const stored = (await chrome.storage.session?.get(NEWS_VISIT_KEY).catch(() => null))?.[NEWS_VISIT_KEY] as
+    | { at?: number; keys?: unknown[] }
+    | undefined;
+  return stored?.at && Array.isArray(stored.keys) && Date.now() - stored.at < NEWS_VISIT_GAP_MS
+    ? new Set(stored.keys.map(String))
+    : null;
 }
 
 /** Marks what arrived since the last visit, then records everything listed now as seen. */
@@ -129,7 +152,8 @@ async function trackNewsVisit(items: readonly FeedItem[]): Promise<void> {
   const raw = data[NEWS_SEEN_KEYS_KEY];
   const seen = Array.isArray(raw) ? raw.map(String) : null;
   // Very first visit: nothing to compare with, so nothing is called new.
-  visitBaseline ??= new Set(seen ?? keys);
+  visitBaseline ??= (await resumeVisit()) ?? new Set(seen ?? keys);
+  await saveVisit(visitBaseline);
   popupState.newsNewKeys = {};
   for (const key of keys) {
     if (!visitBaseline.has(key)) {
@@ -249,6 +273,8 @@ export function syncNewsFilterBarUi(eventCount = 0): void {
     const isActive = cat === active;
     btn.classList.toggle('is-active', isActive);
     btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    // A category without an enabled source can only ever be empty.
+    btn.hidden = cat !== 'all' && !isActive && !enabledNewsSourceNames.some((name) => getCatalogSourceByName(name)?.category === cat);
   });
   if (dom.newsEventCount) {
     dom.newsEventCount.textContent = t(pluralKey('newsEventCount', eventCount), { count: String(eventCount) });
@@ -386,7 +412,8 @@ export function renderNews(payload: FeedPayload | null): void {
       if (dateText) {
         const date = document.createElement('span');
         date.className = 'news-item-date';
-        date.textContent = dateText;
+        date.textContent = formatNewsDateRelative(item.pubDate) || dateText;
+        date.title = formatNewsDate(item.pubDate);
         topline.appendChild(date);
       }
       if (category) {
@@ -458,6 +485,19 @@ export function renderNews(payload: FeedPayload | null): void {
   if (dom.newsStatus) dom.newsStatus.title = payload?.warning ?? '';
 }
 
+/** Slow sources can take a long time to answer; the saved list is readable meanwhile. */
+async function showCachedNews(): Promise<boolean> {
+  const data = await storageGet([STORAGE_KEYS.newsCache, STORAGE_KEYS.newsFetchedAt]);
+  const raw = data[STORAGE_KEYS.newsCache];
+  const items = (Array.isArray(raw) ? raw : []).flatMap((item) => parseFeedItem(item) ?? []);
+  if (!items.length) {
+    return false;
+  }
+  await trackNewsVisit(items);
+  renderNews({ ok: true, items, cached: true, fetchedAt: Number(data[STORAGE_KEYS.newsFetchedAt]) || 0 });
+  return true;
+}
+
 /** Background'dan haber feed'ini çeker; son ziyaretten beri gelenler "Yeni" rozeti alır. */
 export async function loadNews(forceRefresh: boolean, autoRefresh = false): Promise<void> {
   if (popupState.newsLoading) {
@@ -470,6 +510,9 @@ export async function loadNews(forceRefresh: boolean, autoRefresh = false): Prom
   }
   setNewsStatus(t('newsLoading'), false);
   try {
+    if (!popupState.lastNewsPayload && (await showCachedNews())) {
+      setNewsStatus(t('newsLoading'), false);
+    }
     const res = await sendToBackground<FeedPayload>(
       forceRefresh ? 'REFRESH_NEWS' : 'GET_NEWS',
       forceRefresh && autoRefresh ? { autoRefresh: true } : undefined,

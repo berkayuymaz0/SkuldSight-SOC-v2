@@ -6,6 +6,7 @@ import { storageGet, storageSet } from '@/services/storage';
 import {
   cleanNote,
   cleanTags,
+  isPresetTag,
   MAX_ANNOTATIONS,
   type Annotation,
   type AnnotationImportSummary,
@@ -42,6 +43,29 @@ export async function getAnnotation(kind: AnnotationKind, ioc: string): Promise<
   return Object.hasOwn(map, key) ? parseAnnotation(map[key]) : null;
 }
 
+/** One storage read for a whole list of rows; null where there is no note. */
+export async function readNoteMarks(
+  targets: ReadonlyArray<{ iocKind: AnnotationKind; ioc: string }>,
+): Promise<Array<string | null>> {
+  const map = await readMap();
+  return targets.map(({ iocKind, ioc }) => {
+    const key = annotationKey(iocKind, ioc);
+    const record = Object.hasOwn(map, key) ? parseAnnotation(map[key]) : null;
+    return record && (record.tags[0] ?? '');
+  });
+}
+
+/** Own tags, the most used first; the preset ones are always offered anyway. */
+export async function listAnnotationTags(): Promise<string[]> {
+  const uses = new Map<string, number>();
+  for (const { tags } of await listAnnotations()) {
+    for (const tag of tags) {
+      if (!isPresetTag(tag)) uses.set(tag, (uses.get(tag) ?? 0) + 1);
+    }
+  }
+  return [...uses].sort((a, b) => b[1] - a[1]).map(([tag]) => tag);
+}
+
 /** Newest edit first. */
 export async function listAnnotations(): Promise<Annotation[]> {
   return Object.values(await readMap())
@@ -52,7 +76,8 @@ export async function listAnnotations(): Promise<Annotation[]> {
 
 export type SaveAnnotationResult =
   | { ok: true; annotation: Annotation | null }
-  | { ok: false; errorKey: 'errorNotesFull' };
+  | { ok: false; errorKey: 'errorNotesFull' }
+  | { ok: false; errorKey: 'errorNoteChanged'; annotation: Annotation };
 
 /** Saving without tags and text removes the record. A full store refuses; nothing is evicted. */
 export async function saveAnnotation(input: {
@@ -60,12 +85,17 @@ export async function saveAnnotation(input: {
   ioc: string;
   tags: string[];
   note: string;
+  base?: number;
 }): Promise<SaveAnnotationResult> {
   const key = annotationKey(input.iocKind, input.ioc);
   const tags = cleanTags(input.tags);
   const note = cleanNote(input.note);
   return changeMap<SaveAnnotationResult>((map) => {
     const existing = Object.hasOwn(map, key) ? map[key] : undefined;
+    const current = existing && input.base !== undefined ? parseAnnotation(existing) : null;
+    if (current && current.updatedAt !== input.base) {
+      return { result: { ok: false, errorKey: 'errorNoteChanged', annotation: current }, write: false };
+    }
     if (!tags.length && !note) {
       delete map[key];
       return { result: { ok: true, annotation: null }, write: !!existing };

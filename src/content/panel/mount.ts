@@ -5,6 +5,7 @@ import { isRectInViewport } from '@/content/badge-visibility';
 import { shortenHash } from '@/content/content-utils';
 import {
   INLINE_SCAN_CACHE_MAX,
+  INLINE_SCAN_CACHE_ERROR_TTL_MS,
   INLINE_SCAN_CACHE_TTL_MS,
   cs,
   type ContentIocKind,
@@ -14,6 +15,8 @@ import {
 import { clearAllMarks, resetAllMarkStatesToPending } from '@/content/highlight/marks';
 import { disposeHighlights } from '@/content/highlight/registry';
 import { disposeHoverChip, hideHoverChip } from '@/content/highlight/hover-chip';
+
+import { hasFailedPeer } from '@/shared/scan/coverage';
 
 import { computePanelPosition } from './position';
 import { applyPanelScale } from './scale';
@@ -89,6 +92,7 @@ export function hideDomainPanel(): void {
   cs.domainPanel.replaceChildren();
   cs.panelLastScanResult = null;
   cs.panelRedraw = null;
+  cs.panelRescan = null;
   cs.panelAnchorMark = null;
   if (panelRepositionRaf !== 0) {
     cancelAnimationFrame(panelRepositionRaf);
@@ -209,7 +213,8 @@ export function inlineScanCacheSet(key: string, value: ContentScanResult): void 
   if (cs.inlineScanCache.has(key)) {
     cs.inlineScanCache.delete(key);
   }
-  cs.inlineScanCache.set(key, { result: value, expiresAt: Date.now() + INLINE_SCAN_CACHE_TTL_MS });
+  const ttl = hasFailedPeer(value) ? INLINE_SCAN_CACHE_ERROR_TTL_MS : INLINE_SCAN_CACHE_TTL_MS;
+  cs.inlineScanCache.set(key, { result: value, expiresAt: Date.now() + ttl });
   while (cs.inlineScanCache.size > INLINE_SCAN_CACHE_MAX) {
     const oldest = cs.inlineScanCache.keys().next().value;
     if (oldest === undefined) {

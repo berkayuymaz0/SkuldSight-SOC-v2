@@ -35,5 +35,6 @@ export async function readNoteDraft(target: Target): Promise<NoteEditorState | n
     tags: value.tags.filter((tag) => typeof tag === 'string'),
     note: value.note,
     pendingTag: typeof value.pendingTag === 'string' ? value.pendingTag : '',
+    base: typeof value.base === 'number' ? value.base : undefined,
   };
 }

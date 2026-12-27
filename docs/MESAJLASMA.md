@@ -56,7 +56,7 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `GET_RECENT_HISTORY` | popup, options | — | `{ entries }` | Son taramalar |
 | `GET_BATCH_HISTORY` | popup, options | — | `{ entries }` | Batch özet geçmişi |
 | `SAVE_BATCH_HISTORY` | popup, options | `{ summary }` | `{ ok }` | Batch özeti kaydet |
-| `CLEAR_HISTORY_SECTION` | popup, options | `{ section? }` | `{ ok }` | Geçmiş temizle (`batch` / `general`) |
+| `CLEAR_HISTORY_SECTION` | popup, options | `{ section? }` | `{ ok }` | Geçmiş temizle (`batch` / `general`); `general` panonun toplam sayaçlarını da siler |
 | `VT_REANALYZE` | popup, options | `{ iocKind, ioc, vtObjectId?, waitForCompletion? }` | VtReanalyzeResponse | VT yeniden analiz (yalnız VT sorgulanır; geçmiş satırı güncellenir) |
 | `GET_VT_QUOTAS` | popup, options | `{ apiKey? }` | Quota bilgisi | VT API kota sorgusu |
 | `TEST_INTEGRATION_CONNECTION` | popup, options | `{ integrationId, apiKey? }` | `{ ok, error?, errorKey? }` | Peer bağlantı testi; arayüz `errorKey` gösterir, `detail` ham metindir |
@@ -65,16 +65,19 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `GET_URLSCAN_SCAN_RESULT` | popup | `{ uuid }` | `pending` / `complete + result` / hata | Gönderilen taramayı UUID ile poll eder |
 | `SAVE_API_KEY` | **options only** | `{ integrationId, apiKey }` | `{ ok }` | SW vault'a API key yaz (ADR-012) |
 | `CLEAR_API_KEY` | **options only** | `{ integrationId }` | `{ ok }` | SW vault'tan API key sil |
-| `HAS_API_KEY` | popup, options | `{ integrationId }` | `{ ok, hasKey, expired? }` | Presence-only (raw key yok); `expired` = TTL wipe sonrası UI uyarısı |
+| `HAS_API_KEY` | popup, options | `{ integrationId }` | `{ ok, hasKey, expired?, expiresAt? }` | Presence-only (raw key yok); `expired` = TTL wipe sonrası UI uyarısı, `expiresAt` = kayıtlı anahtarın silineceği an (ms) |
 | `RUN_INTEGRATION_LOOKUP` | popup, options | `{ integrationId, ioc, iocKind }` | `{ ok, integrationId, status, data? }` | Tek peer lookup (`PeerLookupData` envelope); başarılıysa geçmiş satırı güncellenir |
 | `APPLY_UI_MODE` | popup, options | `{ mode }` | `{ ok, mode }` | Popup ↔ side panel modu |
 | `RUN_CONNECTION_CHECK` | **options only** | — | `{ ok, probes, stats }` | Açık kaynaklara anahtarsız, IOC'siz 3'er istek; oturum sayaçlarını da döner |
 | `CLEAR_SCAN_CACHE` | **options only** | — | `{ ok }` | In-memory scan cache temizle; content'e `SCAN_CACHE_CLEARED` yayınlar |
-| `OPEN_UI` | **content** | — | `{ ok, mode?, error? }` | Sayfa içi panelden popup/side panel aç |
+| `OPEN_UI` | **content**, options | `{ iocKind, ioc, rescan? }` (isteğe bağlı) | `{ ok, mode?, error? }` | Popup/side panel'i verilen göstergenin sonucuyla açar. `rescan` yalnızca options'tan gelirse geçerlidir: pencere açıldıysa yeniden tarar |
+| `EXCLUDE_THIS_SITE` | **content** | — | `{ ok }` | Sayfanın sitesini işaretleme dışına alır; adres mesajdan değil gönderenden okunur |
+| `GET_NOTE_MARKS` | popup | `{ targets }` (en çok 2.000) | `{ ok, marks }` | Sırayla her hedefin ilk etiketi; not yoksa `null`, etiketsizse `''` |
+| `GET_NOTE_TAGS` | popup | — | `{ ok, tags }` | Kullanılmış etiketler (öneri için) |
 | `SET_CONTENT_PANEL_SCALE` | **content** | `{ scale: 0.75–2 }` | `{ ok }` | Sayfa içi skor kartı ölçeğini kalıcı yaz (`vtContentPanelScale`) |
 | `SET_INTEGRATION_SETTINGS` | **options only** | Aşağıda | `{ ok }` | SW-serialized RMW: peer enable + rate limit (+ isteğe bağlı `extras`) |
 | `GET_ANNOTATION` | **content**, popup | `{ iocKind, ioc }` | `{ ok, annotation }` | Yalnızca açık IOC'nin notu; content listeyi alamaz |
-| `SAVE_ANNOTATION` | popup, options | `{ iocKind, ioc, note, tags }` | `{ ok, annotation? }` / hata | Not ve etiket yazar; sınır doluysa eski kayıt silinmez, `errorNotesFull` döner |
+| `SAVE_ANNOTATION` | popup, options | `{ iocKind, ioc, note, tags, base? }` | `{ ok, annotation? }` / hata | Not ve etiket yazar; sınır doluysa eski kayıt silinmez, `errorNotesFull` döner. `base` = düzenlemeye başlanan notun `updatedAt` değeri; kayıtlı not daha yeniyse yazılmaz, `errorNoteChanged` ve güncel not döner |
 | `DELETE_ANNOTATION` | popup, options | `{ iocKind, ioc }` | `{ ok }` | Tek notu siler |
 | `LIST_ANNOTATIONS` | **options only** | — | `{ ok, annotations }` | Tüm notlar (Notlar sekmesi ve dışa aktarma) |
 | `CLEAR_ANNOTATIONS` | **options only** | — | `{ ok }` | Tüm notları siler |
@@ -196,13 +199,14 @@ Streaming final öncesi history persist fail → `persistError: true` (UI toast;
 | `INLINE_SCAN_TIMEOUT_MS` | 180_000 | Content overall soft timeout — `= PHASE_B_TIMEOUT_MS` (max(PEER, VT), aligned with longest peer hang) |
 | `SINGLE_SCAN_TIMEOUT_MS` | 180_000 | Popup overall soft timeout |
 | `INTEGRATION_LOOKUP_TIMEOUT_MS` | 45_000 | `RUN_INTEGRATION_LOOKUP` message path |
-| Batch wall (popup) | `min(lines × PEER_LOOKUP_TIMEOUT_MS, PHASE_B_TIMEOUT_MS × 4)` | `batchWallTimeoutMs` / `port-client.runBatchScan` — soft disconnect + interrupted finalize |
+| `BATCH_HEARTBEAT_MS` | 20_000 | Süren toplu taramanın `BATCH_WAIT` gönderme aralığı |
+| `BATCH_SILENCE_TIMEOUT_MS` | 90_000 | Popup: bu sürede ne satır ne `BATCH_WAIT` gelirse tarama kopmuş sayılır. Toplam süre sınırı yoktur |
 
 Reanalyze canlı yolu: Phase A sync-only (`scanIoc` + `skipAsyncPeers`) — non-streaming Phase B kaldırıldı (ADR-011). **batch** ve **context-menu** streaming core kullanır (batch progress no-op / final only).
 
-**BATCH_LINE / BATCH_DONE / BATCH_ERROR** (background → client, `vt-batch`)
+**BATCH_LINE / BATCH_WAIT / BATCH_DONE / BATCH_ERROR** (background → client, `vt-batch`)
 
-Satır sonucu, tamamlanma veya toplu hata. `BATCH_LINE` envelope `SCAN_RESULT` ile hizalı — scan payload `result` altında nested:
+Satır sonucu, bekleme, tamamlanma veya toplu hata. `BATCH_WAIT.resumeAt`, VirusTotal hız sınırı için verilen aranın biteceği andır; `BATCH_DONE.stopped: 'vtQuota'`, kota bittiği için kalan satırların taranmadığını bildirir. `BATCH_LINE` envelope `SCAN_RESULT` ile hizalı — scan payload `result` altında nested:
 
 ```typescript
 {

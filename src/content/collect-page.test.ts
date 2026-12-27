@@ -98,6 +98,18 @@ describe('collectPageIocs', () => {
     expect(iocs.map((ioc) => ioc.value)).toEqual(['https://a.evil.com/x', 'https://b.evil.com/y,z']);
   });
 
+  it('adds where links lead when the text does not show it', async () => {
+    document.body.innerHTML = `<p>https://shown.example.org/a and bare.example.net</p>
+      <a href="https://shown.example.org/a">x</a><a href="https://bare.example.net/">x</a>
+      <a href="https://hidden.example.org/login?id=1#top">Your bank</a><a href="https://hidden.example.org/login?id=1">again</a>
+      <a href="mailto:a@evil.com">x</a><a href="javascript:void 0">x</a>`;
+    const { iocs, truncated } = await collectPageIocs();
+    expect(truncated).toBe(false);
+    expect(iocs.filter((ioc) => ioc.link)).toEqual([
+      { kind: 'url', value: 'https://hidden.example.org/login?id=1', count: 1, link: true },
+    ]);
+  });
+
   it('stops at the indicator limit and says so', async () => {
     add(Array.from({ length: MAX_COLLECT_IOCS_PER_FRAME + 5 }, (_, i) => `host${i}.evil.com`).join(' '));
     const { iocs, truncated } = await collectPageIocs();

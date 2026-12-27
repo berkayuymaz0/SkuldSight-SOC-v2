@@ -10,7 +10,7 @@ import {
   clearAnnotations,
   deleteAnnotation,
   getAnnotation,
-  importAnnotations,
+  importAnnotations, listAnnotationTags, readNoteMarks,
   listAnnotations,
   saveAnnotation,
 } from './annotations';
@@ -96,9 +96,29 @@ describe('importAnnotations', () => {
   });
 });
 
+it('refuses to replace a note that changed after the user started writing', async () => {
+  const target = { iocKind: 'domain' as const, ioc: 'evil.com', tags: [] };
+  const first = await saveAnnotation({ ...target, note: 'mine', base: 0 });
+  const seen = first.ok ? first.annotation!.updatedAt : 0;
+  expect(await saveAnnotation({ ...target, note: 'old draft', base: seen - 1 }))
+    .toMatchObject({ ok: false, errorKey: 'errorNoteChanged', annotation: { note: 'mine' } });
+  expect((await getAnnotation('domain', 'evil.com'))!.note).toBe('mine');
+  expect(await saveAnnotation({ ...target, note: 'newer', base: seen })).toMatchObject({ ok: true });
+});
+
+it('answers for many rows at once and lists own tags by use', async () => {
+  await saveAnnotation({ iocKind: 'domain', ioc: 'a.com', tags: ['fp', 'APT'], note: '' });
+  await saveAnnotation({ iocKind: 'domain', ioc: 'b.com', tags: [], note: 'text only' });
+  await saveAnnotation({ iocKind: 'ip', ioc: '1.2.3.4', tags: ['Client', 'APT'], note: '' });
+  expect(await readNoteMarks([
+    { iocKind: 'domain', ioc: 'A.com' }, { iocKind: 'domain', ioc: 'none.com' }, { iocKind: 'domain', ioc: 'b.com' },
+  ])).toEqual(['fp', null, '']);
+  expect(await listAnnotationTags()).toEqual(['APT', 'Client']);
+});
+
 it('lets a content script ask for one record only', () => {
   const allowed = Object.keys(MESSAGE_CONTEXT_MATRIX).filter(
-    (type) => type.includes('ANNOTATION') && MESSAGE_CONTEXT_MATRIX[type]!.includes('content'),
+    (type) => /ANNOTATION|NOTE_/.test(type) && MESSAGE_CONTEXT_MATRIX[type]!.includes('content'),
   );
   expect(allowed).toEqual(['GET_ANNOTATION']);
 });

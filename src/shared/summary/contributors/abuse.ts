@@ -104,15 +104,11 @@ function renderSection(
 
   if (sectionId === 'abuse.score') {
     if (d.score != null && Number.isFinite(Number(d.score))) {
-      lines.push(t('summaryAbuseScore', { score: Number(d.score) }));
-      if (d.threatLevelAbuse && ctx.profile === 'triage') {
-        lines.push(
-          t('summaryPeerThreatLevel', {
-            peer: peerDisplayName('abuse'),
-            level: localizedThreatLevel(String(d.threatLevelAbuse), t),
-          }),
-        );
-      }
+      const level =
+        ctx.profile === 'triage' && d.threatLevelAbuse
+          ? ` · ${localizedThreatLevel(String(d.threatLevelAbuse), t)}`
+          : '';
+      lines.push(t('summaryAbuseScore', { score: Number(d.score) }) + level);
     }
     return lines;
   }

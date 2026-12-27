@@ -32,6 +32,7 @@ import {
   isProviderDegraded,
 } from '@/services/integrations/provider-health';
 import { countNetwork } from '@/services/integrations/network-stats';
+import { getRateLimitConfig } from '@/services/rate-limiter/registry';
 import { bindThrottlePriority } from '@/services/rate-limiter/request-priority';
 
 export type FanOutPhase = 'sync' | 'async' | 'all';
@@ -170,6 +171,11 @@ function peerLookupTimeoutMs(
   // VT URL submit+poll can run ~160s; default 45s bulkhead would false-timeout.
   if (pluginId === 'vt' && ctx.vt?.skipPolling !== true) {
     return VT_PEER_LOOKUP_TIMEOUT_MS;
+  }
+  if (pluginId === 'vt' && ctx.vt?.skipExtras) {
+    // Batch: one request per line, but its turn may be a whole interval away.
+    const pace = getRateLimitConfig().vt;
+    return PEER_LOOKUP_TIMEOUT_MS + (pace?.enabled ? pace.intervalMs : 0);
   }
   return PEER_LOOKUP_TIMEOUT_MS;
 }

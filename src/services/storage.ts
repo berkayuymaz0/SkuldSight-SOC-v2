@@ -133,6 +133,7 @@ export interface StorageSchema {
   [STORAGE_KEYS.newsSeenKeys]: string[];
   [STORAGE_KEYS.newsCache]: FeedItem[];
   [STORAGE_KEYS.newsFetchedAt]: number;
+  [STORAGE_KEYS.newsFailedSources]: string[];
   [STORAGE_KEYS.newsSourcePrefs]: NewsSourcePrefs;
   [STORAGE_KEYS.newsLastNotifyAt]: number;
   [STORAGE_KEYS.popupActiveTab]: string;
@@ -145,6 +146,7 @@ export interface StorageSchema {
   [STORAGE_KEYS.referenceKev]: { fetchedAt: number; rows: string[] };
   [STORAGE_KEYS.siemTemplates]: SiemTemplateOverrides;
   [STORAGE_KEYS.siemPlatform]: SiemPlatform;
+  [STORAGE_KEYS.siemDays]: number;
   [STORAGE_KEYS.uiMode]: 'popup' | 'sidepanel';
   [STORAGE_KEYS.apiKeyTtlDays]: ApiKeyTtlDays;
   [STORAGE_KEYS.scanFullUrls]: boolean;
@@ -339,9 +341,14 @@ export async function saveStoredApiKey(
 /** SW-only: presence check without returning material (HAS_API_KEY). */
 export async function hasStoredApiKey(
   integrationId: string,
-): Promise<{ hasKey: boolean; expired: boolean }> {
+): Promise<{ hasKey: boolean; expired: boolean; expiresAt?: number }> {
   const state = await getStoredApiKeyState(integrationId);
-  return { hasKey: !!state.key, expired: state.expired };
+  if (!state.key) {
+    return { hasKey: false, expired: state.expired };
+  }
+  const { key, savedAt } = API_KEY_STORAGE[resolveVaultId(integrationId)];
+  const { savedAtMs, ttlMs } = await readStoredKey(key, savedAt);
+  return { hasKey: true, expired: state.expired, expiresAt: savedAtMs + ttlMs };
 }
 
 /** Single-integration key read; TTL-expired keys are wiped here (inside the vault queue). */

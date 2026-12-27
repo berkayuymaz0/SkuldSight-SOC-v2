@@ -21,7 +21,7 @@ import { storageGet } from '@/shared/storage-gateway';
 import { getDefaultScanPresetsMap } from '@/shared/presets';
 import { dom, popupState } from '@/ui/popup/state';
 import { setLang, t } from '@/i18n';
-import { hideError, repaintScanMessages, setLoading, showError, updateScanLineCount, updateScanQuotaHint } from './scan-form';
+import { hideError, repaintScanMessages, setLoading, showError, showScannedIoc, updateScanLineCount, updateScanQuotaHint } from './scan-form';
 
 describe('updateScanQuotaHint', () => {
   beforeEach(() => {
@@ -120,4 +120,13 @@ describe('error text and language', () => {
     expect(dom.errorMsg.hidden).toBe(true);
     setLang('en');
   });
+});
+
+it('selects a scanned indicator that arrives while the field has the focus', () => {
+  const input = document.createElement('textarea');
+  document.body.append(input);
+  dom.input = input;
+  input.focus();
+  showScannedIoc('45.10.1.3');
+  expect([input.value, input.selectionStart, input.selectionEnd]).toEqual(['45.10.1.3', 0, 9]);
 });

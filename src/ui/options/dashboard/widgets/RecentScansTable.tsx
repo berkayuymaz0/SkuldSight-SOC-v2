@@ -1,6 +1,8 @@
 import { useMemo, useState, type KeyboardEvent, type ReactElement } from 'react';
-import { Search, TableProperties } from 'lucide-react';
+import { Copy, RefreshCw, Search, TableProperties } from 'lucide-react';
 import { uiLocale } from '@/i18n';
+import { isErrorMessageKey } from '@/i18n/error-keys';
+import { sendMessage } from '@/messaging/protocol';
 import {
   flexRender,
   getCoreRowModel,
@@ -68,6 +70,42 @@ function formatTs(ts: number): string {
   }
 }
 
+/** Why a scan failed, when the stored reason needs no further values. */
+function errorReason({ errorKey }: ScanEvent, t: TranslateFn): string {
+  const text = isErrorMessageKey(errorKey) ? t(errorKey!) : '';
+  return /\{\w+\}/.test(text) ? '' : text;
+}
+
+const COPIED_MS = 1500;
+
+function RowActions({ event, t }: { event: ScanEvent; t: TranslateFn }): ReactElement {
+  const [done, setDone] = useState('');
+  const show = (text: string) => {
+    setDone(text);
+    setTimeout(() => setDone(''), COPIED_MS);
+  };
+  const copy = () =>
+    void navigator.clipboard.writeText(event.ioc).then(() => show(t('optDashExportCopied')), () => show(t('optDashExportCopyFailed')));
+  const rescan = () =>
+    void sendMessage('OPEN_UI', { iocKind: event.kind, ioc: event.ioc, rescan: true }).then(
+      (res) => { if (!res?.ok) show(t('optDashRescanFailed')); },
+      () => show(t('optDashRescanFailed')),
+    );
+  return (
+    <span className="tw:flex tw:items-center tw:gap-1">
+      <button type="button" className="dash-row-btn dash-focusable" onClick={copy}
+        aria-label={`${t('optDashCopyIoc')}: ${event.ioc}`} title={t('optDashCopyIoc')}>
+        <Copy className="tw:h-4 tw:w-4" aria-hidden="true" />
+      </button>
+      <button type="button" className="dash-row-btn dash-focusable" onClick={rescan}
+        aria-label={`${t('rescan')}: ${event.ioc}`} title={t('rescan')}>
+        <RefreshCw className="tw:h-4 tw:w-4" aria-hidden="true" />
+      </button>
+      <span role="status" className="tw:text-xs tw:text-muted">{done}</span>
+    </span>
+  );
+}
+
 export function RecentScansTable({
   events,
   hasEvents,
@@ -111,6 +149,12 @@ export function RecentScansTable({
         ),
       },
       {
+        id: 'actions',
+        enableSorting: false,
+        header: () => <span className="sr-only">{t('optDashColActions')}</span>,
+        cell: (info) => <RowActions event={info.row.original} t={t} />,
+      },
+      {
         accessorKey: 'kind',
         header: t('optDashColKind'),
         cell: (info) => t(KIND_KEYS[info.getValue<ScanEventKind>()]),
@@ -120,7 +164,13 @@ export function RecentScansTable({
         header: t('optDashColVerdict'),
         cell: (info) => {
           const v = info.getValue<ScanEventVerdict>();
-          return <Badge variant={verdictVariant(v)}>{t(VERDICT_KEYS[v])}</Badge>;
+          const reason = v === 'error' ? errorReason(info.row.original, t) : '';
+          return (
+            <>
+              <Badge variant={verdictVariant(v)}>{t(VERDICT_KEYS[v])}</Badge>
+              {reason ? <span className="tw:mt-1 tw:block tw:min-w-40 tw:max-w-56 tw:text-xs tw:whitespace-normal tw:text-muted">{reason}</span> : null}
+            </>
+          );
         },
       },
       {
@@ -216,6 +266,9 @@ export function RecentScansTable({
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id}>
                     {hg.headers.map((header, index) => {
+                      if (!header.column.getCanSort()) {
+                        return <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>;
+                      }
                       const toggle = header.column.getToggleSortingHandler();
                       const onSortKeyDown = (e: KeyboardEvent<HTMLTableCellElement>) => {
                         if (e.key !== 'Enter' && e.key !== ' ') return;

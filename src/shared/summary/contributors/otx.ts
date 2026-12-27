@@ -15,11 +15,12 @@ export const otxSummaryContributor: SummaryContributor = {
     if (status === 'error' || detail?.ok === false) return { status: 'error' };
     return detail ? { status: 'ok', data: detail } : { status: 'pending' };
   },
-  renderSection: (_section, slice, t) => {
+  renderSection: (_section, slice, t, _payload, ctx) => {
     if (slice.status !== 'ok' || !slice.data) return [];
     const data = slice.data;
     const detail = data.found === true ? t('otxPulseCount', { count: otxPulseCountText(data) }) : t('otxNoDataShort');
     const lines = [t('otxSummaryHeader', { detail })];
+    if (ctx.profile === 'triage') return lines;
     if (data.found === true) lines.push(t('otxContextHint'));
     if (Array.isArray(data.pulses)) for (const raw of data.pulses.slice(0, 3)) {
       if (!raw || typeof raw !== 'object') continue;

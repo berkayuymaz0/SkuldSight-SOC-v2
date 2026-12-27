@@ -47,7 +47,8 @@ export {
   INLINE_SCAN_TIMEOUT_MS,
   SINGLE_SCAN_TIMEOUT_MS,
   INTEGRATION_LOOKUP_TIMEOUT_MS,
-  batchWallTimeoutMs,
+  BATCH_HEARTBEAT_MS,
+  BATCH_SILENCE_TIMEOUT_MS,
 } from './timeouts';
 
 // --- session (public) ---

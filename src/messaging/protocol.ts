@@ -115,12 +115,24 @@ export const setContentPanelScalePayloadSchema = z.object({
 
 export const clearScanCachePayloadSchema = z.undefined().optional();
 export const runConnectionCheckPayloadSchema = z.undefined().optional();
-export const openUiPayloadSchema = z.undefined().optional();
+/** The indicator on the page panel, so the same result opens; absent when only opening. */
+/** `rescan` is honoured for the options page only. */
+export const openUiPayloadSchema = annotationTargetSchema.extend({ rescan: z.boolean().optional() }).optional();
+
+/** Carries no host: the page's own address is read from the sender. */
+export const excludeThisSitePayloadSchema = z.undefined().optional();
 
 export const saveAnnotationPayloadSchema = annotationTargetSchema.extend({
   tags: z.array(z.string().max(200)).max(50),
   note: z.string().max(10_000),
+  /** `updatedAt` of the note the user started from (0: none). A newer one is not overwritten. */
+  base: z.number().int().nonnegative().optional(),
 });
+export const MAX_NOTE_MARK_TARGETS = 2_000;
+export const getNoteMarksPayloadSchema = z.object({
+  targets: z.array(annotationTargetSchema).max(MAX_NOTE_MARK_TARGETS),
+});
+export const getNoteTagsPayloadSchema = z.undefined().optional();
 export const listAnnotationsPayloadSchema = z.undefined().optional();
 export const clearAnnotationsPayloadSchema = z.undefined().optional();
 export const importAnnotationsPayloadSchema = z.object({
@@ -261,6 +273,8 @@ export const hasApiKeyResponseSchema = z.object({
   hasKey: z.boolean(),
   /** TTL wipe olduysa true (ADR: key wipe olduğunda UI "expired" gösterebilir). */
   expired: z.boolean().optional(),
+  /** When a saved key will be deleted (ms). Never the key itself. */
+  expiresAt: z.number().optional(),
 });
 
 export const runIntegrationLookupResponseSchema = z.object({
@@ -373,11 +387,20 @@ export type ApplyUiModeResponse = z.infer<typeof applyUiModeResponseSchema>;
 export type OpenUiResponse = z.infer<typeof openUiResponseSchema>;
 export type UnauthorizedResponse = z.infer<typeof unauthorizedResponseSchema>;
 
+export type OpenUiPayload = z.infer<typeof openUiPayloadSchema>;
 export type AnnotationTargetPayload = z.infer<typeof annotationTargetSchema>;
+export type GetNoteMarksPayload = z.infer<typeof getNoteMarksPayloadSchema>;
 export type SaveAnnotationPayload = z.infer<typeof saveAnnotationPayloadSchema>;
 export type ImportAnnotationsPayload = z.infer<typeof importAnnotationsPayloadSchema>;
 export type GetAnnotationResponse = { ok: true; annotation: Annotation | null };
-export type SaveAnnotationResponse = GetAnnotationResponse | { ok: false; errorKey: string };
+export type SaveAnnotationResponse =
+  | GetAnnotationResponse
+  | { ok: false; errorKey: 'errorNotesFull' }
+  /** Changed elsewhere since `base`; `annotation` is the note as it is now. */
+  | { ok: false; errorKey: 'errorNoteChanged'; annotation: Annotation };
+/** Per target, in order: null without a note, else its first tag ('' when it has none). */
+export type GetNoteMarksResponse = { ok: true; marks: Array<string | null> };
+export type GetNoteTagsResponse = { ok: true; tags: string[] };
 export type ListAnnotationsResponse = { ok: true; annotations: Annotation[] };
 export type RunConnectionCheckResponse = { ok: true; probes: ConnectionProbe[]; stats: NetworkStats };
 export type ImportAnnotationsResponse = { ok: true; summary: AnnotationImportSummary };
@@ -411,9 +434,12 @@ export interface ProtocolMap {
   CLEAR_SCAN_CACHE(): OkResponse;
   RUN_CONNECTION_CHECK(): RunConnectionCheckResponse;
   SET_INTEGRATION_SETTINGS(data: SetIntegrationSettingsPayload): OkResponse;
-  OPEN_UI(): OpenUiResponse;
+  OPEN_UI(data?: OpenUiPayload): OpenUiResponse;
+  EXCLUDE_THIS_SITE(): { ok: boolean };
   GET_ANNOTATION(data: AnnotationTargetPayload): GetAnnotationResponse;
   SAVE_ANNOTATION(data: SaveAnnotationPayload): SaveAnnotationResponse;
+  GET_NOTE_MARKS(data: GetNoteMarksPayload): GetNoteMarksResponse;
+  GET_NOTE_TAGS(): GetNoteTagsResponse;
   DELETE_ANNOTATION(data: AnnotationTargetPayload): OkResponse;
   LIST_ANNOTATIONS(): ListAnnotationsResponse;
   CLEAR_ANNOTATIONS(): OkResponse;
@@ -448,8 +474,11 @@ export const payloadSchemas = {
   RUN_CONNECTION_CHECK: runConnectionCheckPayloadSchema,
   SET_INTEGRATION_SETTINGS: setIntegrationSettingsPayloadSchema,
   OPEN_UI: openUiPayloadSchema,
+  EXCLUDE_THIS_SITE: excludeThisSitePayloadSchema,
   GET_ANNOTATION: annotationTargetSchema,
   SAVE_ANNOTATION: saveAnnotationPayloadSchema,
+  GET_NOTE_MARKS: getNoteMarksPayloadSchema,
+  GET_NOTE_TAGS: getNoteTagsPayloadSchema,
   DELETE_ANNOTATION: annotationTargetSchema,
   LIST_ANNOTATIONS: listAnnotationsPayloadSchema,
   CLEAR_ANNOTATIONS: clearAnnotationsPayloadSchema,

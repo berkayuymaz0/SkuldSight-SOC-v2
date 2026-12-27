@@ -14,7 +14,7 @@ import type { TranslateFn } from '../lib/i18n';
 export const EXPORT_TOP_IOC_LIMIT = 25;
 /** Clipboard summary stays short for pasting into tickets. */
 export const SUMMARY_TOP_IOC_LIMIT = 10;
-const COPY_FEEDBACK_MS = 1500;
+const COPY_FEEDBACK_MS = 2500;
 
 const KIND_KEYS = {
   ip: 'optDashKindIp',
@@ -186,7 +186,8 @@ export function ExportMenu({
   t: TranslateFn;
 }): ReactElement {
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  /** Shown on the button itself: the menu is closed by then. */
+  const [feedback, setFeedback] = useState('');
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -215,8 +216,9 @@ export function ExportMenu({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {t('optDashExport')}
+        {feedback || t('optDashExport')}
       </Button>
+      <span role="status" className="sr-only">{feedback}</span>
       {open && (
         <div className="dash-menu" role="menu">
           <button
@@ -259,15 +261,19 @@ export function ExportMenu({
             onClick={() => {
               void readDefangPreference()
                 .then((defang) => navigator.clipboard.writeText(buildSocSummary(selectors, t, defang)))
-                .then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
+                .then(() => t('optDashExportCopied'))
+                .catch((err) => {
+                  console.error('[SkuldSight:dashboard:copy]', err instanceof Error ? err.name : 'Error');
+                  return t('optDashExportCopyFailed');
                 })
-                .catch((err) => console.error('[SkuldSight:dashboard:copy]', err));
+                .then((text) => {
+                  setFeedback(text);
+                  setTimeout(() => setFeedback(''), COPY_FEEDBACK_MS);
+                });
               setOpen(false);
             }}
           >
-            {copied ? t('optDashExportCopied') : t('optDashExportClipboard')}
+            {t('optDashExportClipboard')}
           </button>
         </div>
       )}

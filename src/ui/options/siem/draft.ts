@@ -1,7 +1,9 @@
 // SIEM şablonlarının düzenlenen (henüz kaydedilmemiş) hâli.
 
 import {
+  DEFAULT_SIEM_DAYS,
   DEFAULT_SIEM_TEMPLATES,
+  normalizeSiemDays,
   normalizeSiemOverrides,
   SIEM_KINDS,
   SIEM_PLATFORMS,
@@ -17,20 +19,37 @@ export const SIEM_REVERT_EVENT = 'siem-revert';
 
 let saved: SiemTemplateOverrides = {};
 let draft: SiemTemplateOverrides = {};
+let savedDays = DEFAULT_SIEM_DAYS;
+let days = DEFAULT_SIEM_DAYS;
 
-/** Takes the stored templates as both the saved and the edited state. */
+/** Takes the stored value as both the saved and the edited state. */
+export function setSavedSiemDays(raw: unknown): void {
+  savedDays = normalizeSiemDays(raw);
+  days = savedDays;
+}
+
+export function editSiemDays(value: number): void {
+  days = value;
+}
+
+export function readSiemDays(): number {
+  return days;
+}
+
 export function setSavedSiemTemplates(raw: unknown): void {
   saved = normalizeSiemOverrides(raw);
   draft = structuredClone(saved);
 }
 
 /** After a save; edits made while it ran stay in the draft. */
-export function markSiemTemplatesSaved(templates: SiemTemplateOverrides): void {
+export function markSiemTemplatesSaved(templates: SiemTemplateOverrides, savedWithDays: number): void {
   saved = templates;
+  savedDays = savedWithDays;
 }
 
 export function revertSiemDraft(): void {
   draft = structuredClone(saved);
+  days = savedDays;
 }
 
 export function readSiemDraft(platform: SiemPlatform, kind: SiemKind): string {
@@ -75,7 +94,8 @@ export function siemDraftPayload(): SiemTemplateOverrides {
 }
 
 export function siemDraftFingerprint(): string {
-  return JSON.stringify(
-    SIEM_PLATFORMS.map((platform) => SIEM_KINDS.map((kind) => draft[platform]?.[kind] ?? null)),
-  );
+  return JSON.stringify([
+    days,
+    ...SIEM_PLATFORMS.map((platform) => SIEM_KINDS.map((kind) => draft[platform]?.[kind] ?? null)),
+  ]);
 }

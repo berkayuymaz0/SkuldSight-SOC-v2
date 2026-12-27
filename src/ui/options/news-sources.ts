@@ -40,7 +40,8 @@ function toggleSource(id: string, enabled: boolean): void {
     disabled.add(id);
   }
   workingPrefs = { ...workingPrefs, disabled: [...disabled] };
-  renderNewsSourcesList();
+  // Not the whole list: that would take the focus off this switch.
+  paintActiveCount();
   markNewsSourcesDirty();
 }
 
@@ -135,12 +136,14 @@ export function renderNewsSourcesList(): void {
   }
   list.replaceChildren();
   const order = workingPrefs.order.filter((id) => !!getCatalogSourceById(id));
-  const rows = order.map((id) => buildSourceRow(id));
-  list.append(...rows);
+  list.append(...order.map((id) => buildSourceRow(id)));
+  paintActiveCount();
+}
 
+function paintActiveCount(): void {
   const countEl = dom.newsSourcesActiveCount;
   if (countEl) {
-    const active = order.filter((id) => isSourceEnabled(id)).length;
+    const active = workingPrefs.order.filter((id) => !!getCatalogSourceById(id) && isSourceEnabled(id)).length;
     countEl.textContent = t('optNewsSourcesActiveCount', {
       active: String(active),
       total: String(NEWS_SOURCE_CATALOG.length),

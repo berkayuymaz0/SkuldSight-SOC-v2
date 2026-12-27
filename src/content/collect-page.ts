@@ -1,11 +1,13 @@
 // Popup isteğiyle sayfadaki tüm IoC'leri toplar (vurgulama ayarından bağımsız, sayfayı değiştirmez).
 
 import { collectIocRanges } from '@/content/content-scan';
+import { isInsideOwnVtDecoration } from '@/content/own-ui';
 import { TextWalkInterrupted, textRuns } from '@/content/text-runs';
-import { textMayContainIoc } from '@/shared/page-ioc';
+import { registrableDomain, textMayContainIoc } from '@/shared/page-ioc';
 import {
   COLLECT_FRAME_DEADLINE_MS,
   MAX_COLLECT_IOCS_PER_FRAME,
+  MAX_COLLECT_LINKS_PER_FRAME,
   MAX_COLLECT_TEXT_CHARS,
   MAX_PAGE_IOC_LEN,
   PAGE_COLLECT_PORT,
@@ -121,7 +123,52 @@ async function readPage(
       }
     }
   }
-  return skipped;
+  return addLinkTargets(root, found, deadline) || skipped;
+}
+
+/** `https://evil.com` in the text and `https://evil.com/` in the link are one address. */
+function sameAddress(value: string): string {
+  try {
+    const url = new URL(value);
+    return url.origin + url.pathname + url.search;
+  } catch {
+    return value;
+  }
+}
+
+/** Where links to other sites lead, unless the text shows the address. True when some were left out. */
+function addLinkTargets(root: Node, found: Map<string, PageIoc>, deadline: number): boolean {
+  const own = registrableDomain(location.hostname);
+  const shown = new Set([...found.values()].map(({ kind, value }) => (kind === 'url' ? sameAddress(value) : value)));
+  let added = 0;
+  for (const link of (root as ParentNode).querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    if (performance.now() > deadline) {
+      return true;
+    }
+    const { protocol, hostname, pathname, search } = link;
+    if (!/^https?:$/.test(protocol) || (own && registrableDomain(hostname) === own) || isInsideOwnVtDecoration(link)) {
+      continue;
+    }
+    const target = sameAddress(link.href);
+    const bareHost = pathname === '/' && !search;
+    if (shown.has(target) || (bareHost && shown.has(hostname)) || target.length > MAX_PAGE_IOC_LEN) {
+      continue;
+    }
+    shown.add(target);
+    const [ioc] = collectIocRanges(target);
+    if (ioc?.kind !== 'url') {
+      continue;
+    }
+    if (added >= MAX_COLLECT_LINKS_PER_FRAME || found.size >= MAX_COLLECT_IOCS_PER_FRAME) {
+      return true;
+    }
+    const key = pageIocKey(ioc);
+    if (!found.has(key)) {
+      found.set(key, { kind: 'url', value: ioc.value, count: 1, link: true });
+      added += 1;
+    }
+  }
+  return false;
 }
 
 let listening = false;

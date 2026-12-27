@@ -43,11 +43,12 @@ export function composeAggregateThreat(
   result: ScanResult,
   pendingPeerIds: readonly string[] = [],
 ): string | undefined {
-  const signalRows: Array<{ id: string; status: string; signals?: PeerSignals }> = [];
+  const signalRows: Array<{ id: string; status: string; errorKey?: string; signals?: PeerSignals }> = [];
   for (const [id, row] of Object.entries(result.byIntegration)) {
     signalRows.push({
       id,
       status: row.status,
+      errorKey: row.errorKey,
       signals: unwrapPeerData(row.data).signals,
     });
   }

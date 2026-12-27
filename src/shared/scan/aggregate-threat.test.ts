@@ -35,6 +35,20 @@ describe('aggregateThreatFromPeers', () => {
     expect(cleanVerdictBlocker(peers)).toBe('vtFailed');
   });
 
+  it('does not call a result clean when the VirusTotal key expired', () => {
+    const peers = [
+      { id: 'vt', status: 'disabled', errorKey: 'errorVtKeyExpired' }, ok('abuse', 'clean', { score: 0 }),
+    ];
+    expect(aggregateThreatFromPeers('ip', peers)).toBe('unknown');
+    expect(cleanVerdictBlocker(peers)).toBe('vtExpired');
+  });
+
+  it('does not call a stopped scan clean', () => {
+    const peers = [ok('vt', 'clean'), { id: 'usom', status: 'skipped', errorKey: 'errorPeerStopped' }];
+    expect(aggregateThreatFromPeers('domain', peers)).toBe('unknown');
+    expect(cleanVerdictBlocker(peers)).toBe('stopped');
+  });
+
   it('shows hostile verdicts immediately — more providers can only raise them', () => {
     expect(aggregateThreatFromPeers('domain', [
       ok('usom', 'malicious', { listed: true }), { id: 'vt', status: 'pending' },
@@ -44,9 +58,12 @@ describe('aggregateThreatFromPeers', () => {
     ])).toBe('suspicious');
   });
 
-  it('allows clean when VT is turned off or other providers failed', () => {
+  it('allows clean when VT is turned off, has no key, or other providers failed', () => {
     expect(aggregateThreatFromPeers('ip', [
       { id: 'vt', status: 'disabled' }, { id: 'usom', status: 'error' }, ok('abuse', 'clean', { score: 0 }),
+    ])).toBe('clean');
+    expect(aggregateThreatFromPeers('ip', [
+      { id: 'vt', status: 'disabled', errorKey: 'errorVtNoKey' }, ok('abuse', 'clean', { score: 0 }),
     ])).toBe('clean');
   });
 });

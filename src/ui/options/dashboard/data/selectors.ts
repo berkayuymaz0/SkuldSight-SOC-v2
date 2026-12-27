@@ -24,6 +24,7 @@ export interface KpiView {
   total: KpiDelta & { sparkline: number[] };
   malicious: KpiDelta & { sparkline: number[] };
   suspicious: KpiDelta & { sparkline: number[] };
+  /** `pct` is in percentage points: the value is a percentage already. */
   errorRate: KpiDelta & { sparkline: number[] };
   abuseLookups: KpiDelta & { sparkline: number[] };
 }
@@ -92,6 +93,8 @@ export interface DashboardSelectors {
   peerStats: IntegrationPeerStats[];
   batches: BatchSummaryView[];
   hasEvents: boolean;
+  /** The log covers the whole previous period, so changes are real. */
+  canCompare: boolean;
 }
 
 const MS_HOUR = 60 * 60 * 1000;
@@ -387,7 +390,9 @@ export function buildDashboardSelectors(input: {
       sparkline: spark((e) => e.verdict === 'suspicious'),
     },
     errorRate: {
-      ...delta(errorRate, prevErrorRate, canCompare),
+      value: errorRate,
+      prev: prevErrorRate,
+      pct: canCompare && prevTotal > 0 ? errorRate - prevErrorRate : null,
       sparkline: errorSpark.map((n, i) => (totalSpark[i] ? (n / totalSpark[i]!) * 100 : 0)),
     },
     abuseLookups: {
@@ -423,5 +428,6 @@ export function buildDashboardSelectors(input: {
     peerStats: peerStats(filtered),
     batches,
     hasEvents: events.length > 0,
+    canCompare,
   };
 }

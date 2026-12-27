@@ -98,6 +98,7 @@ export function toRunResult(
   return {
     ...wireBase,
     ok: legacyBridge ? wireBase.ok : wireOk,
+    ts: scanResult.ts,
     queued: extras?.queued,
     queueAhead: extras?.queueAhead,
     scanResult,

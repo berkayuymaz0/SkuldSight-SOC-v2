@@ -34,7 +34,7 @@ English · [Türkçe](README.tr.md)
   <tr>
     <td valign="top"><b>One verdict</b><br>Every source answers in the same card. Open a source for its details, or copy a summary for your ticket.</td>
     <td valign="top"><b>Everything on the page</b><br>The Page tab lists the indicators of the open page. Click one to scan it, or tick several to scan or copy them together.</td>
-    <td valign="top"><b>Whole lists</b><br>Paste or drop up to 250 indicators. The queue keeps to each source's rate limit, and the results export as CSV.</td>
+    <td valign="top"><b>Whole lists</b><br>Paste up to 250 indicators or choose a file. The queue keeps to each source's rate limit, and the results export as CSV.</td>
   </tr>
 </table>
 

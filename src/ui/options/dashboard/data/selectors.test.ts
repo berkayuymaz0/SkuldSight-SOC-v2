@@ -190,3 +190,19 @@ function localDay(ts: number): string {
   const d = new Date(ts);
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
 }
+
+it('gives the error rate change in points and says when nothing can be compared', () => {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const event = (id: number, ago: number, verdict: string) =>
+    ({ v: 1, id: String(id), ts: now - ago * day, ioc: 'a.com', kind: 'domain', verdict, source: 'popup', peers: [] });
+  const build = (events: unknown[]) =>
+    buildDashboardSelectors({ eventsRaw: events, analyticsRaw: null, batchesRaw: [], range: resolveTimeRange('7d', now), now });
+  const recent = [event(1, 1, 'error'), event(2, 2, 'clean')];
+  const full = build([...recent, event(3, 8, 'error'), event(4, 9, 'clean'), event(5, 10, 'clean'), event(6, 11, 'clean'), event(7, 20, 'clean')]);
+  expect(full.canCompare).toBe(true);
+  // 25 % before, 50 % now: "+100 %" would read as if every scan failed.
+  expect(full.kpi.errorRate.pct).toBeCloseTo(25);
+  expect(build(recent).canCompare).toBe(false);
+  expect(build(recent).kpi.errorRate.pct).toBeNull();
+});

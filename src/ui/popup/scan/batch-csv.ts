@@ -72,10 +72,6 @@ export function setBatchLineStatus(li: BatchLineEl, label: () => string, cls: st
   const text = label();
   li._label = label;
   statusEl.textContent = text;
-  li.title = cls === 'is-error' ? text : '';
-  if (li._buttonEl && !li._buttonEl.disabled) {
-    li._buttonEl.title = t('batchLineOpen');
-  }
   statusEl.className = `batch-line-status ${cls}`;
 }
 // Gelen satır mesajını özet listesine ekler.

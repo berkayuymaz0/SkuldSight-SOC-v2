@@ -5,7 +5,9 @@ import {
   deleteAnnotation,
   getAnnotation,
   importAnnotations,
+  listAnnotationTags,
   listAnnotations,
+  readNoteMarks,
   saveAnnotation,
 } from '@/services/annotations';
 
@@ -17,6 +19,8 @@ export function registerAnnotationMessageHandlers(register: MessageHandlerRegist
     annotation: await getAnnotation(data.iocKind, data.ioc),
   }));
   register('SAVE_ANNOTATION', (data) => saveAnnotation(data));
+  register('GET_NOTE_MARKS', async (data) => ({ ok: true, marks: await readNoteMarks(data.targets) }));
+  register('GET_NOTE_TAGS', async () => ({ ok: true, tags: await listAnnotationTags() }));
   register('DELETE_ANNOTATION', async (data) => {
     await deleteAnnotation(data.iocKind, data.ioc);
     return { ok: true };

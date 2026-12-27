@@ -166,4 +166,17 @@ describe('news fetch coalescing', () => {
     expect((await getNewsPayload(true)).items).toEqual([]);
     expect(store[NEWS_CACHE_KEY]).toEqual([]);
   });
+
+  it('still names a failed source while the list comes from the cache', async () => {
+    const { getNewsPayload } = await import('./rss');
+    const { feedSourceNameFromUrl, NEWS_SOURCE_CATALOG } = await import('@/shared/news-sources');
+    const { url } = NEWS_SOURCE_CATALOG.find(({ id }) => id === 'bleepingcomputer')!;
+    const source = feedSourceNameFromUrl(url);
+    store.vtNewsCache = [{ title: 'Old', link: 'https://e.example/1', pubDate: '2026-01-01', source }];
+    fetchCatalogFeedText.mockRejectedValue(new Error('down'));
+    expect((await getNewsPayload(true)).failedSources).toEqual([source]);
+    const cached = await getNewsPayload(false);
+    expect(cached).toMatchObject({ cached: true, failedSources: [source] });
+    expect(fetchCatalogFeedText).toHaveBeenCalledOnce();
+  });
 });

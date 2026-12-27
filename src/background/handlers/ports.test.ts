@@ -41,6 +41,11 @@ vi.mock('@/shared/log-background-error', () => ({
   logBackgroundError: vi.fn(),
 }));
 
+const fetchVtQuotas = vi.fn();
+vi.mock('@/services/integrations/vt', () => ({ fetchVtQuotas: () => fetchVtQuotas() }));
+
+import { clearProviderHealthForTests, markProviderDegraded } from '@/services/integrations/provider-health';
+import { BATCH_HEARTBEAT_MS } from '@/shared/scan/timeouts';
 import {
   CONTENT_SCAN_RATE_LIMIT,
   checkContentScanRateLimit,
@@ -609,6 +614,77 @@ describe('registerPortHandlers', () => {
           result: expect.objectContaining({ ok: true, ioc: '1.1.1.1' }),
         }),
       );
+    });
+
+    describe('VirusTotal request limit', () => {
+      const vt = (status: string, errorKey?: string) => ({
+        ok: true as const, ioc: '1.1.1.1', iocKind: 'ip',
+        presentation: { cards: [{ id: 'vt', status, ...(errorKey ? { errorKey } : {}) }] },
+      });
+      const sent = (port: FakePort, type: string) =>
+        port.postMessage.mock.calls.map(([msg]) => msg).filter((msg) => msg.type === type);
+      beforeEach(() => {
+        vi.useFakeTimers();
+        handleScanInputStreaming.mockReset();
+        fetchVtQuotas.mockReset();
+        fetchVtQuotas.mockResolvedValue({ ok: true, daily: { used: 10, allowed: 500, remaining: 490 } });
+      });
+      afterEach(() => {
+        clearProviderHealthForTests();
+        vi.useRealTimers();
+      });
+
+      it('waits the limit out and asks the same line again', async () => {
+        handleScanInputStreaming
+          .mockImplementationOnce(async () => {
+            markProviderDegraded('vt', 'http-429', 30_000);
+            return vt('error', 'errorVtRateLimit');
+          })
+          .mockResolvedValue(vt('ok'));
+        const port = connect('vt-batch', popupSender);
+        port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1'] });
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(sent(port, 'BATCH_LINE')).toEqual([]);
+        expect(sent(port, 'BATCH_WAIT')[0]!.resumeAt).toBeGreaterThan(Date.now());
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(handleScanInputStreaming).toHaveBeenCalledTimes(2);
+        expect(sent(port, 'BATCH_LINE')).toHaveLength(1);
+        expect(sent(port, 'BATCH_LINE')[0]!.result.presentation.cards[0].status).toBe('ok');
+        expect(port.postMessage).toHaveBeenLastCalledWith({ type: 'BATCH_DONE' });
+      });
+
+      it('stops instead of spending the list once the quota is used up', async () => {
+        fetchVtQuotas.mockResolvedValue({ ok: true, daily: { used: 500, allowed: 500, remaining: 0 } });
+        handleScanInputStreaming.mockResolvedValueOnce(vt('ok')).mockResolvedValue(vt('error', 'errorVtRateLimit'));
+        const port = connect('vt-batch', popupSender);
+        port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1', '8.8.8.8', '9.9.9.9'] });
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(handleScanInputStreaming).toHaveBeenCalledTimes(2);
+        expect(sent(port, 'BATCH_LINE')).toHaveLength(1);
+        expect(port.postMessage).toHaveBeenLastCalledWith({ type: 'BATCH_DONE', stopped: 'vtQuota' });
+      });
+
+      it('leaves a wait at once when the popup goes away', async () => {
+        handleScanInputStreaming.mockResolvedValue(vt('error', 'errorVtRateLimit'));
+        const port = connect('vt-batch', popupSender);
+        port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1', '8.8.8.8'] });
+        await vi.advanceTimersByTimeAsync(1_000);
+        port.onDisconnect._emit();
+        const posts = port.postMessage.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(handleScanInputStreaming).toHaveBeenCalledTimes(1);
+        expect(port.postMessage).toHaveBeenCalledTimes(posts);
+      });
+
+      it('says that it is alive while one line takes long', async () => {
+        handleScanInputStreaming.mockImplementation(
+          () => new Promise((resolve) => setTimeout(() => resolve(vt('ok')), BATCH_HEARTBEAT_MS * 2.5)),
+        );
+        const port = connect('vt-batch', popupSender);
+        port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1'] });
+        await vi.advanceTimersByTimeAsync(BATCH_HEARTBEAT_MS * 10);
+        expect(sent(port, 'BATCH_WAIT')).toEqual([{ type: 'BATCH_WAIT' }, { type: 'BATCH_WAIT' }]);
+      });
     });
 
     it('marks empty and whitespace lines without scanning', async () => {

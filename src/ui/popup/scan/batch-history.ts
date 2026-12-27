@@ -3,10 +3,12 @@
 import { t } from '@/i18n';
 import { createDownloadIcon } from '@/shared/ui-icons';
 
+import { markNote } from '@/ui/popup/note-marks';
 import { setActiveTab } from '@/ui/popup/feeds';
 import { logPopupError } from '@/ui/popup/helpers/safe-log';
+import { showScannedIoc } from '@/ui/popup/helpers/scan-form';
 
-import { leaveBatchLineDetail, renderResult, stopQueuePoll, threatLabelFromLevel } from '@/ui/popup/result';
+import { dismissScanResultView, leaveBatchLineDetail, renderResult, stopQueuePoll, threatLabelFromLevel } from '@/ui/popup/result';
 
 import {
   dom,
@@ -20,16 +22,32 @@ import {
 import {
   appendFragment,
   clearElement,
+  collapseScanInput,
   hideError,
+  isScanBusy,
   sendToBackground,
   showCopyToast,
+  syncScanResultOpenClass,
 } from '@/ui/popup/helpers';
 
 import { gunzipFromBase64 } from '@/shared/csv-pack';
 
-import { buildBatchHistorySummary } from '@/shared/scan/batch-export';
+import { buildBatchHistorySummary, parseBatchCsv } from '@/shared/scan/batch-export';
 
 import { downloadCsvBlob } from './batch-csv';
+
+import {
+  createBatchLine,
+  paintBatchError,
+  paintBatchVerdict,
+  resetBatchView,
+  setBatchNote,
+  syncBatchRetryButton,
+} from './batch-view';
+
+import { syncBatchDownloadButton } from './file-input';
+
+import { setBatchProgress } from './scan-ui-binder';
 
 import { cancelInFlightScans } from './scan-lifecycle';
 
@@ -220,6 +238,8 @@ function buildGeneralRecentItem(e: Record<string, unknown>): HTMLLIElement {
     verdict.appendChild(stub);
   }
 
+  markNote(verdict, iocText);
+
   const when = document.createElement('span');
   when.className = 'recent-item-when';
   setRelativeTime(when, e.ts);
@@ -328,6 +348,11 @@ export async function loadRecentList(opts: HistoryLoadOptions = {}): Promise<voi
 
 /** Shows a history row exactly as it was saved; nothing is sent to a provider. */
 export function openRecentEntry(e: Record<string, unknown>): void {
+  if (isScanBusy()) {
+    // Opening a saved row must not throw away a running list.
+    showCopyToast(t('scanBusyNotice'));
+    return;
+  }
   cancelInFlightScans();
   stopQueuePoll();
   const payload = payloadFromRecentEntry(e);
@@ -338,9 +363,7 @@ export function openRecentEntry(e: Record<string, unknown>): void {
     setActiveTab('scan', false);
   }
   popupState.inputHasDraft = false;
-  if (dom.input) {
-    dom.input.value = String(e.ioc || '');
-  }
+  showScannedIoc(String(e.ioc || ''));
   hideError();
   leaveBatchLineDetail();
   if (dom.batchWrap) {
@@ -393,7 +416,10 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
           ...batchCountParts(counts),
         ].join(' · ');
       const top = Array.isArray(entry.topRiskItems) ? entry.topRiskItems.slice(0, 2) : [];
-      const titleEl = document.createElement('div');
+      const titleEl = document.createElement('button');
+      titleEl.type = 'button';
+      titleEl.title = t('batchOpenSaved');
+      titleEl.addEventListener('click', () => void openBatchHistory(entry));
       titleEl.className = 'batch-history-title';
       titleEl.textContent = name;
       const metaEl = document.createElement('div');
@@ -439,16 +465,70 @@ export function renderBatchHistory(entries: BatchHistoryEntry[]): void {
 
 // Geçmişte saklanan toplu tarama CSV içeriğini dosya olarak indirir.
 
-export async function downloadBatchHistoryCsv(entry: BatchHistoryEntry): Promise<void> {
-  let csv = entry.csv ? String(entry.csv) : '';
-  if (entry.csvGz) {
-    try {
-      csv = await gunzipFromBase64(String(entry.csvGz));
-    } catch (err) {
-      logPopupError('popup:batchHistoryCsv', err);
-      csv = '';
-    }
+async function savedCsv(entry: BatchHistoryEntry): Promise<string> {
+  if (!entry.csvGz) {
+    return entry.csv ? String(entry.csv) : '';
   }
+  try {
+    return await gunzipFromBase64(String(entry.csvGz));
+  } catch (err) {
+    logPopupError('popup:batchHistoryCsv', err);
+    return '';
+  }
+}
+
+/** Shows a saved run as a list again. Only the table was kept, so a row is scanned anew when opened. */
+export async function openBatchHistory(entry: BatchHistoryEntry): Promise<void> {
+  if (isScanBusy()) {
+    showCopyToast(t('scanBusyNotice'));
+    return;
+  }
+  const csv = await savedCsv(entry);
+  const rows = csv ? parseBatchCsv(csv) : null;
+  if (!rows?.length || !dom.batchLinesEl || !dom.batchWrap || !dom.resultWrap) {
+    showCopyToast(t(csv ? 'batchOpenFailed' : 'batchActionNoTable'));
+    return;
+  }
+  dismissScanResultView();
+  clearElement(dom.batchLinesEl);
+  appendFragment(
+    dom.batchLinesEl,
+    rows.map((row, idx) => {
+      const value = row.input_scanned || row.input_raw;
+      const li = createBatchLine(value, idx);
+      if (row.status === 'ok') {
+        paintBatchVerdict(li, row.threat, () => scanSavedRow?.(value), { title: t('batchLineRescan') });
+      } else {
+        paintBatchError(li, () => row.error || t('batchEmpty'), row.status === 'empty' ? 'errorEmptyIoc' : undefined);
+      }
+      return li;
+    }),
+  );
+  popupState.batchDuplicates = 0;
+  popupState.lastBatchExportRows = rows;
+  popupState.lastBatchSummaryRows = rows.map(({ status, threat, ioc, type }) => ({ status, threat, ioc, type }));
+  if (dom.resultCard) dom.resultCard.hidden = true;
+  dom.resultWrap.hidden = false;
+  dom.batchWrap.hidden = false;
+  resetBatchView();
+  setBatchProgress(rows.length, Math.max(rows.length, Number(entry.planned) || 0));
+  setBatchNote(() => t('batchSavedNote', { time: formatRecentDate(entry.ts) }));
+  syncBatchRetryButton(false);
+  syncBatchDownloadButton();
+  syncScanResultOpenClass();
+  collapseScanInput();
+  dom.batchWrap.scrollIntoView({ block: 'start' });
+}
+
+let scanSavedRow: ((value: string) => void) | null = null;
+
+/** Set by the scan module; importing it here would be a cycle. */
+export function setSavedRowScanHandler(handler: (value: string) => void): void {
+  scanSavedRow = handler;
+}
+
+export async function downloadBatchHistoryCsv(entry: BatchHistoryEntry): Promise<void> {
+  const csv = await savedCsv(entry);
   if (!csv) {
     showCopyToast(t('batchActionNoTable'));
     return;

@@ -50,6 +50,7 @@ import {
   setIntegrationEnabledToForm,
 } from './integrations';
 import { notifySetupChecklistRefresh } from './onboarding';
+import { keysLostBy, paintKeyExpiries, paintSourceStates } from './source-state';
 import { applyNewsSourcePrefsFromStorage } from './news-sources';
 import {
   COPY_SUMMARY_CONFIG_KEY,
@@ -179,6 +180,10 @@ function bindRateLimitSliders(): void {
   }
 }
 
+const refreshKeyExpiries = (): Promise<void> =>
+  paintKeyExpiries().catch((err) =>
+    console.error('[SkuldSight:options:keyExpiry]', err instanceof Error ? err.name : 'Error'));
+
 let vaultRefreshTimer: number | undefined;
 
 /** One key save raises several storage events; one refresh (and one VirusTotal test) is enough. */
@@ -189,6 +194,7 @@ function scheduleVaultRefresh(): void {
       console.error('[SkuldSight:options:keyPresence]', err instanceof Error ? err.name : 'Error'),
     );
     void refreshAllIntegrationStatuses();
+    void refreshKeyExpiries();
     notifySetupChecklistRefresh();
   }, 120);
 }
@@ -238,6 +244,8 @@ function bindStorageListener(): void {
       }
     }
     if (changes[INTEGRATION_ENABLED_KEY] || changes.vtIntegrationEnabled) {
+      void paintSourceStates();
+      notifySetupChecklistRefresh();
       if (
         areAbusechFormsClean() && areKeylessFormsClean() && !isFormDirty('vt-integration-form') &&
         !isFormDirty('abuse-integration-form') &&
@@ -273,6 +281,7 @@ function bindStorageListener(): void {
       );
       void loadOtxApiKey(true);
       void loadAbusechApiKeys(true);
+      void refreshKeyExpiries();
     }
     if (changes.vtContentIocBadges && dom.contentIocBadges) {
       if (!isFormDirty('page-badges-form')) {
@@ -637,6 +646,19 @@ function bindForms(): void {
       'general-form',
       submitBtn,
       async () => {
+        const saved = await storageGet([API_KEY_TTL_DAYS_KEY]);
+        const oldDays = normalizeApiKeyTtlDays(saved[API_KEY_TTL_DAYS_KEY]);
+        const newDays = normalizeApiKeyTtlDays(dom.apiKeyTtlDays?.value);
+        const lost = await keysLostBy(newDays, oldDays);
+        if (lost.length && !(await showConfirm({
+          title: t('optConfirmTtlTitle'),
+          body: t('optConfirmTtlBody', { days: newDays, keys: lost.join(', ') }),
+          confirmLabel: t('optConfirmTtlAction'),
+          danger: true,
+        }))) {
+          // The other settings of the form are still saved.
+          if (dom.apiKeyTtlDays) dom.apiKeyTtlDays.value = String(oldDays);
+        }
         await storageSet({
           [NOTIFY_QUEUED_KEY]: !!dom.notifyQueued?.checked,
           [NOTIFY_NEWS_KEY]: !!dom.notifyNews?.checked,

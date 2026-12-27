@@ -49,6 +49,7 @@ function drawPanel(mark: IocMark, render: (panel: HTMLElement, label: string) =>
     attachPanelHandlers(mark.value);
     positionPanelNearMark(mark);
   };
+  cs.panelRescan = () => runInlineScan(mark, true);
   cs.panelRedraw();
 }
 
@@ -101,7 +102,7 @@ export function showCachedOrScanPanel(mark: IocMark): void {
   runInlineScan(mark);
 }
 
-function runInlineScan(mark: IocMark): void {
+function runInlineScan(mark: IocMark, forceRefresh = false): void {
   const iocKind = mark.kind;
   const value = mark.value;
   // bump session ⇒ disconnect prior in-flight inline scan.
@@ -402,6 +403,7 @@ function runInlineScan(mark: IocMark): void {
       payload: value,
       stripNoise: false,
       source: 'content',
+      ...(forceRefresh ? { forceRefresh: true } : {}),
     });
   });
 }
