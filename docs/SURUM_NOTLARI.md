@@ -1,5 +1,13 @@
 # Sürüm Notları
 
+## 2.5.2
+
+### Düzeltme
+- ESET haber kaynağı yeniden yenileniyor. ESET blogunu `www.eset.com` adresine taşıdığı için kaynak hata veriyordu.
+
+### İzinler
+- Haber kaynağı erişimi `welivesecurity.com` yerine `eset.com` oldu.
+
 ## 2.5.1
 
 ### Hüküm ve sonuç

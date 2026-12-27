@@ -100,7 +100,7 @@ export const NEWS_SOURCE_CATALOG: readonly NewsSourceDefinition[] = [
   {
     id: 'eset',
     name: 'ESET WeLiveSecurity',
-    url: 'https://www.welivesecurity.com/en/rss/feed/',
+    url: 'https://www.eset.com/blog/en/rss/feed/',
     category: 'vendor',
     defaultEnabled: false,
   },
