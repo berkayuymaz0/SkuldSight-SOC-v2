@@ -10,8 +10,8 @@ class FakeHighlight extends Set<Range> {}
 let visibleRoots: Set<Element> | null = null;
 
 vi.mock('@/content/badge-visibility', () => ({
-  isTextNodeInViewport: (t: Text) =>
-    !visibleRoots || [...visibleRoots].some(el => el.contains(t)),
+  textNodePlacement: (t: Text) =>
+    !visibleRoots || [...visibleRoots].some(el => el.contains(t)) ? 'visible' : null,
   estimateVisibleCharWindow: () => null,
   isDomRangeInViewport: () => true,
   isRectInViewport: () => true,
@@ -89,14 +89,37 @@ describe('content observe pipeline', () => {
     expect(cs.iocMarks).toHaveLength(1);
   });
 
-  it('drops marks whose snapshot no longer matches (indexed path)', async () => {
-    const { cs, marks } = await load();
-    const text = document.createTextNode('a.io b.io');
-    document.body.appendChild(text);
-    marks.addMark({ textNode: text, start: 0, end: 4, kind: 'domain', value: 'a.io', snapshot: 'old' });
-    const fresh = marks.addMark({ textNode: text, start: 5, end: 9, kind: 'domain', value: 'b.io', snapshot: 'new' });
-    marks.removeStaleMarksForTextNode(text, 'new');
-    expect(cs.iocMarks).toEqual([fresh]);
+  it('follows an edited text node', async () => {
+    addRows(document.body, 1, () => 'see evil-old.com here');
+    const { cs, observe } = await load();
+    observe.startDomainObserver();
+    (document.body.firstElementChild!.firstChild as Text).data = 'now evil-new.com';
+    await vi.advanceTimersByTimeAsync(500);
+    expect(cs.iocMarks.map(m => m.value)).toEqual(['evil-new.com']);
+  });
+
+  it('marks a text again that changed away and back', async () => {
+    addRows(document.body, 1, () => 'host 8.8.8.8');
+    const { cs, observe } = await load();
+    observe.startDomainObserver();
+    const text = document.body.firstElementChild!.firstChild as Text;
+    for (const [data, marks] of [['Loading', 0], ['host 8.8.8.8', 1], ['host 8.8.8.8', 1]] as const) {
+      text.data = data;
+      await vi.advanceTimersByTimeAsync(500);
+      expect(cs.iocMarks).toHaveLength(marks);
+    }
+  });
+
+  it('follows shadow roots after marking was turned off and on', async () => {
+    const root = document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'open' });
+    root.innerHTML = '<p>see 8.8.8.8</p>';
+    const { cs, observe } = await load();
+    observe.startDomainObserver();
+    observe.stopDomainObserver();
+    observe.startDomainObserver();
+    root.innerHTML = '<p>see 9.9.9.9</p>';
+    await vi.advanceTimersByTimeAsync(500);
+    expect(cs.iocMarks.map(m => m.value)).toContain('9.9.9.9');
   });
 
   it('scans text revealed by a class toggle (no node insertion)', async () => {
@@ -128,6 +151,81 @@ describe('content observe pipeline', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     clearInterval(churn);
     expect(cs.iocMarks.map(m => m.value)).toContain('evil-late.com');
+  });
+});
+
+describe('IoCs split by markup', () => {
+  beforeEach(() => {
+    // happy-dom has no default stylesheet: answer like a browser for the tags used here.
+    vi.stubGlobal('getComputedStyle', ({ localName }: HTMLElement) => ({
+      display: ['p', 'div', 'body'].includes(localName) ? 'block' : 'inline',
+      marginLeft: '', marginRight: '', paddingLeft: '', paddingRight: '',
+    }));
+  });
+
+  async function start(html: string) {
+    document.body.innerHTML = html;
+    const loaded = await load();
+    loaded.observe.startDomainObserver();
+    const values = () => loaded.cs.iocMarks.map(m => m.value);
+    return { ...loaded, values };
+  }
+
+  it.each([
+    ['evil<b>[.]</b>example.org', 'evil.example.org'],
+    ['login.evil<em>site.com</em>', 'login.evilsite.com'],
+    ['https://evil-site.com/lo<wbr>gin/x.php?id=1', 'https://evil-site.com/login/x.php?id=1'],
+    ['185.220.<wbr>101.4', '185.220.101.4'],
+  ])('marks the whole of %s once', async (html, value) => {
+    const { cs, values } = await start(`<p>${html}</p>`);
+    expect(values()).toEqual([value]);
+    expect(cs.iocMarks[0]!.range.toString().replace('[.]', '.')).toBe(value);
+  });
+
+  it('keeps apart what the reader sees apart', async () => {
+    const { values } = await start('<p>evil-a.com</p><p>evil-b.com</p><p>45.10.1.1 <b>45.10.1.2</b></p>');
+    expect(values()).toEqual(['evil-a.com', 'evil-b.com', '45.10.1.1', '45.10.1.2']);
+  });
+
+  it('replaces the mark when text is inserted before, edited in or removed from the IoC', async () => {
+    const { values } = await start('<p><b>example.org</b></p>');
+    expect(values()).toEqual(['example.org']);
+    const prefix = document.createElement('i');
+    prefix.textContent = 'evil[.]';
+    document.querySelector('p')!.prepend(prefix);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(values()).toEqual(['evil.example.org']);
+    (prefix.firstChild as Text).data = 'worse[.]';
+    await vi.advanceTimersByTimeAsync(500);
+    expect(values()).toEqual(['worse.example.org']);
+    prefix.remove();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(values()).toEqual(['example.org']);
+  });
+
+  it('does not mark a piece of an IoC that runs past the join limit', async () => {
+    const { values } = await start(`<p>https://evil.com/${Array.from({ length: 40 }, () => '<i>abc</i>').join('')}</p>`);
+    expect(values()).toEqual([]);
+  });
+
+  it('finds any part under the pointer', async () => {
+    const { marks } = await start('<p>evil<b>[.]</b>example.org</p>');
+    const last = document.querySelector('p')!.lastChild as Text;
+    expect(marks.findIndexedMarkAtOffset(last, 3)?.value).toBe('evil.example.org');
+  });
+});
+
+describe('common services', () => {
+  it('are painted quietly until scanned, and again after the cache is cleared', async () => {
+    addRows(document.body, 2, i => ['see microsoft.com', 'see evil-x.com'][i]!);
+    const { cs, observe, marks } = await load();
+    observe.startDomainObserver();
+    const states = () => cs.iocMarks.map(m => m.state);
+    expect(states()).toEqual(['common', 'pending']);
+    marks.moveMarksForValue('domain', 'microsoft.com', 'malicious');
+    expect(states()).toEqual(['malicious', 'pending']);
+    marks.resetAllMarkStatesToPending();
+    expect(states()).toEqual(['common', 'pending']);
   });
 });
 

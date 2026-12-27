@@ -71,3 +71,8 @@ it('reports a typed key as unsaved without touching the saved state', async () =
     expect(dom.abuseIntegrationStatus!.textContent).toBe('en:optStatusConfiguredTestOnDemand'),
   );
 });
+
+it('says that the typed VirusTotal user name does not belong to the key', async () => {
+  showConnectionTestResult('vt', { ok: true, usernameUnverified: true }, false);
+  expect(dom.vtIntegrationStatus!.textContent).toBe('en:popupConnOk · en:vtUsernameUnverified');
+});

@@ -46,7 +46,7 @@ it('a success ends an outage mark but not a rate-limit mark', () => {
 
 it('a quota request takes no scan slot', async () => {
   const fetchMock = vi.fn(async () => new Response(
-    '{"data":{"api_requests_daily":{"user":{"used":1,"allowed":500}}}}', { status: 200 },
+    '{"data":{"id":"analyst42","api_requests_daily":{"user":{"used":1,"allowed":500}}}}', { status: 200 },
   ));
   vi.stubGlobal('fetch', fetchMock);
   const started = Date.now();

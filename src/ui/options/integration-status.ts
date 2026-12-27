@@ -17,7 +17,7 @@ interface IntegrationSnapshot {
 
 /** What TEST_INTEGRATION_CONNECTION answers. */
 export type ConnectionTestResult =
-  | { ok?: boolean; username?: string; error?: string; errorKey?: string }
+  | { ok?: boolean; username?: string; usernameUnverified?: boolean; error?: string; errorKey?: string }
   | null
   | undefined;
 
@@ -203,8 +203,12 @@ async function showKeyPresence(id: TestedId, isLatest: () => boolean): Promise<b
   return true;
 }
 
+/** Account name behind the key, or a note that the one typed in Options is not its owner. */
+export const vtAccountText = (res: ConnectionTestResult): string =>
+  res?.username ?? (res?.usernameUnverified ? t('vtUsernameUnverified') : '');
+
 const vtOkText = (res: ConnectionTestResult) => () =>
-  [t('popupConnOk'), res?.username].filter(Boolean).join(' · ');
+  [t('popupConnOk'), vtAccountText(res)].filter(Boolean).join(' · ');
 
 /** VirusTotal is tested live on open because the same answer brings the remaining quota. */
 export async function refreshVtIntegrationStatus(): Promise<void> {

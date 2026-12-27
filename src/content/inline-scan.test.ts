@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   wake: vi.fn(), connect: vi.fn(), render: vi.fn(), disconnect: vi.fn(), cached: vi.fn(),
 }));
 vi.mock('./send-to-background', () => ({ sendToBackground: mocks.wake }));
+vi.mock('./panel/note-line', () => ({ showPanelNote: vi.fn() }));
 vi.mock('./page-ioc', () => ({ ct: (key: string) => key, inlineCacheKey, applyMarkRiskStateForAll: vi.fn() }));
 vi.mock('./highlight/hover-chip', () => ({ refreshHoverChipIfShowing: vi.fn() }));
 vi.mock('@/shared/scan/port-session', () => ({ createSingleScanPortSession: mocks.connect }));

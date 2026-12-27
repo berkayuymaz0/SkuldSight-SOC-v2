@@ -3,6 +3,7 @@ import { Activity } from 'lucide-react';
 
 import { sendMessage } from '@/messaging/protocol';
 import { ABUSECH_VAULT_ID } from '@/shared/integrations/abusech';
+import { KEYLESS_SOURCES } from '@/shared/integrations/keyless';
 import type { IntegrationPeerStats } from '../data/selectors';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { EmptyState } from '../components/EmptyState';
@@ -132,9 +133,10 @@ export function IntegrationHealth({
     };
   }, [t]);
 
+  const keylessNames = ['usom', ...KEYLESS_SOURCES.map(({ name }) => name)];
   const keyChips: KeyPresence[] = [
     ...keys,
-    { id: 'usom', hasKey: false, expired: false },
+    ...keylessNames.map((id) => ({ id, hasKey: false, expired: false })),
   ];
 
   return (
@@ -150,12 +152,12 @@ export function IntegrationHealth({
               key={k.id}
               className={cn(
                 'dash-health-chip',
-                k.id !== 'usom' && keyChipClass(k),
+                !keylessNames.includes(k.id) && keyChipClass(k),
               )}
             >
               <span className="dash-health-chip-id">{k.id.toUpperCase()}</span>
               <span className="dash-health-chip-status">
-                {k.id === 'usom' ? t('optDashHealthNoKey') : keyStatusLabel(k, t)}
+                {keylessNames.includes(k.id) ? t('optDashHealthNoKey') : keyStatusLabel(k, t)}
               </span>
             </span>
           ))}

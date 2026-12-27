@@ -1,14 +1,14 @@
 // Overlay / viewport helpers used by scan gates (clip + viewport only).
 
-/** Returns true when rect intersects viewport bounds. */
+/** True when rect intersects the viewport grown by `margin` px on every side. */
 export function isRectInViewport(rect: DOMRect, margin = 0): boolean {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   return (
-    rect.bottom > margin &&
-    rect.right > margin &&
-    rect.top < vh - margin &&
-    rect.left < vw - margin
+    rect.bottom > -margin &&
+    rect.right > -margin &&
+    rect.top < vh + margin &&
+    rect.left < vw + margin
   );
 }
 
@@ -54,29 +54,34 @@ export function isRectVisibleInClipAncestors(anchor: Element, rect: DOMRect): bo
   return true;
 }
 
-/** Returns whether text node has at least one visible rect in viewport. */
-export function isTextNodeInViewport(textNode: Text): boolean {
+/** Whether the text node is on screen, within `margin` px of it, or neither. */
+export function textNodePlacement(textNode: Text, margin: number): 'visible' | 'near' | null {
   const parent = textNode.parentElement;
   if (!parent || !textNode.isConnected) {
-    return false;
+    return null;
   }
   const range = document.createRange();
   try {
     range.selectNodeContents(textNode);
   } catch {
-    return false;
+    return null;
   }
+  let near = false;
   const rects = range.getClientRects();
   for (let i = 0; i < rects.length; i++) {
     const rect = rects[i]!;
     if (rect.width === 0 && rect.height === 0) {
       continue;
     }
-    if (isRectInViewport(rect) && isRectVisibleInClipAncestors(parent, rect)) {
-      return true;
+    if (!isRectInViewport(rect, margin) || !isRectVisibleInClipAncestors(parent, rect)) {
+      continue;
     }
+    if (isRectInViewport(rect)) {
+      return 'visible';
+    }
+    near = true;
   }
-  return false;
+  return near ? 'near' : null;
 }
 
 /**

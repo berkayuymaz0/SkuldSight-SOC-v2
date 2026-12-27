@@ -1,6 +1,7 @@
 // Options — kaydedilmemiş form değişiklikleri ve sticky kaydet çubuğu.
 
 import { copySummaryDirtyFingerprint } from './settings/copy-summary';
+import { SIEM_REVERT_EVENT, siemDraftFingerprint } from './siem/draft';
 import { dom } from './state';
 import { showConfirm } from './confirm-dialog';
 import { setButtonBusy, showToast, t } from './settings';
@@ -23,16 +24,27 @@ const TRACKED_FORM_IDS = [
   'urlhaus-integration-form',
   'malwarebazaar-integration-form',
   'usom-integration-form',
+  'internetdb-integration-form',
+  'hashlookup-integration-form',
+  'dshield-integration-form',
+  'spamhaus-integration-form',
   'general-form',
   'vt-presets-form',
   'abuse-presets-form',
   'page-badges-form',
   'copy-summary-form',
+  'siem-form',
   'news-sources-form',
 ] as const;
 
 /** Bubbles from a form after its saved values were put back. */
 export const FORM_REVERTED_EVENT = 'options-form-reverted';
+
+/** Forms whose controls show only part of the edited state: they compare and restore a draft. */
+const DRAFT_FORMS: Partial<Record<string, { fingerprint: () => string; revertEvent: string }>> = {
+  'copy-summary-form': { fingerprint: copySummaryDirtyFingerprint, revertEvent: 'copy-summary-revert' },
+  'siem-form': { fingerprint: siemDraftFingerprint, revertEvent: SIEM_REVERT_EVENT },
+};
 
 const snapshots = new Map<string, string>();
 let dirtyForms = new Set<string>();
@@ -44,8 +56,9 @@ function isDirtyIgnored(el: Element): boolean {
 }
 
 function serializeForm(form: HTMLFormElement): string {
-  if (form.id === 'copy-summary-form') {
-    return copySummaryDirtyFingerprint();
+  const draft = DRAFT_FORMS[form.id];
+  if (draft) {
+    return draft.fingerprint();
   }
   const entries: string[] = [];
   const seen = new Set<string>();
@@ -362,13 +375,13 @@ function restoreFormFromSnapshot(form: HTMLFormElement): void {
   if (!snap) {
     return;
   }
-  // copy-summary-form: native reset would rewind the preview-kind select
-  // (data-dirty-ignore) to HTML default; draft restore is the revert event.
-  if (id !== 'copy-summary-form') {
+  // Draft forms: a native reset would rewind their view selects to the HTML default, and
+  // the fingerprint is JSON. Their revert event restores the draft.
+  const draft = DRAFT_FORMS[id];
+  if (!draft) {
     form.reset();
   }
-  // The copy-summary fingerprint is JSON; its own revert event restores the draft.
-  const pairs = id === 'copy-summary-form' ? [] : snap.split('|');
+  const pairs = draft ? [] : snap.split('|');
   pairs.forEach((pair) => {
     const eq = pair.indexOf('=');
     if (eq < 0) {
@@ -410,8 +423,8 @@ function restoreFormFromSnapshot(form: HTMLFormElement): void {
   if (id === 'page-badges-form') {
     form.dispatchEvent(new Event('page-ioc-lists-revert', { bubbles: true }));
   }
-  if (id === 'copy-summary-form') {
-    form.dispatchEvent(new Event('copy-summary-revert', { bubbles: true }));
+  if (draft) {
+    form.dispatchEvent(new Event(draft.revertEvent, { bubbles: true }));
   }
   // Values were set without events: dependent labels, matrices and disabled states follow.
   form.dispatchEvent(new Event(FORM_REVERTED_EVENT, { bubbles: true }));

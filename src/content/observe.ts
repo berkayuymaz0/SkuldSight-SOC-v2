@@ -8,6 +8,7 @@ import {
   SCROLL_SCAN_DEBOUNCE_MS,
   cs,
 } from '@/content/state';
+import { nearestText, textsTouch } from '@/content/text-runs';
 import { domainScanDebounceMs } from '@/content/observe-debounce';
 import { shouldBlockOnPageIoc } from '@/content/page-ioc';
 import {
@@ -33,6 +34,7 @@ import {
 } from '@/content/highlight';
 import {
   bumpScanEpoch,
+  forgetScannedText,
   processVisibleTextIocs,
   pruneMarksInSubtree,
   type ScanPassResult,
@@ -56,7 +58,7 @@ let lastPipelineSignature = '';
 /** Next flush should also run a full viewport (docRoot) pass — set by scroll. */
 let pendingViewportPass = false;
 /** Open shadow roots already attached to the shared MutationObserver. */
-const observedShadowRoots = new WeakSet<ShadowRoot>();
+let observedShadowRoots = new WeakSet<ShadowRoot>();
 
 /**
  * Attributes that commonly reveal hidden text without inserting nodes (accordions,
@@ -254,7 +256,8 @@ function scheduleScrollDomainScan(): void {
     // New visible window: nodes scanned at the previous position are eligible again.
     bumpScanEpoch();
     pendingViewportPass = true;
-    scheduleDomainScan();
+    // Scrolling already waited for the page to settle.
+    scheduleDomainScan(0);
   }, SCROLL_SCAN_DEBOUNCE_MS);
 }
 
@@ -266,7 +269,7 @@ function cancelScrollScanDebounce(): void {
 }
 
 /** Defer IoC scanning after DOM changes via idle callback or timeout. */
-function scheduleDomainScan(): void {
+function scheduleDomainScan(delayMs?: number): void {
   if (tearDownOnPageIocIfGated()) {
     return;
   }
@@ -282,10 +285,8 @@ function scheduleDomainScan(): void {
   const firstAt = scanFirstScheduledAt ?? now;
   cancelScheduledDomainScan();
   scanFirstScheduledAt = firstAt;
-  const delay = domainScanDebounceMs(
-    cs.pendingMutationRoots.size,
-    pendingViewportPass,
-  );
+  const delay =
+    delayMs ?? domainScanDebounceMs(cs.pendingMutationRoots.size, pendingViewportPass);
   const run = () => {
     cs.domainScanDebounceTimer = null;
     cs.domainScanIdleId = null;
@@ -322,6 +323,47 @@ function queueMutationRoot(el: Element): void {
   }
 }
 
+function lastDescendant(node: Node): Node {
+  let n = node;
+  while (n.lastChild) {
+    n = n.lastChild;
+  }
+  return n;
+}
+
+/**
+ * Text on both sides of a change can now form a different IoC with what lies between
+ * (`example.org` after `evil[.]` was inserted before it), so it is scanned again.
+ */
+function queueTextNeighbours(m: MutationRecord): boolean {
+  if (!m.target.isConnected) {
+    return false;
+  }
+  let before: Text | null;
+  let after: Text | null;
+  if (m.type === 'characterData') {
+    before = nearestText(m.target, true);
+    after = nearestText(m.target, false);
+  } else {
+    const previous = m.previousSibling?.isConnected ? lastDescendant(m.previousSibling) : null;
+    const next = m.nextSibling?.isConnected ? m.nextSibling : null;
+    before = previous instanceof Text ? previous : nearestText(previous ?? m.target, true);
+    after = next instanceof Text ? next : nearestText(next ?? lastDescendant(m.target), false);
+  }
+  let queued = false;
+  for (const [node, touches] of [
+    [before, before && textsTouch(before.data, '')],
+    [after, after && textsTouch('', after.data)],
+  ] as const) {
+    if (node && touches && node.parentElement && !isInsideOwnVtDecoration(node)) {
+      forgetScannedText(node);
+      queueMutationRoot(node.parentElement);
+      queued = true;
+    }
+  }
+  return queued;
+}
+
 /** MutationObserver callback: queue changed subtrees and schedule scans. */
 function onMutationForDomains(mutations: MutationRecord[]): void {
   // Navigation API is the primary SPA signal; this catches browsers/frames without it.
@@ -347,11 +389,14 @@ function onMutationForDomains(mutations: MutationRecord[]): void {
         if (hadMarks) {
           removeMarksForTextNode(textNode);
         }
+        // The text may be back to what was scanned before; its marks are gone all the same.
+        forgetScannedText(textNode);
         const parent = textNode.parentElement;
         if (parent && !isInsideOwnVtDecoration(parent)) {
           queueMutationRoot(parent);
           dirty = true;
         }
+        dirty = queueTextNeighbours(m) || dirty;
       }
       continue;
     }
@@ -361,6 +406,7 @@ function onMutationForDomains(mutations: MutationRecord[]): void {
           pruneMarksInSubtree(m.removedNodes[j]!);
         }
       }
+      dirty = queueTextNeighbours(m) || dirty;
       if (!m.addedNodes || m.addedNodes.length === 0) {
         continue;
       }
@@ -400,6 +446,7 @@ export function stopDomainObserver(): void {
   }
   cs.observer.disconnect();
   cs.observer = null;
+  observedShadowRoots = new WeakSet();
 }
 
 /** Scan current page text and start observing DOM changes. */

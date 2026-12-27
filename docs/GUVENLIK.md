@@ -66,6 +66,7 @@ Extension sayfaları için CSP [`wxt.config.ts`](../wxt.config.ts) içinde tanı
 - `https://urlscan.io` (catalog `origins` → CSP / `host_permissions`)
 - RSS feed host'ları: katalogdan otomatik (`newsSourceAllowedOrigins()` → `wxt.config.ts`). Tam liste: [NEWS_SOURCES.md](./NEWS_SOURCES.md).
 - `https://siberguvenlik.gov.tr`
+- `https://internetdb.shodan.io`, `https://www.cisa.gov` (KEV listesi), `https://hashlookup.circl.lu`, `https://isc.sans.edu`, `https://www.spamhaus.org`
 
 News kaynak yönetimi yalnızca onaylı katalog (`src/shared/news-sources.ts`) üzerinden çalışır; kullanıcı serbest URL ekleyemez. RSS host izinleri katalogdan otomatik türetilir (`newsSourceAllowedOrigins`). Detay: [NEWS_SOURCES.md](./NEWS_SOURCES.md).
 
@@ -124,6 +125,24 @@ Pre-release: gereksiz permission eklenmediğini doğrulayın.
 
 Detay: [MESAJLASMA.md](./MESAJLASMA.md)
 
+## Dışarı giden veriler (mağaza gizlilik beyanı için)
+
+Yayımlanacak metin: [PRIVACY.md](./PRIVACY.md). Veri akışı değişirse ikisi birlikte güncellenir.
+
+| Alıcı | Gönderilen | Ne zaman |
+|-------|------------|----------|
+| VirusTotal, AbuseIPDB, URLScan.io, abuse.ch, OTX | Taranan gösterge ve kullanıcının o servise ait anahtarı | Kaynak açık ve anahtar kayıtlıysa |
+| USOM | Taranan IP, domain veya URL | Kaynak açıksa |
+| Shodan InternetDB, SANS ISC | Taranan IP | **Yalnızca kullanıcı kaynağı açarsa** (varsayılan kapalı) |
+| CIRCL hashlookup | Taranan dosya hash'i | **Yalnızca kullanıcı kaynağı açarsa** (varsayılan kapalı) |
+| VirusTotal | İsteğe bağlı VirusTotal kullanıcı adı | Kullanıcı bu alanı doldurursa; ad ve kota okunurken |
+| Haber kaynakları | Hiçbir gösterge; yalnızca haber akışı indirilir | Açık haber kaynakları yenilenirken |
+| Spamhaus, CISA | Hiçbir gösterge; yalnızca herkese açık liste indirilir | Kaynak açıksa ve liste 24 saatten eskiyse |
+
+Bağlantı testi yalnızca kullanıcı başlatınca açık kaynaklara anahtarsız ve IOC'siz istek gönderir. Kaynak başına sonuç sayaçları `chrome.storage.session` içinde kalır, IOC veya adres içermez; rapor yalnızca kullanıcı kopyalarsa panoya yazılır.
+
+Analist notları, etiketler, SIEM şablonları ve sayfadan toplanan metin cihazdan çıkmaz. Toplanan IOC'ler, kullanıcı seçip "Tara" dediğinde normal tarama gibi gönderilir. Notlar JSON olarak yalnızca kullanıcının kendi indirdiği dosyaya yazılır.
+
 ## API key yönetimi
 
 | Kural | Uygulama |
@@ -138,7 +157,7 @@ Detay: [MESAJLASMA.md](./MESAJLASMA.md)
 
 ## Private IP guard
 
-Outbound VT/Abuse/URLScan IP çağrılarından önce `assertPublicRoutableIp()` çalışır:
+Outbound VT/Abuse/URLScan ve anahtarsız kaynak IP çağrılarından önce `assertPublicRoutableIp()` çalışır:
 
 - RFC1918 private range'ler (10.x, 172.16–31.x, 192.168.x)
 - Loopback, link-local, reserved range'ler
@@ -196,6 +215,7 @@ Release öncesi veya güvenlik değişikliği sonrası:
 - [ ] On-page IOC: kinds / density / chip / list mode kaydı (`#page-badges`)
 - [ ] Master toggle kapalıyken appearance/lists disabled
 - [ ] Whitelist + boş liste kaydı engelleniyor
+- [ ] Bağlantı testi: sonuç satırları, rapor ve alan adı kopyalama; raporda anahtar ve IOC yok
 - [ ] Rate limit yapılandırması kaydediliyor (Integrations → VT/Abuse/URLScan/USOM rate-limit kartı)
 - [ ] Sekme geçişi ve hash deep link (`#integrations/vt`, `#copy-summary`, `#page-badges`, `#general`) çalışıyor
 - [ ] Popup ayarlar düğmesi options sayfasını açıyor

@@ -68,10 +68,17 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 | `HAS_API_KEY` | popup, options | `{ integrationId }` | `{ ok, hasKey, expired? }` | Presence-only (raw key yok); `expired` = TTL wipe sonrası UI uyarısı |
 | `RUN_INTEGRATION_LOOKUP` | popup, options | `{ integrationId, ioc, iocKind }` | `{ ok, integrationId, status, data? }` | Tek peer lookup (`PeerLookupData` envelope); başarılıysa geçmiş satırı güncellenir |
 | `APPLY_UI_MODE` | popup, options | `{ mode }` | `{ ok, mode }` | Popup ↔ side panel modu |
+| `RUN_CONNECTION_CHECK` | **options only** | — | `{ ok, probes, stats }` | Açık kaynaklara anahtarsız, IOC'siz 3'er istek; oturum sayaçlarını da döner |
 | `CLEAR_SCAN_CACHE` | **options only** | — | `{ ok }` | In-memory scan cache temizle; content'e `SCAN_CACHE_CLEARED` yayınlar |
 | `OPEN_UI` | **content** | — | `{ ok, mode?, error? }` | Sayfa içi panelden popup/side panel aç |
 | `SET_CONTENT_PANEL_SCALE` | **content** | `{ scale: 0.75–2 }` | `{ ok }` | Sayfa içi skor kartı ölçeğini kalıcı yaz (`vtContentPanelScale`) |
 | `SET_INTEGRATION_SETTINGS` | **options only** | Aşağıda | `{ ok }` | SW-serialized RMW: peer enable + rate limit (+ isteğe bağlı `extras`) |
+| `GET_ANNOTATION` | **content**, popup | `{ iocKind, ioc }` | `{ ok, annotation }` | Yalnızca açık IOC'nin notu; content listeyi alamaz |
+| `SAVE_ANNOTATION` | popup, options | `{ iocKind, ioc, note, tags }` | `{ ok, annotation? }` / hata | Not ve etiket yazar; sınır doluysa eski kayıt silinmez, `errorNotesFull` döner |
+| `DELETE_ANNOTATION` | popup, options | `{ iocKind, ioc }` | `{ ok }` | Tek notu siler |
+| `LIST_ANNOTATIONS` | **options only** | — | `{ ok, annotations }` | Tüm notlar (Notlar sekmesi ve dışa aktarma) |
+| `CLEAR_ANNOTATIONS` | **options only** | — | `{ ok }` | Tüm notları siler |
+| `IMPORT_ANNOTATIONS` | **options only** | doğrulanmış kayıtlar | `{ ok, … }` | Çakışmada `updatedAt` yeni olan kalır |
 
 `SET_INTEGRATION_SETTINGS` payload (`setIntegrationSettingsPayloadSchema`):
 
@@ -119,6 +126,10 @@ Port adları tarihsel VT adlandırmasıdır; sözleşme tüm enabled peer'lar i�
 | `vt-batch` | popup, options | `SCAN_BATCH` |
 
 Port bağlantısı: `canConnectPort(portName, sender)` — `ALLOWED_PORTS` allowlist.
+
+### Sayfa toplama portu
+
+`skuldsight-collect` ters yöndedir: popup veya yan panel `chrome.tabs.connect(tabId)` ile açar, her çerçevedeki content script yanıtlar (`started`, sonra `done`). Service worker araya girmez. Popup yanıtları Zod şemasıyla okur (`shared/scan/page-collect.ts`): çerçeve başına 500, toplam 1.000 IOC ve 2 MB metin sınırı vardır.
 
 ### Port mesaj formatları
 

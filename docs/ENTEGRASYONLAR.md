@@ -14,8 +14,31 @@ SkuldSight **peer entegrasyon** mimarisi kullanır: her sağlayıcı bağımsız
 | `urlhaus` | `integrations/abusech/` | sync (IP/domain/URL) | enabled, 3s |
 | `malwarebazaar` | `integrations/abusech/` | sync (MD5/SHA1/SHA256) | enabled, 3s |
 | `otx` | `integrations/otx/` | sync (IPv4/IPv6/domain/URL/MD5/SHA1/SHA256) | enabled, 3s |
+| `internetdb` | `integrations/keyless/` | sync (IPv4/IPv6) | enabled, 1s (keyless, **varsayılan kapalı**) |
+| `hashlookup` | `integrations/keyless/` | sync (MD5/SHA1/SHA256) | enabled, 1s (keyless, **varsayılan kapalı**) |
+| `dshield` | `integrations/keyless/` | sync (yalnız IPv4) | enabled, 1s (keyless, **varsayılan kapalı**) |
+| `spamhaus` | `integrations/keyless/` | sync (IPv4/IPv6, yerel eşleşme) | liste indirmeleri için 1s (keyless, varsayılan açık) |
 
 Meta (origins, capabilities, defaults): [`src/shared/integrations/catalog.ts`](../src/shared/integrations/catalog.ts).
+
+## Anahtarsız kaynaklar
+
+Kod: `services/integrations/keyless/`, ortak sonuç metinleri `shared/integrations/keyless.ts`, Options'ta tek `keyless` sekmesi.
+
+| ID | Uç nokta | Sinyal |
+|----|----------|--------|
+| `internetdb` | `GET https://internetdb.shodan.io/{ip}` | Her zaman `unknown` |
+| `hashlookup` | `GET https://hashlookup.circl.lu/lookup/{md5,sha1,sha256}/{hash}` | `KnownMalicious` doluysa `suspicious`, yoksa `unknown` |
+| `dshield` | `GET https://isc.sans.edu/api/ip/{ip}?json` | Her zaman `unknown` |
+| `spamhaus` | `https://www.spamhaus.org/drop/drop_v4.json`, `drop_v6.json` | Eşleşmede `suspicious`, yoksa `unknown` |
+
+- **Varsayılan kapalı** olanlar göstergeyi üçüncü tarafa gönderir; güncelleme bunu kullanıcıya sormadan başlatmaz. Spamhaus'ta sorgulanan IP cihazdan çıkmaz.
+- `KnownMalicious` kırmızı değildir: CIRCL zararsız EICAR dosyasını da böyle işaretler. `8.8.8.8` SANS listelerinde yer aldığı için SANS yalnızca bilgi verir.
+- Yanıt, sorulan göstergeye ait değilse `errorKeylessMalformed` döner. SANS, tanımadığı yazımda (IPv6 dahil) hata yerine başka bir kaydın toplamlarını ve `number: false` verir; bu yüzden IPv6 hiç sorulmaz.
+- 404 yalnızca JSON gövdeyle gelirse "veri yok" sayılır.
+- **Listeler** (`services/reference-lists.ts`): Spamhaus DROP ve CISA KEV ilk ihtiyaçta indirilir, 24 saat geçerlidir. Yenileme başarısızsa 7 güne kadar eski kopya kullanılır ve kartta tarihi yazar. Kullanılabilir liste yoksa Spamhaus **hata** verir, "listede değil" demez; başarısız indirme 5 dakika sonra yeniden denenir. Spamhaus dosyasının son satırındaki kayıt sayısı tutmazsa dosya reddedilir.
+- CISA KEV (`www.cisa.gov`) yalnızca InternetDB CVE döndürünce indirilir. Alınamazsa CVE'ler işaretsiz gösterilir ve bu belirtilir. CVE'ler Shodan'ın sürüm çıkarımıdır, doğrulanmış zafiyet değildir.
+- Kullanım koşulları: InternetDB ticari olmayan kullanım için ücretsizdir. SANS verisi CC BY-NC-SA'dır, yeniden satılamaz, saniyede 1 istek beklenir. **Eklenti ücretli olursa bu iki kaynak yeniden değerlendirilmelidir.**
 
 ## AlienVault OTX
 
@@ -88,16 +111,33 @@ Kaynak: [`src/services/integrations/provider-health.ts`](../src/services/integra
 
 | Davranış | Açıklama |
 |----------|----------|
-| Tetikleyici | Peer timeout / HTTP 429 / 5xx (retry sonrası) → `markProviderDegraded` |
-| Varsayılan TTL | **~2 dk** (`DEFAULT_TTL_MS`); 429/5xx için kısa özel TTL'ler |
+| Tetikleyici | HTTP 429 hemen; 5xx, HTTP zaman aşımı ve bağlantı kopması **art arda 3 kez** olunca (yeniden denemeden sonra, `recordProviderFailure`) |
+| Süre | 429: `Retry-After` veya 60 sn. Diğerleri: 30 sn; sonra ilk hata yeniden atlatır (60, ardından 120 sn) |
 | Fan-out | Degrade süresince peer otomatik atlanır → `status: error`, `errorKey: errorProviderDegraded` |
 | `ignoreProviderHealth` | Fan-out seçeneği; policy’de `bypassCache`’ten ayrı. PopupLive/ContextFull/reanalyze: true; BatchFast: false (IOC cache bypass, health korunur). Orchestrator: `opts.ignoreProviderHealth ?? !!opts.bypassCache` |
 | Kullanıcı retry | `RUN_INTEGRATION_LOOKUP` handler başında `clearProviderDegraded(integrationId)` — tek peer yeniden deneme health kilidini kaldırır |
 | Anahtar değişimi | `SAVE_API_KEY` / `CLEAR_API_KEY` işareti kaldırır; abuse.ch'de anahtar ortak olduğundan üç kaynak birden |
-| Başarılı yanıt | Kesinti (timeout/5xx) işareti kalkar, 429 işareti süresi dolana kadar kalır |
+| Kaynaktan yanıt | 5xx dışındaki her yanıt hata sayacını sıfırlar. Başarılı yanıt kesinti işaretini kaldırır; 429 işareti süresi dolana kadar kalır |
 | VT hesap uçları | `/users/me` ve `overall_quotas` rate limiter sırasına girmez ve health işaretini değiştirmez ([VT kota belgesi](https://docs.virustotal.com/docs/quota-consumption)) |
 - Registry: [`src/services/integrations/registry.ts`](../src/services/integrations/registry.ts)
 - One-off peer API: `RUN_INTEGRATION_LOOKUP` (kaynağı yeniden deneme; tarama Phase B değil. Geçmiş kaydı açmak sorgu göndermez)
+
+### Kurumsal ağ
+
+Vekil sunucu, TLS incelemesi veya kararsız bağlantı olan ağlar için [`http-client.ts`](../src/services/http-client.ts) davranışı:
+
+- **Kopma:** Bağlantı koparsa istek 0,5–1 sn sonra bir kez yinelenir. Zaman aşımında yalnızca süresi 15 sn veya altındaki kaynaklarda yinelenir (VirusTotal hariç). VirusTotal'a URL gönderme ve URLScan gönderimi yinelenmez; ikinci bir gönderim oluşabilir.
+- **Ağ geçidi hatası:** abuse.ch ve OTX'te 502/503/504 bir kez yinelenir (`retryOnStatus`).
+- **Hata nedeni:** API yerine web sayfası gelirse `errorNetworkPage`, 407'de `errorNetworkProxyAuth`, bağlantı kurulamazsa `errorNetworkFailed` döner. Web sayfasıyla gelen 404 "kayıt yok" sayılmaz. Chrome, kopma ile engellenen yönlendirmeyi eklentiye ayrı bildirmez.
+- **Bağlantı testi** (Options → Integrations, sayfanın altı): her açık kaynağa anahtarsız ve IOC'siz 3 istek gönderir ([`connection-check.ts`](../src/services/connection-check.ts), adresler katalogdaki `check`). Tarayıcı açıldığından beri biriken sonuç sayılarını da gösterir.
+
+**BT ekibinden istenecekler** ("BT için alan adlarını kopyala" listesi için):
+
+1. Alan adlarına izin ve vekil kimlik doğrulamasından muafiyet.
+2. Sorun sürerse bu adresler için TLS incelemesinden muafiyet.
+3. Chrome'un `runtime_blocked_hosts` ilkesinin bu adresleri kapsamadığının kontrolü.
+
+`redirect: 'error'` ve `credentials: 'omit'` ağ sorununu gidermek için gevşetilmez; anahtarın başka bir adrese gitmesini önlerler.
 
 ### Kısmi yenileme (tek peer retry, VT yeniden analizi)
 
@@ -147,7 +187,7 @@ src/services/integrations/<id>/
 Agent skill (kanonik checklist): [`.cursor/skills/skuldsight-add-integration/`](../.cursor/skills/skuldsight-add-integration/) (`SKILL.md` + `touch-list.md` + `patterns.md`).
 
 1. `_template` iskelet + **patterns/abuse/usom** kopyala → `integrations/<id>/` (`registerIntegrationKit`; meta = `getCatalogEntry(id)!`)
-2. [`catalog.ts`](../src/shared/integrations/catalog.ts) satırı — `retry` zorunlu; opsiyonel `httpTimeoutMs` (set ise client’ta `integrationRequest({ timeoutMs })`); `resultCardOrder` dahil
+2. [`catalog.ts`](../src/shared/integrations/catalog.ts) satırı — `retry` ve `check` (Bağlantı testi: anahtarsız yanıt veren, IOC içermeyen adres) zorunlu; opsiyonel `httpTimeoutMs` (set ise client’ta `integrationRequest({ timeoutMs })`); `resultCardOrder` dahil
 3. [`register-all.ts`](../src/services/integrations/register-all.ts) + [`peer-to-flat.ts`](../src/shared/scan/peer-to-flat.ts) (`PEER_TO_FLAT`)
 4. Key’li ise: vault `VAULT_INTEGRATION_IDS` ← catalog `requiresApiKey` + `API_KEY_STORAGE` mapping + Options api-keys (ADR-012); Options HTML hâlâ elle
 5. i18n EN/TR
@@ -214,10 +254,11 @@ Community kullanımında [fair use / ticari erişim koşulları](https://abuse.c
 
 ## VirusTotal notu
 
-- **Kota:** Ücretsiz plan dakikada 4, günde 500 istek verir ([VT belgesi](https://docs.virustotal.com/reference/public-vs-premium-api)). Varsayılan aralık bu yüzden 16 sn'dir ve her ek istek en az 16 sn ekler.
+- **Kota:** Ücretsiz plan dakikada 4, günde 500 istek verir ([VT belgesi](https://docs.virustotal.com/reference/public-vs-premium-api)). Varsayılan aralık bu yüzden 16 sn'dir ve her ek istek en az 16 sn ekler. Premium anahtarda aralık Options → VirusTotal → API hız sınırları bölümünden kotaya göre düşürülebilir.
 - **Erken karar:** Ana rapor gelince `ctx.onPartial` ile hemen yayınlanır. İlişki ve MITRE istekleri sürerken `vt`, `pendingPeers` içinde kalır ama kartı `ok` olur. Bitmiş kart durumu `pendingPeers`'tan üstündür (`isTerminalPeerStatus`); tarama yarıda kesilirse karar korunur.
 - **Ek isteklerin bütçesi:** İlişki ve MITRE istekleri peer süresinden (`ctx.deadlineAt`) 2 sn önce kesilir. Süre yetmezse yalnız bu ayrıntılar eksik kalır. Yeniden analiz taramasında süre 45 sn olduğundan, dosyalarda MITRE isteği varsayılan aralıkla sığmaz.
 - **Ek istek hataları:** Bir kez denenir (`retry: false`). 5xx/timeout VT'yi `degraded` yapmaz; 429 yapar ve kalan ek istekleri durdurur, çünkü kota ortaktır.
+- **Hesap adı ve kota:** `/users/me` yalnızca anahtarı sınar. VT'de `me` "ben" anlamına gelmez ([belge](https://docs.virustotal.com/reference/user): `{id}` kullanıcı kimliği veya API anahtarı); `id: "me"` dönen profil başkasınındır, adı ve kotası gösterilmez. Anahtar URL yoluna yazılmaz; ad ve kota, Options → VirusTotal ayarlarındaki isteğe bağlı kullanıcı adıyla (`vtUsername`) `/users/{ad}` ve `/users/{ad}/overall_quotas` üzerinden okunur. Ad yalnızca yanıt o hesabın anahtarını veya yalnız sahibine açık kotayı içeriyorsa gösterilir; değilse "eşleşmiyor" yazar. Ad girilmemişse ikisi de boş kalır.
 - **Bilinmeyen URL:** Tek taramada URL VT'ye gönderilir ve analiz beklenir. Süre içinde bitmezse `errorVtAnalysisPending` döner. Toplu taramada (`skipPolling`) gönderilmez, sonuç "VT'de kayıt yok" olur.
 - **`resolutions`:** Domain taramasında IP, IP taramasında hostname gösterilir. Sayaçlar `ip_address_last_analysis_stats` / `host_name_last_analysis_stats` alanlarından okunur.
 - **`whois`:** VT düz metin döndürür; registrar ile oluşturma/güncelleme tarihleri bu metinden ayrıştırılır.

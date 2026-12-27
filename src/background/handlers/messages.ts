@@ -4,6 +4,7 @@ import { waitingScanCount } from '@/services/rate-limiter';
 import { getContentSettings, storageSet } from '@/services/storage';
 import { CONTENT_PANEL_SCALE_KEY } from '@/shared/storage-keys';
 
+import { registerAnnotationMessageHandlers } from './annotation-message-handlers';
 import { registerFeedMessageHandlers } from './feed-message-handlers';
 import { registerHistoryMessageHandlers } from './history-message-handlers';
 import { registerMessageHandler } from './message-handler-registry';
@@ -24,6 +25,7 @@ export function registerMessageHandlers(): void {
     return { ok: true };
   });
 
+  registerAnnotationMessageHandlers(registerMessageHandler);
   registerFeedMessageHandlers(registerMessageHandler);
   registerHistoryMessageHandlers(registerMessageHandler);
   registerScanMessageHandlers(registerMessageHandler);

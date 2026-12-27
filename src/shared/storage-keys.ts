@@ -68,8 +68,19 @@ export const STORAGE_KEYS = {
   uiMode: 'vtUiMode',
   apiKeyTtlDays: API_KEY_TTL_DAYS_KEY,
   scanFullUrls: 'vtScanFullUrls',
+  /** Optional account name typed by the user; not a secret. */
+  vtUsername: 'vtUsername',
   heimdallEnabled: 'vtHeimdallEnabled',
   batchUseAbuse: 'vtBatchUseAbuse',
+  /** Analyst notes and tags, keyed by kind and value; written by the service worker only. */
+  annotations: 'vtAnnotations',
+  /** Downloaded public lists (Spamhaus DROP, CISA KEV): `{ fetchedAt, rows }`. */
+  referenceDropV4: 'vtReferenceDropV4',
+  referenceDropV6: 'vtReferenceDropV6',
+  referenceKev: 'vtReferenceKev',
+  /** Changed SIEM query templates only; the built-in ones live in code. */
+  siemTemplates: 'vtSiemTemplates',
+  siemPlatform: 'vtSiemPlatform',
   optionsActiveTab: 'vtOptionsActiveTab',
   optionsIntegrationTab: 'vtOptionsIntegrationTab',
   optionsSetupDismissed: 'vtOptionsSetupDismissed',

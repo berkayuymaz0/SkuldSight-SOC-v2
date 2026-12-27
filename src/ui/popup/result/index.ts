@@ -4,6 +4,7 @@ export {
   buildPopupCopySummary,
   closeResult,
   consumePendingContextScan,
+  isNewContextResult,
   dismissScanResultView,
   forgetPinnedResult,
   leaveBatchLineDetail,

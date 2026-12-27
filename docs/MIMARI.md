@@ -149,7 +149,7 @@ src/entrypoints/sidepanel.html
 ```
 src/entrypoints/options/index.html + main.ts
   └─ ui/options/mount.ts (+ mount-bindings.ts, mount-load-settings.ts)
-       ├─ ui/options/tabs.ts              (Dashboard / Integrations / General / Copy summary / On-page IOC / News / Data; VT/Abuse/URLScan/USOM/abuse.ch/OTX alt sekmeleri; hash deep link)
+       ├─ ui/options/tabs.ts              (Dashboard / Integrations / General / Copy summary / On-page IOC / News / Data; VT/Abuse/URLScan/USOM/abuse.ch/OTX/anahtarsız alt sekmeleri; hash deep link)
        ├─ ui/options/dashboard/           (React island: KPI, ECharts, event log, entegrasyon sağlığı; dönem karşılaştırması yalnız günlük önceki dönemin tamamını kapsıyorsa gösterilir, tüm zamanların sayaçları yalnız "Tümü" aralığında kullanılır)
        ├─ ui/options/integration-status.ts (VT/Abuse/URLScan bağlantı şeridi, kota, sekme uyarı rozeti)
        ├─ ui/options/onboarding.ts        (kurulum checklist; vtOptionsSetupDismissed)
@@ -172,7 +172,7 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/services/` | Tarama orchestrator, feed'ler, storage, rate limiter, entegrasyonlar |
 | `src/services/scan/` | Orchestrator, preset runtime, reanalyze, peer fan-out |
 | `src/services/feeds/` | RSS haberleri, News cache, auto-refresh alarm'ları (USOM incident = `kind: usom` kaynağı) |
-| `src/services/integrations/` | VT, AbuseIPDB, URLScan.io, USOM, abuse.ch (ThreatFox/URLhaus/MalwareBazaar), OTX lookup |
+| `src/services/integrations/` | VT, AbuseIPDB, URLScan.io, USOM, abuse.ch (ThreatFox/URLhaus/MalwareBazaar), OTX, anahtarsız kaynaklar (InternetDB/hashlookup/SANS ISC/Spamhaus) lookup |
 | `src/services/integrations/vt/parse/` | VT yanıt ayrıştırma (stats, threat, relationships, …) |
 | `src/messaging/` | Typed protocol, sender guards, port encode, content-settings broadcast |
 | `src/services/http-client.ts` | Centralized HTTPS egress for integrations/feeds (ADR-018) |
@@ -305,6 +305,7 @@ VT/Abuse `threatLevel` değerleri korunur. **Heimdall** birleşik verdict katman
 | `urlhaus` | enabled, 3s interval | abuse.ch URLhaus (ortak Auth-Key) |
 | `malwarebazaar` | enabled, 3s interval | abuse.ch MalwareBazaar (ortak Auth-Key) |
 | `otx` | enabled, 3s interval | AlienVault OTX pulse context |
+| `internetdb`, `hashlookup`, `dshield`, `spamhaus` | enabled, 1s interval | Anahtarsız kaynaklar |
 
 Yapılandırma: Options → Integrations → ilgili peer sekmesi (rate limit kartı). Storage anahtarı: `integrationRateLimits`.
 

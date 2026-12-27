@@ -213,6 +213,20 @@ function armContextPhaseBWatchdog(
   }, Math.max(0, remainingMs));
 }
 
+/**
+ * Whether a shared result is new to this surface. Updates of the scan running here, or of the
+ * result already on the card, must not pull the reader back from another tab.
+ */
+export function isNewContextResult(payload: ScanResultPayload): boolean {
+  if (popupState.singleScanPort || popupState.batchPort) return false;
+  // Closed here a moment ago: consumePendingContextScan will not show it either.
+  if (dismissedWhilePending && dismissedWhilePending.ioc === payload.ioc && Date.now() <= dismissedWhilePending.until) {
+    return false;
+  }
+  const shown = popupState.lastResultPayload;
+  return shown?.ioc !== payload.ioc || shown?.iocKind !== payload.iocKind;
+}
+
 /** Bekleyen context taramasını UI'da gösterir; final ise storage kaydını tüketerek siler. */
 export function consumePendingContextScan(row: {
   payload?: ScanResultPayload;

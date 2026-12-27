@@ -19,6 +19,7 @@ import {
 } from '@/shared/scan/peer-slot-read';
 import { catalogEntriesForResultCards, type IntegrationCatalogEntry } from '@/shared/integrations/catalog';
 import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
+import { isKeylessSourceId, keylessHeadline } from '@/shared/integrations/keyless';
 import { hasOtxContext, otxPulseCountText } from '@/shared/integrations/otx';
 import {
   genericPeerSummaryI18nKey,
@@ -472,6 +473,9 @@ function otherPeerRow(res: ContentScanResult, id: IntegrationCatalogEntry['id'])
   }
   const risk = payloadToBadgeRisk({ ok: true, threatLevel: peerSignals(res, id)?.threatLevel });
   const tone = RISK_TONES[risk] ?? '';
+  if (isKeylessSourceId(id)) {
+    return { text: keylessHeadline(id, detail, ct), tone: detail?.found === true && !tone ? 'is-context' : tone };
+  }
   if (id === 'urlscan') {
     const key =
       detail?.found !== true

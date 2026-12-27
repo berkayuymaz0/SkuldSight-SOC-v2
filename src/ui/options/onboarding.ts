@@ -2,6 +2,8 @@
 // ADR-012: key presence via HAS_API_KEY (no raw storageGet).
 
 import { sendMessage } from '@/messaging/protocol';
+import { KEYLESS_SOURCES, KEYLESS_TAB_ID } from '@/shared/integrations/keyless';
+import { getCatalogEntry } from '@/shared/integrations/catalog';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 import {
   OPTIONS_SETUP_DISMISSED_KEY,
@@ -13,6 +15,11 @@ import { setActiveIntegrationTab, setActiveOptionsTab } from './tabs';
 import { dom } from './state';
 
 export { OPTIONS_SETUP_DISMISSED_KEY };
+
+/** Sources that wait for the user's consent; the others are on already. */
+const ASKING_KEYLESS_IDS = KEYLESS_SOURCES.map(({ id }) => id).filter(
+  (id) => getCatalogEntry(id)?.enabledByDefault === false,
+);
 
 function stepEl(step: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`.setup-step[data-step="${step}"]`);
@@ -58,12 +65,14 @@ export async function refreshSetupChecklist(): Promise<void> {
   ]);
   const hasAbuseKey = !!abuse?.hasKey;
   const usomEnabled = enabledMap.usom !== false;
+  const keylessEnabled = ASKING_KEYLESS_IDS.some((id) => enabledMap[id] === true);
   const presetsVisited = data[OPTIONS_SETUP_PRESETS_VISITED_KEY] === true;
 
   setStepDone('vt-key', false);
   setStepDone('vt-test', false);
   setStepDone('abuse-key', hasAbuseKey);
   setStepDone('usom-enable', usomEnabled);
+  setStepDone('keyless-enable', keylessEnabled);
   setStepDone('presets', presetsVisited);
 
   host.hidden = false;
@@ -92,6 +101,12 @@ function scrollToUsomSettings(): void {
   document.getElementById('integration-enabled-usom')?.focus();
 }
 
+function scrollToKeylessSettings(): void {
+  setActiveOptionsTab('integrations', true);
+  setActiveIntegrationTab(KEYLESS_TAB_ID, true);
+  document.getElementById('integration-enabled-internetdb')?.focus();
+}
+
 function scrollToVtPresets(): void {
   setActiveOptionsTab('integrations', true);
   setActiveIntegrationTab('vt', true);
@@ -116,6 +131,7 @@ export function bindSetupChecklist(): void {
   });
   stepButton('abuse-key')?.addEventListener('click', scrollToAbuseKey);
   stepButton('usom-enable')?.addEventListener('click', scrollToUsomSettings);
+  stepButton('keyless-enable')?.addEventListener('click', scrollToKeylessSettings);
   stepButton('presets')?.addEventListener('click', scrollToVtPresets);
 
   notifySetupChecklistRefresh();

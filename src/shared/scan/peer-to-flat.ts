@@ -99,6 +99,11 @@ export function abusechToLegacyFields(_data: PeerLookupData | unknown): Record<s
   return {};
 }
 
+/** Keyless sources live only in canonical peer slots/cards. */
+export function keylessToLegacyFields(_data: PeerLookupData | unknown): Record<string, unknown> {
+  return {};
+}
+
 /** Bilinen peer id → legacy flat alan dönüştürücü (tek kaynak). */
 export const PEER_TO_FLAT: Record<
   string,
@@ -106,6 +111,10 @@ export const PEER_TO_FLAT: Record<
 > = {
   // OTX is canonical-only; no legacy flat fields.
   otx: (_data) => ({}),
+  internetdb: keylessToLegacyFields,
+  hashlookup: keylessToLegacyFields,
+  dshield: keylessToLegacyFields,
+  spamhaus: keylessToLegacyFields,
   vt: vtToLegacyFields,
   abuse: abuseToLegacyFields,
   urlscan: urlscanToLegacyFields,

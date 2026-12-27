@@ -1,5 +1,5 @@
 import { assertPublicRoutableIp, detectIoc } from '@/core/ioc/detect';
-import { makeProviderError, isLookupTimeoutError } from '@/core/integrations/provider-error';
+import { isNetworkError, makeProviderError, isLookupTimeoutError } from '@/core/integrations/provider-error';
 import { integrationRequest } from '@/services/integrations/http';
 import { getCatalogEntry, type IocKindId } from '@/shared/integrations/catalog';
 import type { AbusechSourceId } from '@/shared/integrations/abusech';
@@ -50,7 +50,7 @@ export async function queryAbusech(
       redirect: 'error',
     });
   } catch (error) {
-    if (opts.signal?.aborted) throw error;
+    if (opts.signal?.aborted || isNetworkError(error)) throw error;
     if (isLookupTimeoutError(error)) throw makeProviderError('Provider request timed out', 'errorPeerTimeout');
     // Do not forward ky errors containing request headers / key material.
     throw makeProviderError('abuse.ch is temporarily unavailable', 'errorAbusechUnavailable');

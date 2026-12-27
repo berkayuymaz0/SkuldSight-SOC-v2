@@ -8,6 +8,7 @@ import { abusechPlugins } from './abusech/plugin';
 import { usomPlugin } from './usom/plugin';
 import { vtPlugin } from './vt/plugin';
 import { urlscanPlugin } from './urlscan/plugin';
+import { keylessPlugins } from './keyless/plugin';
 import { otxPlugin } from './otx/plugin';
 import { getPlugins } from './registry';
 import { registerIntegrationKit } from './register-kit';
@@ -28,7 +29,7 @@ const ALL_KITS = [
   { plugin: abusePlugin, summary: summaryFor('abuse') },
   { plugin: urlscanPlugin, summary: summaryFor('urlscan') },
   { plugin: usomPlugin, summary: summaryFor('usom') },
-  ...abusechPlugins.map((plugin) => ({ plugin, summary: summaryFor(plugin.id) })),
+  ...[...abusechPlugins, ...keylessPlugins].map((plugin) => ({ plugin, summary: summaryFor(plugin.id) })),
 ] as const;
 
 let registered = false;

@@ -173,3 +173,21 @@ it('shows a failed connection test as an error', async () => {
   await testVtConnection('k');
   expect(toastTone()).toContain('toast--error');
 });
+
+it('saves the VirusTotal user name and refuses an API key typed there', async () => {
+  const saved = () => send.mock.calls.filter(([type]) => type === 'SET_INTEGRATION_SETTINGS')
+    .map(([, data]) => (data as { extras?: Record<string, unknown> }).extras?.vtUsername);
+  const type = (value: string) => {
+    dom.vtUsername!.value = value;
+    dom.vtUsername!.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const before = saved().length;
+  type('a'.repeat(64));
+  dom.vtIntegrationForm!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  expect(isFormDirty('vt-integration-form')).toBe(true);
+  expect(dom.vtUsername!.getAttribute('aria-invalid')).toBe('true');
+  type(' analyst42 ');
+  expect(dom.vtUsername!.hasAttribute('aria-invalid')).toBe(false);
+  await submit(dom.vtIntegrationForm);
+  expect(saved().slice(before)).toEqual(['analyst42']);
+});

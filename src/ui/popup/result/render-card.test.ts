@@ -12,6 +12,8 @@ const send = vi.hoisted(() => vi.fn());
 vi.mock('@/ui/popup/helpers', async importOriginal => ({
   ...await importOriginal<typeof import('@/ui/popup/helpers')>(), sendToBackground: send,
 }));
+// Has its own test, and would take the answers queued for the URLScan requests.
+vi.mock('./note-block', () => ({ syncNoteBlock: vi.fn() }));
 const html = readFileSync('src/entrypoints/popup/index.html', 'utf8')
   .match(/<body[^>]*>([\s\S]*?)<\/body>/)![1]!
   .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');

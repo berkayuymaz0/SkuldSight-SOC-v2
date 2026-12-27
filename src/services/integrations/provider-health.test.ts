@@ -7,8 +7,8 @@ import {
   isProviderDegraded,
   markProviderDegraded,
   markProviderDegradedFromHttpStatus,
+  recordProviderFailure,
   recordProviderResponse,
-  recordProviderTimeout,
 } from './provider-health';
 
 describe('provider-health', () => {
@@ -36,7 +36,7 @@ describe('provider-health', () => {
     expect(isProviderDegraded('abuse')).toBe(true);
     expect(getProviderDegradeReason('abuse')).toBe('http-429');
     clearProviderHealthForTests();
-    markProviderDegradedFromHttpStatus('usom', 503);
+    for (let i = 0; i < 3; i++) markProviderDegradedFromHttpStatus('usom', 503);
     expect(getProviderDegradeReason('usom')).toBe('http-5xx');
   });
 
@@ -45,19 +45,36 @@ describe('provider-health', () => {
     expect(isProviderDegraded('vt')).toBe(false);
   });
 
-  it('degrades on consecutive upstream timeouts only', () => {
-    recordProviderTimeout('vt');
+  it('skips a source only after three failures in a row, whatever their kind', () => {
+    recordProviderFailure('vt', 'timeout');
+    recordProviderFailure('vt', 'network');
     expect(isProviderDegraded('vt')).toBe(false);
-    recordProviderTimeout('vt');
-    expect(isProviderDegraded('vt')).toBe(true);
+    recordProviderFailure('vt', 'timeout');
     expect(getProviderDegradeReason('vt')).toBe('timeout');
   });
 
-  it('a completed response resets the timeout streak', () => {
-    recordProviderTimeout('abuse');
+  it('an answer resets the streak, and so does a long quiet time', () => {
+    recordProviderFailure('abuse', 'timeout');
+    recordProviderFailure('abuse', 'timeout');
     recordProviderResponse('abuse');
-    recordProviderTimeout('abuse');
+    recordProviderFailure('abuse', 'timeout');
+    recordProviderFailure('abuse', 'timeout');
+    vi.advanceTimersByTime(11 * 60_000);
+    recordProviderFailure('abuse', 'timeout');
     expect(isProviderDegraded('abuse')).toBe(false);
+  });
+
+  it('tries again after 30 s and skips longer while the source keeps failing', () => {
+    for (let i = 0; i < 3; i++) recordProviderFailure('otx', 'network');
+    for (const [ttl, next] of [[30_000, 60_000], [60_000, 120_000], [120_000, 120_000]] as const) {
+      recordProviderFailure('otx', 'network'); // still in flight when the skip began: changes nothing
+      vi.advanceTimersByTime(ttl - 1);
+      expect(isProviderDegraded('otx')).toBe(true);
+      vi.advanceTimersByTime(2);
+      expect(isProviderDegraded('otx')).toBe(false);
+      recordProviderFailure('otx', 'network');
+      expect(isProviderDegraded('otx'), `skipped again for ${next}`).toBe(true);
+    }
   });
 
   it('clearProviderDegraded removes one id for user retry', () => {

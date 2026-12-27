@@ -78,7 +78,7 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `newsCache` | `vtNewsCache` | RSS cache |
 | `newsFetchedAt` | `vtNewsFetchedAt` | RSS son fetch zamanı |
 | `newsSourcePrefs` | `vtNewsSourcePrefs` | Aktif/sıralı haber kaynak tercihleri |
-| `popupActiveTab` | `vtPopupActiveTab` | Popup aktif sekme |
+| `popupActiveTab` | `vtPopupActiveTab` | Popup aktif sekme: `scan`, `page` veya `news` |
 | `analytics` | `vtAnalytics` | Kullanım istatistikleri (`byDay` günlük sayaç; **60 gün** prune — `DEFAULT_ANALYTICS_DAYS_KEEP`) |
 | `scanEvents` | `vtScanEvents` (+ `vtScanEvents.<id>` parçaları) | Per-scan event log (Options dashboard) — anahtar dizini tutar, olaylar parçalarda |
 | `uiMode` | `vtUiMode` | `popup` veya `sidepanel` |
@@ -88,6 +88,7 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `vaultEpoch` | `vtVaultEpoch` | Vault değişikliği sinyali (ms); UI yenileme, secret `newValue` okumadan |
 | `newsLastNotifyAt` | `vtNewsLastNotifyAt` | Son haber chrome bildirimi zamanı (ms); saatlik bildirim throttle SoT |
 | `scanFullUrls` | `vtScanFullUrls` | Tam URL tarama tercihi |
+| `vtUsername` | `vtUsername` | İsteğe bağlı VirusTotal kullanıcı adı; gizli değildir, yalnızca VirusTotal'a gönderilir |
 | `heimdallEnabled` | `vtHeimdallEnabled` | Heimdall scoring tercihi (stub; motor henüz bağlı değil) |
 | `batchUseAbuse` | `vtBatchUseAbuse` | Batch’te AbuseIPDB kullanılsın mı |
 | `optionsActiveTab` | `vtOptionsActiveTab` | Options ana sekme |
@@ -95,6 +96,11 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `optionsSetupDismissed` | `vtOptionsSetupDismissed` | Kurulum checklist kapatıldı mı |
 | `optionsSetupPresetsVisited` | `vtOptionsSetupPresetsVisited` | Kurulum — preset adımı ziyaret |
 | `contentPanelScale` | `vtContentPanelScale` | Sayfa içi skor kartı ölçeği (`0.75`–`2`; ayrıca `CONTENT_SETTINGS_KEYS`) |
+| `annotations` | `vtAnnotations` | Analist notları ve etiketleri (`tür + değer` anahtarı). Yalnız SW yazar; en çok 2.000 kayıt, not 1.000 karakter, 10 etiket. URL notu taranan adrese bağlıdır: "tam URL gönder" kapalıyken sorgu parametreleri atılır, bu yüzden yalnızca parametresi farklı adresler aynı notu paylaşır. "Geçmişi temizle" dokunmaz; TTL yok |
+| `siemTemplates` | `vtSiemTemplates` | Yalnızca değiştirilen SIEM şablonları; hazır olanlar koddadır |
+| `siemPlatform` | `vtSiemPlatform` | Son seçilen SIEM platformu |
+| `referenceDropV4` / `referenceDropV6` | `vtReferenceDropV4` / `vtReferenceDropV6` | Spamhaus DROP listesi `{ fetchedAt, rows: [cidr, sbl][] }`; 24 saat geçerli, en çok 7 gün kullanılır |
+| `referenceKev` | `vtReferenceKev` | CISA KEV listesindeki CVE numaraları `{ fetchedAt, rows }`; aynı süreler |
 
 **Sync notları:** Tablo `src/shared/storage-keys.ts` → `STORAGE_KEYS` ile hizalı tutulmalı. Session-only `skuldsightScanIntent` bu registry’de değildir (aşağıda). Options UI tercihleri hem burada hem “Options UI tercihleri” bölümünde aynı anahtarlara işaret eder.
 
@@ -118,6 +124,8 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `vtNotifyNews` | Haber bildirimi tercihi |
 | `vtNotifyContext` | Context menu tarama bildirimi |
 | `skuldsightScanDraft` | (session) Pop-up giriş alanındaki taslak; tarama başlayınca silinir, diske yazılmaz |
+| `skuldsightNoteDraft:<tür>:<IoC>` | (session) Pop-up'ta yazılıp kaydedilmemiş not; kaydedince veya vazgeçince silinir, diske yazılmaz |
+| `skuldsightNetworkStats` | (session) Kaynak başına ağ sonucu sayıları; IOC, adres veya anahtar içermez |
 | `skuldsightScanIntent` | (session) Scan session intent — BG yazar; popup/sidepanel Stop UI port disconnect ile iptal eder ([ADR-011](./adr/011-single-streaming-pipeline.md) B5) |
 
 ## Options UI tercihleri (yalnızca options sayfası)
@@ -127,7 +135,7 @@ API key içermez; content script'e gönderilmez.
 | Anahtar | Açıklama |
 |---------|----------|
 | `vtOptionsActiveTab` | Son açık ana sekme (`analytics` / `integrations` / `general` / `copy-summary` / `page-badges` / `news-sources` / `data`) |
-| `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse` / `urlscan` / `usom` / `abusech` / `otx`) |
+| `vtOptionsIntegrationTab` | Integrations alt sekmesi (`vt` / `abuse` / `urlscan` / `usom` / `abusech` / `otx` / `keyless`) |
 | `vtOptionsSetupDismissed` | Kurulum checklist banner'ı kapatıldı mı |
 | `vtOptionsSetupPresetsVisited` | Kurulum checklist — tarama şablonları adımı ziyaret edildi mi |
 
@@ -170,6 +178,8 @@ Defaults: `defaultRateLimitsFromCatalog()` (`src/shared/integrations/catalog.ts`
   urlhaus:       { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
   malwarebazaar: { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
   otx:           { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
+  // internetdb, hashlookup, dshield, spamhaus
+  // her biri:   { enabled: true,  intervalMs: 1000,  intervalCap: 1 },
 }
 ```
 

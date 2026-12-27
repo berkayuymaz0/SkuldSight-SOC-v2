@@ -17,6 +17,9 @@ import { bindConfirmDialog } from './confirm-dialog';
 import { bindUnsavedBar, initFormDirtyTracking } from './form-dirty';
 import { bindSetupChecklist } from './onboarding';
 import { bindDataPanel } from './data-panel';
+import { bindConnectionCheck } from './connection-check';
+import { bindNotesPanel } from './notes-panel';
+import { bindSiemForm, loadSiemForm } from './siem/form';
 import { bindOptionsThemeToggle } from './theme-toggle';
 import { bindApiKeyVisibilityToggles } from './key-visibility';
 
@@ -61,15 +64,19 @@ export async function mountOptions(): Promise<void> {
     bindApiKeyVisibilityToggles();
     bindSetupChecklist();
     bindDataPanel();
+    bindNotesPanel();
+    bindConnectionCheck();
     bindOptionsThemeToggle();
     bindAllOptionsListeners();
     bindUiModePicker();
     bindCopySummaryForm();
     bindNewsSourcesForm();
+    bindSiemForm();
   }
 
   try {
     await loadInitialSettings();
+    await loadSiemForm();
     await restoreOptionsTabs();
   } catch (err) {
     console.error('[SkuldSight:options:storage]', err);

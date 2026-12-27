@@ -25,6 +25,8 @@ import {
 import { mergePreservedPeersAfterVtReanalyze } from '@/shared/scan/merge-reanalyze-peers';
 import { resolveVtDetails, resolveVtUiField } from '@/shared/scan/peer-slot-read';
 import { syncResultFooterLinks } from './peer-footer';
+import { syncNoteBlock } from './note-block';
+import { syncSiemMenu } from './siem-menu';
 import {
   canVtReanalyze,
   renderEngineThreatBlock,
@@ -261,6 +263,8 @@ export function renderResult(payload: ScanResultPayload, opts: { preserveScroll?
     dom.btnCopyIocSafe.hidden =
       !payload.ioc || defangIoc(payload.ioc, payload.iocKind ?? '') === payload.ioc;
   }
+  syncNoteBlock(payload);
+  syncSiemMenu(payload);
   renderHeroFromPayload(payload);
   renderThreatDashboard(payload);
   renderEngineThreatBlock(payload);

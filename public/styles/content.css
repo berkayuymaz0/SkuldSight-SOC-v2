@@ -4,6 +4,10 @@
 :root {
   --vt-hl-pending-bg: rgba(56, 189, 248, 0.18);
   --vt-hl-pending-line: rgba(56, 189, 248, 0.75);
+  --vt-hl-common-line: rgba(128, 140, 158, 0.75);
+  --vt-hl-clean-line: #16a34a;
+  --vt-hl-suspicious-line: #d97706;
+  --vt-hl-malicious-line: #ef4444;
   --vt-hl-clean-bg: rgba(34, 197, 94, 0.16);
   --vt-hl-suspicious-bg: rgba(234, 179, 8, 0.2);
   --vt-hl-malicious-bg: rgba(239, 68, 68, 0.24);
@@ -33,16 +37,25 @@
   text-decoration: underline dotted var(--vt-hl-pending-line);
 }
 
+/* Well-known services and the page's own site: still scannable, but quiet. */
+::highlight(vt-ioc-common) {
+  text-decoration: underline dotted 1px var(--vt-hl-common-line);
+}
+
+/* Each verdict has its own line, so it does not depend on colour alone. */
 ::highlight(vt-ioc-clean) {
   background-color: var(--vt-hl-clean-bg);
+  text-decoration: underline solid 1px var(--vt-hl-clean-line);
 }
 
 ::highlight(vt-ioc-suspicious) {
   background-color: var(--vt-hl-suspicious-bg);
+  text-decoration: underline wavy 1px var(--vt-hl-suspicious-line);
 }
 
 ::highlight(vt-ioc-malicious) {
   background-color: var(--vt-hl-malicious-bg);
+  text-decoration: underline solid 3px var(--vt-hl-malicious-line);
 }
 
 ::highlight(vt-ioc-unknown) {
@@ -316,6 +329,33 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   align-items: flex-start;
   gap: 2px;
   padding: 8px 7px 0 12px;
+}
+
+.vt-panel-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 12px 0;
+  padding: 6px 8px;
+  border-left: 2px solid currentcolor;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.vt-panel-note-tag {
+  padding: 0 7px;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.vt-panel-note-text {
+  flex: 1 0 100%;
+  max-height: 72px;
+  margin: 0;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .vt-domain-panel-domain {

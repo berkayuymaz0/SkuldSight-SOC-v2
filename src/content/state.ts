@@ -78,15 +78,23 @@ export const HOVER_CHIP_HIT_PAD_PX = 8;
  * Non-destructive IoC mark: live Range registered in CSS.highlights.
  * No page-DOM mutation; paint is handled by the browser highlight layer.
  */
-export interface IocMark {
+export interface MarkPart {
   textNode: Text;
   start: number;
   end: number;
+  snapshot: string;
+}
+
+export interface IocMark extends MarkPart {
+  /** Further text nodes when markup splits the IoC (`evil<b>[.]</b>com`). */
+  rest?: readonly MarkPart[];
   kind: ContentIocKind;
   value: string;
-  snapshot: string;
+  /** Spans every part. */
   range: Range;
   state: IocMarkState;
+  /** Well-known service or the page's own site: painted quietly until scanned. */
+  common?: boolean;
 }
 
 /** Mutable state shared across content modules. */

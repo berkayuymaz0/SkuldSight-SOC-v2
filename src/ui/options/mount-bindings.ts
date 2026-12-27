@@ -3,6 +3,7 @@
 import { resolveUiLang } from '@/i18n';
 import { sendMessage } from '@/messaging/protocol';
 import { bindAbusechOptions, areAbusechFormsClean, loadAbusechApiKeys } from './integrations/abusech';
+import { areKeylessFormsClean, bindKeylessOptions, resetKeylessFormsIfClean } from './integrations/keyless';
 import { bindOtxOptions, loadOtxApiKey } from './integrations/otx';
 import {
   INTEGRATION_CATALOG,
@@ -25,6 +26,7 @@ import {
 } from '@/shared/presets';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 import { normalizeApiKeyTtlDays } from '@/shared/core';
+import { isVtUsername } from '@/shared/vt-username';
 
 import { confirmKeyRemoval, showConfirm } from './confirm-dialog';
 import { refreshDataPanelCounts } from './data-panel';
@@ -41,6 +43,7 @@ import { storageRemove } from '@/shared/storage-gateway';
 import {
   forgetDraftTestResult,
   refreshAllIntegrationStatuses,
+  refreshVtIntegrationStatus,
   repaintIntegrationStatuses,
 } from './integration-status';
 import {
@@ -226,7 +229,7 @@ function bindStorageListener(): void {
         | undefined;
       if (
         raw &&
-        areAbusechFormsClean() && !isFormDirty('vt-integration-form') &&
+        areAbusechFormsClean() && areKeylessFormsClean() && !isFormDirty('vt-integration-form') &&
         !isFormDirty('abuse-integration-form') &&
         !isFormDirty('urlscan-integration-form') && !isFormDirty('otx-integration-form') &&
         !isFormDirty('usom-integration-form')
@@ -236,7 +239,7 @@ function bindStorageListener(): void {
     }
     if (changes[INTEGRATION_ENABLED_KEY] || changes.vtIntegrationEnabled) {
       if (
-        areAbusechFormsClean() && !isFormDirty('vt-integration-form') &&
+        areAbusechFormsClean() && areKeylessFormsClean() && !isFormDirty('vt-integration-form') &&
         !isFormDirty('abuse-integration-form') &&
         !isFormDirty('urlscan-integration-form') && !isFormDirty('otx-integration-form') &&
         !isFormDirty('usom-integration-form')
@@ -250,6 +253,7 @@ function bindStorageListener(): void {
       resetFormDirtyStateIfClean('urlscan-integration-form');
       resetFormDirtyStateIfClean('otx-integration-form');
       resetFormDirtyStateIfClean('usom-integration-form');
+      resetKeylessFormsIfClean();
     }
     if (changes[NOTIFY_QUEUED_KEY] && dom.notifyQueued) {
       dom.notifyQueued.checked = changes[NOTIFY_QUEUED_KEY].newValue !== false;
@@ -280,6 +284,14 @@ function bindStorageListener(): void {
     const scanFullUrlsChange = changes[STORAGE_KEYS.scanFullUrls];
     if (scanFullUrlsChange && dom.scanFullUrls && !isFormDirty('vt-integration-form')) {
       dom.scanFullUrls.checked = scanFullUrlsChange.newValue === true;
+    }
+    const vtUsernameChange = changes[STORAGE_KEYS.vtUsername];
+    if (vtUsernameChange) {
+      if (dom.vtUsername && !isFormDirty('vt-integration-form')) {
+        dom.vtUsername.value = String(vtUsernameChange.newValue ?? '');
+        resetFormDirtyStateIfClean('vt-integration-form');
+      }
+      void refreshVtIntegrationStatus();
     }
     if (
       changes.vtContentIocKinds ||
@@ -522,8 +534,19 @@ function bindForms(): void {
       .finally(() => setButtonBusy(dom.btnClearUrlscanKey, false));
   });
 
+  dom.vtUsername?.addEventListener('input', () => dom.vtUsername?.removeAttribute('aria-invalid'));
+
   dom.vtIntegrationForm?.addEventListener('submit', (e) => {
     e.preventDefault();
+    const vtUsername = (dom.vtUsername?.value ?? '').trim();
+    if (vtUsername && !isVtUsername(vtUsername)) {
+      dom.vtUsername?.setAttribute('aria-invalid', 'true');
+      dom.vtUsername?.focus();
+      notifyFormSaveFailed('vt-integration-form');
+      showToast(t('toastErrVtUsername'), 'error');
+      return;
+    }
+    if (dom.vtUsername) dom.vtUsername.value = vtUsername;
     const submitBtn = dom.vtIntegrationForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
     withFormSubmit(
       'vt-integration-form',
@@ -532,6 +555,7 @@ function bindForms(): void {
         await saveIntegrationForm('vt', {
           extra: {
             [STORAGE_KEYS.scanFullUrls]: dom.scanFullUrls ? dom.scanFullUrls.checked : false,
+            [STORAGE_KEYS.vtUsername]: vtUsername,
           },
         });
       },
@@ -792,6 +816,7 @@ function bindForms(): void {
 export function bindAllOptionsListeners(): void {
   bindAbusechOptions();
   bindOtxOptions();
+  bindKeylessOptions(notifySetupChecklistRefresh);
   bindRateLimitSliders();
   bindFormReverted();
   bindPresetMatrixLiveUpdate();

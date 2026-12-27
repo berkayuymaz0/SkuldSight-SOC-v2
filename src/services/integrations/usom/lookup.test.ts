@@ -267,3 +267,17 @@ describe('USOM real-format records', () => {
     expect(normalizeUsomAddress({ url: 'evil.com', criticality_level: '7' })?.criticality_level).toBe(7);
   });
 });
+
+describe('URL host search', () => {
+  const answer = (ok: boolean, status: number, text: string) =>
+    ({ ok, status, text, data: null, response: { status, ok, headers: new Headers() } });
+
+  it('reports the failure instead of "not listed" when only the host search fails', async () => {
+    vi.mocked(integrationRequest)
+      .mockResolvedValueOnce(answer(true, 200, JSON.stringify({ models: [] })))
+      .mockResolvedValueOnce(answer(false, 429, ''));
+    expect(await lookupUsomForIoc('https://evil.example/a', 'url')).toMatchObject({
+      ok: false, listed: false, errorKey: 'errorUsomRateLimit',
+    });
+  });
+});

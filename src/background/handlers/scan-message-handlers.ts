@@ -1,5 +1,6 @@
 // Scan, bağlantı testi ve UI modu mesaj handler kayıtları.
 
+import { cleanApiKey, isSendableKey } from '@/shared/api-key-text';
 import type { GetReturnType } from '@webext-core/messaging';
 
 import type { ProtocolMap } from '@/messaging/protocol';
@@ -22,6 +23,7 @@ import {
   type ScanRunResult,
   type VtReanalyzeMessage,
 } from '@/services/scan';
+import { runConnectionCheck } from '@/services/connection-check';
 import { broadcastScanCacheCleared } from '@/messaging/broadcast';
 import { applyUiMode, openSkuldSightUi } from '@/services/settings/uimode';
 import { hasStoredApiKey, saveStoredApiKey } from '@/services/storage';
@@ -76,6 +78,8 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     return payload as GetReturnType<ProtocolMap['GET_VT_QUOTAS']>;
   });
 
+  register('RUN_CONNECTION_CHECK', async () => runConnectionCheck(await readEnabledMap()));
+
   register('TEST_INTEGRATION_CONNECTION', async (data) => {
     const id = String(data.integrationId ?? '').trim();
     const plugin = getPlugin(id);
@@ -87,7 +91,7 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
       };
     }
     try {
-      return await plugin.testConnection(data.apiKey != null ? String(data.apiKey) : undefined);
+      return await plugin.testConnection(data.apiKey != null ? cleanApiKey(String(data.apiKey)) : undefined);
     } catch (err) {
       logBackgroundError('messages:TEST_INTEGRATION_CONNECTION', err);
       const e = err as Error;
@@ -100,7 +104,11 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
   });
 
   register('SAVE_API_KEY', async (data) => {
-    await saveStoredApiKey(String(data.integrationId), String(data.apiKey ?? ''));
+    const apiKey = cleanApiKey(String(data.apiKey ?? ''));
+    if (!isSendableKey(apiKey)) {
+      throw new Error('API key contains invalid characters');
+    }
+    await saveStoredApiKey(String(data.integrationId), apiKey);
     const { bumpVaultEpoch } = await import('@/services/settings/integration-settings');
     await bumpVaultEpoch();
     await clearKeyOwnersDegraded(String(data.integrationId));

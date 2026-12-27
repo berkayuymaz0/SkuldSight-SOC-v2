@@ -96,7 +96,8 @@ export function readRateLimitsForIntegration(id: IntegrationId): IntegrationRate
   const els = rateEls(id);
   const sec = clampIntervalSec(els.interval?.value, def.intervalMs);
   return {
-    enabled: !!els.enabled?.checked,
+    // Some forms have no rate controls; saving them must not switch the limit off.
+    enabled: els.enabled ? els.enabled.checked : def.enabled,
     intervalMs: clampIntervalMs(sec * 1000),
     intervalCap: def.intervalCap,
   };

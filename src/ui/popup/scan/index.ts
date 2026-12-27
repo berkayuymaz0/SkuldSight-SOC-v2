@@ -4,6 +4,8 @@ export * from './batch-history';
 
 export * from './file-input';
 
+export * from './page-collect';
+
 export * from './port-client';
 
 export * from './scan-lifecycle';

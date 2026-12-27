@@ -1,8 +1,9 @@
 // CSS Custom Highlight API registry for non-destructive IoC marking.
 
-export type IocMarkState = 'pending' | 'clean' | 'suspicious' | 'malicious' | 'unknown';
+export type IocMarkState = 'common' | 'pending' | 'clean' | 'suspicious' | 'malicious' | 'unknown';
 
 export const IOC_MARK_STATES: readonly IocMarkState[] = [
+  'common',
   'pending',
   'clean',
   'suspicious',

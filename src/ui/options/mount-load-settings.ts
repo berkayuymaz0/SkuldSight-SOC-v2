@@ -63,6 +63,7 @@ export async function loadInitialSettings(): Promise<void> {
     API_KEY_TTL_DAYS_KEY,
     ...CONTENT_SETTINGS_KEYS,
     STORAGE_KEYS.scanFullUrls,
+    STORAGE_KEYS.vtUsername,
     SCAN_PRESETS_KEY,
     COPY_SUMMARY_CONFIG_KEY,
     COPY_SUMMARY_FIELDS_KEY,
@@ -113,6 +114,9 @@ export async function loadInitialSettings(): Promise<void> {
   }
   if (dom.scanFullUrls) {
     dom.scanFullUrls.checked = data[STORAGE_KEYS.scanFullUrls] === true;
+  }
+  if (dom.vtUsername) {
+    dom.vtUsername.value = String(data[STORAGE_KEYS.vtUsername] ?? '');
   }
   setPageIocListsFromStorage({
     mode: data.vtContentIocListMode,

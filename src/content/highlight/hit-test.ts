@@ -1,6 +1,6 @@
 // Resolve which IocMark sits under a viewport point (hover / click hit-test).
 
-import { findIndexedMarkAtOffset } from '@/content/highlight/marks';
+import { findIndexedMarkAtOffset, markCoversOffset, markParts } from '@/content/highlight/marks';
 import { isInsideOwnVtDecoration } from '@/content/own-ui';
 import { cs, type IocMark } from '@/content/state';
 
@@ -79,11 +79,7 @@ export function findMarkAtTextOffset(
 ): IocMark | null {
   for (let i = 0; i < marks.length; i++) {
     const mark = marks[i]!;
-    if (mark.textNode !== textNode) {
-      continue;
-    }
-    // Exclusive end matches DOM Range semantics (caret after IoC is outside the mark).
-    if (offset >= mark.start && offset < mark.end) {
+    if (markCoversOffset(mark, textNode, offset)) {
       return mark;
     }
   }
@@ -143,8 +139,9 @@ function topMeaningfulElementAt(x: number, y: number): Element | null {
 }
 
 /**
- * True when the topmost non-own element at (x,y) lies on the mark text node's
- * ancestor chain (covers nested spans / wrapping anchors; rejects covering siblings).
+ * True when the topmost non-own element at (x,y) lies on the ancestor chain of one of the
+ * mark's text nodes (covers nested spans / wrapping anchors; rejects covering siblings).
+ * The document reports a shadow host for anything inside it, so the chain continues there.
  */
 export function isMarkTopmostAtPoint(mark: IocMark, x: number, y: number): boolean {
   if (typeof document === 'undefined') {
@@ -155,14 +152,16 @@ export function isMarkTopmostAtPoint(mark: IocMark, x: number, y: number): boole
     // Empty / only own UI — keep geometry hit.
     return true;
   }
-  let n: Node | null = mark.textNode;
-  while (n) {
-    if (n === top) {
-      return true;
+  return markParts(mark).some((part) => {
+    let n: Node | null = part.textNode;
+    while (n) {
+      if (n === top) {
+        return true;
+      }
+      n = n.parentNode ?? (n as ShadowRoot).host ?? null;
     }
-    n = n.parentNode;
-  }
-  return false;
+    return false;
+  });
 }
 
 /** Dense pages: skip full-array getClientRects sweep after caret miss. */

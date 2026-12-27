@@ -6,6 +6,7 @@ import { CONTENT_SETTINGS_UPDATED, SCAN_CACHE_CLEARED, sendToBackground } from '
 import type { ContentSettings } from '@/content/content-settings';
 import { contentSettingsUpdatedMessageSchema } from '@/shared/content-settings-message';
 
+import { registerPageCollectListener } from '@/content/collect-page';
 import { applyContentSettings } from '@/content/page-ioc';
 import { applyContentIocSettings, registerContentUiListeners } from '@/content/observe';
 import { clearInlineScanCache } from '@/content/panel/mount';
@@ -52,6 +53,7 @@ async function loadContentSettings(retryCount = 0): Promise<void> {
 /** Sayfa yüklendiğinde UI dinleyicilerini kaydeder, ayar değişikliklerini dinler ve IoC taramasını başlatır. */
 export async function startContentScripts(): Promise<void> {
   registerContentUiListeners();
+  registerPageCollectListener();
 
   if (!contentMessageListenerBound) {
     contentMessageListenerBound = true;

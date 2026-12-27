@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { escapeCsvField } from '@/shared/csv-escape';
-import { summarizeBatchRows } from '@/shared/scan/batch-export';
+import { batchExportRowFromMessage, buildBatchCsv, summarizeBatchRows } from '@/shared/scan/batch-export';
 
 import { appendBatchSummaryRowFromMessage } from './batch-csv';
 import { popupState } from '@/ui/popup/state';
@@ -65,4 +65,18 @@ describe('escapeCsvField', () => {
     expect(escapeCsvField('\u00a0+1+1')).toBe("'\u00a0+1+1");
     expect(escapeCsvField('  @sum(1)')).toBe("'  @sum(1)");
   });
+});
+
+it('names the sources behind the verdict in the CSV', () => {
+  const message = {
+    ok: true, ioc: '1.10.16.5', iocKind: 'ip', threatLevel: 'suspicious',
+    peerSlots: {
+      vt: { status: 'ok', signals: { threatLevel: 'suspicious' } },
+      dshield: { status: 'ok', signals: { threatLevel: 'unknown' } },
+      spamhaus: { status: 'ok', signals: { threatLevel: 'suspicious' } },
+    },
+  } as unknown as Parameters<typeof batchExportRowFromMessage>[0];
+  const row = batchExportRowFromMessage(message, '1.10.16.5', 0, { fileName: '', useAbuse: true });
+  expect(row.flagged_by).toBe('VirusTotal, Spamhaus DROP');
+  expect(buildBatchCsv([row])).toContain('"VirusTotal, Spamhaus DROP"');
 });

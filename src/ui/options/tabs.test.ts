@@ -13,7 +13,7 @@ vi.mock('@/shared/storage-gateway', () => ({
 
 import { bindOptionsTabs, getActiveOptionsTab, setActiveOptionsTab } from './tabs';
 
-const TABS = ['analytics', 'integrations', 'general', 'copy-summary', 'page-badges', 'news-sources', 'data'];
+const TABS = ['analytics', 'integrations', 'general', 'copy-summary', 'siem', 'page-badges', 'news-sources', 'notes', 'data'];
 
 function tab(id: string): HTMLButtonElement {
   return document.querySelector<HTMLButtonElement>(`[data-tab="${id}"]`)!;

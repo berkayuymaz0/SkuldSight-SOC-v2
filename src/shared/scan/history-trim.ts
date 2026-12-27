@@ -31,6 +31,7 @@ import {
   type AbusechResult,
   type AbusechSourceId,
 } from '@/shared/integrations/abusech';
+import { isKeylessSourceId, trimKeylessDetail } from '@/shared/integrations/keyless';
 import { sanitizeOtxReportUrl } from '@/shared/integrations/otx';
 
 const MAX_HISTORY_IOC_CHARS = 2048;
@@ -613,6 +614,9 @@ export function trimPresentationForHistory(
     } else if (card.id === 'otx') {
       const detail = asRecord(card.detail);
       out.detail = trimOtxForHistory(detail?.otx ?? detail);
+    } else if (isKeylessSourceId(card.id)) {
+      const detail = asRecord(card.detail);
+      out.detail = trimKeylessDetail(detail?.[card.id] ?? detail);
     } else if (card.id === 'urlscan') {
       const detail = asRecord(card.detail);
       const urlscanRaw = detail?.urlscan ?? detail;

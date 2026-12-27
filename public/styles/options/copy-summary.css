@@ -204,3 +204,48 @@
     max-height: 24rem;
   }
 }
+
+/* —— SIEM query templates (same two-column page) —— */
+
+.siem-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.siem-selects {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.siem-template-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.siem-changed {
+  font-size: 0.8rem;
+  color: var(--accent-text);
+}
+
+.siem-template {
+  width: 100%;
+  min-height: 18rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.siem-error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--danger-text);
+}
+
+.siem-error[hidden] {
+  display: none;
+}

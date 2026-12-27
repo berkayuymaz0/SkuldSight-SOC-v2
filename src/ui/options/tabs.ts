@@ -1,6 +1,7 @@
 // Options sayfası — ana ve entegrasyon alt sekmeleri.
 
 import { isAbusechSourceId } from '@/shared/integrations/abusech';
+import { isKeylessSourceId, KEYLESS_TAB_ID } from '@/shared/integrations/keyless';
 import { optionsIntegrationTabIds } from './integrations/enabled';
 import { storageGet, storageSet } from '@/shared/storage-gateway';
 import {
@@ -11,7 +12,7 @@ import {
 import { confirmDiscardUnsavedChanges } from './form-dirty';
 import { updateIntegrationTabBadge } from './integration-status';
 
-export type OptionsTabId = 'analytics' | 'integrations' | 'general' | 'copy-summary' | 'page-badges' | 'news-sources' | 'data';
+export type OptionsTabId = 'analytics' | 'integrations' | 'general' | 'copy-summary' | 'siem' | 'page-badges' | 'news-sources' | 'notes' | 'data';
 /** Catalog optionsTabId — DOM paneli olanlar runtime'da doğrulanır. */
 export type IntegrationTabId = string;
 
@@ -22,8 +23,10 @@ const VALID_TABS: OptionsTabId[] = [
   'integrations',
   'general',
   'copy-summary',
+  'siem',
   'page-badges',
   'news-sources',
+  'notes',
   'data',
 ];
 
@@ -53,6 +56,7 @@ function normalizeTabId(value: unknown): OptionsTabId {
 function normalizeIntegrationTabId(value: unknown): IntegrationTabId {
   const valid = validIntegrationTabs();
   if (typeof value === 'string' && isAbusechSourceId(value) && valid.includes('abusech')) return 'abusech';
+  if (typeof value === 'string' && isKeylessSourceId(value) && valid.includes(KEYLESS_TAB_ID)) return KEYLESS_TAB_ID;
   return valid.includes(value as string) ? String(value) : (valid[0] ?? 'vt');
 }
 

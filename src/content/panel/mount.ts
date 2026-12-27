@@ -112,7 +112,7 @@ export function clearDomainDecorations(): void {
 }
 
 function readMarkAnchorRect(mark: IocMark): DOMRect | null {
-  if (!mark.textNode.isConnected) {
+  if (![mark, ...(mark.rest ?? [])].every((part) => part.textNode.isConnected)) {
     return null;
   }
   try {

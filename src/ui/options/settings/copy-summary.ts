@@ -285,6 +285,27 @@ const MOCK_ADDITIONAL_PEERS: NonNullable<SummaryPayloadLike['peerSlots']> = {
     signals: { threatLevel: 'unknown' },
     detail: { ok: true, found: true, pulseCount: 1, pulses: [{ name: 'Example research pulse' }] },
   },
+  internetdb: {
+    status: 'ok',
+    signals: { threatLevel: 'unknown' },
+    detail: { ok: true, found: true, ports: [22, 443], cves: ['CVE-2021-44228'], cveCount: 1,
+      kev: ['CVE-2021-44228'], kevCount: 1, kevState: 'fresh' },
+  },
+  hashlookup: {
+    status: 'ok',
+    signals: { threatLevel: 'unknown' },
+    detail: { ok: true, found: true, fileName: 'example.dll', product: 'Example product', database: 'nsrl_modern_rds' },
+  },
+  dshield: {
+    status: 'ok',
+    signals: { threatLevel: 'unknown' },
+    detail: { ok: true, found: true, reports: 42, targets: 7, lastSeen: '2026-01-12' },
+  },
+  spamhaus: {
+    status: 'ok',
+    signals: { threatLevel: 'unknown', listed: false },
+    detail: { ok: true, found: false, listed: false },
+  },
 };
 
 function cloneCopySummaryConfig(cfg: CopySummaryConfig): CopySummaryConfig {

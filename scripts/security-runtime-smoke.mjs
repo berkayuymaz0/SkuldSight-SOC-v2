@@ -22,7 +22,7 @@ try {
   await worker.evaluate(async () => {
     await chrome.storage.local.set({
       vtContentIocBadges: true, vtContentIocChip: 'hover', vtContentIocKinds: { domain: true },
-      integrationEnabled: { vt: false, abuse: false, urlscan: false, usom: false, threatfox: false, urlhaus: false, malwarebazaar: false },
+      integrationEnabled: { vt: false, abuse: false, urlscan: false, usom: false, threatfox: false, urlhaus: false, malwarebazaar: false, spamhaus: false },
       vtApiKey: 'runtime-test-dummy-not-a-real-key', vtApiKeySavedAt: Date.now(),
       vtContentPanelScale: 1,
     });

@@ -46,14 +46,19 @@ Look up any **IP, domain, URL, or file hash** from the popup or side panel and g
 - **AbuseIPDB enrichment** for IPs — confidence score, report counts, last-reported time.
 - **URLScan.io search and on-demand scanning** — historical enrichment for IPs/domains/URLs; empty domain/URL results can be submitted explicitly as unlisted scans, then polled for verdict, infrastructure, and screenshot data.
 - **USOM malicious-address** peer on the same result card (async phase).
+- **Keyless sources** — Spamhaus DROP is checked on your device; Shodan InternetDB (ports, CVEs with CISA KEV marks), CIRCL hashlookup and SANS ISC can be turned on in Options.
 - **Heimdall** composite verdict — SkuldSight's scoring layer on top of peer threat levels.
 - **Reanalyze** straight from the card to force a fresh VirusTotal run (prior peer cards preserved).
 - One-click **Copy summary** — peer contributor sections (VT / Abuse / URLScan / USOM) with triage & report profiles in Options.
+
+- **SIEM query** — copy a Defender or Sentinel KQL, Splunk SPL, Sigma or QRadar AQL search for the scanned IoC; templates are editable in **Options → SIEM**.
+- **Notes and tags** — remember your decision on an IoC. They never change the verdict and can be exported and imported as JSON.
 
 ### Triage a whole batch at once
 
 Paste **hundreds of indicators** — one per line — and watch them resolve live. The queue is **rate-limit aware**, so you stay within VirusTotal / AbuseIPDB / URLScan quotas while every line gets a clear **malicious / suspicious / clean** label.
 
+- The **Page** tab lists the IoCs of the open page, frames included: click one for a single scan, or tick several to scan or copy them together.
 - Mixed IPs, domains, URLs, and hashes in the same batch.
 - Live progress counter and per-row status (`PENDING` → verdict).
 - Export results to CSV for incident logs.
@@ -140,8 +145,12 @@ Open **Settings** and add your API keys:
 | AbuseIPDB API | No | IP enrichment only |
 | URLScan.io API | No | Historical search for IP/domain/URL; explicit unlisted scan submission for empty domain/URL results |
 
+Shodan InternetDB, CIRCL hashlookup, SANS ISC and Spamhaus DROP need no key (**Options → Integrations → Keyless**). The first three receive the scanned indicator and are off by default.
+
 > [!IMPORTANT]
 > API keys live in a **service-worker-only vault** (ADR-012): Options shows presence only; content scripts never see secrets. Keys stay in `chrome.storage.local` (configurable TTL in Options → General; default 14 days, choices 7/14/30/60/90) and are sent only to the matching provider. Private/reserved IPs are blocked before any outbound request. Rotate keys periodically — expired keys are cleared automatically.
+
+**On a corporate network?** Run **Options → Integrations → Connection test** (bottom of the page). It shows which enabled sources this network can reach and why others fail, and copies a report and a domain list for your IT team. It sends no API key or indicator.
 
 Per-integration rate limits are under each Options integration tab (catalog defaults). Global scan queue settings live under Behavior.
 
@@ -157,7 +166,7 @@ src/
   background/      # Service worker wiring (init + handlers/)
   core/            # Chrome-free: ioc (detect + extract + validate), scoring, schemas
   services/
-    integrations/  # vt/, abuse/, urlscan/, usom/ (malicious address), _template/
+    integrations/  # vt/, abuse/, urlscan/, usom/ (malicious address), keyless/, _template/
     rate-limiter/  # Per-integration throttle + global scan queue
     scan/          # Orchestrator, fan-out, compose, result, presets-runtime, reanalyze
     feeds/         # RSS, news/ (USOM incident), alarms, cache
@@ -320,7 +329,9 @@ Used when on-page IOC highlighting is enabled, the page passes the list gate (bl
 2. **Queue mutations** — changed subtrees land in `pendingMutationRoots`; extension-owned chip/panel nodes (and descendants) are ignored via `closest`. Open shadow roots are observed when discovered.
 3. **Idle flush** — `requestIdleCallback` (or a 120ms timeout fallback) processes up to `MAX_MUTATION_ROOTS_PER_FLUSH` roots and `MAX_TEXT_NODES_PER_FLUSH` text nodes per tick; unprocessed roots are re-queued on capacity bail only when progress was made (avoids spin at full budget).
 4. **Viewport gate** — both document and mutation scans prefer in-viewport text so offscreen SPA inserts cannot exhaust `MAX_MARKS`. Scroll flushes always include a full viewport pass.
-5. **Record marks** — for each `IocRange`, create a live `Range`, add it to the `pending` (or cached verdict) Highlight, and store an `IocMark`.
+   Text up to 200px outside the viewport is marked ahead, after everything on screen.
+5. **Join split text** — neighbouring text nodes that read as one word are extracted together ([`text-runs.ts`](src/content/text-runs.ts), shared with the Page tab), so `evil<b>[.]</b>example.org` is one IoC, not `example.org`.
+6. **Record marks** — for each `IocRange`, create a live `Range`, add it to the `pending`, `common` (well-known services and the page's own site) or cached verdict Highlight, and store an `IocMark`.
 
 Entry point: [`src/content/observe.ts`](src/content/observe.ts) · marks in [`src/content/highlight/`](src/content/highlight/) · ranges from [`collectIocRanges`](src/core/ioc/extract/collect-ranges.ts).
 
@@ -328,7 +339,7 @@ Entry point: [`src/content/observe.ts`](src/content/observe.ts) · marks in [`sr
 
 | Piece | Role |
 |-------|------|
-| `IocMark` | Anchors a CSS Highlight range to `textNode` + offsets + `snapshot` + `state` |
+| `IocMark` | Anchors a CSS Highlight range to one or more text nodes (offsets + `snapshot` each) and holds its `state` |
 | `CSS.highlights` | Browser paints `::highlight(vt-ioc-*)` without layout shifts |
 | Hover chip | Single demand-driven button; opens the existing inline panel |
 | `snapshot` | Invalidates marks when the text node’s value changes |
@@ -338,7 +349,7 @@ Clearing decorations clears highlight registries and removes the chip/panel with
 
 ### Interaction
 
-- Hover over a marked IoC → caret hit-test resolves the mark → chip appears near the text.
+- Hover over a marked IoC → caret hit-test resolves the mark → chip appears above the end of the text.
 - Chip click → `SCAN_SINGLE` via the existing inline panel (API only on demand).
 - Native page clicks (SOAR links, etc.) are not captured by highlights.
 - Right-click **Scan selection** context menu remains available.

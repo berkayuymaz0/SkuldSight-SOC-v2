@@ -15,11 +15,13 @@ import {
   type IntegrationRateLimits,
 } from '@/shared/rate-limits';
 import { STORAGE_KEYS } from '@/shared/storage-keys';
+import { isVtUsername } from '@/shared/vt-username';
 
 /** Only these chrome.storage.local keys may ride along with SET_INTEGRATION_SETTINGS. */
 export const INTEGRATION_SETTINGS_EXTRAS_ALLOWLIST = [
   STORAGE_KEYS.scanFullUrls,
   STORAGE_KEYS.batchUseAbuse,
+  STORAGE_KEYS.vtUsername,
 ] as const;
 
 const EXTRAS_ALLOW = new Set<string>(INTEGRATION_SETTINGS_EXTRAS_ALLOWLIST);
@@ -46,6 +48,7 @@ function filterAllowedExtras(
   if (!extras) return {};
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(extras)) {
+    if (key === STORAGE_KEYS.vtUsername && value !== '' && !isVtUsername(value)) continue;
     if (EXTRAS_ALLOW.has(key)) out[key] = value;
   }
   return out;

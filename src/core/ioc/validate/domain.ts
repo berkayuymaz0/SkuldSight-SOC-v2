@@ -26,6 +26,12 @@ export function isIcannApexDomain(host: string): boolean {
   return !!h && parse(h, { allowPrivateDomains: false }).domain === h;
 }
 
+/** `docs.google.com` → `google.com`; '' when the host has no registered ICANN domain. */
+export function registrableDomain(host: string): string {
+  const parsed = parse(host.trim().toLowerCase(), { allowPrivateDomains: false });
+  return parsed.isIcann === true ? (parsed.domain ?? '') : '';
+}
+
 // TLD: ASCII letters or an IDN A-label (`xn--p1ai` = .рф).
 const DOMAIN_TOKEN_RE =
   /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+(?:[a-zA-Z]{2,63}|xn--[a-zA-Z0-9-]{1,59})$/;

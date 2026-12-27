@@ -27,7 +27,7 @@ try {
   await worker.evaluate(async () => {
     await chrome.storage.local.set({ vtContentIocBadges: true, vtContentIocChip: 'hover',
       vtContentIocKinds: { domain: true, ip: true, url: true, file: true },
-      integrationEnabled: { vt: false, abuse: false, usom: false, urlscan: false, threatfox: false, urlhaus: false, malwarebazaar: false },
+      integrationEnabled: { vt: false, abuse: false, usom: false, urlscan: false, threatfox: false, urlhaus: false, malwarebazaar: false, spamhaus: false },
     });
   });
   let registered = [];

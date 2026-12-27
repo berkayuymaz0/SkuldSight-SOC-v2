@@ -5,9 +5,15 @@ import { integrationRequest, type IntegrationRequestResult } from '@/services/in
 import { markProviderDegradedFromHttpStatus } from '@/services/integrations/provider-health';
 import { getStoredApiKeyState, storageGet, storageSet } from '@/services/storage';
 import { normalizeApiKeyTtlDays } from '@/shared/core';
-import { API_KEY_TTL_DAYS_KEY, VT_USER_HANDLE } from '@/shared/storage-keys';
+import { API_KEY_TTL_DAYS_KEY, STORAGE_KEYS, VT_USER_HANDLE } from '@/shared/storage-keys';
+import { isVtUsername } from '@/shared/vt-username';
 
 export const VT_API = 'https://www.virustotal.com/api/v3';
+/**
+ * Checks the key: VT refuses a wrong one before it looks at the path. "me" is no documented
+ * alias for the caller (`{id}` is a user id or API key), so an answer with the id "me" is some
+ * other person's public profile. The documented lookup by API key would put the secret in the URL.
+ */
 const VT_USERS_ME = `${VT_API}/users/me`;
 
 export const VT_ANALYSIS_POLL_MAX = 8;
@@ -41,6 +47,8 @@ export interface VtConnectionTestResult {
   error?: string;
   detail?: string;
   username?: string;
+  /** The key works, but the user name from Options was not confirmed as its owner. */
+  usernameUnverified?: boolean;
 }
 
 export interface VtAnalysisPollOptions {
@@ -77,6 +85,12 @@ export interface VtFetchMeta {
 async function readCachedVtUserHandle(): Promise<string> {
   const data = await storageGet([VT_USER_HANDLE]);
   return String(data[VT_USER_HANDLE] ?? '').trim();
+}
+
+/** The user name typed in Options, or '' when there is none that may go into a path. */
+async function readTypedVtUsername(): Promise<string> {
+  const name = (await storageGet([STORAGE_KEYS.vtUsername]))[STORAGE_KEYS.vtUsername];
+  return isVtUsername(name) ? name : '';
 }
 
 async function writeCachedVtUserHandle(handle: string): Promise<void> {
@@ -227,15 +241,8 @@ function parseQuotaBucket(bucket: unknown): VtQuotaBucket | null {
 
 interface VtUserResource {
   id?: string;
-  attributes?: {
-    username?: string;
-    first_name?: string;
-    last_name?: string;
-    quotas?: {
-      api_requests_daily?: unknown;
-      api_requests_monthly?: unknown;
-    };
-  };
+  /** VirusTotal sends both only to the account owner (quotas also to a group admin). */
+  attributes?: { apikey?: unknown; quotas?: unknown };
 }
 
 interface VtOverallQuotasPayload {
@@ -257,26 +264,6 @@ function hasVtQuotaBuckets(
   buckets: { daily: VtQuotaBucket | null; monthly: VtQuotaBucket | null },
 ): boolean {
   return !!(buckets.daily || buckets.monthly);
-}
-
-// VT user yanıtından gösterilecek etiketi üretir (handle > username > ad soyad).
-function formatVtUserLabel(user: VtUserResource | undefined): string {
-  if (!user) {
-    return '';
-  }
-  const id = String(user.id ?? '').trim();
-  if (id && id !== 'me') {
-    return id;
-  }
-  const attrs = user.attributes;
-  const username = String(attrs?.username ?? '').trim();
-  if (username) {
-    return username;
-  }
-  const first = String(attrs?.first_name ?? '').trim();
-  const last = String(attrs?.last_name ?? '').trim();
-  const full = [first, last].filter(Boolean).join(' ');
-  return full || first;
 }
 
 // VT community handle'ını önbellekten veya /users/me kimliğinden çözer.
@@ -325,6 +312,21 @@ async function fetchOverallQuotaBuckets(
   return hasVtQuotaBuckets(buckets) ? buckets : null;
 }
 
+/** Is this key the account's own? `null`: VirusTotal gave no usable answer. */
+async function isVtUsernameOfKey(key: string, username: string): Promise<boolean | null> {
+  // The key itself was already accepted, so a lost answer here only leaves the name unknown.
+  const res = await vtUserGet<{ data?: VtUserResource }>(key, username).catch(() => null);
+  if (!res) {
+    return null;
+  }
+  if (res.ok && res.data?.data) {
+    const { apikey, quotas } = res.data.data.attributes ?? {};
+    return apikey ? apikey === key : !!quotas;
+  }
+  // Only VirusTotal's own refusal counts, not a proxy's block page.
+  return (res.status === 403 || res.status === 404) && parseVtErrorBody(res.text) ? false : null;
+}
+
 // GET /users/me ile anahtar geçerliliğini test eder; handle önbellekten veya güvenli çözümle gelir.
 export async function testVtApiConnection(
   overrideKey?: string,
@@ -358,14 +360,21 @@ export async function testVtApiConnection(
   if (!me.data) {
     return { ok: false, error: 'bad_json' };
   }
+  const typed = await readTypedVtUsername();
+  if (typed) {
+    const owned = await isVtUsernameOfKey(key, typed);
+    if (owned === null) {
+      return { ok: true };
+    }
+    return owned ? { ok: true, username: typed } : { ok: true, usernameUnverified: true };
+  }
   const meUser = me.data.data;
   const handle = await resolveVtUserHandle(key, meUser, { canCache });
-  const username = handle || formatVtUserLabel(meUser);
-  return { ok: true, username };
+  return { ok: true, ...(handle ? { username: handle } : {}) };
 }
 
 // Günlük ve aylık VT API kota kullanımını sorgular (ayarlar ekranı için).
-// Yalnızca header auth + /users/me veya cached community handle — key asla path'te yok.
+// Yalnızca anahtar sahibinin bilinen kimliğiyle; bilinmiyorsa kota gösterilmez. Key asla path'te yok.
 export async function fetchVtQuotas(overrideKey?: string): Promise<VtQuotasResult> {
   let key = String(overrideKey ?? '').trim();
   let canCache = true;
@@ -380,11 +389,10 @@ export async function fetchVtQuotas(overrideKey?: string): Promise<VtQuotasResul
     canCache = stored.key === key;
   }
 
-  const cachedHandle = canCache ? await readCachedVtUserHandle() : '';
-  const secureSegments = cachedHandle ? [cachedHandle, 'me'] : ['me'];
-
-  for (const segment of secureSegments) {
-    const buckets = await fetchOverallQuotaBuckets(key, segment);
+  // VirusTotal answers overall_quotas only for the key's own account, so a wrong name yields none.
+  const knownHandle = (await readTypedVtUsername()) || (canCache ? await readCachedVtUserHandle() : '');
+  if (knownHandle) {
+    const buckets = await fetchOverallQuotaBuckets(key, knownHandle);
     if (buckets) {
       return { ok: true, ...buckets, fetchedAt: Date.now() };
     }
@@ -394,15 +402,8 @@ export async function fetchVtQuotas(overrideKey?: string): Promise<VtQuotasResul
   if (me.status === 401) {
     return { ok: false, error: 'unauthorized' };
   }
-  if (me.ok && me.data?.data?.attributes?.quotas) {
-    const buckets = extractVtQuotaBuckets(me.data.data.attributes.quotas);
-    if (hasVtQuotaBuckets(buckets)) {
-      return { ok: true, ...buckets, fetchedAt: Date.now() };
-    }
-  }
-
   const handle = await resolveVtUserHandle(key, me.data?.data, { canCache });
-  if (handle && !secureSegments.includes(handle)) {
+  if (handle && handle !== knownHandle) {
     const buckets = await fetchOverallQuotaBuckets(key, handle);
     if (buckets) {
       return { ok: true, ...buckets, fetchedAt: Date.now() };
@@ -493,6 +494,8 @@ export async function vtFetch(
     body: init?.body ?? undefined,
     signal: init?.signal ?? undefined,
     authHeader: { name: 'x-apikey', value: key },
+    // A lost answer does not mean VirusTotal missed the submission.
+    ...(init?.method === 'POST' ? { repeatable: false as const } : {}),
     ...(optional ? { trackHealth: false, retry: false as const } : {}),
   });
   if (!ok) {

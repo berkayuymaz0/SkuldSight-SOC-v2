@@ -9,6 +9,7 @@ import { dom } from '../state';
 import {
   connectionErrorText,
   showConnectionTestResult,
+  vtAccountText,
   type ConnectionTestResult,
 } from '../integration-status';
 import { refreshApiKeyVisibilityToggles, setKeyPlaceholder } from '../key-visibility';
@@ -103,7 +104,8 @@ async function testConnection(
 }
 
 async function vtOkDetail(res: ConnectionTestResult, override: string): Promise<string> {
-  let detail = res?.username ? `: ${res.username}` : '';
+  const account = vtAccountText(res);
+  let detail = account ? `: ${account}` : '';
   try {
     const q = await sendMessage('GET_VT_QUOTAS', override ? { apiKey: override } : undefined);
     if (q?.ok && q.daily && (q.daily.allowed ?? 0) > 0) {

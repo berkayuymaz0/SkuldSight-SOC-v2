@@ -153,6 +153,12 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* Seven providers fit the page width. */
+.integration-tab {
+  gap: 0.4rem;
+  padding-inline: 0.5rem;
+}
+
 /* The dot repeats the status text of the provider's own panel. */
 .integration-tab::before {
   content: '';
@@ -168,6 +174,7 @@
 .section-integrations:has(#urlscan-integration-status.conn-status-ok) [data-integration="urlscan"]::before,
 .section-integrations:has(#abusech-integration-status.conn-status-ok) [data-integration="abusech"]::before,
 .section-integrations:has(#otx-integration-status.conn-status-ok) [data-integration="otx"]::before,
+.section-integrations:has(#keyless-integration-status.conn-status-ok) [data-integration="keyless"]::before,
 .section-integrations:has(#usom-integration-status.conn-status-ok) [data-integration="usom"]::before {
   border-color: var(--accent);
   background: var(--accent);

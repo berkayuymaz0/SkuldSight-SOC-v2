@@ -169,6 +169,21 @@ function pickAnchorRect(
   return best;
 }
 
+const CHIP_SIZE_PX = 22;
+
+/** Above the end of the IoC (below it at the top edge), so text after it stays clickable. */
+export function chipPosition(
+  rect: Pick<DOMRect, 'top' | 'right' | 'bottom'>,
+  viewportWidth: number,
+): { left: number; top: number } {
+  const pad = 4;
+  const above = rect.top - CHIP_SIZE_PX;
+  return {
+    left: Math.max(pad, Math.min(rect.right, viewportWidth - pad) - CHIP_SIZE_PX),
+    top: above >= pad ? above : rect.bottom,
+  };
+}
+
 /** Place chip near the mark rect closest to the pointer. */
 function positionChipNearMark(mark: IocMark, pointer?: { x: number; y: number }): void {
   const chip = ensureHoverChip();
@@ -183,20 +198,7 @@ function positionChipNearMark(mark: IocMark, pointer?: { x: number; y: number })
     hideHoverChip();
     return;
   }
-  const pad = 4;
-  const chipW = 22;
-  const chipH = 22;
-  let left = rect.right + 2;
-  let top = rect.top - 1;
-  if (left + chipW > window.innerWidth - pad) {
-    left = Math.max(pad, rect.left - chipW - 2);
-  }
-  if (top + chipH > window.innerHeight - pad) {
-    top = Math.max(pad, rect.bottom - chipH);
-  }
-  if (top < pad) {
-    top = pad;
-  }
+  const { left, top } = chipPosition(rect, window.innerWidth);
   chip.style.left = `${left}px`;
   chip.style.top = `${top}px`;
 }

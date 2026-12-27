@@ -11,6 +11,8 @@ export type IntegrationRetryConfig = {
   maxAttempts: number;
   backoffBaseMs: number;
   backoffMaxMs: number;
+  /** Statuses worth another attempt; default 429 and every 5xx. */
+  retryOnStatus?: number[];
 };
 
 export interface IntegrationCatalogEntry {
@@ -27,6 +29,8 @@ export interface IntegrationCatalogEntry {
   retry?: IntegrationRetryConfig;
   /** Per-request HTTP timeout for peer lookups (ms). Distinct from news feed timeout. */
   httpTimeoutMs?: number;
+  /** Connection test: answers without an API key and names no indicator. */
+  check: { url: string; method?: 'POST' };
   /** Options sekme / panel id (DOM). */
   optionsTabId?: string;
   /** Popup result kart sırası (düşük önce). */
@@ -39,6 +43,9 @@ export interface IntegrationCatalogEntry {
 export const INTEGRATION_ENABLED_KEY = 'integrationEnabled';
 /** @deprecated Eski storage anahtarı — normalize okurken migrasyon. */
 export const INTEGRATION_ENABLED_KEY_LEGACY = 'vtIntegrationEnabled';
+
+/** Often sent by a proxy or load balancer in front of the source, and short-lived. */
+const GATEWAY_ERRORS = [502, 503, 504];
 
 export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
   {
@@ -58,6 +65,7 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     retry: { maxAttempts: 3, backoffBaseMs: 16_000, backoffMaxMs: 60_000 },
     // Explicit: otherwise ky's 10 s default applies to relationship/enrich calls.
     httpTimeoutMs: 25_000,
+    check: { url: 'https://www.virustotal.com/api/v3/users/me' },
     optionsTabId: 'vt',
     resultCardOrder: 10,
     enabledByDefault: true,
@@ -77,6 +85,7 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     },
     retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 8_000 },
     httpTimeoutMs: 15_000,
+    check: { url: 'https://api.abuseipdb.com/api/v2/check' },
     optionsTabId: 'abuse',
     resultCardOrder: 20,
     enabledByDefault: true,
@@ -97,6 +106,7 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     },
     retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 10_000 },
     httpTimeoutMs: 12_000,
+    check: { url: 'https://urlscan.io/user/quotas/' },
     optionsTabId: 'urlscan',
     resultCardOrder: 25,
     enabledByDefault: true,
@@ -117,6 +127,7 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     },
     retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 6_000 },
     httpTimeoutMs: 12_000,
+    check: { url: 'https://siberguvenlik.gov.tr/api/address/index?per-page=1' },
     optionsTabId: 'usom',
     resultCardOrder: 30,
     enabledByDefault: true,
@@ -133,8 +144,9 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     },
     // Conservative local pacing, not a published abuse.ch quota.
     rateLimit: { default: { enabled: true, intervalMs: 3_000, intervalCap: 1 } },
-    retry: { maxAttempts: 1, backoffBaseMs: 3_000, backoffMaxMs: 10_000 },
+    retry: { maxAttempts: 2, backoffBaseMs: 3_000, backoffMaxMs: 10_000, retryOnStatus: GATEWAY_ERRORS },
     httpTimeoutMs: 12_000,
+    check: { url: 'https://threatfox-api.abuse.ch/api/v1/', method: 'POST' },
     optionsTabId: 'abusech',
     resultCardOrder: 40,
     enabledByDefault: true,
@@ -151,8 +163,9 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     },
     // Conservative local pacing, not a published abuse.ch quota.
     rateLimit: { default: { enabled: true, intervalMs: 3_000, intervalCap: 1 } },
-    retry: { maxAttempts: 1, backoffBaseMs: 3_000, backoffMaxMs: 10_000 },
+    retry: { maxAttempts: 2, backoffBaseMs: 3_000, backoffMaxMs: 10_000, retryOnStatus: GATEWAY_ERRORS },
     httpTimeoutMs: 12_000,
+    check: { url: 'https://urlhaus-api.abuse.ch/v1/host/', method: 'POST' },
     optionsTabId: 'abusech',
     resultCardOrder: 50,
     enabledByDefault: true,
@@ -169,8 +182,9 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     },
     // Conservative local pacing, not a published abuse.ch quota.
     rateLimit: { default: { enabled: true, intervalMs: 3_000, intervalCap: 1 } },
-    retry: { maxAttempts: 1, backoffBaseMs: 3_000, backoffMaxMs: 10_000 },
+    retry: { maxAttempts: 2, backoffBaseMs: 3_000, backoffMaxMs: 10_000, retryOnStatus: GATEWAY_ERRORS },
     httpTimeoutMs: 12_000,
+    check: { url: 'https://mb-api.abuse.ch/api/v1/', method: 'POST' },
     optionsTabId: 'abusech',
     resultCardOrder: 60,
     enabledByDefault: true,
@@ -183,9 +197,63 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     capabilities: { iocKinds: ['ip', 'domain', 'url', 'file'], requiresApiKey: true, timing: 'sync' },
     // Conservative local pacing; not a claim about the account's OTX quota.
     rateLimit: { default: { enabled: true, intervalMs: 3_000, intervalCap: 1 } },
-    retry: { maxAttempts: 1, backoffBaseMs: 3_000, backoffMaxMs: 10_000 },
+    retry: { maxAttempts: 2, backoffBaseMs: 3_000, backoffMaxMs: 10_000, retryOnStatus: GATEWAY_ERRORS },
     httpTimeoutMs: 12_000,
+    check: { url: 'https://otx.alienvault.com/api/v1/users/me' },
     optionsTabId: 'otx', resultCardOrder: 70, enabledByDefault: true,
+  },
+  // Keyless sources. Those that receive the indicator start switched off: an update
+  // must not send lookups to new third parties before the user agrees.
+  {
+    id: 'internetdb',
+    displayNameKey: 'optTabInternetdb',
+    origins: ['https://internetdb.shodan.io', 'https://www.cisa.gov'],
+    hostPermissions: ['https://internetdb.shodan.io/*', 'https://www.cisa.gov/*'],
+    capabilities: { iocKinds: ['ip'], requiresApiKey: false, timing: 'sync' },
+    // www.cisa.gov: the KEV list that marks exploited CVEs.
+    rateLimit: { default: { enabled: true, intervalMs: 1_000, intervalCap: 1 } },
+    retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 8_000 },
+    httpTimeoutMs: 12_000,
+    check: { url: 'https://internetdb.shodan.io/openapi.json' },
+    optionsTabId: 'keyless', resultCardOrder: 80, enabledByDefault: false,
+  },
+  {
+    id: 'hashlookup',
+    displayNameKey: 'optTabHashlookup',
+    origins: ['https://hashlookup.circl.lu'],
+    hostPermissions: ['https://hashlookup.circl.lu/*'],
+    capabilities: { iocKinds: ['file'], requiresApiKey: false, timing: 'sync' },
+    rateLimit: { default: { enabled: true, intervalMs: 1_000, intervalCap: 1 } },
+    retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 8_000 },
+    httpTimeoutMs: 12_000,
+    check: { url: 'https://hashlookup.circl.lu/info' },
+    optionsTabId: 'keyless', resultCardOrder: 90, enabledByDefault: false,
+  },
+  {
+    id: 'dshield',
+    displayNameKey: 'optTabDshield',
+    origins: ['https://isc.sans.edu'],
+    hostPermissions: ['https://isc.sans.edu/*'],
+    capabilities: { iocKinds: ['ip'], requiresApiKey: false, timing: 'sync' },
+    // SANS ISC asks API users to stay within one request per second.
+    rateLimit: { default: { enabled: true, intervalMs: 1_000, intervalCap: 1 } },
+    retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 8_000 },
+    httpTimeoutMs: 12_000,
+    check: { url: 'https://isc.sans.edu/api/infocon?json' },
+    optionsTabId: 'keyless', resultCardOrder: 100, enabledByDefault: false,
+  },
+  {
+    id: 'spamhaus',
+    displayNameKey: 'optTabSpamhaus',
+    origins: ['https://www.spamhaus.org'],
+    hostPermissions: ['https://www.spamhaus.org/*'],
+    capabilities: { iocKinds: ['ip'], requiresApiKey: false, timing: 'sync' },
+    // Matched on this device against a downloaded list; the limit covers downloads only.
+    rateLimit: { default: { enabled: true, intervalMs: 1_000, intervalCap: 1 } },
+    retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 8_000 },
+    httpTimeoutMs: 15_000,
+    check: { url: 'https://www.spamhaus.org/drop/drop_v6.json' },
+    optionsTabId: 'keyless', resultCardOrder: 110, enabledByDefault: true,
   },
 ] as const;
 

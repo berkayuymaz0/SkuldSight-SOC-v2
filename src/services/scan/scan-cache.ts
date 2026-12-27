@@ -7,6 +7,8 @@ import type { ScanOptions } from './orchestrator';
 import type { ScanResult } from './result';
 
 const SCAN_CACHE_TTL_MS = 5 * 60 * 1000;
+/** A failed source is asked again soon, but not on every hover. */
+const SCAN_CACHE_ERROR_TTL_MS = 30 * 1000;
 const SCAN_CACHE_MAX = 200;
 
 interface ScanCacheEntry {
@@ -97,6 +99,10 @@ function hasProviderDegradedStamp(result: ScanResult): boolean {
   return false;
 }
 
+function hasProviderError(result: ScanResult): boolean {
+  return Object.values(result.byIntegration ?? {}).some((entry) => entry?.status === 'error');
+}
+
 export function setCachedScanResult(key: string, result: ScanResult): void {
   if (!result.ok || !key.startsWith(`${cacheGeneration}|`)) {
     return;
@@ -108,7 +114,8 @@ export function setCachedScanResult(key: string, result: ScanResult): void {
   if (scanCache.has(key)) {
     scanCache.delete(key);
   }
-  scanCache.set(key, { result, expiresAt: Date.now() + SCAN_CACHE_TTL_MS });
+  const ttl = hasProviderError(result) ? SCAN_CACHE_ERROR_TTL_MS : SCAN_CACHE_TTL_MS;
+  scanCache.set(key, { result, expiresAt: Date.now() + ttl });
   while (scanCache.size > SCAN_CACHE_MAX) {
     const oldest = scanCache.keys().next().value;
     if (oldest === undefined) {

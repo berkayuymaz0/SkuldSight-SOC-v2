@@ -7,8 +7,9 @@ import { isIpToken, isPublicRoutableIp } from '@/core/ioc/validate/ip';
 import type { TextRange } from './hash';
 import { insertOccupiedSorted, overlapsAny } from './ranges';
 
+// A comma or semicolon followed by a new scheme starts the next URL (`https://a/x,https://b/y`).
 // `)` is allowed inside (Wikipedia `Foo_(bar)`); an unbalanced trailing `)` is trimmed below.
-const URL_TEXT_RE = /\b(?:https?:\/\/|hxxps?:\/\/|hxxp:\/\/)[^\s<>"'\]]+/gi;
+const URL_TEXT_RE = /\b(?:https?:\/\/|hxxps?:\/\/|hxxp:\/\/)(?:(?![,;]h(?:tt|xx)ps?:\/\/)[^\s<>"'\]])+/gi;
 
 function countChar(s: string, ch: string): number {
   let n = 0;

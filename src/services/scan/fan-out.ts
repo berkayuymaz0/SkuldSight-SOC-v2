@@ -31,6 +31,7 @@ import {
   getProviderDegradeReason,
   isProviderDegraded,
 } from '@/services/integrations/provider-health';
+import { countNetwork } from '@/services/integrations/network-stats';
 import { bindThrottlePriority } from '@/services/rate-limiter/request-priority';
 
 export type FanOutPhase = 'sync' | 'async' | 'all';
@@ -79,6 +80,7 @@ function shouldSkipDegradedProvider(
 }
 
 function degradedLookupStamp(pluginId: string): IntegrationLookupResult {
+  countNetwork(pluginId, 'skipped');
   const reason = getProviderDegradeReason(pluginId) || 'degraded';
   return {
     integrationId: pluginId,
@@ -196,7 +198,7 @@ export async function runPluginLookup(
       // Abort in-flight lookup (cooperative plugins) before settling the race.
       // No health mark here: this deadline also covers local rate-limit queueing
       // and retry back-off, so it is not evidence of a provider outage. Upstream
-      // timeouts are recorded by the HTTP layer (recordProviderTimeout).
+      // timeouts are recorded by the HTTP layer (recordProviderFailure).
       abortTimeout();
       resolve({
         integrationId: plugin.id,

@@ -1,6 +1,7 @@
 // Extension bileşenleri arası mesaj tiplerini, Zod şemalarını ve sendMessage/onMessage API'sini tanımlar.
 // Background handler'ların beklediği payload ve response sözleşmesi burada merkezileştirilir.
 
+import type { ConnectionProbe, NetworkStats } from '@/shared/integrations/network-outcome';
 import { defineExtensionMessaging } from '@webext-core/messaging';
 import { z } from 'zod';
 
@@ -10,7 +11,9 @@ import {
   getVtQuotasResponseSchema,
   newsFeedResponseSchema,
 } from '@/core/schemas';
+import { annotationTargetSchema } from '@/core/schemas/annotation';
 import { scanPortResultBodySchema } from '@/core/schemas/scan-port-wire';
+import { MAX_IMPORT_ROWS, type Annotation, type AnnotationImportSummary } from '@/shared/annotations';
 import {
   CONTENT_PANEL_SCALE_MAX,
   CONTENT_PANEL_SCALE_MIN,
@@ -111,10 +114,23 @@ export const setContentPanelScalePayloadSchema = z.object({
 });
 
 export const clearScanCachePayloadSchema = z.undefined().optional();
+export const runConnectionCheckPayloadSchema = z.undefined().optional();
 export const openUiPayloadSchema = z.undefined().optional();
 
+export const saveAnnotationPayloadSchema = annotationTargetSchema.extend({
+  tags: z.array(z.string().max(200)).max(50),
+  note: z.string().max(10_000),
+});
+export const listAnnotationsPayloadSchema = z.undefined().optional();
+export const clearAnnotationsPayloadSchema = z.undefined().optional();
+export const importAnnotationsPayloadSchema = z.object({
+  /** Checked one by one, so a broken row does not reject the file. */
+  rows: z.array(z.unknown()).max(MAX_IMPORT_ROWS),
+  dryRun: z.boolean(),
+});
+
 /** Allowlisted extras for SET_INTEGRATION_SETTINGS (vault / INTEGRATION_* forbidden). */
-const INTEGRATION_SETTINGS_EXTRAS_KEYS = ['vtScanFullUrls', 'vtBatchUseAbuse'] as const;
+const INTEGRATION_SETTINGS_EXTRAS_KEYS = ['vtScanFullUrls', 'vtBatchUseAbuse', 'vtUsername'] as const;
 
 export const setIntegrationSettingsPayloadSchema = z.object({
   integrationId: z.enum(INTEGRATION_IDS),
@@ -232,6 +248,8 @@ export const vtReanalyzeResponseSchema = z.object({
 export const testConnectionResponseSchema = z.object({
   ok: z.boolean(),
   username: z.string().optional(),
+  /** VirusTotal: the key works, but the user name from Options was not confirmed as its owner. */
+  usernameUnverified: z.boolean().optional(),
   error: z.string().optional(),
   detail: z.string().optional(),
   /** Prefer over detail-as-MessageKey for Options i18n lookup. */
@@ -355,6 +373,15 @@ export type ApplyUiModeResponse = z.infer<typeof applyUiModeResponseSchema>;
 export type OpenUiResponse = z.infer<typeof openUiResponseSchema>;
 export type UnauthorizedResponse = z.infer<typeof unauthorizedResponseSchema>;
 
+export type AnnotationTargetPayload = z.infer<typeof annotationTargetSchema>;
+export type SaveAnnotationPayload = z.infer<typeof saveAnnotationPayloadSchema>;
+export type ImportAnnotationsPayload = z.infer<typeof importAnnotationsPayloadSchema>;
+export type GetAnnotationResponse = { ok: true; annotation: Annotation | null };
+export type SaveAnnotationResponse = GetAnnotationResponse | { ok: false; errorKey: string };
+export type ListAnnotationsResponse = { ok: true; annotations: Annotation[] };
+export type RunConnectionCheckResponse = { ok: true; probes: ConnectionProbe[]; stats: NetworkStats };
+export type ImportAnnotationsResponse = { ok: true; summary: AnnotationImportSummary };
+
 /** MESSAGE_CONTEXT_MATRIX ile korunan tüm background mesaj tipleri. */
 export type BackgroundMessageType = keyof ProtocolMap;
 
@@ -382,8 +409,15 @@ export interface ProtocolMap {
   APPLY_UI_MODE(data: ApplyUiModePayload): ApplyUiModeResponse;
   SET_CONTENT_PANEL_SCALE(data: SetContentPanelScalePayload): OkResponse;
   CLEAR_SCAN_CACHE(): OkResponse;
+  RUN_CONNECTION_CHECK(): RunConnectionCheckResponse;
   SET_INTEGRATION_SETTINGS(data: SetIntegrationSettingsPayload): OkResponse;
   OPEN_UI(): OpenUiResponse;
+  GET_ANNOTATION(data: AnnotationTargetPayload): GetAnnotationResponse;
+  SAVE_ANNOTATION(data: SaveAnnotationPayload): SaveAnnotationResponse;
+  DELETE_ANNOTATION(data: AnnotationTargetPayload): OkResponse;
+  LIST_ANNOTATIONS(): ListAnnotationsResponse;
+  CLEAR_ANNOTATIONS(): OkResponse;
+  IMPORT_ANNOTATIONS(data: ImportAnnotationsPayload): ImportAnnotationsResponse;
 }
 
 export const { sendMessage, onMessage } = defineExtensionMessaging<ProtocolMap>();
@@ -411,8 +445,15 @@ export const payloadSchemas = {
   APPLY_UI_MODE: applyUiModePayloadSchema,
   SET_CONTENT_PANEL_SCALE: setContentPanelScalePayloadSchema,
   CLEAR_SCAN_CACHE: clearScanCachePayloadSchema,
+  RUN_CONNECTION_CHECK: runConnectionCheckPayloadSchema,
   SET_INTEGRATION_SETTINGS: setIntegrationSettingsPayloadSchema,
   OPEN_UI: openUiPayloadSchema,
+  GET_ANNOTATION: annotationTargetSchema,
+  SAVE_ANNOTATION: saveAnnotationPayloadSchema,
+  DELETE_ANNOTATION: annotationTargetSchema,
+  LIST_ANNOTATIONS: listAnnotationsPayloadSchema,
+  CLEAR_ANNOTATIONS: clearAnnotationsPayloadSchema,
+  IMPORT_ANNOTATIONS: importAnnotationsPayloadSchema,
 } as const satisfies Record<BackgroundMessageType, z.ZodTypeAny>;
 
 /** Gelen mesaj verisini ilgili payload şemasıyla doğrular; uyuşmazlıkta hata fırlatır. */

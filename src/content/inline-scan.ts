@@ -17,6 +17,7 @@ import {
   renderPanelLoading,
   renderPanelResult,
 } from '@/content/panel/index';
+import { showPanelNote } from '@/content/panel/note-line';
 import { cs, type ContentScanResult, type IocMark } from '@/content/state';
 import {
   finalizePendingScanPayload,
@@ -51,6 +52,20 @@ function drawPanel(mark: IocMark, render: (panel: HTMLElement, label: string) =>
   cs.panelRedraw();
 }
 
+function drawResult(mark: IocMark, res: ContentScanResult): void {
+  const session = cs.inlineScanGeneration;
+  drawPanel(mark, (panel, label) => {
+    renderPanelResult(panel, label, res, mark.kind);
+    showPanelNote(
+      panel,
+      // The scanned value, as in the popup: both surfaces find the same record.
+      { iocKind: mark.kind, ioc: res.ioc || mark.value },
+      session,
+      () => session === cs.inlineScanGeneration && cs.panelRedraw !== null,
+    );
+  });
+}
+
 /** Use cached result when available, otherwise trigger background scan. */
 export function showCachedOrScanPanel(mark: IocMark): void {
   const iocKind = mark.kind;
@@ -78,7 +93,7 @@ export function showCachedOrScanPanel(mark: IocMark): void {
       },
     });
     cs.panelLastScanResult = cached;
-    drawPanel(mark, (panel, label) => renderPanelResult(panel, label, cached, iocKind));
+    drawResult(mark, cached);
     applyMarkRiskStateForAll(iocKind, value, cached);
     refreshChipAfterVerdict(iocKind, value);
     return;
@@ -251,7 +266,7 @@ function runInlineScan(mark: IocMark): void {
     }
     applyMarkRiskStateForAll(iocKind, value, finalRes);
     refreshChipAfterVerdict(iocKind, value);
-    drawPanel(mark, (panel, label) => renderPanelResult(panel, label, finalRes, iocKind));
+    drawResult(mark, finalRes);
   }
 
   wakeServiceWorkerThen(() => {

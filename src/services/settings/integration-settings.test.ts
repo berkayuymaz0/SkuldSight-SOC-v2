@@ -33,6 +33,13 @@ describe('setIntegrationSettings', () => {
     storageRemove.mockResolvedValue(undefined);
   });
 
+  it('saves a VirusTotal user name or its removal, never a pasted key', async () => {
+    for (const vtUsername of ['analyst42', '', 'a'.repeat(64)]) {
+      await setIntegrationSettings({ integrationId: 'vt', extras: { vtUsername } });
+    }
+    expect(storageSet.mock.calls.map(([w]) => w.vtUsername)).toEqual(['analyst42', '', undefined]);
+  });
+
   it('allowlists extras and never lets them override rate/enable maps', async () => {
     storageGet.mockResolvedValue({
       [INTEGRATION_ENABLED_KEY]: { vt: true, abuse: false },

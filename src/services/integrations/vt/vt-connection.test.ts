@@ -56,7 +56,7 @@ describe('testVtApiConnection secure-first', () => {
     mockedGetStored.mockResolvedValue({ key: API_KEY, expired: false });
   });
 
-  it('uses /users/me for auth and shows full name when handle is unavailable', async () => {
+  it('never shows the profile of the VirusTotal user whose id is "me" as the key owner', async () => {
     mockedRequest.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -67,7 +67,8 @@ describe('testVtApiConnection secure-first', () => {
 
     const result = await testVtApiConnection(API_KEY);
 
-    expect(result).toEqual({ ok: true, username: 'Ada Lovelace' });
+    expect(result).toEqual({ ok: true });
+    expect(mockedStorageSet).not.toHaveBeenCalled();
     expect(mockedRequest).toHaveBeenCalledTimes(1);
     expect(mockedRequest).toHaveBeenCalledWith(
       expect.objectContaining({ url: 'https://www.virustotal.com/api/v3/users/me' }),
@@ -140,15 +141,21 @@ describe('fetchVtQuotas secure-first cascade', () => {
     );
   });
 
+  it('never asks for the quota of the user "me", nor uses one from that profile', async () => {
+    mockedRequest.mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: '',
+      data: meUser({ quotas: { api_requests_daily: { used: 1, allowed: 500 } } }),
+      response: { status: 200, ok: true, headers: new Headers() },
+    });
+
+    expect(await fetchVtQuotas(API_KEY)).toEqual({ ok: false, error: 'quota_unavailable' });
+    expect(mockedRequest.mock.calls.some((c) => c[0].url.includes('/users/me/'))).toBe(false);
+  });
+
   it('returns quota_unavailable when secure routes fail (never key-in-path)', async () => {
     mockedRequest
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 403,
-        text: '',
-        data: null,
-        response: { status: 403, ok: false, headers: new Headers() },
-      })
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -163,5 +170,67 @@ describe('fetchVtQuotas secure-first cascade', () => {
     expect(mockedRequest.mock.calls.some((c) => String(c[0]?.url ?? '').includes(API_KEY))).toBe(
       false,
     );
+  });
+});
+
+describe('with a user name from Options', () => {
+  const OTHER = 'b'.repeat(64);
+  const reply = (status: number, data: unknown, text = '') => ({
+    ok: status === 200, status, text, data, response: { status, ok: status === 200, headers: new Headers() },
+  });
+  const notFound = reply(404, undefined, '{"error":{"code":"NotFoundError","message":"x"}}');
+  /** Answers by path; `profile` is what VirusTotal returns for the typed name. */
+  const serve = (profile: ReturnType<typeof reply>, quotas = reply(200, quotaPayload())) =>
+    mockedRequest.mockImplementation((async ({ url }: { url: string }) =>
+      url.endsWith('/overall_quotas') ? quotas : url.endsWith('/users/me') ? reply(200, meUser()) : profile) as never);
+  const urls = () => mockedRequest.mock.calls.map((c) => c[0].url.replace('https://www.virustotal.com/api/v3', ''));
+
+  beforeEach(() => {
+    mockedRequest.mockReset();
+    mockedStorageGet.mockReset();
+    mockedStorageGet.mockResolvedValue({ vtUsername: HANDLE });
+    mockedGetStored.mockResolvedValue({ key: API_KEY, expired: false });
+  });
+
+  it.each([
+    ['the profile carries this key', { apikey: API_KEY }, { ok: true, username: HANDLE }],
+    ['VirusTotal shows the owner-only quotas', { quotas: {} }, { ok: true, username: HANDLE }],
+    ['the profile carries another key', { apikey: OTHER, quotas: {} }, { ok: true, usernameUnverified: true }],
+    ['only the public profile is visible', {}, { ok: true, usernameUnverified: true }],
+  ])('%s', async (_name, attributes, expected) => {
+    serve(reply(200, { data: { id: HANDLE, attributes } }));
+    expect(await testVtApiConnection()).toEqual(expected);
+    expect(urls()).toEqual(['/users/me', `/users/${HANDLE}`]);
+  });
+
+  it('reports a name VirusTotal does not know, but not one it could not look up', async () => {
+    serve(notFound);
+    expect(await testVtApiConnection()).toEqual({ ok: true, usernameUnverified: true });
+    serve(reply(503, undefined));
+    expect(await testVtApiConnection()).toEqual({ ok: true });
+    serve(reply(403, undefined, '<html>blocked</html>'));
+    expect(await testVtApiConnection()).toEqual({ ok: true });
+  });
+
+  it('still accepts the key when the name lookup is cut off', async () => {
+    mockedRequest.mockImplementation((async ({ url }: { url: string }) => {
+      if (url.endsWith('/users/me')) return reply(200, meUser());
+      throw new Error('dropped');
+    }) as never);
+    expect(await testVtApiConnection()).toEqual({ ok: true });
+  });
+
+  it('reads the quota of that user with one request', async () => {
+    serve(notFound);
+    expect(await fetchVtQuotas()).toMatchObject({ ok: true, daily: { remaining: 497 } });
+    expect(urls()).toEqual([`/users/${HANDLE}/overall_quotas`]);
+  });
+
+  it('never puts a stored value that is no user name into a path', async () => {
+    mockedStorageGet.mockResolvedValue({ vtUsername: OTHER });
+    serve(notFound);
+    await testVtApiConnection();
+    await fetchVtQuotas();
+    expect(new Set(urls())).toEqual(new Set(['/users/me']));
   });
 });

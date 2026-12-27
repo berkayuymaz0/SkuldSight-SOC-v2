@@ -278,3 +278,73 @@
 .result-foot-link-icon {
   display: inline-flex;
 }
+
+/* —— SIEM query menu —— */
+
+.siem-action {
+  display: inline-flex;
+  align-items: center;
+}
+
+.siem-action[hidden] {
+  display: none;
+}
+
+.siem-arrow {
+  justify-content: center;
+  min-width: 1.75rem;
+}
+
+.siem-chevron {
+  transition: transform 0.15s ease;
+}
+
+#btn-siem-menu[aria-expanded='true'] .siem-chevron {
+  transform: rotate(180deg);
+}
+
+.siem-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.45rem 0 0.2rem;
+}
+
+.siem-menu[hidden] {
+  display: none;
+}
+
+.siem-platforms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.siem-platform {
+  min-height: 1.9rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.siem-platform[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.siem-platform:hover {
+  border-color: var(--accent);
+}
+
+.siem-field-note {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--muted);
+}

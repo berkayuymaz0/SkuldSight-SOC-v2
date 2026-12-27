@@ -53,6 +53,7 @@ export interface OptionsDom {
   apiKeyTtlDays: HTMLSelectElement | null;
   contentIocBadges: HTMLInputElement | null;
   scanFullUrls: HTMLInputElement | null;
+  vtUsername: HTMLInputElement | null;
   btnClearHistory: HTMLButtonElement | null;
   btnClearBatch: HTMLButtonElement | null;
   btnTestApi: HTMLButtonElement | null;
@@ -130,6 +131,7 @@ export const dom: OptionsDom = {
   apiKeyTtlDays: document.getElementById('api-key-ttl-days') as HTMLSelectElement | null,
   contentIocBadges: document.getElementById('content-ioc-badges') as HTMLInputElement | null,
   scanFullUrls: document.getElementById('scan-full-urls') as HTMLInputElement | null,
+  vtUsername: document.getElementById('vt-username') as HTMLInputElement | null,
   btnClearHistory: document.getElementById('btn-clear-history') as HTMLButtonElement | null,
   btnClearBatch: document.getElementById('btn-clear-batch') as HTMLButtonElement | null,
   btnTestApi: document.getElementById('btn-test-api') as HTMLButtonElement | null,

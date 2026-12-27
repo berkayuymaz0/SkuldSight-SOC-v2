@@ -1,5 +1,5 @@
 import { assertPublicRoutableIp } from '@/core/ioc/detect';
-import { isLookupTimeoutError, makeProviderError } from '@/core/integrations/provider-error';
+import { isLookupTimeoutError, isNetworkError, makeProviderError } from '@/core/integrations/provider-error';
 import type { TestConnectionResponse } from '@/messaging/protocol';
 import {
   integrationRequest,
@@ -132,7 +132,7 @@ async function fetchUrlscanVerdict(
       timeoutMs: urlscanHttpTimeoutMs(),
     });
   } catch (error) {
-    if (signal?.aborted || (error as Error | undefined)?.name === 'AbortError') throw error;
+    if (signal?.aborted || isNetworkError(error) || (error as Error | undefined)?.name === 'AbortError') throw error;
     if (isLookupTimeoutError(error)) {
       throw makeProviderError('URLScan.io request timed out', 'errorPeerTimeout');
     }
@@ -204,7 +204,7 @@ export async function searchUrlscan(
       useThrottle: opts?.useThrottle,
     });
   } catch (error) {
-    if (opts?.signal?.aborted || (error as Error | undefined)?.name === 'AbortError') {
+    if (opts?.signal?.aborted || isNetworkError(error) || (error as Error | undefined)?.name === 'AbortError') {
       throw error;
     }
     if (isLookupTimeoutError(error)) {

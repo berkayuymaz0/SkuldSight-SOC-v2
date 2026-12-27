@@ -51,8 +51,16 @@ export const MESSAGE_CONTEXT_MATRIX: Record<string, SenderContext[]> = {
   APPLY_UI_MODE: ['popup', 'options'],
   SET_CONTENT_PANEL_SCALE: ['content'],
   CLEAR_SCAN_CACHE: ['options'],
+  RUN_CONNECTION_CHECK: ['options'],
   SET_INTEGRATION_SETTINGS: ['options'],
   OPEN_UI: ['content'],
+  // A page's content script may ask about one indicator, never for the list.
+  GET_ANNOTATION: ['content', 'popup'],
+  SAVE_ANNOTATION: ['popup', 'options'],
+  DELETE_ANNOTATION: ['popup', 'options'],
+  LIST_ANNOTATIONS: ['options'],
+  CLEAR_ANNOTATIONS: ['options'],
+  IMPORT_ANNOTATIONS: ['options'],
 };
 
 /** Gönderen URL'sinin kendi eklenti origin'i + beklenen pathname ile eşleşmesini doğrular. */

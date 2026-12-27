@@ -3,6 +3,7 @@ import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
 
 import { lang, t } from '@/i18n';
 import { abusechCardRenderers } from './render-abusech';
+import { keylessCardRenderers } from './render-keyless';
 import { otxCardRenderer } from './render-otx';
 import { abuseThreatFromScore, ABUSE_DOMINANT_PEER_SCORE, vtThreatFromStats } from '@/shared/threat-level';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
@@ -253,6 +254,7 @@ export function ensurePeerCardRenderersRegistered(): void {
   registerPeerUiKit([
     otxCardRenderer,
     ...abusechCardRenderers,
+    ...keylessCardRenderers,
     {
       id: 'vt',
       order: 10,

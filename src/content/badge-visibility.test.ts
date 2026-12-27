@@ -73,9 +73,11 @@ describe('isRectInViewport', () => {
     expect(isRectInViewport(mockRect(10, 620, 20, 12))).toBe(false);
   });
 
-  it('respects margin when rect is near top edge', () => {
-    expect(isRectInViewport(mockRect(10, 2, 20, 12), 4)).toBe(true);
-    expect(isRectInViewport(mockRect(10, 2, 20, 1), 4)).toBe(false);
+  it('grows the viewport by the margin, so edge rows count', () => {
+    expect(isRectInViewport(mockRect(10, 2, 20, 1), 4)).toBe(true);
+    expect(isRectInViewport(mockRect(10, 602, 20, 12), 4)).toBe(true);
+    expect(isRectInViewport(mockRect(10, 605, 20, 12), 4)).toBe(false);
+    expect(isRectInViewport(mockRect(10, -20, 20, 12), 4)).toBe(false);
   });
 });
 
@@ -233,6 +235,30 @@ describe('applyMarkRiskStateForAll', () => {
   });
 });
 
+describe('chipPosition', () => {
+  it('sits above the end of the IoC, or below it at the top edge', async () => {
+    const { chipPosition } = await import('@/content/highlight/hover-chip');
+    expect(chipPosition({ top: 100, bottom: 116, right: 300 }, 800)).toEqual({ left: 278, top: 78 });
+    expect(chipPosition({ top: 5, bottom: 21, right: 300 }, 800)).toEqual({ left: 278, top: 21 });
+    expect(chipPosition({ top: 100, bottom: 116, right: 900 }, 800).left).toBe(774);
+    expect(chipPosition({ top: 100, bottom: 116, right: 10 }, 800).left).toBe(4);
+  });
+});
+
+describe('textNodePlacement', () => {
+  it('tells text on screen from text just outside it', async () => {
+    const { textNodePlacement } = await import('@/content/badge-visibility');
+    vi.stubGlobal('window', { innerWidth: 800, innerHeight: 600, getComputedStyle: () => ({}) });
+    const at = (top: number) => {
+      vi.stubGlobal('document', { createRange: () => ({
+        selectNodeContents: () => {}, getClientRects: () => [mockRect(10, top, 40, 12)] }) });
+      return textNodePlacement({ isConnected: true, parentElement: { parentElement: null } } as unknown as Text, 200);
+    };
+    expect([at(1), at(700), at(900)]).toEqual(['visible', 'near', null]);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('isPointerOverChipAffordance', () => {
   afterEach(() => {
     cs.hoverChip = null;
@@ -309,6 +335,15 @@ describe('pointHitsMarkRect / markAtPoint', () => {
       elementFromPoint: () => anchor,
     });
     expect(isMarkTopmostAtPoint(mark, 10, 10)).toBe(true);
+  });
+
+  it('accepts text inside a shadow root, for which the document reports the host', async () => {
+    const { isMarkTopmostAtPoint } = await import('@/content/highlight/hit-test');
+    const host = {} as Element;
+    const root = { parentNode: null, host } as unknown as ShadowRoot;
+    const textNode = { isConnected: true, parentNode: root } as unknown as Text;
+    vi.stubGlobal('document', { elementsFromPoint: () => [host] });
+    expect(isMarkTopmostAtPoint(mockMark({ textNode }), 10, 10)).toBe(true);
   });
 
   it('rejects covering sibling overlays inside the text parent', async () => {

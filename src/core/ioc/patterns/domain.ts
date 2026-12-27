@@ -19,12 +19,13 @@ export const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 /**
  * Cheap gate for textMayContainIoc: a dot or any refang dot form (derived from
  * the refang rules so the two cannot drift), `xn--`, or a non-ASCII token
- * containing a dot (IDN).
+ * containing a dot (IDN). The lengths are bounded so that long text without spaces
+ * (CJK, `-----`) stays linear; a match only needs the end of a label.
  */
 export const DOMAIN_PREFILTER_RE = new RegExp(
-  `(?:[a-z0-9-]+(?:\\.|${DEFANG_DOT_SOURCES.join('|')}))+[a-z]{2,63}\\b` +
+  `(?:[a-z0-9-]{1,63}(?:\\.|${DEFANG_DOT_SOURCES.join('|')}))+[a-z]{2,63}\\b` +
     '|xn--' +
-    '|[^\\x00-\\x7f][^\\s.]*\\.[^\\s.]{2}',
+    '|[^\\x00-\\x7f][^\\s.]{0,253}\\.[^\\s.]{2}',
   'i',
 );
 

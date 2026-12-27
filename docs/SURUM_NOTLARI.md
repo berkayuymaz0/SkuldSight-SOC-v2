@@ -1,5 +1,36 @@
 # Sürüm Notları
 
+## 2.5.0
+
+### Yeni
+- **Sayfa içi işaretler:** kalın yazı, satır bölme veya arama vurgusuyla bölünmüş IOC'ler artık bütün olarak işaretlenir ve taranır; önceden yalnızca bir parçası taranabiliyordu. Sayfanın ilk ve son satırlarındaki IOC'ler atlanmaz, web bileşenlerinin içindekilerde tarama düğmesi çıkar. Düğme satırın üstünde durur, sonraki yazıyı örtmez. Yaygın servisler ve sitenin kendi adı soluk görünür; temiz, şüpheli ve zararlı sonuçlar renge ek olarak farklı alt çizgi alır.
+- **Sayfa sekmesi:** popup ve yan panelde Tarama ile Haberler arasındadır; açılınca açık sayfadaki IOC'leri listeler. Satıra tıklayınca IOC tekil taranır; kutular işaretlenirse seçilenler toplu taranır (en çok 250) veya kopyalanır. "Tümünü seç" yaygın alan adlarını atlar, GitHub, S3 gibi herkesin içerik koyabildiği servislerin tam adreslerini atlamaz.
+- **SIEM sorgusu:** sonuç kartından Defender ve Sentinel için KQL, Splunk SPL, Sigma ve QRadar AQL sorgusu kopyalanır. Son seçilen platform düğmede kalır ve tek tıkla kopyalanır; yanındaki ok listeyi açar. Şablonlar Options → SIEM sekmesinde düzenlenir.
+- **Analist notu ve etiket:** sonuç kartında yazılır, sayfa içi panelde görünür, Options → Notlar sekmesinde yönetilir (arama, dışa/içe aktarma). Pop-up kapanırsa yazılan metin tarayıcı kapanana kadar korunur. Hükmü değiştirmez; "Geçmişi temizle" notlara dokunmaz.
+- **Anahtarsız kaynaklar:** Spamhaus DROP açık gelir (liste cihazda karşılaştırılır). Shodan InternetDB, CIRCL hashlookup ve SANS ISC kapalı gelir; Options → Integrations → Anahtarsız sekmesinden açılır.
+- **Toplu tarama CSV'si:** "İşaretleyen kaynaklar" sütunu, hükmün hangi kaynaktan geldiğini yazar.
+- **Bağlantı testi:** Options → Integrations altında; bu ağdan hangi kaynağa ulaşılabildiğini ve ulaşılamıyorsa nedenini gösterir. Rapor ve BT ekibine verilecek alan adı listesi kopyalanabilir. Anahtar veya IOC gönderilmez.
+
+### Kurumsal ağlar
+- Kısa bağlantı kopmaları ve zaman aşımları bir kez kendiliğinden yeniden denenir (VirusTotal zaman aşımı ve URL gönderimleri hariç).
+- Kaynak tek bir hatadan sonra değil, art arda üç hatadan sonra atlanır; ilk atlama 30 saniye sürer.
+- Kurum ağının engelleme veya giriş sayfası artık "anahtar geçersiz" ya da "kayıt yok" diye okunmaz; hata nedenini söyler.
+
+### Düzeltme
+- VirusTotal bağlantı testi, anahtar sahibinin yerine başka bir VirusTotal kullanıcısının adını gösteriyordu. Artık ad ve kota, VirusTotal ayarlarına yazılan isteğe bağlı kullanıcı adıyla okunur; ad anahtarla eşleşmiyorsa gösterilmez.
+
+- USOM'da URL'nin alan adı sorgusu başarısız olursa sonuç artık "listede yok" değil, hata olarak görünür.
+- Kaynaklardan biri hata verdiyse sayfa içi sonuç 5 dakika değil 30 saniye saklanır.
+- Metni değişip eski haline dönen satırların işareti artık kaybolmaz.
+- Boşluksuz çok uzun metin (ör. Çince sayfa) taranırken sayfa donmaz.
+- Ayarlardaki "VirusTotal'e tam URL gönder" seçeneğinin adı "Servislere tam URL gönder" oldu; ayar öteden beri URL destekleyen tüm açık servisler için geçerliydi.
+
+### Hüküm
+- Spamhaus eşleşmesi ve CIRCL `KnownMalicious` işareti "şüpheli" sayılır. Shodan ve SANS yalnızca bilgi verir. Hiçbiri "temiz" demez.
+
+### İzinler
+- Yeni site erişimleri: `internetdb.shodan.io`, `hashlookup.circl.lu`, `www.spamhaus.org`, `www.cisa.gov`.
+
 ## 2.3.2
 
 Modül bazlı 16-agent review bulgularının P0→P3 uygulama turu.

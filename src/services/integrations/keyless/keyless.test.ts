@@ -1,0 +1,164 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mergeIntegrationLookups, peerData } from '@/services/scan/result';
+import { getCatalogEntry } from '@/shared/integrations/catalog';
+import type { KeylessSourceId } from '@/shared/integrations/keyless';
+
+const { request, kev, drop } = vi.hoisted(() => ({ request: vi.fn(), kev: vi.fn(), drop: vi.fn() }));
+vi.mock('@/services/integrations/http', () => ({ integrationRequest: request }));
+vi.mock('@/services/reference-lists', () => ({ getKevIds: kev, matchSpamhausDrop: drop }));
+
+import { lookupKeyless } from './lookup';
+
+const IP = '185.220.101.4';
+const MD5 = '44d88612fea8a8f36de82e1278abb02f';
+const LIST_TIME = Date.parse('2026-12-26T08:00:00Z');
+const ip = (id: KeylessSourceId, value = IP, signal?: AbortSignal) =>
+  lookupKeyless(id, { detected: { kind: 'ip', value }, signal });
+const file = (value = MD5) => lookupKeyless('hashlookup', { detected: { kind: 'file', value } });
+const respond = (data: unknown, status = 200) =>
+  request.mockResolvedValue({ ok: status === 200, status, data, text: '' });
+const shodan = (over = {}) => ({ ip: IP, ports: [80, 443], hostnames: ['a.example'], tags: ['tor'], cpes: [], vulns: [], ...over });
+const isc = (over = {}) => ({ ip: { number: IP, count: null, attacks: null, as: 60729, asname: 'ZWIEBELFREUN', ascountry: 'DE',
+  network: '185.220.101.0/24', ...over } });
+
+beforeEach(() => {
+  request.mockReset(); kev.mockReset(); drop.mockReset();
+  kev.mockResolvedValue({ ids: new Set(['CVE-2019-0001']), fetchedAt: LIST_TIME, stale: false });
+});
+
+describe('keyless sources: shared behaviour', () => {
+  it('sends nothing to new third parties until the user turns them on', () => {
+    for (const id of ['internetdb', 'hashlookup', 'dshield']) expect(getCatalogEntry(id)!.enabledByDefault).toBe(false);
+    expect(getCatalogEntry('spamhaus')!.enabledByDefault).toBe(true);
+  });
+
+  it.each(['internetdb', 'dshield', 'spamhaus'] as const)('%s never sends a private address', async (id) => {
+    for (const value of ['10.0.0.5', '192.168.1.1', '127.0.0.1']) {
+      expect(await ip(id, value)).toMatchObject({ status: 'error' });
+    }
+    expect(request).not.toHaveBeenCalled();
+    expect(drop).not.toHaveBeenCalled();
+  });
+
+  it.each([[429, 'errorKeylessRateLimit'], [422, 'errorKeylessInvalidIoc'], [500, 'errorKeylessUnavailable'], [403, 'errorKeylessUnavailable']])(
+    'HTTP %s becomes %s and leaves other results alone', async (status, errorKey) => {
+      respond({ detail: 'x' }, status);
+      const row = await ip('internetdb');
+      expect(row).toMatchObject({ status: 'error', errorKey });
+      const merged = mergeIntegrationLookups(IP, 'ip', [row, {
+        integrationId: 'vt', status: 'ok', data: peerData({ stats: { harmless: 1 } }, { threatLevel: 'clean' }),
+      }]);
+      expect(merged.ok).toBe(true);
+    });
+
+  it('separates "no data" from a 404 page that is not the API', async () => {
+    respond({ detail: 'No information available' }, 404);
+    expect(await ip('internetdb')).toMatchObject({ status: 'ok', data: { signals: { threatLevel: 'unknown' }, detail: { found: false } } });
+    respond(null, 404);
+    expect(await ip('internetdb')).toMatchObject({ status: 'error', errorKey: 'errorKeylessMalformed' });
+  });
+
+  it('rejects answers about another indicator', async () => {
+    respond(shodan({ ip: '9.9.9.9' }));
+    expect(await ip('internetdb')).toMatchObject({ errorKey: 'errorKeylessMalformed' });
+    respond({ MD5: 'F'.repeat(32), FileName: 'x' });
+    expect(await file()).toMatchObject({ errorKey: 'errorKeylessMalformed' });
+    // What ISC really returns for a spelling it does not know.
+    respond({ ip: { number: false, count: 495_665, attacks: 3 } });
+    expect(await ip('dshield')).toMatchObject({ errorKey: 'errorKeylessMalformed' });
+  });
+
+  it('reports timeouts and passes cancellation on', async () => {
+    request.mockRejectedValue(Object.assign(new Error('Provider request timed out'), { name: 'TimeoutError' }));
+    expect(await ip('dshield')).toMatchObject({ errorKey: 'errorPeerTimeout' });
+    const abort = new AbortController();
+    abort.abort();
+    request.mockRejectedValue(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    await expect(ip('internetdb', IP, abort.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('skips kinds a source does not cover', async () => {
+    const domain = { detected: { kind: 'domain' as const, value: 'example.com' } };
+    for (const id of ['internetdb', 'hashlookup', 'dshield', 'spamhaus'] as const) {
+      expect((await lookupKeyless(id, domain)).status).toBe('skipped');
+    }
+  });
+});
+
+describe('Shodan InternetDB', () => {
+  it('puts exploited CVEs first, caps the list and gives no verdict', async () => {
+    const vulns = [...Array.from({ length: 14 }, (_, i) => `CVE-2024-${1000 + i}`), 'CVE-2019-0001', 'junk', 'CVE-2024-1000'];
+    respond(shodan({ vulns }));
+    const row = await ip('internetdb');
+    expect(row).toMatchObject({ status: 'ok', data: { signals: { threatLevel: 'unknown' },
+      detail: { found: true, ports: [80, 443], cveCount: 15, kev: ['CVE-2019-0001'], kevCount: 1, kevState: 'fresh' } } });
+    const { cves } = (row.data as { detail: { cves: string[] } }).detail;
+    expect(cves).toHaveLength(10);
+    expect(cves[0]).toBe('CVE-2019-0001');
+    expect(cves[1]).toBe('CVE-2024-1013');
+  });
+
+  it('still shows CVEs, unmarked, when the KEV list is missing', async () => {
+    kev.mockRejectedValue(new Error('no list'));
+    respond(shodan({ vulns: ['CVE-2019-0001'] }));
+    expect(await ip('internetdb')).toMatchObject({ status: 'ok', data: { detail: { cves: ['CVE-2019-0001'], kev: [], kevState: 'unavailable' } } });
+  });
+
+  it('does not fetch the KEV list when there is no CVE', async () => {
+    respond(shodan());
+    await ip('internetdb');
+    expect(kev).not.toHaveBeenCalled();
+  });
+});
+
+describe('CIRCL hashlookup', () => {
+  it.each([[MD5, 'md5', 'MD5'], ['a'.repeat(40), 'sha1', 'SHA-1'], ['b'.repeat(64), 'sha256', 'SHA-256']])(
+    'asks for %s under /%s', async (hash, path, field) => {
+      respond({ [field]: hash.toUpperCase(), FileName: 'kernel32.dll', ProductCode: { ProductName: 'Windows' }, db: 'nsrl_modern_rds' });
+      expect(await file(hash)).toMatchObject({ status: 'ok', data: { signals: { threatLevel: 'unknown' },
+        detail: { found: true, fileName: 'kernel32.dll', product: 'Windows', knownMalicious: '' } } });
+      expect(request.mock.calls[0]![0]).toMatchObject({
+        url: `https://hashlookup.circl.lu/lookup/${path}/${hash}`, redirect: 'error' });
+    });
+
+  it('treats KnownMalicious as suspicious, not malicious', async () => {
+    respond({ MD5: MD5.toUpperCase(), FileName: 'eicar.com', KnownMalicious: 'malshare.com' });
+    expect(await file()).toMatchObject({ data: { signals: { threatLevel: 'suspicious' }, detail: { knownMalicious: 'malshare.com' } } });
+  });
+});
+
+describe('SANS ISC', () => {
+  it('keeps list membership informational', async () => {
+    respond(isc({ count: 33, attacks: 4, mindate: '2026-01-02', maxdate: '2026-12-25',
+      ssh: { attempts: 33, end: '2021-07-28' },
+      threatfeeds: { talos: { lastseen: '2026-10-25' }, torexit: { lastseen: '2026-12-26' } } }));
+    expect(await ip('dshield')).toMatchObject({ data: { signals: { threatLevel: 'unknown' }, detail: {
+      found: true, reports: 33, targets: 4, sshAttempts: 33, sshLastSeen: '2021-07-28', torExitSeen: '2026-12-26',
+      feeds: ['torexit (2026-12-26)', 'talos (2026-10-25)'], asn: 'AS60729 ZWIEBELFREUN', country: 'DE' } } });
+  });
+
+  it('has no data for an address without activity', async () => {
+    respond(isc());
+    expect(await ip('dshield')).toMatchObject({ status: 'ok', data: { detail: { found: false } } });
+  });
+
+  it('never asks about IPv6', async () => {
+    expect((await ip('dshield', '2606:4700:4700::1111')).status).toBe('skipped');
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('Spamhaus DROP', () => {
+  it('is suspicious on a match and never "clean" without one', async () => {
+    drop.mockResolvedValueOnce({ fetchedAt: LIST_TIME, stale: false, match: { cidr: '185.220.0.0/16', sbl: 'SBL1' } });
+    expect(await ip('spamhaus')).toMatchObject({ data: { signals: { threatLevel: 'suspicious', listed: true },
+      detail: { listed: true, cidr: '185.220.0.0/16', sbl: 'SBL1', listDate: '2026-12-26' } } });
+    drop.mockResolvedValueOnce({ fetchedAt: LIST_TIME, stale: true, match: null });
+    expect(await ip('spamhaus')).toMatchObject({ data: { signals: { threatLevel: 'unknown', listed: false }, detail: { stale: true } } });
+  });
+
+  it('a missing list is an error, not "not listed"', async () => {
+    drop.mockRejectedValue(Object.assign(new Error('x'), { errorKey: 'errorReferenceListUnavailable' }));
+    expect(await ip('spamhaus')).toMatchObject({ status: 'error', errorKey: 'errorReferenceListUnavailable' });
+  });
+});

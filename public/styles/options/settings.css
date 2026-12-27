@@ -128,6 +128,10 @@
   border-top: 1px solid var(--border);
 }
 
+.integration-form > .field {
+  padding-block: 0.85rem;
+}
+
 .integration-form > :first-child,
 .behavior-switches > :first-child {
   padding-top: 0;
@@ -743,6 +747,38 @@
   font-size: 0.85rem;
   font-weight: 550;
   font-variant-numeric: tabular-nums;
+}
+
+.connection-list {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connection-row {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.connection-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.connection-name {
+  font-weight: 600;
+}
+
+.connection-row.has-problem .connection-result {
+  font-weight: 600;
+}
+
+.connection-session {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
 }
 
 .options-about {

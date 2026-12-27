@@ -15,11 +15,13 @@
   <link rel="stylesheet" href="/styles/shared/forms.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/segments.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/toast.css" wxt-ignore />
+  <link rel="stylesheet" href="/styles/shared/notes.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/theme-light.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/theme.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/base.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/shell.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/scan.css" wxt-ignore />
+  <link rel="stylesheet" href="/styles/popup/page.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/feeds.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/result/card.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/result/threat.css" wxt-ignore />
@@ -77,6 +79,10 @@
       <button type="button" id="tab-scan" class="tab-btn is-active" data-tab="scan" role="tab" aria-selected="true" aria-controls="panel-scan">
         <span class="tab-btn-icon" data-ui-icon="shield-check" data-ui-icon-size="14" aria-hidden="true"></span>
         <span data-i18n="tabScan">Scan</span>
+      </button>
+      <button type="button" id="tab-page" class="tab-btn" data-tab="page" role="tab" aria-selected="false" aria-controls="panel-page" tabindex="-1">
+        <span class="tab-btn-icon" data-ui-icon="page-search" data-ui-icon-size="14" aria-hidden="true"></span>
+        <span data-i18n="tabPage">Page</span>
       </button>
       <button type="button" id="tab-news" class="tab-btn" data-tab="news" role="tab" aria-selected="false" aria-controls="panel-news" tabindex="-1">
         <span class="tab-btn-icon" data-ui-icon="newspaper" data-ui-icon-size="14" aria-hidden="true"></span>
@@ -291,6 +297,7 @@
             </div>
           </div>
         </div>
+        <section id="result-note" class="result-note" data-i18n-aria-label="noteHeading" aria-label="Your note" hidden></section>
         <div id="result-card-body" class="result-card-body scroll-area">
           <div id="result-peer-slots" class="result-threat-dashboard result-peer-slots" hidden></div>
           <div id="result-pivot" class="result-pivot-l1">
@@ -349,6 +356,16 @@
               <span class="result-foot-link-icon" data-ui-icon="copy" data-ui-icon-size="14" aria-hidden="true"></span>
               <span data-i18n="copySummary">Copy summary</span>
             </button>
+            <div id="siem-action" class="siem-action">
+              <button type="button" id="btn-siem-query" class="result-foot-link"><span id="siem-query-label">SIEM query</span></button>
+              <button type="button" id="btn-siem-menu" class="result-foot-link siem-arrow" aria-expanded="false" aria-controls="siem-menu" data-i18n-aria-label="siemChoose" aria-label="Choose the SIEM platform">
+                <span class="result-foot-link-icon siem-chevron" data-ui-icon="chevron-up" data-ui-icon-size="14" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+          <div id="siem-menu" class="siem-menu" role="group" data-i18n-aria-label="siemMenuAria" aria-label="Copy the query for" hidden>
+            <div id="siem-platforms" class="siem-platforms"></div>
+            <p id="siem-field-note" class="siem-field-note" data-i18n="siemFieldNote" hidden>QRadar: URL and hash field names differ between organisations. Check the field name in the query.</p>
           </div>
         </footer>
       </article>
@@ -413,6 +430,23 @@
       </div>
     </section>
 
+    </section>
+
+    <section id="panel-page" class="tab-panel page-panel" role="tabpanel" aria-labelledby="tab-page" hidden>
+      <div class="page-head">
+        <div class="page-head-copy">
+          <p id="page-host" class="page-host" hidden></p>
+          <p id="page-status" class="page-status" aria-live="polite"></p>
+        </div>
+        <button type="button" id="btn-page-refresh" class="btn btn-secondary btn-small" data-i18n="pageRefresh">Refresh</button>
+      </div>
+      <div class="page-stale-region" role="status">
+        <p id="page-stale" class="page-stale" hidden>
+          <span data-i18n="pageStale">You are on a different page now.</span>
+          <button type="button" id="btn-page-read" class="linkish" data-i18n="pageReadThis">Read this page</button>
+        </p>
+      </div>
+      <div id="page-collect" class="page-collect" hidden></div>
     </section>
 
     <section id="panel-news" class="tab-panel" role="tabpanel" aria-labelledby="tab-news" hidden>

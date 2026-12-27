@@ -1,3 +1,4 @@
+import { detectIntercepted, isNetworkError, makeNetworkError } from '@/core/integrations/provider-error';
 import { detectIoc, assertPublicRoutableIp } from '@/core/ioc/detect';
 import { httpClient } from '@/services/http-client';
 import { readProviderResponseText } from '@/services/http-response';
@@ -303,6 +304,8 @@ export async function submitUrlscanScan(
         timeout: urlscanHttpTimeoutMs(),
       });
       const text = await readProviderResponseText(response);
+      const intercepted = detectIntercepted(response.status, response.headers.get('Content-Type'), text);
+      if (intercepted) return actionError(makeNetworkError(intercepted).errorKey!);
       let data: unknown = null;
       if (text) {
         try {
@@ -364,8 +367,8 @@ export async function getUrlscanScanResult(uuidInput: string): Promise<UrlscanSc
       authHeader: { name: 'API-Key', value: keyState.key },
       timeoutMs: urlscanHttpTimeoutMs(),
     });
-  } catch {
-    return actionError('errorUrlscanUnavailable');
+  } catch (error) {
+    return actionError(isNetworkError(error) ? error.errorKey! : 'errorUrlscanUnavailable');
   }
 
   if (response.status === 404) return { ok: true, status: 'pending' };

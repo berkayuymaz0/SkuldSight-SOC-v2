@@ -41,7 +41,7 @@ try {
     await chrome.storage.local.set({
       vtUiLang: 'en', vtPopupTheme: 'dark', vtPopupActiveTab: 'scan', vtScanPreset: 'quick',
       vtApiKey: 'ui-fixture-key-not-a-real-secret', vtApiKeySavedAt: Date.now(),
-      integrationEnabled: { vt: true, abuse: false, usom: false, urlscan: false, threatfox: false, urlhaus: false, malwarebazaar: false },
+      integrationEnabled: { vt: true, abuse: false, usom: false, urlscan: false, threatfox: false, urlhaus: false, malwarebazaar: false, spamhaus: false },
       integrationRateLimits: { vt: { enabled: false, intervalMs: 1000, intervalCap: 100 } },
       vtContentIocBadges: true, vtContentIocChip: 'hover', vtContentIocKinds: { domain: true },
     });

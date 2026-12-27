@@ -110,8 +110,10 @@ export const dom: PopupDom = {
   batchHistoryEmpty: null,
   fileIocList: null,
   tabScan: null,
+  tabPage: null,
   tabNews: null,
   panelScan: null,
+  panelPage: null,
   panelNews: null,
   btnNewsRefresh: null,
   newsActions: null,
@@ -255,8 +257,10 @@ export function bindDomRefs(): void {
   dom.batchHistoryEmpty = document.getElementById('batch-history-empty');
   dom.fileIocList = document.getElementById('file-ioc-list') as HTMLInputElement | null;
   dom.tabScan = document.getElementById('tab-scan') as HTMLButtonElement | null;
+  dom.tabPage = document.getElementById('tab-page') as HTMLButtonElement | null;
   dom.tabNews = document.getElementById('tab-news') as HTMLButtonElement | null;
   dom.panelScan = document.getElementById('panel-scan');
+  dom.panelPage = document.getElementById('panel-page');
   dom.panelNews = document.getElementById('panel-news');
   dom.btnNewsRefresh = document.getElementById('btn-news-refresh') as HTMLButtonElement | null;
   dom.newsActions = document.getElementById('news-actions');

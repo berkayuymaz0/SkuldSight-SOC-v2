@@ -2,6 +2,7 @@
 
 import { abuseSummaryContributor } from './abuse';
 import { abusechSummaryContributors } from './abusech';
+import { keylessSummaryContributors } from './keyless';
 import { otxSummaryContributor } from './otx';
 import type { SummaryContributor } from './registry';
 import { urlscanSummaryContributor } from './urlscan';
@@ -16,4 +17,5 @@ export const ALL_SUMMARY: readonly SummaryContributor[] = [
   abuseSummaryContributor,
   urlscanSummaryContributor,
   usomSummaryContributor,
+  ...keylessSummaryContributors,
 ];

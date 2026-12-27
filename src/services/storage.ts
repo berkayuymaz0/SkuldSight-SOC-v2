@@ -38,6 +38,8 @@ import {
   OTX_API_KEY,
   OTX_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
+import type { Annotation } from '@/shared/annotations';
+import type { SiemPlatform, SiemTemplateOverrides } from '@/shared/siem';
 import type { FeedItem } from '@/core/schemas/feeds';
 import type { NewsSourcePrefs } from '@/shared/news-sources';
 import {
@@ -137,9 +139,16 @@ export interface StorageSchema {
   [STORAGE_KEYS.analytics]: Analytics;
   /** Chunked log index (ScanEventLogMeta); legacy installs may still hold ScanEvent[]. */
   [STORAGE_KEYS.scanEvents]: ScanEventLogMeta | ScanEvent[];
+  [STORAGE_KEYS.annotations]: Record<string, Annotation>;
+  [STORAGE_KEYS.referenceDropV4]: { fetchedAt: number; rows: [string, string][] };
+  [STORAGE_KEYS.referenceDropV6]: { fetchedAt: number; rows: [string, string][] };
+  [STORAGE_KEYS.referenceKev]: { fetchedAt: number; rows: string[] };
+  [STORAGE_KEYS.siemTemplates]: SiemTemplateOverrides;
+  [STORAGE_KEYS.siemPlatform]: SiemPlatform;
   [STORAGE_KEYS.uiMode]: 'popup' | 'sidepanel';
   [STORAGE_KEYS.apiKeyTtlDays]: ApiKeyTtlDays;
   [STORAGE_KEYS.scanFullUrls]: boolean;
+  [STORAGE_KEYS.vtUsername]: string;
   [STORAGE_KEYS.heimdallEnabled]: boolean;
   [STORAGE_KEYS.batchUseAbuse]: boolean;
   [STORAGE_KEYS.optionsActiveTab]: string;

@@ -69,6 +69,12 @@ details[open] > :is(.result-collapsible-summary, .result-peer-clean-summary)::af
   overflow-wrap: anywhere;
 }
 
+/* Provider cards use paragraphs for the same rows. */
+p.result-extra-li {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
 .result-extra-section-title {
   margin: 0;
   padding: 0.5rem 0 0.1rem;

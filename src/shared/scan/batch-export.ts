@@ -3,6 +3,7 @@
 import type { ScanResultPayload } from '@/core/schemas/ui-scan-payload';
 import { resolveErrorMessage, t } from '@/i18n';
 import { escapeCsvField } from '@/shared/csv-escape';
+import { INTEGRATION_CATALOG } from '@/shared/integrations/catalog';
 import {
   peerSignals,
   resolveAbuseDetail,
@@ -19,6 +20,8 @@ export interface BatchExportRow {
   ioc: string;
   type: string;
   threat: string;
+  /** Names of the sources behind the overall threat. */
+  flagged_by: string;
   mal: string | number;
   susp: string | number;
   und: string | number;
@@ -76,6 +79,7 @@ const BATCH_CSV_COLUMN_DEFS: Array<[string, keyof BatchExportRow]> = [
   ['batchCsvIoc', 'ioc'],
   ['batchCsvIocType', 'type'],
   ['batchCsvOverallThreat', 'threat'],
+  ['batchCsvFlaggedBy', 'flagged_by'],
   ['batchCsvVtThreat', 'vt_threat_level'],
   ['batchCsvAbuseThreat', 'abuse_threat_level'],
   ['batchCsvVtMalicious', 'mal'],
@@ -111,6 +115,14 @@ const BATCH_CSV_COLUMN_DEFS: Array<[string, keyof BatchExportRow]> = [
   ['batchCsvError', 'error'],
   ['batchCsvScannedAt', 'scanned_at'],
 ];
+
+/** The sources that called the indicator malicious or suspicious, by name. */
+function flaggedBy(msg: ScanResultPayload): string {
+  return INTEGRATION_CATALOG.filter(({ id }) =>
+    ['malicious', 'suspicious'].includes(peerSignals(msg, id)?.threatLevel ?? ''))
+    .map(({ displayNameKey }) => t(displayNameKey))
+    .join(', ');
+}
 
 // Tarama sonucundan AbuseIPDB ve VT tehdit alanlarını CSV satırı için hazırlar.
 
@@ -180,6 +192,7 @@ function buildBatchExportBaseRow(src: string, idx: number, nowIso: string, ctx: 
     ioc: '',
     type: '',
     threat: '',
+    flagged_by: '',
     mal: '',
     susp: '',
     und: '',
@@ -275,6 +288,7 @@ export function batchExportRowFromMessage(
     ioc: msg.ioc || '',
     type: msg.iocKind || '',
     threat: msg.threatLevel || '',
+    flagged_by: flaggedBy(msg),
     mal: s.malicious != null ? s.malicious : '',
     susp: s.suspicious != null ? s.suspicious : '',
     und: s.undetected != null ? s.undetected : '',

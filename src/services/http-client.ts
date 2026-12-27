@@ -7,12 +7,16 @@ import { throttle } from './rate-limiter';
 import type { IntegrationId, RetryConfig } from './rate-limiter/types';
 import { peekThrottlePriority } from './rate-limiter/request-priority';
 import { getCatalogEntry } from '@/shared/integrations/catalog';
+import { detectIntercepted, makeNetworkError } from '@/core/integrations/provider-error';
+import { outcomeOfStatus } from '@/shared/integrations/network-outcome';
 import { readProviderResponseText } from './http-response';
+import { isSendableKey } from '@/shared/api-key-text';
+import { countNetwork } from './integrations/network-stats';
 import {
   markProviderDegradedFromHttpStatus,
   recordProviderRecovered,
   recordProviderResponse,
-  recordProviderTimeout,
+  recordProviderFailure,
 } from './integrations/provider-health';
 
 /**
@@ -24,6 +28,23 @@ export const MAX_TOTAL_RETRY_WAIT_MS = 20_000;
 
 /** Runs one HTTP attempt — used to put every retry through the rate limiter. */
 export type AttemptRunner = <R>(attempt: () => Promise<R>) => Promise<R>;
+
+/** One extra attempt after a lost connection or a short timeout. */
+export interface TransportRetry {
+  /** Also repeat after a timeout (only where a second one fits the peer deadline). */
+  timeouts: boolean;
+  onRetry?: () => void;
+}
+
+/** Longest HTTP timeout that may be spent twice within the 45 s peer deadline. */
+const MAX_REPEATED_TIMEOUT_MS = 15_000;
+const TRANSPORT_RETRY_WAIT_MS = 500;
+
+/** ky reports a lost connection as NetworkError, the body reader as TypeError. */
+function isTransportFailure(error: unknown, timeouts: boolean): boolean {
+  const name = (error as Error | undefined)?.name;
+  return name === 'NetworkError' || name === 'TypeError' || (timeouts && name === 'TimeoutError');
+}
 
 const runDirect: AttemptRunner = (attempt) => attempt();
 
@@ -170,11 +191,13 @@ export async function kyFetchWithRetry(
   options: KyOptions | undefined,
   config: RetryConfig,
   runAttempt: AttemptRunner = runDirect,
+  transport?: TransportRetry,
 ): Promise<KyFetchRetryResult> {
   const maxAttempts = config.maxAttempts > 0 ? config.maxAttempts : 3;
   let last: KyFetchRetryResult | null = null;
   const signal = options?.signal;
   let waitedMs = 0;
+  let transportRetryLeft = transport !== undefined;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (signal?.aborted) {
@@ -183,11 +206,23 @@ export async function kyFetchWithRetry(
       throw err;
     }
     // httpClient: throwHttpErrors=false — 404/4xx response olarak döner (VT not-found vb.).
-    last = await runAttempt(async () => {
-      const response = await httpClient(url, options);
-      const text = await readProviderResponseText(response, signal);
-      return { response, text };
-    });
+    try {
+      last = await runAttempt(async () => {
+        const response = await httpClient(url, options);
+        // Chrome hands over a proxy's 407 but fails the read of its body.
+        const text = response.status === 407 ? '' : await readProviderResponseText(response, signal);
+        return { response, text };
+      });
+    } catch (error) {
+      if (!transportRetryLeft || signal?.aborted || !isTransportFailure(error, transport!.timeouts)) {
+        throw error;
+      }
+      transportRetryLeft = false;
+      transport!.onRetry?.();
+      await sleep(TRANSPORT_RETRY_WAIT_MS * (1 + Math.random()), signal ?? undefined);
+      attempt -= 1; // does not use up an attempt meant for 429/5xx answers
+      continue;
+    }
     const { response } = last;
 
     if (
@@ -235,9 +270,10 @@ export async function integrationFetchWithRetry(
   options?: KyOptions,
   runAttempt?: AttemptRunner,
   retry = true,
+  transport?: TransportRetry,
 ): Promise<KyFetchRetryResult> {
   const config = getRetryConfigForIntegration(id);
-  return kyFetchWithRetry(url, options, retry ? config : { ...config, maxAttempts: 1 }, runAttempt);
+  return kyFetchWithRetry(url, options, retry ? config : { ...config, maxAttempts: 1 }, runAttempt, transport);
 }
 
 export interface IntegrationAuthHeader {
@@ -271,6 +307,12 @@ export interface IntegrationRequestOptions {
   trackHealth?: boolean;
   /** false: one attempt only. For optional calls not worth more quota or waiting. */
   retry?: false;
+  /** false: never resend after a lost connection or timeout (it may already have been accepted). */
+  repeatable?: false;
+  /** Connection test: one attempt that touches neither provider health nor the counters. */
+  diagnostic?: true;
+  /** Called when an attempt leaves the rate-limiter queue. */
+  onAttempt?: () => void;
 }
 
 export interface IntegrationRequestResult<T = unknown> {
@@ -299,9 +341,18 @@ export async function integrationRequest<T = unknown>(
   const priority =
     opts.priority ?? peekThrottlePriority(opts.signal);
   // Each attempt (including retries) takes its own rate-limiter slot.
+  const start: AttemptRunner = (attempt) => {
+    opts.onAttempt?.();
+    return attempt();
+  };
   const runAttempt: AttemptRunner = opts.useThrottle === false
-    ? runDirect
-    : (attempt) => throttle(opts.id, attempt, { signal: opts.signal, priority });
+    ? start
+    : (attempt) => throttle(opts.id, () => start(attempt), { signal: opts.signal, priority });
+  const retry = opts.retry !== false && !opts.diagnostic;
+  const trackHealth = opts.trackHealth !== false && !opts.diagnostic;
+  const count = (counter: Parameters<typeof countNetwork>[1]): void => {
+    if (!opts.diagnostic) countNetwork(opts.id, counter);
+  };
   const timeoutMs = opts.timeoutMs ?? getCatalogEntry(opts.id)?.httpTimeoutMs;
 
   if (opts.signal?.aborted) {
@@ -311,6 +362,10 @@ export async function integrationRequest<T = unknown>(
   }
   const headers: Record<string, string> = { ...(opts.headers ?? {}) };
   if (opts.authHeader?.name && opts.authHeader.value) {
+    // Such a key cannot be sent at all; without this it would look like a lost connection.
+    if (!isSendableKey(opts.authHeader.value)) {
+      throw new Error('API key contains invalid characters');
+    }
     headers[opts.authHeader.name] = opts.authHeader.value;
   }
   const kyOpts: KyOptions = {
@@ -321,18 +376,35 @@ export async function integrationRequest<T = unknown>(
     ...(opts.authHeader?.value || opts.redirect ? { redirect: 'error' as const } : {}),
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
+    // An answer from the browser cache would hide a blocked network from the test.
+    ...(opts.diagnostic ? { cache: 'no-store' as const } : {}),
   };
   if (timeoutMs != null && Number.isFinite(timeoutMs) && timeoutMs > 0) {
     kyOpts.timeout = timeoutMs;
   }
   let fetched: KyFetchRetryResult;
   try {
-    fetched = await integrationFetchWithRetry(opts.id, opts.url, kyOpts, runAttempt, opts.retry !== false);
+    fetched = await integrationFetchWithRetry(opts.id, opts.url, kyOpts, runAttempt, retry,
+      retry && opts.repeatable !== false
+        ? {
+            timeouts: timeoutMs != null && timeoutMs <= MAX_REPEATED_TIMEOUT_MS,
+            onRetry: () => count('retried'),
+          }
+        : undefined);
   } catch (error) {
     // ky errors retain Request/options (including auth); never forward that object.
     const name = error instanceof Error ? error.name : '';
-    if (name === 'TimeoutError' && opts.trackHealth !== false) {
-      recordProviderTimeout(opts.id);
+    // Cancelled, or the peer deadline ran out: says nothing about the source.
+    if (!opts.signal?.aborted) {
+      const timedOut = name === 'TimeoutError';
+      const dropped = isTransportFailure(error, false);
+      if (timedOut || dropped) {
+        count(timedOut ? 'timeout' : 'dropped');
+        if (trackHealth) {
+          recordProviderFailure(opts.id, timedOut ? 'timeout' : 'network');
+        }
+      }
+      if (dropped) throw makeNetworkError('dropped');
     }
     const safe = new Error(name === 'TimeoutError' ? 'Provider request timed out' :
       name === 'AbortError' ? 'Provider request aborted' : 'Provider request failed');
@@ -340,11 +412,20 @@ export async function integrationRequest<T = unknown>(
     throw safe;
   }
   const { response } = fetched;
-  recordProviderResponse(opts.id);
-  if (response.ok && opts.trackHealth !== false) {
+  if (response.status < 500 && !opts.diagnostic) {
+    recordProviderResponse(opts.id);
+  }
+  const intercepted = detectIntercepted(
+    response.status, response.headers.get('content-type'), fetched.text,
+  );
+  count(intercepted ?? outcomeOfStatus(response.status));
+  if (intercepted) {
+    throw makeNetworkError(intercepted);
+  }
+  if (response.ok && trackHealth) {
     recordProviderRecovered(opts.id);
   }
-  if (!response.ok && opts.trackHealth !== false) {
+  if (!response.ok && trackHealth) {
     markProviderDegradedFromHttpStatus(
       opts.id,
       response.status,

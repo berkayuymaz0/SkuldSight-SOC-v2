@@ -321,7 +321,7 @@ function hostOfUrl(value: string): string {
 async function lookupUrlHost(
   url: string,
   opts: { signal?: AbortSignal },
-): Promise<{ match: UsomAddress; totalCount: number } | null> {
+): Promise<{ match: UsomAddress; totalCount: number } | { failed: UsomAddressSearchResult } | null> {
   const host = hostOfUrl(url);
   if (!host) return null;
   const isIp = /^[\d.]+$/.test(host) || host.includes(':');
@@ -337,9 +337,20 @@ async function lookupUrlHost(
     { q: usomSearchTerm(host, kind), type: iocKindToAddressType(kind, host) ?? kind },
     opts,
   );
-  if (!result.ok) return null;
+  if (!result.ok) return { failed: result };
   const match = result.models.find((item) => addressMatchesIoc(item, host, kind));
   return match ? { match, totalCount: result.totalCount } : null;
+}
+
+function failedLookup(result: UsomAddressSearchResult): UsomLookupResult {
+  return {
+    ok: false,
+    applicable: true,
+    listed: false,
+    error: result.error || 'search_failed',
+    ...(result.errorKey ? { errorKey: result.errorKey } : {}),
+    ...(result.errorVars ? { errorVars: result.errorVars } : {}),
+  };
 }
 
 // IOC taraması için USOM zararlı bağlantı listesinde eşleşme arar.
@@ -365,20 +376,17 @@ export async function lookupUsomForIoc(
     }
     const result = await searchUsomAddresses({ q, type: addressType }, { signal: opts.signal });
     if (!result.ok) {
-      return {
-        ok: false,
-        applicable: true,
-        listed: false,
-        error: result.error || 'search_failed',
-        ...(result.errorKey ? { errorKey: result.errorKey } : {}),
-        ...(result.errorVars ? { errorVars: result.errorVars } : {}),
-      };
+      return failedLookup(result);
     }
 
     let match = result.models.find((item) => addressMatchesIoc(item, raw, kind));
     let totalCount = result.totalCount;
     if (!match && kind === 'url') {
       const hostHit = await lookupUrlHost(raw, opts);
+      // Half an answer is not "not listed".
+      if (hostHit && 'failed' in hostHit) {
+        return failedLookup(hostHit.failed);
+      }
       if (hostHit) {
         match = hostHit.match;
         totalCount = hostHit.totalCount;

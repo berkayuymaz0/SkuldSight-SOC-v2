@@ -1,8 +1,8 @@
 // Content IoC scan-pass — viewport text walk + highlight mark recording (Wave 5 peel).
 
-import { MAX_TEXT_NODES_PER_FLUSH, cs } from '@/content/state';
+import { MAX_MARKS, MAX_TEXT_NODES_PER_FLUSH, cs } from '@/content/state';
 import {
-  isTextNodeInViewport,
+  textNodePlacement,
   estimateVisibleCharWindow,
   isDomRangeInViewport,
 } from '@/content/badge-visibility';
@@ -16,14 +16,19 @@ import {
   addMark,
   canAcceptMoreMarksNow,
   reclaimMarkBudget,
-  hasMarkForRange,
+  createRangeForParts,
+  markParts,
+  marksForTextNode,
   pruneDetachedMarks,
+  removeMarksBulk,
   removeMarksForTextNode,
-  removeStaleMarksForTextNode,
   supportsHighlightApi,
+  unscannedState,
 } from '@/content/highlight';
 import { payloadToBadgeRisk } from '@/content/content-utils';
-import type { IocRange } from '@/content/state';
+import { runAround, touchesText, type TextRun } from '@/content/text-runs';
+import { isCommonOrOwnDomain } from '@/shared/scan/common-domains';
+import type { IocMark, IocMarkState, IocRange, MarkPart } from '@/content/state';
 
 export type ScanPassResult = {
   /** Hit text-node or mark budget before finishing the root. */
@@ -64,87 +69,121 @@ export function resetScannedTextNodes(): void {
   scanEpoch = 0;
 }
 
-function textNodeSnapshot(textNode: Text): string {
-  return String(textNode.nodeValue || '');
-}
-
-function resolveMarkState(
-  kind: IocRange['kind'],
-  value: string,
-): 'pending' | 'clean' | 'suspicious' | 'malicious' | 'unknown' {
+function resolveMarkState(kind: IocRange['kind'], value: string, common: boolean): IocMarkState {
   const cached = inlineScanCacheGet(inlineCacheKey(kind, value));
-  if (!cached?.ok) {
-    return 'pending';
-  }
-  return payloadToBadgeRisk(cached);
+  return cached?.ok ? payloadToBadgeRisk(cached) : unscannedState(common);
 }
 
-/** Extra viewport margin (px) when deciding if an IoC range is visible. */
-const IOC_VIEWPORT_PAD_PX = 40;
+/** Text this far outside the viewport is marked ahead, so a short scroll finds it ready. */
+const PREFETCH_MARGIN_PX = 200;
+/**
+ * Only while marks are plentiful. Near the limit, off-screen marks are dropped to make room;
+ * marking ahead would add the same ones again, over and over.
+ */
+const PREFETCH_MAX_MARKS = MAX_MARKS * 0.75;
 
-/** True when this IoC range currently intersects the viewport. */
-function isIocRangeInViewport(textNode: Text, r: IocRange): boolean {
-  const range = document.createRange();
-  try {
-    range.setStart(textNode, r.start);
-    range.setEnd(textNode, r.end);
-  } catch {
-    return false;
+function markMargin(): number {
+  return cs.iocMarks.length < PREFETCH_MAX_MARKS ? PREFETCH_MARGIN_PX : 0;
+}
+
+/** Node-local slices of `[start, end)` in the run. */
+function partsOf(run: TextRun, start: number, end: number): MarkPart[] {
+  const parts: MarkPart[] = [];
+  for (const { node, at } of run.parts) {
+    const from = Math.max(start - at, 0);
+    const to = Math.min(end - at, node.data.length);
+    if (from < to) {
+      parts.push({ textNode: node, start: from, end: to, snapshot: node.data });
+    }
   }
-  return isDomRangeInViewport(range, IOC_VIEWPORT_PAD_PX);
+  return parts;
 }
 
 /**
- * Record IoCs for one text node as CSS highlight marks (non-destructive).
- * - `done`: every IoC in the node was considered (safe to skip for this epoch)
+ * Drops marks of the run's nodes that a fresh look at the same text does not confirm (edited
+ * text, or a neighbour that turned `example.org` into `evil.example.org`). Returns the ones kept.
+ */
+function dropOutdatedMarks(
+  run: TextRun,
+  fresh: ReadonlySet<string>,
+  scanned: { lo: number; hi: number },
+): Set<string> {
+  const offsets = new Map(run.parts.map(({ node, at }) => [node, at]));
+  const kept = new Set<string>();
+  const drop = new Set<IocMark>();
+  for (const { node } of run.parts) {
+    for (const mark of marksForTextNode(node)) {
+      const parts = markParts(mark);
+      const last = parts[parts.length - 1]!;
+      const start = (offsets.get(mark.textNode) ?? Number.NaN) + mark.start;
+      const end = (offsets.get(last.textNode) ?? Number.NaN) + last.end;
+      const key = `${start}:${end}`;
+      const outside = end <= scanned.lo || start >= scanned.hi;
+      // Where the run was cut, this look cannot tell; the one that made the mark could.
+      const beyondCut =
+        (!!run.cutStart && !(start > 0)) || (!!run.cutEnd && !(end < run.text.length));
+      if (
+        parts.every((part) => part.snapshot === part.textNode.data) &&
+        (outside || beyondCut || fresh.has(key))
+      ) {
+        kept.add(key);
+      } else {
+        drop.add(mark);
+      }
+    }
+  }
+  removeMarksBulk(drop);
+  return kept;
+}
+
+/**
+ * Record the IoCs of one run as CSS highlight marks (non-destructive).
+ * - `done`: every IoC in the run was considered (safe to skip for this epoch)
  * - `partial`: some ranges were outside the viewport / line window (rescan later)
- * - `capacity`: MAX_MARKS stopped the node part-way
+ * - `capacity`: MAX_MARKS stopped the run part-way
  */
 type RecordOutcome = 'done' | 'partial' | 'capacity';
 
-function recordIocsForTextNode(textNode: Text): RecordOutcome {
-  if (!supportsHighlightApi) {
-    return 'done';
-  }
-  if (shouldSkipTextNode(textNode)) {
-    return 'done';
-  }
-  const snapshot = textNodeSnapshot(textNode);
-  // Always drop stale ranges first — even when at capacity — so edits do not linger.
-  removeStaleMarksForTextNode(textNode, snapshot);
-  // Length-only here — flush callers reclaim once; addMark uses ensureMarkBudget.
-  if (!canAcceptMoreMarksNow()) {
-    return 'capacity';
-  }
+/** Giant single text nodes (raw CSV / pre) are read alone, and only near the viewport. */
+const GIANT_TEXT_NODE_CHARS = 8_192;
 
-  // Giant single text nodes (raw CSV / pre): extract only within the viewport's line
-  // window instead of scanning the full snapshot (line-bounded, so no mid-token cuts).
-  // For smaller nodes, still use the line window when available so IoC-dense <pre>
-  // blocks avoid per-range getClientRects layout cost.
-  const GIANT_TEXT_NODE_CHARS = 8_192;
-  const isGiant = snapshot.length > GIANT_TEXT_NODE_CHARS;
-  const visibleWindow = estimateVisibleCharWindow(textNode, snapshot);
-  const scanText =
-    isGiant && visibleWindow ? snapshot.slice(visibleWindow.lo, visibleWindow.hi) : snapshot;
-  const offset = isGiant && visibleWindow ? visibleWindow.lo : 0;
-  let outcome: RecordOutcome = scanText.length < snapshot.length ? 'partial' : 'done';
-  const rawRanges = collectIocRanges(scanText);
-  if (!rawRanges.length) {
-    return outcome;
-  }
-  const ranges = offset > 0
-    ? rawRanges.map((r) => ({ ...r, start: r.start + offset, end: r.end + offset }))
-    : rawRanges;
+function runFor(node: Text): TextRun {
+  return node.data.length > GIANT_TEXT_NODE_CHARS
+    ? { text: node.data, parts: [{ node, at: 0 }] }
+    : runAround(node);
+}
 
-  for (let i = 0; i < ranges.length; i++) {
+/** Walks the neighbours, so ask it only for text on or near the screen. */
+function isPartOfSplitIoc(node: Text): boolean {
+  const run = runAround(node, true);
+  return run.parts.length > 1 && textMayContainIoc(run.text);
+}
+
+function recordIocsForRun(run: TextRun): RecordOutcome {
+  // For a single node, use the line window when available so IoC-dense <pre> blocks avoid
+  // per-range getClientRects layout cost. It is line-bounded, so it cuts no token.
+  const single = run.parts.length === 1 ? run.parts[0]!.node : null;
+  const margin = markMargin();
+  const visibleWindow = single && estimateVisibleCharWindow(single, run.text, margin);
+  const scanned =
+    visibleWindow && run.text.length > GIANT_TEXT_NODE_CHARS
+      ? visibleWindow
+      : { lo: 0, hi: run.text.length };
+  const ranges = collectIocRanges(run.text.slice(scanned.lo, scanned.hi))
+    .map((r) => ({ ...r, start: r.start + scanned.lo, end: r.end + scanned.lo }))
+    .filter((r) => !(run.cutStart && r.start === 0) && !(run.cutEnd && r.end === run.text.length));
+  const kept = dropOutdatedMarks(run, new Set(ranges.map((r) => `${r.start}:${r.end}`)), scanned);
+
+  let outcome: RecordOutcome = scanned.hi - scanned.lo < run.text.length ? 'partial' : 'done';
+  for (const r of ranges) {
+    if (!isContentIocKindEnabled(cs.contentIocKinds, r.kind) || kept.has(`${r.start}:${r.end}`)) {
+      continue;
+    }
     if (!canAcceptMoreMarksNow()) {
       return 'capacity';
     }
-    const r = ranges[i]!;
-    if (!isContentIocKindEnabled(cs.contentIocKinds, r.kind)) {
-      continue;
-    }
-    if (hasMarkForRange(textNode, r.start, r.end, snapshot)) {
+    const [first, ...rest] = partsOf(run, r.start, r.end);
+    if (!first) {
       continue;
     }
     // Cheap overlap when line→rect window mapped; otherwise per-range viewport check.
@@ -153,25 +192,29 @@ function recordIocsForTextNode(textNode: Text): RecordOutcome {
         outcome = 'partial';
         continue;
       }
-    } else if (!isIocRangeInViewport(textNode, r)) {
-      outcome = 'partial';
-      continue;
+    } else {
+      const range = createRangeForParts([first, ...rest]);
+      if (!range || !isDomRangeInViewport(range, margin)) {
+        outcome = 'partial';
+        continue;
+      }
     }
+    const common = isCommonOrOwnDomain(r.kind, r.value, location.hostname);
     addMark({
-      textNode,
-      start: r.start,
-      end: r.end,
+      ...first,
+      rest: rest.length ? rest : undefined,
       kind: r.kind,
       value: r.value,
-      snapshot,
-      state: resolveMarkState(r.kind, r.value),
+      state: resolveMarkState(r.kind, r.value, common),
+      common,
     });
   }
   return outcome;
 }
 
 /**
- * Collect visible text nodes under `root`, including open shadow roots.
+ * Text nodes under `root` (open shadow roots included) that can hold an IoC, alone or joined
+ * with their neighbours: those on screen first, then those just outside it.
  * Closed shadows are inaccessible by design.
  */
 export function collectVisibleTextNodes(
@@ -180,10 +223,12 @@ export function collectVisibleTextNodes(
   hooks: ObserveScanHooks = {},
 ): { nodes: Text[]; hitLimit: boolean } {
   const nodes: Text[] = [];
+  const near: Text[] = [];
+  const count = () => nodes.length + near.length;
   let hitLimit = false;
 
   const visit = (scope: Node | ShadowRoot): void => {
-    if (nodes.length >= limit) {
+    if (count() >= limit) {
       hitLimit = true;
       return;
     }
@@ -195,7 +240,7 @@ export function collectVisibleTextNodes(
     }
     const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
     while (walker.nextNode()) {
-      if (nodes.length >= limit) {
+      if (count() >= limit) {
         hitLimit = true;
         return;
       }
@@ -213,19 +258,21 @@ export function collectVisibleTextNodes(
       if (!(cur instanceof Text) || wasScannedThisEpoch(cur) || shouldSkipTextNode(cur)) {
         continue;
       }
-      if (!textMayContainIoc(cur.nodeValue || '')) {
+      // `185.220.` says nothing alone; `185.220.<wbr>101.4` does.
+      const alone = textMayContainIoc(cur.data);
+      if (!alone && (cur.data.length > GIANT_TEXT_NODE_CHARS || !touchesText(cur))) {
         continue;
       }
       // Always prefer on-screen text so mutation inserts cannot fill MAX_MARKS offscreen.
-      if (!isTextNodeInViewport(cur)) {
-        continue;
+      const placement = textNodePlacement(cur, PREFETCH_MARGIN_PX);
+      if (placement && (alone || isPartOfSplitIoc(cur))) {
+        (placement === 'visible' ? nodes : near).push(cur);
       }
-      nodes.push(cur);
     }
   };
 
   visit(root);
-  return { nodes, hitLimit };
+  return { nodes: [...nodes, ...near], hitLimit };
 }
 
 /** Scan visible text nodes under root and add highlight marks. */
@@ -247,23 +294,36 @@ export function processVisibleTextIocs(
   reclaimMarkBudget();
   const { nodes, hitLimit } = collectVisibleTextNodes(base, MAX_TEXT_NODES_PER_FLUSH, hooks);
   let incomplete = hitLimit;
-  let scannedAny = nodes.length > 0;
-  for (let i = 0; i < nodes.length; i++) {
-    if (!canAcceptMoreMarksNow()) {
-      incomplete = true;
-      break;
+  const scannedAny = nodes.length > 0;
+  const seen = new Set<Text>();
+  for (const node of nodes) {
+    if (seen.has(node)) {
+      continue;
     }
-    const node = nodes[i]!;
-    const outcome = recordIocsForTextNode(node);
+    const run = runFor(node);
+    const outcome = recordIocsForRun(run);
     if (outcome === 'capacity') {
       incomplete = true;
       break;
     }
-    if (outcome === 'done') {
-      scannedInEpoch.set(node, { epoch: scanEpoch, snapshot: node.nodeValue || '' });
+    const lastPart = run.parts.length - 1;
+    for (const [i, part] of run.parts.entries()) {
+      // An IoC at a cut edge was left for a look of its own.
+      if (part.node !== node && ((run.cutStart && i === 0) || (run.cutEnd && i === lastPart))) {
+        continue;
+      }
+      seen.add(part.node);
+      if (outcome === 'done') {
+        scannedInEpoch.set(part.node, { epoch: scanEpoch, snapshot: part.node.data });
+      }
     }
   }
   return { incomplete, hitNodeLimit: hitLimit, scannedAny };
+}
+
+/** The text next to this node changed, so it may read differently now: scan it again. */
+export function forgetScannedText(node: Text): void {
+  scannedInEpoch.delete(node);
 }
 
 /** Removed subtree: drop its marks and scan memory (a re-inserted node is rescanned). */

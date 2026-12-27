@@ -22,6 +22,7 @@ import {
 import { logPopupError } from '@/ui/popup/helpers/safe-log';
 import {
   consumePendingContextScan,
+  isNewContextResult,
   handleVtReanalyzeClick,
   renderResult,
   resetScanPanelOnOpen,
@@ -38,12 +39,14 @@ import {
   refreshRelativeTimes,
   toggleRecentExpanded,
   repaintBatchLines,
+  repaintPageCollect,
   runScan,
   setActiveRecentTab,
   setFileActionMode,
   stopBatchScan,
   stopSingleScan,
   syncFileActionButtonLabel,
+  wirePageCollect,
   wireScanFileInput,
 } from '@/ui/popup/scan';
 import {
@@ -83,6 +86,8 @@ import {
   toggleUiLang,
   updateScanQuotaHint,
 } from '@/ui/popup/helpers';
+import { refreshNoteBlock } from '@/ui/popup/result/note-block';
+import { closeSiemMenu, paintSiemTrigger, wireSiemMenu } from '@/ui/popup/result/siem-menu';
 import { defangIoc } from '@/core/ioc/defang';
 import { readScanDraft, saveScanDraft } from '@/shared/scan/input-draft';
 import { hydrateUiIcons } from '@/shared/ui-icons';
@@ -207,6 +212,7 @@ function wireEventListeners(): void {
     return;
   }
   popupEventListenersBound = true;
+  wireSiemMenu();
   dom.input?.addEventListener('input', () => {
     popupState.inputHasDraft = !!dom.input?.value.trim();
     hideError();
@@ -238,7 +244,7 @@ function wireEventListeners(): void {
   dom.btnOptionsInline?.addEventListener('click', () => openOptions());
   dom.btnResultClose?.addEventListener('click', closeResultAndCancel);
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !e.defaultPrevented && handleEscape()) {
+    if (e.key === 'Escape' && !e.defaultPrevented && (closeSiemMenu() || handleEscape())) {
       e.preventDefault();
     }
   });
@@ -314,11 +320,12 @@ function wireEventListeners(): void {
 
   [
     { node: dom.tabScan, name: 'scan' },
+    { node: dom.tabPage, name: 'page' },
     { node: dom.tabNews, name: 'news' },
   ].forEach((tab) => {
     tab.node?.addEventListener('click', () => setActiveTab(tab.name));
   });
-  wireTablistKeys([dom.tabScan, dom.tabNews], (tab) => setActiveTab(tab.dataset.tab ?? 'scan'));
+  wireTablistKeys([dom.tabScan, dom.tabPage, dom.tabNews], (tab) => setActiveTab(tab.dataset.tab ?? 'scan'));
   dom.recentTabGeneral?.addEventListener('click', () => setActiveRecentTab('general'));
   dom.recentTabBatch?.addEventListener('click', () => setActiveRecentTab('batch'));
   wireTablistKeys([dom.recentTabGeneral, dom.recentTabBatch], (tab) =>
@@ -358,6 +365,13 @@ function wireEventListeners(): void {
       invalidateVtStatusCache();
       void checkKeyAndHint();
     }
+    if (area === 'local' && changes[STORAGE_KEYS.vtUsername]) {
+      invalidateVtStatusCache();
+      void runAutoConnectionTest(true);
+    }
+    if (area === 'local' && changes[STORAGE_KEYS.annotations]) {
+      refreshNoteBlock();
+    }
     if (area === 'local' && changes.vtRecentHistory) {
       void loadRecentList({ force: true });
     }
@@ -377,6 +391,8 @@ function wireEventListeners(): void {
           refreshMascotBubbleText();
           repaintScanMessages();
           repaintBatchLines();
+          repaintPageCollect();
+          paintSiemTrigger();
           // A card hidden behind an error or the batch list must not come back.
           if (popupState.lastResultPayload && dom.batchWrap?.hidden && !dom.resultWrap?.hidden) {
             renderResult(popupState.lastResultPayload, { preserveScroll: true });
@@ -440,7 +456,9 @@ function wireEventListeners(): void {
         | { payload?: ScanResultPayload; ts?: number; refreshed?: boolean }
         | undefined;
       if (row?.payload && !row.refreshed) {
-        setActiveTab('scan', false);
+        if (isNewContextResult(row.payload)) {
+          setActiveTab('scan', false);
+        }
         consumePendingContextScan(row);
       }
     }
@@ -483,6 +501,7 @@ export async function mountPopup(): Promise<void> {
   bindDomRefs();
   hydrateUiIcons();
   wireScanFileInput();
+  wirePageCollect();
   wireEventListeners();
   await initLangAndUi();
   setFileActionMode('load');

@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="/styles/options/settings.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/copy-summary.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/status-badges.css" wxt-ignore />
+  <link rel="stylesheet" href="/styles/shared/notes.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/tabs.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/options/modals.css" wxt-ignore />
 </head>
@@ -86,6 +87,15 @@
           </span>
           <span class="options-tab-label" data-i18n="optTabCopySummary">Copy summary</span>
         </button>
+        <button type="button" id="tab-siem" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-siem" data-tab="siem">
+          <span class="options-tab-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="m7 9 3 3-3 3M13 15h4" />
+            </svg>
+          </span>
+          <span class="options-tab-label" data-i18n="optTabSiem">SIEM queries</span>
+        </button>
         <button type="button" id="tab-page-badges" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-page-badges" data-tab="page-badges">
           <span class="options-tab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -105,6 +115,15 @@
             </svg>
           </span>
           <span class="options-tab-label" data-i18n="optTabNewsSources">News sources</span>
+        </button>
+        <button type="button" id="tab-notes" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-notes" data-tab="notes">
+          <span class="options-tab-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 4h14v11l-5 5H5z" />
+              <path d="M14 20v-5h5M9 9h6M9 13h3" />
+            </svg>
+          </span>
+          <span class="options-tab-label" data-i18n="optTabNotes">Notes</span>
         </button>
         <button type="button" id="tab-data" class="options-tab" role="tab" aria-selected="false" aria-controls="panel-data" data-tab="data">
           <span class="options-tab-icon" aria-hidden="true">
@@ -188,6 +207,12 @@
                 <span class="setup-step-text" data-i18n="optSetupStepUsom">Enable USOM enrichment (optional, no API key)</span>
               </button>
             </li>
+            <li class="setup-step" data-step="keyless-enable">
+              <button type="button" class="setup-step-btn">
+                <span class="setup-step-check" aria-hidden="true"></span>
+                <span class="setup-step-text" data-i18n="optSetupStepKeyless">Turn on the keyless sources (optional, no API key)</span>
+              </button>
+            </li>
             <li class="setup-step" data-step="presets">
               <button type="button" class="setup-step-btn">
                 <span class="setup-step-check" aria-hidden="true"></span>
@@ -263,6 +288,15 @@
               </span>
               <span class="integration-tab-label" data-i18n="optTabUsom">USOM</span>
             </button>
+            <button type="button" id="tab-integration-keyless" class="integration-tab" role="tab" aria-selected="false" aria-controls="panel-integration-keyless" data-integration="keyless">
+              <span class="integration-tab-icon integration-tab-icon--keyless" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="5" y="11" width="14" height="9" rx="2" />
+                  <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7" />
+                </svg>
+              </span>
+              <span class="integration-tab-label" data-i18n="optTabKeyless">Keyless</span>
+            </button>
           </div>
         </nav>
 
@@ -313,6 +347,11 @@
                     </span>
                   </span>
                 </label>
+                <div class="field">
+                  <label class="label" for="vt-username" data-i18n="optVtUsername">VirusTotal user name (optional)</label>
+                  <input type="text" id="vt-username" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="vt-username-hint" />
+                  <p id="vt-username-hint" class="field-hint" data-i18n="optVtUsernameHint">Shows your account name and remaining quota. It is the last part of your profile address: virustotal.com/gui/user/name. Sent only to VirusTotal; your API key is never put in the address.</p>
+                </div>
                 <article class="rate-limit-card" aria-labelledby="rate-limit-vt-title">
                   <h3 id="rate-limit-vt-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
                   <label class="pro-mode-toggle mini-toggle" for="rate-vt-enabled">
@@ -336,7 +375,7 @@
                 </article>
                 <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="scan-full-urls">
                   <span class="pro-mode-copy">
-                    <span class="pro-mode-title" data-i18n="optScanFullUrls">Send full URLs to VirusTotal (include query strings)</span>
+                    <span class="pro-mode-title" data-i18n="optScanFullUrls">Send full URLs to services (include query strings)</span>
                     <span class="field-hint" data-i18n="optScanFullUrlsHint">Off by default: URL query and hash are stripped before external lookup to avoid leaking tokens.</span>
                   </span>
                   <span class="switch">
@@ -799,6 +838,156 @@
           </div>
         </div>
 
+        <div id="panel-integration-keyless" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-keyless" hidden>
+          <div class="settings-stack">
+            <div class="integration-status-row">
+              <span id="keyless-integration-status" class="conn-status conn-status-ok" data-i18n="optStatusUsomReady">Ready — no API key</span>
+            </div>
+            <p class="sub" data-i18n="optKeylessSub">Four public sources that need no API key. The first three receive the indicator you scan, so they stay off until you turn them on.</p>
+            <section class="card integration-section" aria-labelledby="title-internetdb-settings">
+              <div class="card-head">
+                <h2 id="title-internetdb-settings" data-i18n="optTabInternetdb">Shodan InternetDB</h2>
+                <p class="sub" data-i18n="optInternetdbSub">Open ports, tags and likely CVEs of an IP. The IP is sent to Shodan. CVEs in the CISA KEV list are marked. Free for non-commercial use.</p>
+              </div>
+              <form id="internetdb-integration-form" class="form integration-form">
+                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-internetdb">
+                  <span class="pro-mode-copy">
+                    <span class="pro-mode-title" data-i18n="optAbusechEnable">Enable this source</span>
+                    <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
+                  </span>
+                  <span class="switch">
+                    <input type="checkbox" id="integration-enabled-internetdb" />
+                    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                  </span>
+                </label>
+                <article class="rate-limit-card" aria-labelledby="rate-limit-internetdb-title">
+                  <h3 id="rate-limit-internetdb-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
+                  <label class="pro-mode-toggle mini-toggle" for="rate-internetdb-enabled">
+                    <span class="pro-mode-copy">
+                      <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
+                    </span>
+                    <span class="switch">
+                      <input type="checkbox" id="rate-internetdb-enabled" checked />
+                      <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                    </span>
+                  </label>
+                  <label class="field range-field">
+                    <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
+                    <div class="slider-row">
+                      <input type="range" id="rate-internetdb-interval" min="1" max="60" step="1" value="1" />
+                      <span id="rate-internetdb-interval-label" class="slider-label" aria-live="polite"></span>
+                    </div>
+                  </label>
+                </article>
+                <div class="actions">
+                  <button type="submit" class="btn btn-primary" data-i18n="optAbusechSaveSettings">Save source settings</button>
+                </div>
+              </form>
+            </section>
+            <section class="card integration-section" aria-labelledby="title-hashlookup-settings">
+              <div class="card-head">
+                <h2 id="title-hashlookup-settings" data-i18n="optTabHashlookup">CIRCL hashlookup</h2>
+                <p class="sub" data-i18n="optHashlookupSub">Tells whether a file hash belongs to a known file, such as an operating system or package file. The hash is sent to CIRCL (Luxembourg).</p>
+              </div>
+              <form id="hashlookup-integration-form" class="form integration-form">
+                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-hashlookup">
+                  <span class="pro-mode-copy">
+                    <span class="pro-mode-title" data-i18n="optAbusechEnable">Enable this source</span>
+                    <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
+                  </span>
+                  <span class="switch">
+                    <input type="checkbox" id="integration-enabled-hashlookup" />
+                    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                  </span>
+                </label>
+                <article class="rate-limit-card" aria-labelledby="rate-limit-hashlookup-title">
+                  <h3 id="rate-limit-hashlookup-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
+                  <label class="pro-mode-toggle mini-toggle" for="rate-hashlookup-enabled">
+                    <span class="pro-mode-copy">
+                      <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
+                    </span>
+                    <span class="switch">
+                      <input type="checkbox" id="rate-hashlookup-enabled" checked />
+                      <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                    </span>
+                  </label>
+                  <label class="field range-field">
+                    <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
+                    <div class="slider-row">
+                      <input type="range" id="rate-hashlookup-interval" min="1" max="60" step="1" value="1" />
+                      <span id="rate-hashlookup-interval-label" class="slider-label" aria-live="polite"></span>
+                    </div>
+                  </label>
+                </article>
+                <div class="actions">
+                  <button type="submit" class="btn btn-primary" data-i18n="optAbusechSaveSettings">Save source settings</button>
+                </div>
+              </form>
+            </section>
+            <section class="card integration-section" aria-labelledby="title-dshield-settings">
+              <div class="card-head">
+                <h2 id="title-dshield-settings" data-i18n="optTabDshield">SANS ISC</h2>
+                <p class="sub" data-i18n="optDshieldSub">Attack reports, SSH attempts and list memberships of an IPv4 address. The IP is sent to the SANS Internet Storm Center. Data: CC BY-NC-SA.</p>
+              </div>
+              <form id="dshield-integration-form" class="form integration-form">
+                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-dshield">
+                  <span class="pro-mode-copy">
+                    <span class="pro-mode-title" data-i18n="optAbusechEnable">Enable this source</span>
+                    <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
+                  </span>
+                  <span class="switch">
+                    <input type="checkbox" id="integration-enabled-dshield" />
+                    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                  </span>
+                </label>
+                <article class="rate-limit-card" aria-labelledby="rate-limit-dshield-title">
+                  <h3 id="rate-limit-dshield-title" class="rate-limit-card-title" data-i18n="optRateLimitsSection">API rate limits</h3>
+                  <label class="pro-mode-toggle mini-toggle" for="rate-dshield-enabled">
+                    <span class="pro-mode-copy">
+                      <span class="pro-mode-title" data-i18n="optRateLimitEnabled">Enable rate limiting</span>
+                    </span>
+                    <span class="switch">
+                      <input type="checkbox" id="rate-dshield-enabled" checked />
+                      <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                    </span>
+                  </label>
+                  <label class="field range-field">
+                    <span class="label" data-i18n="optRateLimitInterval">Minimum interval between calls</span>
+                    <div class="slider-row">
+                      <input type="range" id="rate-dshield-interval" min="1" max="60" step="1" value="1" />
+                      <span id="rate-dshield-interval-label" class="slider-label" aria-live="polite"></span>
+                    </div>
+                  </label>
+                </article>
+                <div class="actions">
+                  <button type="submit" class="btn btn-primary" data-i18n="optAbusechSaveSettings">Save source settings</button>
+                </div>
+              </form>
+            </section>
+            <section class="card integration-section" aria-labelledby="title-spamhaus-settings">
+              <div class="card-head">
+                <h2 id="title-spamhaus-settings" data-i18n="optTabSpamhaus">Spamhaus DROP</h2>
+                <p class="sub" data-i18n="optSpamhausSub">Networks run by criminal operators. The list is downloaded once a day and checked on this device; scanned IPs are not sent.</p>
+              </div>
+              <form id="spamhaus-integration-form" class="form integration-form">
+                <label class="pro-mode-toggle mini-toggle mini-toggle--has-hint" for="integration-enabled-spamhaus">
+                  <span class="pro-mode-copy">
+                    <span class="pro-mode-title" data-i18n="optAbusechEnable">Enable this source</span>
+                    <span class="field-hint" data-i18n="optIntegrationEnableHint">When off, this peer is skipped during scans.</span>
+                  </span>
+                  <span class="switch">
+                    <input type="checkbox" id="integration-enabled-spamhaus" checked />
+                    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                  </span>
+                </label>
+                <div class="actions">
+                  <button type="submit" class="btn btn-primary" data-i18n="optAbusechSaveSettings">Save source settings</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </div>
+
         <div id="panel-integration-usom" class="integration-panel" role="tabpanel" aria-labelledby="tab-integration-usom" hidden>
           <div class="settings-stack">
             <section class="card integration-section" aria-labelledby="title-usom-connection">
@@ -852,6 +1041,20 @@
             </section>
           </div>
         </div>
+
+        <section class="card connection-check" aria-labelledby="connection-title">
+          <div class="card-head">
+            <h2 id="connection-title" data-i18n="connTitle">Connection test</h2>
+            <p class="sub" data-i18n="connSub">Checks whether this computer's network can reach the enabled sources. No API key or indicator is sent.</p>
+          </div>
+          <div class="actions">
+            <button type="button" id="btn-connection-run" class="btn btn-secondary" data-i18n="connRun">Run test</button>
+            <button type="button" id="btn-connection-report" class="btn btn-secondary" data-i18n="connCopyReport" hidden>Copy report</button>
+            <button type="button" id="btn-connection-hosts" class="btn btn-secondary" data-i18n="connCopyHosts" hidden>Copy domains for IT</button>
+          </div>
+          <p id="connection-status" class="field-hint" role="status" hidden></p>
+          <ul id="connection-list" class="connection-list" hidden></ul>
+        </section>
       </section>
     </div>
 
@@ -1030,6 +1233,57 @@
       </section>
     </div>
 
+    <div id="panel-siem" class="tab-panel" role="tabpanel" aria-labelledby="tab-siem" hidden>
+      <section class="section section-copy-summary" aria-labelledby="title-siem">
+        <div class="section-head">
+          <h1 id="title-siem" class="section-title" data-i18n="optTabSiem">SIEM queries</h1>
+          <p class="section-sub" data-i18n="optSiemSub">Templates behind the "SIEM query" button on the result card. Change them to match your tables and field names.</p>
+        </div>
+
+        <form id="siem-form" class="form siem-form">
+          <div class="copy-cs-grid">
+            <div class="card siem-editor">
+              <div class="siem-selects">
+                <label class="field" for="siem-platform">
+                  <span class="label" data-i18n="optSiemPlatform">Platform</span>
+                  <select id="siem-platform" class="input"></select>
+                </label>
+                <label class="field" for="siem-kind">
+                  <span class="label" data-i18n="optSiemKind">IoC type</span>
+                  <select id="siem-kind" class="input">
+                    <option value="ip" data-i18n="optDashKindIp">IP</option>
+                    <option value="domain" data-i18n="optDashKindDomain">Domain</option>
+                    <option value="url" data-i18n="optDashKindUrl">URL</option>
+                    <option value="file" data-i18n="optDashKindFile">File</option>
+                  </select>
+                </label>
+              </div>
+              <div class="field">
+                <div class="siem-template-head">
+                  <label class="label" for="siem-template" data-i18n="optSiemTemplate">Template</label>
+                  <span id="siem-changed" class="siem-changed" data-i18n="optSiemChanged" hidden>Changed</span>
+                </div>
+                <textarea id="siem-template" class="input siem-template" rows="16" spellcheck="false" autocomplete="off" aria-describedby="siem-error siem-placeholders"></textarea>
+                <p id="siem-error" class="siem-error" aria-live="polite" hidden></p>
+                <p id="siem-placeholders" class="field-hint" data-i18n="optSiemPlaceholders">Filled in when copying: {{ioc}} the indicator, {{host}} the host name of a URL, {{hashField}} MD5, SHA1 or SHA256, {{date}} today, {{uuid}} a new rule id. Keep {{ioc}} inside quotes.</p>
+                <p id="siem-options-field-note" class="field-hint" data-i18n="siemFieldNote" hidden>QRadar: URL and hash field names differ between organisations. Check the field name in the query.</p>
+              </div>
+            </div>
+            <aside class="card copy-cs-preview" aria-labelledby="siem-preview-heading">
+              <div class="copy-summary-preview-head">
+                <div class="copy-cs-kicker" id="siem-preview-heading" data-i18n="optSiemPreview">Preview</div>
+              </div>
+              <pre id="siem-preview" class="copy-summary-preview"></pre>
+            </aside>
+          </div>
+          <div class="actions actions-split copy-cs-actions">
+            <button type="button" id="btn-siem-reset" class="btn btn-secondary" data-i18n="optSiemReset">Restore this template</button>
+            <button type="submit" class="btn btn-primary" data-i18n="optSiemSave">Save</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
     <div id="panel-page-badges" class="tab-panel" role="tabpanel" aria-labelledby="tab-page-badges" hidden>
       <section class="section section-page-badges" aria-labelledby="title-page-badges">
         <div class="section-head">
@@ -1183,6 +1437,36 @@
               <button type="submit" class="btn btn-primary" data-i18n="optNewsSourcesSave">Save sources</button>
             </div>
           </form>
+        </section>
+      </section>
+    </div>
+
+    <div id="panel-notes" class="tab-panel" role="tabpanel" aria-labelledby="tab-notes" hidden>
+      <section class="section" aria-labelledby="title-notes">
+        <div class="section-head">
+          <h1 id="title-notes" class="section-title" data-i18n="optTabNotes">Notes</h1>
+          <p class="section-sub" data-i18n="optNotesSub">Notes and tags you added to indicators. They are stored only in this browser profile and never change a verdict.</p>
+        </div>
+        <section class="card" aria-labelledby="title-notes">
+          <div class="notes-toolbar">
+            <label class="field notes-search" for="notes-search">
+              <span class="label" data-i18n="optNotesSearch">Search notes</span>
+              <input type="text" id="notes-search" class="input" autocomplete="off" spellcheck="false" data-i18n-placeholder="optNotesSearchHint" placeholder="Indicator, tag or text" />
+            </label>
+            <label class="field" for="notes-tag">
+              <span class="label" data-i18n="optNotesTagFilter">Tag</span>
+              <select id="notes-tag" class="input"></select>
+            </label>
+          </div>
+          <p id="notes-count" class="data-action-count" aria-live="polite"></p>
+          <ul id="notes-list" class="notes-list"></ul>
+          <button type="button" id="btn-notes-more" class="btn btn-secondary" data-i18n="optNotesMore" hidden>Show more</button>
+          <div class="actions notes-actions">
+            <button type="button" id="btn-notes-export" class="btn btn-secondary" data-i18n="optNotesExport">Export</button>
+            <button type="button" id="btn-notes-import" class="btn btn-secondary" data-i18n="optNotesImport">Import</button>
+            <button type="button" id="btn-notes-clear" class="btn btn-danger" data-i18n="optNotesClear">Delete all notes</button>
+          </div>
+          <input type="file" id="notes-file" accept="application/json,.json" hidden />
         </section>
       </section>
     </div>

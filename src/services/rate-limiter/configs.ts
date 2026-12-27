@@ -27,6 +27,7 @@ export const RETRY_CONFIGS: Record<string, RetryConfig> = Object.fromEntries(
           maxAttempts: e.retry.maxAttempts,
           backoffBaseMs: e.retry.backoffBaseMs,
           backoffMaxMs: e.retry.backoffMaxMs,
+          ...(e.retry.retryOnStatus ? { retryOnStatus: e.retry.retryOnStatus } : {}),
         }
       : { ...FALLBACK_RETRY },
   ]),
