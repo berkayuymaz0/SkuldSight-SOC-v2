@@ -26,6 +26,9 @@ beforeEach(() => {
   closeResult();
 });
 afterEach(() => {
+  // Otherwise the delayed scroll can fire after the test page is gone and fail the run.
+  if (popupState.scrollResultDelayTimer !== null) window.clearTimeout(popupState.scrollResultDelayTimer);
+  popupState.scrollResultDelayTimer = null;
   setLang('en');
   popupState.inputHasDraft = false;
 });

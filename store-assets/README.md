@@ -22,7 +22,15 @@ Nothing here is imported by the extension. `store-assets/` sits outside `src/`, 
 | `out/tile-small-440x280.png` | Small promo tile | 440x280 |
 | `out/tile-marquee-1400x560.png` | Marquee promo tile | 1400x560 |
 
-All are 8-bit RGB PNG with no alpha channel, which is what the store's "24-bit PNG (no alpha)"
+`npm run store:compose` also writes the README images to `docs/images/`: `hero.png` (a copy of the
+marquee tile), `result-card.png`, `page-tab.png`, `bulk-scan.png` and `dashboard.png`. The README
+animation, `demo.gif`, is made separately from the captured frames and needs Python with Pillow:
+
+```bash
+python3 store-assets/gif.py
+```
+
+The files in `out/` are 8-bit RGB PNG with no alpha channel, which is what the store's "24-bit PNG (no alpha)"
 requirement means in practice. Verify before uploading:
 
 ```bash
@@ -44,10 +52,10 @@ is committed so the uploaded assets are reviewable in version control.
 
 ## How it works
 
-1. **`mock-api.mjs`** serves canned VirusTotal / AbuseIPDB / USOM responses over HTTPS on
+1. **`mock-api.mjs`** serves canned VirusTotal / AbuseIPDB / USOM / Spamhaus responses over HTTPS on
    `127.0.0.1:8443` with a self-signed certificate generated on first run.
 2. **`lib/session.mjs`** launches the installed Chrome with
-   `--host-resolver-rules=MAP www.virustotal.com 127.0.0.1:8443,...` and
+   `--host-resolver-rules=MAP * 127.0.0.1:8443` and
    `--ignore-certificate-errors`, so the extension keeps using its real URLs, host permissions and
    CSP `connect-src` while every request lands on the mock. Product code is untouched.
 3. The build is installed through the browser-level CDP `Extensions.loadUnpacked`, unlocked by
@@ -55,7 +63,7 @@ is committed so the uploaded assets are reviewable in version control.
    alongside actively breaks the CDP path — see the notes below.
 4. `chrome.storage.local` is seeded with backdated history from `fixtures/demo-data.mjs`; API keys
    are typed into the real Options forms, because `SAVE_API_KEY` is guarded to the options sender.
-5. **`capture.mjs`** drives real scans and screenshots seven surfaces at `deviceScaleFactor: 2`.
+5. **`capture.mjs`** drives real scans and screenshots eight surfaces and the animation frames at `deviceScaleFactor: 2`.
 6. **`compose.mjs`** computes exact pixel geometry, renders `templates/*.html` at the target size
    with `deviceScaleFactor: 1`, then rewrites each PNG through `pngjs` as `colorType: 2` to drop
    the alpha channel Chrome always emits.

@@ -1,409 +1,226 @@
 <div align="center">
 
-# SkuldSight SOC
+<a href="https://chromewebstore.google.com/detail/skuldsight-soc/mjdpoecgbpenpkadhnkkogifbmmfkjnn"><img src="docs/images/hero.png" alt="SkuldSight SOC: indicator triage without leaving the tab. The popup shows a malicious IP address in front of the dashboard." width="100%"></a>
 
-**Threat intel, analyst-grade — right in your browser.**
+**A Chrome extension for security analysts. Look up IPs, domains, URLs and file hashes in up to 12 threat intelligence sources and get one verdict, without leaving the page.**
 
-Scan IPs, domains, URLs and file hashes via VirusTotal, AbuseIPDB, and URLScan.io, run batch triage, get on-page IOC highlights, follow security news (including USOM). Built for SOC workflows.
+[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/mjdpoecgbpenpkadhnkkogifbmmfkjnn?label=Chrome%20Web%20Store&color=34d399&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/skuldsight-soc/mjdpoecgbpenpkadhnkkogifbmmfkjnn)
+[![CI](https://github.com/berkayuymaz0/SkuldSight-SOC-v2/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/berkayuymaz0/SkuldSight-SOC-v2/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-38bdf8)](LICENSE)
+![Manifest V3](https://img.shields.io/badge/manifest-V3-64748b)
 
-[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/mjdpoecgbpenpkadhnkkogifbmmfkjnn?style=for-the-badge&logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store&color=4285F4)](https://chromewebstore.google.com/detail/skuldsight-soc/mjdpoecgbpenpkadhnkkogifbmmfkjnn)
-![Manifest V3](https://img.shields.io/badge/Manifest-V3-1f6feb?style=for-the-badge&logo=googlechrome&logoColor=white)
-![VirusTotal](https://img.shields.io/badge/VirusTotal-API%20v3-394EFF?style=for-the-badge&logo=virustotal&logoColor=white)
-![AbuseIPDB](https://img.shields.io/badge/AbuseIPDB-enrichment-FF5252?style=for-the-badge)
-![URLScan.io](https://img.shields.io/badge/URLScan.io-search%20%2B%20on--demand%20scan-1B5E20?style=for-the-badge)
-![WXT](https://img.shields.io/badge/WXT-0.20-646cff?style=for-the-badge)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![i18n](https://img.shields.io/badge/i18n-EN%20%7C%20TR-2ea043?style=for-the-badge)
+**[Add to Chrome](https://chromewebstore.google.com/detail/skuldsight-soc/mjdpoecgbpenpkadhnkkogifbmmfkjnn)** · [Features](#features) · [Sources](#sources) · [Privacy](#privacy-and-security) · [Development](#development)
 
-<a href="https://chromewebstore.google.com/detail/skuldsight-soc/mjdpoecgbpenpkadhnkkogifbmmfkjnn">
-  <img src="https://img.shields.io/badge/Add%20to%20Chrome-Install-34A853?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Add to Chrome" height="40" />
-</a>
-
-[Features](#-features) · [Install](#-install) · [Configuration](#-configuration) · [Project structure](#-project-structure) · [IoC detection](#-ioc-detection-pipeline) · [On-page IOC](#on-page-ioc-marking-pipeline) · [Security](#-security) · [Development](#-development)
+English · [Türkçe](README.tr.md)
 
 </div>
 
----
+<br>
 
-## Why SkuldSight
-
-> SOC analysts validate dozens of indicators a day — copy a hash, open a tab, paste, repeat. SkuldSight collapses that loop into one place: lookups from the toolbar popup, side panel, or context menu; batch triage; on-page IOC highlights; and a local analytics dashboard, with VirusTotal engine results plus optional AbuseIPDB and URLScan.io enrichment, all without leaving the page you're investigating.
-
-- **One-click IoC lookup** from the popup, side panel, or context menu.
-- **Direct-to-source** — scans go straight to VirusTotal / AbuseIPDB / URLScan.io; API keys live in your browser only.
-- **SOC-tuned** — Quick / Detailed / Analyst presets, reanalyze, scan history, security feeds, and a local analytics dashboard.
-
----
+<p align="center">
+  <img src="docs/images/demo.gif" alt="Animation: the pointer moves to a marked IP address in an incident ticket, the scan button is clicked, and a panel shows the verdict Malicious with results from VirusTotal, AbuseIPDB, USOM and Spamhaus." width="860">
+  <br>
+  <sub>Point at a marked indicator, click, read the verdict. The screens on this page use made-up data.</sub>
+</p>
 
 ## Features
 
-### Every IoC's verdict in seconds
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/images/result-card.png" alt="Result card for a malicious IP address, with one cell per source and the VirusTotal engine counts"></td>
+    <td width="33%" valign="top"><img src="docs/images/page-tab.png" alt="Page tab listing six indicators found on the open page, two of them ticked"></td>
+    <td width="33%" valign="top"><img src="docs/images/bulk-scan.png" alt="Finished bulk scan of eight indicators with a verdict on each line"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>One verdict</b><br>Every source answers in the same card. Open a source for its details, or copy a summary for your ticket.</td>
+    <td valign="top"><b>Everything on the page</b><br>The Page tab lists the indicators of the open page. Click one to scan it, or tick several to scan or copy them together.</td>
+    <td valign="top"><b>Whole lists</b><br>Paste or drop up to 250 indicators. The queue keeps to each source's rate limit, and the results export as CSV.</td>
+  </tr>
+</table>
 
-Look up any **IP, domain, URL, or file hash** from the popup or side panel and get the full picture in a single result card: reputation score, per-engine VirusTotal detections, and network intel (ASN, owner, country, last analysis).
+### Marks on the page
 
-- **Progressive (streaming) scan** — sync peers paint first; async peers (e.g. USOM address) update the card when ready.
-- **VirusTotal API v3** engine breakdown — malicious / suspicious / undetected / clean.
-- **AbuseIPDB enrichment** for IPs — confidence score, report counts, last-reported time.
-- **URLScan.io search and on-demand scanning** — historical enrichment for IPs/domains/URLs; empty domain/URL results can be submitted explicitly as unlisted scans, then polled for verdict, infrastructure, and screenshot data.
-- **USOM malicious-address** peer on the same result card (async phase).
-- **Keyless sources** — Spamhaus DROP is checked on your device; Shodan InternetDB (ports, CVEs with CISA KEV marks), CIRCL hashlookup and SANS ISC can be turned on in Options.
-- **Heimdall** composite verdict — SkuldSight's scoring layer on top of peer threat levels.
-- **Reanalyze** straight from the card to force a fresh VirusTotal run (prior peer cards preserved).
-- One-click **Copy summary** — peer contributor sections (VT / Abuse / URLScan / USOM) with triage & report profiles in Options.
+Turn on on-page marking to highlight indicators in the text of any HTTPS page. After a scan, the mark shows the verdict with a colour and an underline style. Defanged forms such as `hxxps://` and `evil[.]com` are recognised. The page's own content is not changed.
 
-- **SIEM query** — copy a Defender or Sentinel KQL, Splunk SPL, Sigma or QRadar AQL search for the scanned IoC; templates are editable in **Options → SIEM**.
-- **Notes and tags** — remember your decision on an IoC. They never change the verdict and can be exported and imported as JSON.
+### A dashboard that stays on your device
 
-### Triage a whole batch at once
+<img src="docs/images/dashboard.png" alt="Dashboard with scan totals, a threat trend chart and the share of each indicator type">
 
-Paste **hundreds of indicators** — one per line — and watch them resolve live. The queue is **rate-limit aware**, so you stay within VirusTotal / AbuseIPDB / URLScan quotas while every line gets a clear **malicious / suspicious / clean** label.
+### Also included
 
-- The **Page** tab lists the IoCs of the open page, frames included: click one for a single scan, or tick several to scan or copy them together.
-- Mixed IPs, domains, URLs, and hashes in the same batch.
-- Live progress counter and per-row status (`PENDING` → verdict).
-- Export results to CSV for incident logs.
+- **SIEM queries.** Copy a Defender or Sentinel KQL, Splunk SPL, Sigma or QRadar AQL search for the scanned indicator. Your last platform stays selected, and you can edit the templates.
+- **Notes and tags.** Record what you decided about an indicator. Notes never change the verdict, and they export and import as JSON.
+- **Scan depth.** Quick, Detailed and Analyst presets trade detail for API quota.
+- **Security news.** Follow selected feeds and USOM alerts in the News tab.
+- **Connection test.** See which sources a corporate network blocks, and copy a report for your IT team.
+- **Popup or side panel**, light or dark theme, English or Turkish.
 
-### IOC marks, right on the page
+## Sources
 
-On-page detection highlights **IPs, domains, URLs, and hashes** as you browse HTTPS pages. Hover a mark for a scan chip, then open the reputation panel — no copy-paste, no tab switching.
+| Source | IP | Domain | URL | Hash | API key | Default |
+|--------|:--:|:------:|:---:|:----:|---------|---------|
+| VirusTotal | ✓ | ✓ | ✓ | ✓ | Your own | On |
+| AbuseIPDB | ✓ | | | | Your own | On |
+| URLScan.io | ✓ | ✓ | ✓ | | Your own | On |
+| abuse.ch ThreatFox | ✓ | ✓ | ✓ | ✓ | Your own, shared by the abuse.ch sources | On |
+| abuse.ch URLhaus | ✓ | ✓ | ✓ | | Shared abuse.ch key | On |
+| abuse.ch MalwareBazaar | | | | ✓ | Shared abuse.ch key | On |
+| AlienVault OTX | ✓ | ✓ | ✓ | ✓ | Your own | On |
+| USOM | ✓ | ✓ | ✓ | | Not needed | On |
+| Spamhaus DROP | ✓ | | | | Not needed, checked on your device | On |
+| Shodan InternetDB | ✓ | | | | Not needed | Off |
+| SANS Internet Storm Center | ✓ | | | | Not needed | Off |
+| CIRCL hashlookup | | | | ✓ | Not needed | Off |
 
-- Auto-detects indicators in page text as you read (HTTPS; Chrome 105+ / CSS Highlight).
-- Non-destructive **CSS Highlight** marking — page DOM text is left intact; open shadow roots and nested HTTPS frames included.
-- Hover scan chip + inline panel; kinds, density, chip, and blacklist/whitelist in **Options → On-page IOC**.
-- Toggle the whole feature off in Settings when you don't need it.
+A source that needs a key is used only after you add one.
 
-Details: [On-page IOC marking pipeline](#on-page-ioc-marking-pipeline).
+## Getting started
 
-### Know your threat landscape
-
-A **local-only** dashboard turns your scan history into insight — nothing leaves the browser.
-
-- Totals for scans, malicious, and suspicious hits.
-- **14-day activity** volume chart.
-- Threat distribution (malicious / suspicious / clean) and a breakdown by IoC type.
-- Latest-batch summary at a glance.
-
-### Security news (incl. USOM)
-
-Stay current without opening another tab. SkuldSight pulls **RSS security news** and **USOM official alerts** (as a catalog news source) from `siberguvenlik.gov.tr` into the popup News panel.
-
-- Multi-source RSS feeds (BleepingComputer, CyberScoop, and more) with source/category filters, search, and read state.
-- USOM incident alerts merged into the same News timeline (toggle in Options → News sources).
-- Scan results still enrich IoCs against the USOM malicious-address list.
-- Optional desktop notifications when new items arrive on automatic refresh.
-
-### Tune the depth: Quick → Analyst
-
-Three presets control how deep each scan goes, balancing detail against API quota:
-
-- **Quick** — report only, no extra VT relationship or MITRE calls.
-- **Detailed** — full pivots (related IoCs, communicating files) plus file MITRE.
-- **Analyst** — Detailed depth with extended AV labels and wider AbuseIPDB report/overview windows.
-
-Checkboxes let you override individual pivots, threat labels, and AbuseIPDB lookback windows.
+1. **[Install SkuldSight SOC from the Chrome Web Store](https://chromewebstore.google.com/detail/skuldsight-soc/mjdpoecgbpenpkadhnkkogifbmmfkjnn).** It needs Chrome 105 or later.
+2. Open **Settings → Integrations** and add your API keys. A VirusTotal key is the best one to start with, because it covers every indicator type.
+3. Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> or click the toolbar icon, then paste an indicator. You can also select text on a page and use the right-click menu.
 
 > [!TIP]
-> The UI is fully **bilingual (English / Turkish)** — switch languages from the header at any time.
+> Many failed lookups on a corporate network? Run **Settings → Integrations → Connection test**. It sends no API key and no indicator.
 
----
+## Privacy and security
 
-## Install
+There is no SkuldSight server, account or telemetry. Your browser talks directly to the sources you turn on.
 
-### From the Chrome Web Store (recommended)
-
-**[Add to Chrome →](https://chromewebstore.google.com/detail/skuldsight-soc/mjdpoecgbpenpkadhnkkogifbmmfkjnn)**
-
-### From source (development)
-
-**Requirements:** Node.js 18+, npm 9+, Chrome 102+ (MV3 side panel support).
-
-```bash
-npm ci
-npm run dev   # opens dev Chrome + HMR (see docs/GELISTIRME.md#dev-yapılandırması)
-# or
-npm run build
-```
-
-**Development (`npm run dev`):** WXT opens a separate Chrome window with a persistent profile (`.wxt/chrome-profile/`). Settings and scan history survive across restarts. Config: `web-ext.config.ts`, `wxt.config.ts`.
-
-**Production:** load unpacked from `.output/chrome-mv3/` at `chrome://extensions`.
-
-**Manual dev load** (optional): set `disabled: true` in `web-ext.config.ts`, then Load unpacked → `.output/chrome-mv3-dev/`.
-
-> [!NOTE]
-> v2.0 is built with [WXT](https://wxt.dev/) and TypeScript. A build step is required before loading the extension.
-
----
-
-## Configuration
-
-Open **Settings** and add your API keys:
-
-| Key | Required | Purpose |
-|-----|----------|--------|
-| VirusTotal API | Yes | All scans |
-| AbuseIPDB API | No | IP enrichment only |
-| URLScan.io API | No | Historical search for IP/domain/URL; explicit unlisted scan submission for empty domain/URL results |
-
-Shodan InternetDB, CIRCL hashlookup, SANS ISC and Spamhaus DROP need no key (**Options → Integrations → Keyless**). The first three receive the scanned indicator and are off by default.
+- **Keys** stay in Chrome's extension storage on your device and expire after 14 days by default. Only the background service worker reads them, and each key goes only to its own service.
+- **Private and reserved IP addresses** are never looked up.
+- **URLs** lose the part after `?` or `#` before a lookup, unless you turn on "Send full URLs to services".
+- **History, notes and statistics** stay on your device.
 
 > [!IMPORTANT]
-> API keys live in a **service-worker-only vault** (ADR-012): Options shows presence only; content scripts never see secrets. Keys stay in `chrome.storage.local` (configurable TTL in Options → General; default 14 days, choices 7/14/30/60/90) and are sent only to the matching provider. Private/reserved IPs are blocked before any outbound request. Rotate keys periodically — expired keys are cleared automatically.
+> When you scan a single URL that VirusTotal does not know, the extension submits it to VirusTotal, which may share it with its users and partners. Do not scan addresses that contain confidential information. Bulk scans never submit URLs.
 
-**On a corporate network?** Run **Options → Integrations → Connection test** (bottom of the page). It shows which enabled sources this network can reach and why others fail, and copies a report and a domain list for your IT team. It sends no API key or indicator.
-
-Per-integration rate limits are under each Options integration tab (catalog defaults). Global scan queue settings live under Behavior.
-
----
-
-## Project structure
-
-Built with WXT — entrypoints, manifest, and CSP are generated from [`wxt.config.ts`](wxt.config.ts).
-
-```
-src/
-  entrypoints/     # WXT: background, popup, sidepanel, options, content
-  background/      # Service worker wiring (init + handlers/)
-  core/            # Chrome-free: ioc (detect + extract + validate), scoring, schemas
-  services/
-    integrations/  # vt/, abuse/, urlscan/, usom/ (malicious address), keyless/, _template/
-    rate-limiter/  # Per-integration throttle + global scan queue
-    scan/          # Orchestrator, fan-out, compose, result, presets-runtime, reanalyze
-    feeds/         # RSS, news/ (USOM incident), alarms, cache
-    storage.ts     # Typed chrome.storage
-  messaging/       # @webext-core/messaging + sender guards + broadcast
-  shared/          # Presets, summary/, storage-gateway, core constants
-  i18n/            # messages/en.ts + tr.ts
-  ui/              # Popup + options DOM logic
-  content/         # highlight/, observe, page-ioc, inline-scan, panel/
-public/
-  styles/          # Shared CSS (tokens, popup, options, content)
-wxt.config.ts      # Manifest, CSP, permissions
-```
-
-<details>
-<summary><b>WXT entrypoints</b></summary>
-
-<br />
-
-Unlike v1 (plain MV3 with manual `importScripts` ordering), v2.0 uses WXT entrypoints. Each surface is a separate entry under `src/entrypoints/`:
-
-- `background.ts` — service worker hub
-- `popup/` — toolbar popup UI
-- `sidepanel.html` — same UI as popup, docked in Chrome's side panel
-- `options/` — tabbed settings (analytics, integrations, general, data), API keys
-- `content.ts` — HTTPS page IOC highlights + hover chip
-
-WXT bundles TypeScript, resolves imports, and emits `.output/chrome-mv3/` (or `-dev/` with HMR). No manual script load order to maintain.
-
-</details>
-
----
-
-## IoC detection pipeline
-
-SkuldSight uses **two complementary pipelines** to recognize indicators. Both share the same validation rules under `src/core/ioc/validate/` so popup classification and on-page highlights stay consistent.
-
-```mermaid
-flowchart TB
-  subgraph classify [Classify — single token]
-    Input1[Popup / batch / context menu]
-    Norm[normalizeIocInput]
-    Detect[detectIoc]
-    Input1 --> Norm --> Detect
-  end
-
-  subgraph extract [Extract — page text]
-    Input2[Text node]
-    Refang[refangTextWithMap]
-    Registry[DEFAULT_EXTRACTORS]
-    Ranges[IocRange marks]
-    Input2 --> Refang --> Registry --> Ranges
-  end
-
-  subgraph validate [Shared validate]
-    VDomain[domain PSL]
-    VUrl[url]
-    VIp[ip]
-    VFile[file]
-  end
-
-  Detect --> validate
-  Registry --> validate
-```
-
-### Classify (single token)
-
-Used when you paste or type **one indicator** in the popup, batch file, or context menu.
-
-1. `normalizeIocInput` strips quotes and refangs common defangs (`hxxps://`, `evil[.]com`).
-2. `detectIoc` classifies the token as URL, IP, file hash, or domain (or `unknown`).
-
-Entry point: [`src/core/ioc/detect.ts`](src/core/ioc/detect.ts) · wired through [`src/services/scan/orchestrator.ts`](src/services/scan/orchestrator.ts).
-
-### Extract (page text)
-
-Used by the **content script** to find indicators in visible page text and register highlight marks.
-
-1. **Refang** — `refangTextWithMap` normalizes defanged text while preserving original character offsets for display.
-2. **Extractor registry** — plugins run in priority order; each produces candidates from regex/heuristics.
-3. **Occupied ranges** — higher-priority matches block overlapping lower-priority ones (e.g. URL hostname does not also get a domain mark).
-4. **Validate** — PSL domain check (`tldts`), public-routable IP filter, URL/hash format rules.
-
-Entry point: [`src/core/ioc/extract/collect-ranges.ts`](src/core/ioc/extract/collect-ranges.ts) · consumed by [`src/content/observe.ts`](src/content/observe.ts).
-
-### Extractor priority
-
-| Priority | Kind | Scannable | Role |
-|----------|------|-----------|------|
-| 10 | email | no | Marks range as occupied only — prevents local-part false positives |
-| 20 | url | yes | HTTP(S) and defang URLs |
-| 30 | ip | yes | Public routable IPv4/IPv6 only (on-page path) |
-| 40 | domain | yes | PSL-validated domains |
-| 50 | file | yes | MD5 / SHA1 / SHA256 |
-
-### Module layout (`src/core/ioc/`)
-
-```
-core/ioc/
-  detect.ts           # classify (popup / batch)
-  normalize.ts        # refang for page extract
-  validate/           # shared rules: domain, url, ip, file
-  extract/            # registry + per-kind extractors
-  patterns/           # shared regex constants
-```
-
-### Supported types today
-
-| Kind | Classify | On-page | Notes |
-|------|----------|---------|-------|
-| url | yes | yes | |
-| ip | yes | yes | Private/reserved IPs blocked before external lookup |
-| domain | yes | yes | Public Suffix List validation; rejects `readme.txt`-style FPs |
-| file | yes | yes | MD5, SHA1, SHA256 |
-| email | no | no | Occupied only — stops domain marks inside addresses |
-
-### Tests
-
-Golden cases live in [`src/core/ioc/extract/collect-ranges.test.ts`](src/core/ioc/extract/collect-ranges.test.ts) and [`src/core/ioc/detect.test.ts`](src/core/ioc/detect.test.ts) to keep classify and extract behavior aligned.
-
----
-
-## On-page IOC marking pipeline
-
-After extract produces `IocRange`s, the **content script** paints matches with the **CSS Custom Highlight API** (no page-DOM mutation) and shows a single **hover chip** for scan actions. Older versions used overlay badge buttons or wrapped matches in token `<span>`s.
-
-```mermaid
-flowchart TB
-  subgraph observe [Observe and scan]
-    MutObs[MutationObserver]
-    Queue[pendingMutationRoots]
-    IdleScan[requestIdleCallback flush]
-    Walker[Visible text nodes]
-    Collect[collectIocRanges]
-    MutObs --> Queue --> IdleScan --> Walker --> Collect
-  end
-
-  subgraph mark [CSS Highlight registry]
-    Marks[IocMark textNode + Range + state]
-    Reg["CSS.highlights vt-ioc-*"]
-    Collect --> Marks --> Reg
-  end
-
-  subgraph act [Hover chip action]
-    Move[mousemove rAF]
-    Hit[markAtPoint caret hit-test]
-    Chip[single hover chip]
-    Panel[inline scan panel]
-    Move --> Hit --> Chip --> Panel
-  end
-
-  Panel -->|verdict| Marks
-```
-
-### Scan and observe
-
-Used when on-page IOC highlighting is enabled, the page passes the list gate (blacklist miss / whitelist hit), and `CSS.highlights` is available.
-
-1. **Bootstrap** — `startDomainObserver` registers highlight buckets, scans `document.body` (including open shadow roots), then attaches a `MutationObserver` on the document and discovered open shadows. Content script runs in HTTPS frames (skips `about:` / tiny frames).
-2. **Queue mutations** — changed subtrees land in `pendingMutationRoots`; extension-owned chip/panel nodes (and descendants) are ignored via `closest`. Open shadow roots are observed when discovered.
-3. **Idle flush** — `requestIdleCallback` (or a 120ms timeout fallback) processes up to `MAX_MUTATION_ROOTS_PER_FLUSH` roots and `MAX_TEXT_NODES_PER_FLUSH` text nodes per tick; unprocessed roots are re-queued on capacity bail only when progress was made (avoids spin at full budget).
-4. **Viewport gate** — both document and mutation scans prefer in-viewport text so offscreen SPA inserts cannot exhaust `MAX_MARKS`. Scroll flushes always include a full viewport pass.
-   Text up to 200px outside the viewport is marked ahead, after everything on screen.
-5. **Join split text** — neighbouring text nodes that read as one word are extracted together ([`text-runs.ts`](src/content/text-runs.ts), shared with the Page tab), so `evil<b>[.]</b>example.org` is one IoC, not `example.org`.
-6. **Record marks** — for each `IocRange`, create a live `Range`, add it to the `pending`, `common` (well-known services and the page's own site) or cached verdict Highlight, and store an `IocMark`.
-
-Entry point: [`src/content/observe.ts`](src/content/observe.ts) · marks in [`src/content/highlight/`](src/content/highlight/) · ranges from [`collectIocRanges`](src/core/ioc/extract/collect-ranges.ts).
-
-### Highlight model (non-destructive)
-
-| Piece | Role |
-|-------|------|
-| `IocMark` | Anchors a CSS Highlight range to one or more text nodes (offsets + `snapshot` each) and holds its `state` |
-| `CSS.highlights` | Browser paints `::highlight(vt-ioc-*)` without layout shifts |
-| Hover chip | Single demand-driven button; opens the existing inline panel |
-| `snapshot` | Invalidates marks when the text node’s value changes |
-| `MAX_MARKS` (600) | Cap on registered ranges; detached marks are reclaimed |
-
-Clearing decorations clears highlight registries and removes the chip/panel without touching host page text. See [`src/content/state.ts`](src/content/state.ts).
-
-### Interaction
-
-- Hover over a marked IoC → caret hit-test resolves the mark → chip appears above the end of the text.
-- Chip click → `SCAN_SINGLE` via the existing inline panel (API only on demand).
-- Native page clicks (SOAR links, etc.) are not captured by highlights.
-- Right-click **Scan selection** context menu remains available.
-
-### Caps and timing
-
-| Constant | Default | Purpose |
-|----------|---------|---------|
-| `MAX_MARKS` | 600 | Max CSS Highlight ranges |
-| `MAX_TEXT_NODES_PER_FLUSH` | 400 | Text nodes scanned per flush |
-| `MAX_MUTATION_ROOTS_PER_FLUSH` | 60 | Mutation roots per flush |
-| `DOMAIN_SCAN_DEBOUNCE_MS` | 120 | Idle / timeout scan scheduling |
-| `SCROLL_SCAN_DEBOUNCE_MS` | 180 | Rescan after scroll settles |
-| `HOVER_CHIP_GRACE_MS` | 350 | Delay before hiding the chip |
-
-### Tests
-
-Hit-test mapping, mark state transitions, and snapshot pruning: [`src/content/badge-visibility.test.ts`](src/content/badge-visibility.test.ts).
-
----
-
-## Security
-
-API keys are read only in the background service worker and never exposed to content scripts. Private/reserved IPs are blocked before outbound calls. Extension pages use a strict CSP with a `connect-src` whitelist. See [`docs/GUVENLIK.md`](docs/GUVENLIK.md) for the security checklist and manual smoke tests.
-
----
+Read the full [privacy policy](docs/PRIVACY.md) and the [security notes](docs/GUVENLIK.md) (Turkish).
 
 ## Development
 
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | WXT dev server + HMR → `.output/chrome-mv3-dev/` |
-| `npm run build` | Production build → `.output/chrome-mv3/` |
-| `npm run zip` | Packaged `.zip` for Chrome Web Store |
-| `npm test` | Vitest unit tests |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run fitness` | Architecture fences (needs [ripgrep](https://github.com/BurntSushi/ripgrep) / `rg` on `PATH`) |
+You need Node.js 22.13 or later and Chrome. The project uses [WXT](https://wxt.dev/) and TypeScript.
 
-Full setup, dev config, testing, and release workflow: [`docs/GELISTIRME.md`](docs/GELISTIRME.md) (see [Dev yapılandırması](docs/GELISTIRME.md#dev-yapılandırması)).
+```bash
+npm ci
+npm run dev     # separate Chrome window with hot reload
+npm run build   # production build in .output/chrome-mv3/
+```
 
----
+To try a production build, open `chrome://extensions`, turn on Developer mode and choose **Load unpacked** → `.output/chrome-mv3/`.
+
+| Command | What it does |
+|---------|--------------|
+| `npm test` | Unit tests |
+| `npm run typecheck` | Type check |
+| `npm run lint` and `npm run lint:css` | Code and style checks |
+| `npm run fitness` | Architecture rules (needs [ripgrep](https://github.com/BurntSushi/ripgrep)) |
+| `npm run smoke:ui` and `npm run smoke:security` | Checks in real Chrome, after a build |
+| `npm run zip` | Package for the Chrome Web Store |
+
+### How it works
+
+<details>
+<summary><b>Project structure</b></summary>
+
+<br>
+
+WXT generates the manifest, permissions and content security policy from [`wxt.config.ts`](wxt.config.ts) and the [source catalog](src/shared/integrations/catalog.ts).
+
+```
+src/
+  entrypoints/     # background, popup, side panel, options, content script
+  background/      # service worker: message handlers and startup
+  core/            # no Chrome APIs: indicator detection, scoring, schemas
+  services/
+    integrations/  # one folder per source, plus _template/
+    rate-limiter/  # limits per source and the scan queue
+    scan/          # runs a scan and combines the answers
+    feeds/         # security news
+  messaging/       # typed messages and sender checks
+  shared/          # code used by several layers
+  content/         # on-page marks, scan button and panel
+  ui/              # popup and options logic
+  i18n/            # English and Turkish texts
+public/styles/     # CSS
+```
+
+Import rules between these folders are checked by `npm run fitness`; see [MODUL_SINIRLARI.md](docs/MODUL_SINIRLARI.md).
+
+</details>
+
+<details>
+<summary><b>How indicators are detected</b></summary>
+
+<br>
+
+One path classifies a single value, the other finds indicators in text. Both use the rules in [`src/core/ioc/validate/`](src/core/ioc/validate), so the popup and the page agree.
+
+```mermaid
+flowchart LR
+  A[Popup, bulk list, context menu] --> B[normalizeIocInput] --> C[detectIoc] --> V
+  D[Page text] --> E[Refang, keep offsets] --> F[Extractors by priority] --> V
+  V[Shared validation: domain, URL, IP, hash]
+```
+
+**Single value.** `normalizeIocInput` removes quotes and refangs the input, then [`detectIoc`](src/core/ioc/detect.ts) returns URL, IP, file hash, domain or unknown.
+
+**Page text.** [`collectIocRanges`](src/core/ioc/extract/collect-ranges.ts) refangs the text while keeping the original positions, then runs the extractors in order. A match blocks later ones in the same place, so the host of a URL is not marked again as a domain.
+
+| Priority | Kind | Scanned | Notes |
+|---------:|------|:-------:|-------|
+| 10 | Email | No | Only reserves the text, so its domain is not marked |
+| 20 | URL | Yes | HTTP(S), including defanged forms |
+| 30 | IP | Yes | Public IPv4 and IPv6 only |
+| 40 | Domain | Yes | Checked against the Public Suffix List; rejects names such as `readme.txt` |
+| 50 | File hash | Yes | MD5, SHA-1, SHA-256 |
+
+Tests: [`collect-ranges.test.ts`](src/core/ioc/extract/collect-ranges.test.ts) and [`detect.test.ts`](src/core/ioc/detect.test.ts).
+
+</details>
+
+<details>
+<summary><b>How marks are drawn on a page</b></summary>
+
+<br>
+
+The content script paints matches with the CSS Custom Highlight API, so it does not edit the page's own elements. One scan button appears next to the mark under the pointer.
+
+```mermaid
+flowchart LR
+  A[Page changes or scrolls] --> B[Queue] --> C[Idle scan of visible text] --> D[Find indicators] --> E[CSS highlights]
+  E --> F[Pointer over a mark] --> G[Scan button] --> H[Panel with the verdict] --> E
+```
+
+1. **Start.** [`observe.ts`](src/content/observe.ts) runs when marking is on and the page passes your block or allow list. It covers HTTPS frames and open shadow roots.
+2. **Scan when idle.** Changed parts of the page wait in a queue. Text on screen comes first, then text up to 200 px outside it.
+3. **Join split text.** Neighbouring text that reads as one word is examined together ([`text-runs.ts`](src/content/text-runs.ts)), so `evil<b>[.]</b>example.org` is one domain.
+4. **Mark.** Each match becomes a live range ([`highlight/`](src/content/highlight)). Well-known services and the page's own site get a quieter style.
+5. **Act.** The scan button opens a panel. The verdict then colours every mark of that indicator. Clicks on the page itself keep working.
+
+| Limit | Value | Purpose |
+|-------|------:|---------|
+| `MAX_MARKS` | 600 | Marks on one page |
+| `MAX_TEXT_NODES_PER_FLUSH` | 400 | Text nodes per scan step |
+| `MAX_MUTATION_ROOTS_PER_FLUSH` | 60 | Changed page parts per step |
+| `DOMAIN_SCAN_DEBOUNCE_MS` | 120 | Wait before a scan step |
+| `SCROLL_SCAN_DEBOUNCE_MS` | 180 | Wait after scrolling |
+| `HOVER_CHIP_GRACE_MS` | 350 | Wait before the scan button hides |
+
+Constants: [`state.ts`](src/content/state.ts). Tests: [`observe.test.ts`](src/content/observe.test.ts) and [`marks.test.ts`](src/content/highlight/marks.test.ts).
+
+</details>
 
 ## Documentation
 
-Engineering reference (Turkish): [`docs/README.md`](docs/README.md)
+The engineering documentation is in Turkish and starts at [docs/README.md](docs/README.md). Good entry points are the [architecture](docs/MIMARI.md), the [integration guide](docs/ENTEGRASYONLAR.md) and the [release notes](docs/SURUM_NOTLARI.md).
 
-| Document | Description |
-|----------|-------------|
-| [docs/GIRIS.md](./docs/GIRIS.md) | Project overview |
-| [docs/MIMARI.md](./docs/MIMARI.md) | Architecture |
-| [docs/MESAJLASMA.md](./docs/MESAJLASMA.md) | Messaging protocol |
-| [docs/DEPOLAMA.md](./docs/DEPOLAMA.md) | Storage model |
-| [docs/ENTEGRASYONLAR.md](./docs/ENTEGRASYONLAR.md) | Threat intel integrations |
-| [docs/GUVENLIK.md](./docs/GUVENLIK.md) | Security checklist |
-| [docs/KATKI.md](./docs/KATKI.md) | Contributing guide |
-| [docs/MODUL_SINIRLARI.md](./docs/MODUL_SINIRLARI.md) | Layer import rules + fitness |
-| [docs/MULTI_AGENT_CODE_REVIEW.md](./docs/MULTI_AGENT_CODE_REVIEW.md) | 16-agent Inspect-then-Plan review |
+## Contributing
+
+Report a problem or suggest an idea in [Issues](https://github.com/berkayuymaz0/SkuldSight-SOC-v2/issues). Before a pull request, read the [contributing guide](docs/KATKI.md) (Turkish) and run the checks above. Never include real API keys or confidential indicators.
+
+## License
+
+[Apache License 2.0](LICENSE). The license does not grant rights to the SkuldSight name or logo.
+
+SkuldSight SOC is an independent project. It is not affiliated with or endorsed by the services it connects to; their names belong to their owners, and their own terms apply to your API keys.
