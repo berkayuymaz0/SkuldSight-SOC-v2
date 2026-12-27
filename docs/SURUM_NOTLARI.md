@@ -1,6 +1,6 @@
 # Sürüm Notları
 
-## Yayımlanmadı
+## 2.5.1
 
 ### Hüküm ve sonuç
 - VirusTotal anahtarının süresi dolduysa veya tarama durdurulduysa kart "Temiz" değil "Eksik" der. VirusTotal kapalıysa ya da anahtarı hiç girilmediyse kart, sayfa paneli ve özet "VirusTotal sorulmadı" yazar.

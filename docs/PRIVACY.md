@@ -1,6 +1,6 @@
 # Privacy Policy — SkuldSight SOC
 
-_Last updated: 27 December 2026 · Applies to version 2.5.0_
+_Last updated: 27 December 2026 · Applies to version 2.5.1_
 
 SkuldSight SOC is a Chrome extension that lets security analysts look up the
 reputation of indicators of compromise (IP addresses, domains, URLs and file
