@@ -33,7 +33,7 @@ npm run fitness
 npm run build
 ```
 
-`fitness` için yerel `rg` (ripgrep) gerekir. Güvenlik değişikliklerinde [GUVENLIK.md](./GUVENLIK.md) smoke test checklist'ini manuel uygulayın. Büyük değişikliklerde [MULTI_AGENT_CODE_REVIEW.md](./MULTI_AGENT_CODE_REVIEW.md) / skill `skuldsight-multi-agent-review` önerilir.
+`fitness` için yerel `rg` (ripgrep) gerekir. Güvenlik değişikliklerinde [GUVENLIK.md](./GUVENLIK.md) smoke test checklist'ini manuel uygulayın. Büyük değişikliklerde [MULTI_AGENT_CODE_REVIEW.md](./MULTI_AGENT_CODE_REVIEW.md) önerilir.
 
 ## Değişiklik türüne göre checklist
 
@@ -73,7 +73,7 @@ npm run build
 
 ### Yeni HTTP endpoint / entegrasyon
 
-- [ ] [`.cursor/skills/skuldsight-add-integration/`](../.cursor/skills/skuldsight-add-integration/) checklist (catalog + `registerIntegrationKit` + `PEER_TO_FLAT` + Options `mount-bindings`)
+- [ ] [Yeni entegrasyon ekleme](./ENTEGRASYONLAR.md#yeni-entegrasyon-ekleme) adımları (catalog + `registerIntegrationKit` + `PEER_TO_FLAT` + Options `mount-bindings`)
 - [ ] `wxt.config.ts` — elle dokunma; `host_permissions` + CSP `connect-src` catalog’dan türetilir
 - [ ] `configs.ts` / rate retry — elle dokunma; `catalog.retry` → `RETRY_CONFIGS`
 - [ ] Fan-out / compose — dokunma (peer-agnostic)

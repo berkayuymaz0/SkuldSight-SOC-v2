@@ -1,5 +1,5 @@
 // Şablon IntegrationPlugin — register-all'a import edin; catalog'a meta ekleyin.
-// Abort/signal/kit: abuse/usom + .cursor/skills/skuldsight-add-integration/patterns.md
+// Abort/signal/kit: abuse/usom; adımlar docs/ENTEGRASYONLAR.md
 //
 // Bu dosyayı "uncomment edip çalıştır" diye kullanma — `_template` iskelet.
 // Production peer: `integrations/abuse/plugin.ts` kopyala; meta = getCatalogEntry(id)!

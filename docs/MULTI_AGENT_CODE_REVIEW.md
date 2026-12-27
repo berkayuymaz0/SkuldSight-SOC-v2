@@ -4,21 +4,15 @@ Bu doküman, SkuldSight SOC için **16 uzman agent** ile eşzamanlı kod incelem
 
 ## Kolay çağrı (önerilen)
 
-Cursor Agent’ta skill adıyla veya şu tetikleyici cümlelerle:
+Agent’a şunu yazın: *“`docs/MULTI_AGENT_CODE_REVIEW.md` prompt’unu uncommitted diff için çalıştır”*
 
-- *“SkuldSight multi-agent review çalıştır”*
-- *“16 agent code review”*
-- *“Inspect-then-Plan QA”*
-- *“`skuldsight-multi-agent-review` skill’ini kullan”*
-
-Skill yolu: [`.cursor/skills/skuldsight-multi-agent-review/SKILL.md`](../.cursor/skills/skuldsight-multi-agent-review/SKILL.md)  
 Varsayılan kapsam: **uncommitted diff**.
 
 **İlgili:** [KATKI.md](./KATKI.md), [MIMARI.md](./MIMARI.md), [GUVENLIK.md](./GUVENLIK.md), [MODUL_SINIRLARI.md](./MODUL_SINIRLARI.md)
 
 ---
 
-## Prompt (kopyala-yapıştır / skill kaynağı)
+## Prompt (kopyala-yapıştır)
 
 ```text
 # SkuldSight Multi-Agent Code Review Orkestrasyonu
@@ -217,7 +211,6 @@ Sorun varsa her madde:
 
 ## Kısa kullanım notları
 
-1. **Skill (önerilen):** Agent’ta *“multi-agent review çalıştır”* veya *“skuldsight-multi-agent-review”* — bkz. `.cursor/skills/skuldsight-multi-agent-review/`
-2. Elle: *“`docs/MULTI_AGENT_CODE_REVIEW.md` prompt’unu uncommitted diff için çalıştır”*
-3. Düzeltme istenirse ayrı mesaj: *“P0–P1 bulguları uygula”* (review turu commit etmez)
-4. Agent sayısı sabit 16; kapsam daraltmak için *“yalnız Agent 3,7,8”* diyebilirsin
+1. Çalıştırma: *“`docs/MULTI_AGENT_CODE_REVIEW.md` prompt’unu uncommitted diff için çalıştır”*
+2. Düzeltme istenirse ayrı mesaj: *“P0–P1 bulguları uygula”* (review turu commit etmez)
+3. Agent sayısı sabit 16; kapsam daraltmak için *“yalnız Agent 3,7,8”* diyebilirsin

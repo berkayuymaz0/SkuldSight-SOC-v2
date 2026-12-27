@@ -184,9 +184,7 @@ src/services/integrations/<id>/
 
 ## Yeni entegrasyon ekleme
 
-Agent skill (kanonik checklist): [`.cursor/skills/skuldsight-add-integration/`](../.cursor/skills/skuldsight-add-integration/) (`SKILL.md` + `touch-list.md` + `patterns.md`).
-
-1. `_template` iskelet + **patterns/abuse/usom** kopyala → `integrations/<id>/` (`registerIntegrationKit`; meta = `getCatalogEntry(id)!`)
+1. `_template` iskelet + **abuse/usom** kalıbını kopyala → `integrations/<id>/` (`registerIntegrationKit`; meta = `getCatalogEntry(id)!`)
 2. [`catalog.ts`](../src/shared/integrations/catalog.ts) satırı — `retry` ve `check` (Bağlantı testi: anahtarsız yanıt veren, IOC içermeyen adres) zorunlu; opsiyonel `httpTimeoutMs` (set ise client’ta `integrationRequest({ timeoutMs })`); `resultCardOrder` dahil
 3. [`register-all.ts`](../src/services/integrations/register-all.ts) + [`peer-to-flat.ts`](../src/shared/scan/peer-to-flat.ts) (`PEER_TO_FLAT`)
 4. Key’li ise: vault `VAULT_INTEGRATION_IDS` ← catalog `requiresApiKey` + `API_KEY_STORAGE` mapping + Options api-keys (ADR-012); Options HTML hâlâ elle

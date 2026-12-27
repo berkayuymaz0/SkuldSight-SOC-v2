@@ -53,7 +53,6 @@ Yeni gelen geliştirici için önerilen okuma sırası:
 ### Entegrasyon / threat intel geliştiricisi
 
 - [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md) — `_template/` plugin deseni + `registerIntegrationKit` / `registerPeerUiKit`
-- Skill: [`.cursor/skills/skuldsight-add-integration/`](../.cursor/skills/skuldsight-add-integration/)
 - [DEPOLAMA.md](./DEPOLAMA.md) — Rate limit yapılandırması
 - [GUVENLIK.md](./GUVENLIK.md) — CSP `connect-src` güncellemesi
 
