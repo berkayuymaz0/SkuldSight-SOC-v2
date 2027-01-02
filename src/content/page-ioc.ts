@@ -52,7 +52,7 @@ export function ct(key: string, vars?: Record<string, string | number>): string 
 
 export { inlineCacheKey };
 
-function chipTitleForMark(mark: IocMark): string {
+export function chipTitleForMark(mark: IocMark): string {
   const vars: Record<string, string> = {};
   if (mark.kind === 'domain') {
     vars.host = mark.value;
@@ -65,6 +65,9 @@ function chipTitleForMark(mark: IocMark): string {
   if (mark.kind === 'url') {
     vars.url = mark.value;
     return t('urlBadgeButtonTitle', vars);
+  }
+  if (mark.kind === 'cve') {
+    return t('cveBadgeButtonTitle', { cve: mark.value });
   }
   vars.hash = mark.value;
   return t('hashBadgeButtonTitle', vars);
@@ -136,6 +139,7 @@ export function applyContentSettings(data?: ContentSettings | null): void {
   // Fail-closed: missing/undefined stays off (empty GET fallback must not enable badges).
   cs.contentIocBadgesEnabled = settings.vtContentIocBadges === true;
   Object.assign(cs.contentIocKinds, normalizeContentIocKinds(settings.vtContentIocKinds));
+  cs.contentIocKinds.cve &&= settings.vtVulnPrefs?.enabled === true;
   cs.contentIocDensity = normalizeContentIocDensity(settings.vtContentIocDensity);
   cs.contentIocChip = normalizeContentIocChipMode(settings.vtContentIocChip);
   cs.contentPanelScale = normalizeContentPanelScale(settings.vtContentPanelScale);

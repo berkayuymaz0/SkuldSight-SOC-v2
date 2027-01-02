@@ -243,6 +243,19 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
     optionsTabId: 'keyless', resultCardOrder: 100, enabledByDefault: false,
   },
   {
+    id: 'layer3intel',
+    displayNameKey: 'optTabLayer3Intel',
+    origins: ['https://api.layer3intel.com'],
+    hostPermissions: ['https://api.layer3intel.com/*'],
+    capabilities: { iocKinds: ['ip'], requiresApiKey: false, timing: 'sync' },
+    rateLimit: { default: { enabled: true, intervalMs: 1_000, intervalCap: 1 } },
+    retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 8_000 },
+    httpTimeoutMs: 12_000,
+    // A network number, not an address; without "AS" the API redirects, which requests refuse.
+    check: { url: 'https://api.layer3intel.com/open/AS13335' },
+    optionsTabId: 'keyless', resultCardOrder: 105, enabledByDefault: false,
+  },
+  {
     id: 'spamhaus',
     displayNameKey: 'optTabSpamhaus',
     origins: ['https://www.spamhaus.org'],

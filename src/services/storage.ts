@@ -107,7 +107,9 @@ export interface ContentSettings {
     domain?: boolean;
     url?: boolean;
     file?: boolean;
+    cve?: boolean;
   };
+  vtVulnPrefs?: { enabled?: boolean };
   vtContentIocDensity?: 'subtle' | 'normal' | 'strong';
   vtContentIocChip?: 'hover' | 'off';
   vtContentPanelScale?: number;
@@ -185,6 +187,7 @@ export interface StorageSchema {
     domain: boolean;
     url: boolean;
     file: boolean;
+    cve?: boolean;
   };
   vtContentIocDensity: 'subtle' | 'normal' | 'strong';
   vtContentIocChip: 'hover' | 'off';

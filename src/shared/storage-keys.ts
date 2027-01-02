@@ -40,6 +40,7 @@ export const CONTENT_SETTINGS_KEYS = [
   'vtContentIocKinds',
   'vtContentIocDensity',
   'vtContentIocChip',
+  'vtVulnPrefs',
   CONTENT_PANEL_SCALE_KEY,
   'vtCopySummaryFields',
   'vtCopySummaryConfig',
@@ -83,6 +84,12 @@ export const STORAGE_KEYS = {
   siemTemplates: 'vtSiemTemplates',
   siemPlatform: 'vtSiemPlatform',
   siemDays: 'vtSiemDays',
+  /** Heimdal vulnerability tracking; off until the user starts it. */
+  vulnPrefs: 'vtVulnPrefs',
+  /** `{ status, endpoint }`; the endpoint is a secret address and never leaves the worker. */
+  vulnPush: 'vtVulnPush',
+  vulnInbox: 'vtVulnInbox',
+  vulnWatch: 'vtVulnWatch',
   optionsActiveTab: 'vtOptionsActiveTab',
   optionsIntegrationTab: 'vtOptionsIntegrationTab',
   optionsSetupDismissed: 'vtOptionsSetupDismissed',
@@ -107,3 +114,5 @@ export const OPTIONS_SETUP_PRESETS_VISITED_KEY = STORAGE_KEYS.optionsSetupPreset
 export const OPEN_NEWS_KEY = 'skuldsightOpenNews';
 /** chrome.storage.session: what was known when the current visit to the news began. */
 export const NEWS_VISIT_KEY = 'skuldsightNewsVisit';
+/** chrome.storage.session: a CVE to open in the Heimdal tab, `{ cve, ts }`; an empty CVE opens the inbox. */
+export const OPEN_VULN_KEY = 'skuldsightOpenVuln';

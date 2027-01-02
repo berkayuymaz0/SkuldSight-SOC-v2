@@ -142,3 +142,12 @@ it('decides fast on long text without spaces', () => {
   expect(performance.now() - startedAt).toBeLessThan(1_500);
   expect(textMayContainIoc(`${'漢'.repeat(500)}例え.jp`)).toBe(true);
 });
+
+describe('CVE numbers on the page', () => {
+  it('are listed apart from the indicators, with how often they appear', async () => {
+    document.body.innerHTML = '<p>CVE-2024-<b>3400</b> and cve-2024-3400, also CVE-2021-44228 from 185.220.101.4</p>';
+    const found = await collectPageIocs(document);
+    expect(found.cves).toEqual([{ value: 'CVE-2024-3400', count: 2 }, { value: 'CVE-2021-44228', count: 1 }]);
+    expect(found.iocs.map(({ value }) => value)).toEqual(['185.220.101.4']);
+  });
+});

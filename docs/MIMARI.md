@@ -109,6 +109,7 @@ src/entrypoints/background.ts
 
 - Seçim tam IOC değilse içindeki tek IOC taranır; birden fazlaysa istek gönderilmez (`errorMultipleIocs`).
 - Yan panel modunda panel tıklama anında açılır. Mod menü öğesinin kimliğinde taşınır (`vt-check-ioc-panel`), çünkü storage beklenirse kullanıcı jesti kaybolabilir. Panel açılamazsa bildirim gösterilir.
+- Seçimde IOC yoksa ve tek CVE varsa Heimdal sekmesinde detayı açılır; tarama yapılmaz.
 - Bildirim IOC'yi ve genel kararı yazar; VT sayıları yalnız VT başarılıysa eklenir. Tıklanınca sonuç açılır.
 
 ### Content script
@@ -136,7 +137,8 @@ src/entrypoints/popup/index.html + main.ts
   └─ ui/popup/init.ts                 (statik import; initPopup)
        └─ import('@/ui/popup/mount')  (dynamic hop — mountPopup)
             ├─ ui/popup/scan/         (tekil + batch; scan-lifecycle, port-client, single-scan)
-            ├─ ui/popup/feeds/        (haber sekmesi)
+            ├─ ui/popup/feeds/        (haber sekmesi, sekme geçişi)
+            ├─ ui/popup/vulns/        (Heimdal sekmesi)
             ├─ ui/popup/state/        (tip + DOM ref + popupState; scanSessionId)
             └─ ui/popup/result/       (sonuç kartı + threat/cards; peer-shell + provenance-rail)
 
@@ -172,7 +174,8 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/services/` | Tarama orchestrator, feed'ler, storage, rate limiter, entegrasyonlar |
 | `src/services/scan/` | Orchestrator, preset runtime, reanalyze, peer fan-out |
 | `src/services/feeds/` | RSS haberleri, News cache, auto-refresh alarm'ları (USOM incident = `kind: usom` kaynağı) |
-| `src/services/integrations/` | VT, AbuseIPDB, URLScan.io, USOM, abuse.ch (ThreatFox/URLhaus/MalwareBazaar), OTX, anahtarsız kaynaklar (InternetDB/hashlookup/SANS ISC/Spamhaus) lookup |
+| `src/services/vulns/` | Heimdal: istemci, push aboneliği, gelen kutusu, takip listesi (ADR-022) |
+| `src/services/integrations/` | VT, AbuseIPDB, URLScan.io, USOM, abuse.ch (ThreatFox/URLhaus/MalwareBazaar), OTX, anahtarsız kaynaklar (InternetDB/hashlookup/SANS ISC/Layer3 Intel/Spamhaus) lookup |
 | `src/services/integrations/vt/parse/` | VT yanıt ayrıştırma (stats, threat, relationships, …) |
 | `src/messaging/` | Typed protocol, sender guards, port encode, content-settings broadcast |
 | `src/services/http-client.ts` | Centralized HTTPS egress for integrations/feeds (ADR-018) |
@@ -270,6 +273,19 @@ sequenceDiagram
 - News auto-refresh alarm merges catalog sources (RSS + USOM adapter)
 - Cache TTL ve endpoint URL'leri `services/feeds/` alt modülleri içinde
 
+## Heimdal zafiyet takibi
+
+`heimdal-eye.site` zafiyet takibi, aşağıdaki **Heimdall** puanlama iskeletinden ayrı bir şeydir; kodda adı `vulns`'tır ([ADR-022](./adr/022-heimdal-vulns-tab.md)).
+
+- Kullanıcı "Başla" diyene kadar hiç istek gitmez; istemci her istekten önce bunu denetler.
+- Web Push olayı service worker'da karşılanır, gelen kutusuna yazılır, `chrome.notifications` ile gösterilir. Dinleyiciler ilk `await`'ten önce kaydedilir.
+- Bildirime tıklama ve sağ tık, isteği `skuldsightOpenVuln` oturum anahtarına yazar; açılan ya da açık olan panel onu bir kez tüketir.
+- Takip listesi doluyken saatte bir alarm çalışır; seviye yükselmesi, KEV'e giriş ve KEV yama tarihi bildirilir.
+- CVE taranabilir bir gösterge (`ContentIocKind`) değildir: sayfada ayrı bir işaret türü (`MarkKind`), sayfa toplamada ayrı bir alandır (`cves`). Bu yüzden tarama hattına giremez.
+- Sayfadaki CVE'ler yalnızca sayfa işaretleme ve Heimdal açıkken işaretlenir; seviye tıklayınca sorulur (`content/cve-card.ts`). Sayfa sekmesi de satıra basılınca sorar.
+- Haberlerdeki CVE'lerin seviyesi, Haberler sekmesi açıkken kendiliğinden sorulur: listenin ilk 30 CVE'si, 10 dakika önbellekle.
+- Heimdal IOC kararına etki etmez ve entegrasyon kataloğunda yer almaz.
+
 ## Heimdall scoring
 
 VT/Abuse `threatLevel` değerleri korunur. **Heimdall** birleşik verdict katmanı şu an **gizli stub**tur (Options sekmesi ve popup kartı yok):
@@ -306,7 +322,7 @@ VT/Abuse `threatLevel` değerleri korunur. **Heimdall** birleşik verdict katman
 | `urlhaus` | enabled, 3s interval | abuse.ch URLhaus (ortak Auth-Key) |
 | `malwarebazaar` | enabled, 3s interval | abuse.ch MalwareBazaar (ortak Auth-Key) |
 | `otx` | enabled, 3s interval | AlienVault OTX pulse context |
-| `internetdb`, `hashlookup`, `dshield`, `spamhaus` | enabled, 1s interval | Anahtarsız kaynaklar |
+| `internetdb`, `hashlookup`, `dshield`, `layer3intel`, `spamhaus` | enabled, 1s interval | Anahtarsız kaynaklar |
 
 Yapılandırma: Options → Integrations → ilgili peer sekmesi (rate limit kartı). Storage anahtarı: `integrationRateLimits`.
 

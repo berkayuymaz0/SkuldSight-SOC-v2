@@ -1,0 +1,654 @@
+/* Heimdal tab: inbox, search results, CVE detail and settings. */
+.vulns-panel {
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+:where(.vulns-panel) :where(p, h2, h3, ul) {
+  margin: 0;
+}
+
+:where(.vulns-panel) ul {
+  padding: 0;
+  list-style: none;
+}
+
+.tab-count {
+  min-width: 1.1rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1rem;
+  text-align: center;
+}
+
+.tab-count[hidden] {
+  display: none;
+}
+
+.vuln-empty {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+/* —— Severity ladder —— */
+
+.vuln-level {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.vuln-ladder {
+  --vuln-tone: var(--neutral);
+  --vuln-step: 4px;
+
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  gap: calc(var(--vuln-step) / 2);
+}
+
+.vuln-ladder[data-level='1'] {
+  --vuln-tone: var(--vt-accent-secondary);
+}
+
+html[data-theme='light'] .vuln-ladder[data-level='1'] {
+  --vuln-tone: #0369a1;
+}
+
+.vuln-ladder[data-level='2'] {
+  --vuln-tone: var(--suspicious);
+}
+
+.vuln-ladder[data-level='3'] {
+  --vuln-tone: var(--malicious);
+}
+
+.vuln-ladder i {
+  width: var(--vuln-step);
+  height: calc(var(--vuln-step) * 1.25);
+  border-radius: 1px;
+  background: var(--border-strong);
+}
+
+.vuln-ladder i:nth-child(2) {
+  height: calc(var(--vuln-step) * 2);
+}
+
+.vuln-ladder i:nth-child(3) {
+  height: calc(var(--vuln-step) * 2.75);
+}
+
+.vuln-ladder[data-level='1'] i:first-child,
+.vuln-ladder[data-level='2'] i:not(:last-child),
+.vuln-ladder[data-level='3'] i {
+  background: var(--vuln-tone);
+}
+
+/* —— Search and lists —— */
+
+.vuln-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+html[data-theme] .vuln-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  outline: none;
+  background: var(--inset);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+html[data-theme] .vuln-search:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.vuln-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  margin: 1.1rem 0 0.4rem;
+  font-size: 0.78rem;
+}
+
+.vuln-section-title {
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.vuln-list,
+.vuln-card,
+.vuln-folds {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.vuln-list li {
+  position: relative;
+}
+
+.vuln-list li + li,
+.vuln-choice + .vuln-choice,
+.vuln-fold + .vuln-fold {
+  border-top: 1px solid var(--border);
+}
+
+.vuln-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vuln-row .vuln-level {
+  flex-direction: column;
+  gap: 0.2rem;
+  width: 1.5rem;
+  padding-top: 0.15rem;
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
+.vuln-row .vuln-ladder {
+  --vuln-step: 6px;
+}
+
+.vuln-row-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.vuln-row:hover {
+  background: var(--surface-soft);
+}
+
+.vuln-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.vuln-list .is-unread::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--accent);
+}
+
+.vuln-row-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.vuln-row-cve {
+  font-weight: 500;
+}
+
+.is-unread .vuln-row-cve {
+  font-weight: 700;
+}
+
+.vuln-row-time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.vuln-row-line {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vuln-row-line.is-main {
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+.vuln-foot {
+  margin-top: 1rem;
+  font-size: 0.78rem;
+}
+
+.vuln-failure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.75rem;
+}
+
+/* —— First run and settings —— */
+
+.vuln-setup-title {
+  margin-bottom: 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.vuln-setup-text {
+  max-width: 46ch;
+}
+
+.vuln-choices {
+  margin: 1rem 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.vuln-choices-title {
+  margin-bottom: 0.45rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.vuln-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.4rem;
+  padding: 0.3rem 0.75rem;
+  cursor: pointer;
+}
+
+.vuln-choice:hover:not(:has(:disabled)) {
+  background: var(--surface-soft);
+}
+
+.vuln-choice .vuln-ladder {
+  --vuln-step: 5px;
+
+  margin-left: auto;
+}
+
+.vuln-choice:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+
+.vuln-choice input {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.vulns-panel > .btn {
+  margin: 0.85rem 0;
+}
+
+.vuln-off {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.vuln-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-bottom: 0.7rem;
+  font-size: 0.8rem;
+}
+
+.vuln-back svg {
+  transform: rotate(-90deg);
+}
+
+/* —— Detail —— */
+
+.vuln-cve {
+  font-size: 1.3rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.vuln-product {
+  font-weight: 600;
+}
+
+.vuln-title {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.vuln-verdict {
+  --vuln-tint: var(--surface);
+  --vuln-edge: var(--border);
+
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin: 0.8rem 0 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--vuln-edge);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--vuln-tint);
+}
+
+/* A new CVE may have no scores yet. */
+.vuln-verdict:not(:has(+ .vuln-key-facts > .vuln-scores)) {
+  border-radius: var(--radius-sm);
+}
+
+.vuln-verdict[data-level='3'] {
+  --vuln-tint: var(--danger-soft);
+  --vuln-edge: color-mix(in srgb, var(--malicious) 35%, transparent);
+}
+
+.vuln-verdict[data-level='2'] {
+  --vuln-tint: var(--suspicious-bg);
+  --vuln-edge: color-mix(in srgb, var(--suspicious) 35%, transparent);
+}
+
+.vuln-verdict .vuln-level {
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  line-height: 1.1;
+}
+
+.vuln-verdict .vuln-ladder {
+  --vuln-step: 9px;
+}
+
+.vuln-verdict-text {
+  min-width: 0;
+}
+
+.vuln-verdict-label {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.vuln-reason {
+  overflow-wrap: anywhere;
+}
+
+.vuln-key-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+/* The scores back the verdict, so they hang on its lower edge. */
+.vuln-scores {
+  display: flex;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: var(--surface);
+}
+
+.vuln-scores > div {
+  flex: 1 1 auto;
+  padding: 0.45rem 0.9rem 0.5rem;
+}
+
+.vuln-scores > div + div {
+  border-left: 1px solid var(--border);
+}
+
+.vuln-scores dt {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.vuln-scores dd {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.vulns-panel .vuln-notes {
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+
+.vuln-fixed h3 {
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.vuln-fixed .vuln-version {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.vuln-folds {
+  margin-top: 1rem;
+}
+
+.vuln-folds:empty {
+  display: none;
+}
+
+.vuln-fold summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.75rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.vuln-fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.vuln-fold summary:hover {
+  background: var(--surface-soft);
+}
+
+.vuln-fold summary svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.vuln-fold[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.vuln-fold summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.vuln-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.1rem 0.75rem 0.8rem;
+}
+
+.vuln-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.vuln-facts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.vuln-fact-name {
+  font-weight: 600;
+}
+
+a.vuln-fact-name,
+.vuln-poc-link {
+  color: var(--accent-text);
+}
+
+.vuln-fact-meta {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.vuln-fact-text {
+  flex: 1 0 100%;
+  color: var(--muted);
+}
+
+.vuln-versions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.vuln-version {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.vuln-poc-verdict {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.vuln-poc-verdict[data-verdict='trusted'] {
+  color: var(--accent-text);
+}
+
+.vuln-poc-verdict[data-verdict='suspicious'] {
+  color: var(--warn-text);
+}
+
+/* Stays in reach while the sections are open. */
+.vuln-actions {
+  position: sticky;
+  bottom: -1rem;
+  margin: 0.75rem 0 -1rem;
+  padding: 0.6rem 0 0.8rem;
+  background: var(--bg);
+}
+
+.vuln-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.6rem;
+}
+
+.vuln-copy {
+  gap: 1px;
+}
+
+.vuln-site-link {
+  margin-left: auto;
+  font-size: 0.8rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vuln-fold summary svg {
+    transition: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .vuln-scores > div {
+    padding-inline: 0.7rem;
+  }
+
+  .tab-nav {
+    gap: 0.9rem;
+  }
+
+  .tab-btn-icon {
+    display: none;
+  }
+}
+
+/* —— CVEs in the news —— */
+
+.news-item-cves {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0 0.8rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.news-item-cve {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.news-item-cve:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-soft);
+}
+
+.news-item-cve:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.news-item-cve .vuln-level {
+  font-size: inherit;
+}

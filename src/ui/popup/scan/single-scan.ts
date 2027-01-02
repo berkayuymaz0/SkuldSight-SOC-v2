@@ -3,6 +3,7 @@
 import { t } from '@/i18n';
 
 import { saveScanDraft } from '@/shared/scan/input-draft';
+import { exactCve } from '@/shared/vulns';
 import { isPrivateIpInput, isRecognizedIoc, parseScanInput } from '@/shared/scan/input-lines';
 
 import {
@@ -19,6 +20,8 @@ import { isScanBusy, setScanInputExpanded, showCopyToast, showInputError } from 
 import { logPopupError } from '@/ui/popup/helpers/safe-log';
 
 import { showNoteWithoutResult } from '@/ui/popup/result/note-block';
+
+import { showVulnTab } from '@/ui/popup/vulns/show';
 
 import { closeBatchLineDetail } from './batch-line-detail';
 
@@ -151,6 +154,16 @@ export function runScan(): void {
   const limitCheck = validateBatchLines(lines);
   if (!limitCheck.ok) {
     reject(() => t(limitCheck.errorKey, limitCheck.errorVars));
+    return;
+  }
+  const cve = lines.length === 1 ? exactCve(lines[0]!) : '';
+  if (cve) {
+    cancelInFlightScans();
+    stopQueuePoll();
+    if (dom.input) dom.input.value = '';
+    popupState.inputHasDraft = false;
+    void saveScanDraft('').catch((err) => logPopupError('popup:draftClear', err));
+    showVulnTab(cve);
     return;
   }
   if (lines.length === 1 && !isRecognizedIoc(lines[0]!)) {

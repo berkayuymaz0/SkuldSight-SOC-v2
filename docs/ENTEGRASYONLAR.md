@@ -17,6 +17,7 @@ SkuldSight **peer entegrasyon** mimarisi kullanır: her sağlayıcı bağımsız
 | `internetdb` | `integrations/keyless/` | sync (IPv4/IPv6) | enabled, 1s (keyless, **varsayılan kapalı**) |
 | `hashlookup` | `integrations/keyless/` | sync (MD5/SHA1/SHA256) | enabled, 1s (keyless, **varsayılan kapalı**) |
 | `dshield` | `integrations/keyless/` | sync (yalnız IPv4) | enabled, 1s (keyless, **varsayılan kapalı**) |
+| `layer3intel` | `integrations/keyless/` | sync (yalnız genel IPv4) | enabled, 1s (keyless, **varsayılan kapalı**) |
 | `spamhaus` | `integrations/keyless/` | sync (IPv4/IPv6, yerel eşleşme) | liste indirmeleri için 1s (keyless, varsayılan açık) |
 
 Meta (origins, capabilities, defaults): [`src/shared/integrations/catalog.ts`](../src/shared/integrations/catalog.ts).
@@ -30,15 +31,17 @@ Kod: `services/integrations/keyless/`, ortak sonuç metinleri `shared/integratio
 | `internetdb` | `GET https://internetdb.shodan.io/{ip}` | Her zaman `unknown` |
 | `hashlookup` | `GET https://hashlookup.circl.lu/lookup/{md5,sha1,sha256}/{hash}` | `KnownMalicious` doluysa `suspicious`, yoksa `unknown` |
 | `dshield` | `GET https://isc.sans.edu/api/ip/{ip}?json` | Her zaman `unknown` |
+| `layer3intel` | [Open API](https://docs.layer3intel.com/docs/intel-api/open-api) `GET https://api.layer3intel.com/open/{ip}` | Her zaman `unknown`; risk puanı ve ağ bilgisi gösterilir |
 | `spamhaus` | `https://www.spamhaus.org/drop/drop_v4.json`, `drop_v6.json` | Eşleşmede `suspicious`, yoksa `unknown` |
 
 - **Varsayılan kapalı** olanlar göstergeyi üçüncü tarafa gönderir; güncelleme bunu kullanıcıya sormadan başlatmaz. Spamhaus'ta sorgulanan IP cihazdan çıkmaz.
 - `KnownMalicious` kırmızı değildir: CIRCL zararsız EICAR dosyasını da böyle işaretler. `8.8.8.8` SANS listelerinde yer aldığı için SANS yalnızca bilgi verir.
 - Yanıt, sorulan göstergeye ait değilse `errorKeylessMalformed` döner. SANS, tanımadığı yazımda (IPv6 dahil) hata yerine başka bir kaydın toplamlarını ve `number: false` verir; bu yüzden IPv6 hiç sorulmaz.
+- Layer3 Intel yalnızca IPv4 destekler. Puan, zararlılığı değil trafiğin gizlenmiş veya otomatik olma olasılığını ölçer (`8.8.8.8` = 50/orta); bu yüzden hükme girmez. Ev bağlantısı proxy'leri ücretsiz API'de yer almaz; kartın bağlantısı olan `layer3intel.com/context/{ip}` sayfasında görünür. Sabit değerler gösterilirken çevrilir, kayıtta ham kalır; tanınmayan değer olduğu gibi yazılır. Bağlantı testi IP yerine bir ağ numarası (`AS13335`) sorar.
 - 404 yalnızca JSON gövdeyle gelirse "veri yok" sayılır.
 - **Listeler** (`services/reference-lists.ts`): Spamhaus DROP ve CISA KEV ilk ihtiyaçta indirilir, 24 saat geçerlidir. Yenileme başarısızsa 7 güne kadar eski kopya kullanılır ve kartta tarihi yazar. Kullanılabilir liste yoksa Spamhaus **hata** verir, "listede değil" demez; başarısız indirme 5 dakika sonra yeniden denenir. Spamhaus dosyasının son satırındaki kayıt sayısı tutmazsa dosya reddedilir.
 - CISA KEV (`www.cisa.gov`) yalnızca InternetDB CVE döndürünce indirilir. Alınamazsa CVE'ler işaretsiz gösterilir ve bu belirtilir. CVE'ler Shodan'ın sürüm çıkarımıdır, doğrulanmış zafiyet değildir.
-- Kullanım koşulları: InternetDB ticari olmayan kullanım için ücretsizdir. SANS verisi CC BY-NC-SA'dır, yeniden satılamaz, saniyede 1 istek beklenir. **Eklenti ücretli olursa bu iki kaynak yeniden değerlendirilmelidir.**
+- Kullanım koşulları: InternetDB ticari olmayan kullanım için ücretsizdir. SANS verisi CC BY-NC-SA'dır, yeniden satılamaz, saniyede 1 istek beklenir. **Eklenti ücretli olursa bu iki kaynak yeniden değerlendirilmelidir.** Layer3 Intel [koşulları](https://layer3intel.com/terms-of-service) hizmetin izinsiz yeniden satılmasını ve dağıtılmasını yasaklar.
 
 ## AlienVault OTX
 

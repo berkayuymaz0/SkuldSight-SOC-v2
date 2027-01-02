@@ -5,7 +5,7 @@ import { logBackgroundError } from '@/shared/log-background-error';
 export const APP_NAME = 'SkuldSight SOC';
 export const NOTIFY_MESSAGE_MAX = 250;
 
-export type NotificationKind = 'queue' | 'news' | 'context';
+export type NotificationKind = 'queue' | 'news' | 'context' | 'vuln';
 
 const CONTEXT_ID_PREFIX = 'skuldsight-context-';
 
@@ -35,6 +35,27 @@ export function newsNotificationWindowId(id: string): number | null {
   return id.startsWith(NEWS_ID_PREFIX) ? Number.parseInt(id.slice(NEWS_ID_PREFIX.length), 10) || 0 : null;
 }
 
+const VULN_ID_PREFIX = 'skuldsight-vuln-';
+const VULN_ID = /^skuldsight-vuln-(\d+)-(CVE-\d{4}-\d+)?-\d+$/;
+
+/** Window and CVE of a Heimdal notification ('' = several CVEs), or null for other kinds. */
+export function parseVulnNotificationId(id: string): { windowId: number; cve: string } | null {
+  const match = VULN_ID.exec(id);
+  return match ? { windowId: Number(match[1]), cve: match[2] ?? '' } : null;
+}
+
+/** `keep`: stays on screen until it is dismissed. */
+export async function showVulnNotification(
+  title: string, message: string, options: { cve?: string; keep?: boolean; at?: number } = {},
+): Promise<void> {
+  const windowId = await chrome.windows.getLastFocused().then(({ id }) => id, () => undefined);
+  showNotification('vuln', title, message, {
+    replaceId: `${VULN_ID_PREFIX}${String(windowId ?? 0)}-${options.cve ?? ''}-${String(Date.now())}`,
+    requireInteraction: options.keep === true,
+    ...(options.at ? { eventTime: options.at } : {}),
+  });
+}
+
 // Aynı türdeki bildirimlerin üst üste binmemesi için benzersiz kimlik üretir.
 function uniqueNotificationId(kind: NotificationKind): string {
   return `skuldsight-${kind}-${String(Date.now())}`;
@@ -45,7 +66,7 @@ export function showNotification(
   kind: NotificationKind,
   title: string,
   message: string,
-  options: { replaceId?: string } = {},
+  options: { replaceId?: string; requireInteraction?: boolean; eventTime?: number } = {},
 ): void {
   try {
     let msg = String(message || '');
@@ -57,6 +78,8 @@ export function showNotification(
       iconUrl: chrome.runtime.getURL('icons/icon48.png'),
       title: String(title || APP_NAME),
       message: msg,
+      ...(options.requireInteraction === undefined ? {} : { requireInteraction: options.requireInteraction }),
+      ...(options.eventTime ? { eventTime: options.eventTime } : {}),
     });
     if (created && typeof (created as Promise<string>).then === 'function') {
       void (created as Promise<string>).catch((err) =>

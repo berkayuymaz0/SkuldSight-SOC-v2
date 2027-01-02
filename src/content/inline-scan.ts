@@ -17,8 +17,9 @@ import {
   renderPanelLoading,
   renderPanelResult,
 } from '@/content/panel/index';
+import { showCveCard } from '@/content/cve-card';
 import { showPanelNote } from '@/content/panel/note-line';
-import { cs, type ContentScanResult, type IocMark } from '@/content/state';
+import { cs, type ContentIocKind, type ContentScanResult, type IocMark } from '@/content/state';
 import {
   finalizePendingScanPayload,
   finalizeWithTerminalResult,
@@ -29,6 +30,10 @@ import { createSingleScanPortSession } from '@/shared/scan/port-session';
 import { decidePortInterrupt, softTerminalErrorKeyFor } from '@/shared/scan/port-terminal';
 import { INLINE_SCAN_TIMEOUT_MS, PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
 import { moveMarksForValue } from '@/content/highlight/marks';
+
+/** A CVE is looked up in Heimdal, never scanned. */
+type ScanMark = IocMark & { kind: ContentIocKind };
+const isScanMark = (mark: IocMark): mark is ScanMark => mark.kind !== 'cve';
 
 function wakeServiceWorkerThen(callback: () => void): void {
   // Wake is best-effort; port setup below owns the visible connection error.
@@ -43,7 +48,7 @@ function refreshChipAfterVerdict(kind: IocMark['kind'], value: string): void {
 }
 
 /** Draws the panel now and remembers how, so a language change can draw it again. */
-function drawPanel(mark: IocMark, render: (panel: HTMLElement, label: string) => void): void {
+function drawPanel(mark: ScanMark, render: (panel: HTMLElement, label: string) => void): void {
   cs.panelRedraw = () => {
     render(ensureDomainPanel(), panelDisplayLabel(mark.kind, mark.value));
     attachPanelHandlers(mark.value);
@@ -53,7 +58,7 @@ function drawPanel(mark: IocMark, render: (panel: HTMLElement, label: string) =>
   cs.panelRedraw();
 }
 
-function drawResult(mark: IocMark, res: ContentScanResult): void {
+function drawResult(mark: ScanMark, res: ContentScanResult): void {
   const session = cs.inlineScanGeneration;
   drawPanel(mark, (panel, label) => {
     renderPanelResult(panel, label, res, mark.kind);
@@ -69,6 +74,10 @@ function drawResult(mark: IocMark, res: ContentScanResult): void {
 
 /** Use cached result when available, otherwise trigger background scan. */
 export function showCachedOrScanPanel(mark: IocMark): void {
+  if (!isScanMark(mark)) {
+    showCveCard(mark);
+    return;
+  }
   const iocKind = mark.kind;
   const value = mark.value;
   const cacheKey = inlineCacheKey(iocKind, value);
@@ -102,7 +111,7 @@ export function showCachedOrScanPanel(mark: IocMark): void {
   runInlineScan(mark);
 }
 
-function runInlineScan(mark: IocMark, forceRefresh = false): void {
+function runInlineScan(mark: ScanMark, forceRefresh = false): void {
   const iocKind = mark.kind;
   const value = mark.value;
   // bump session ⇒ disconnect prior in-flight inline scan.

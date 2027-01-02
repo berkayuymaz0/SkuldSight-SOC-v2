@@ -358,6 +358,24 @@ button.vt-ioc-chip[data-vt-state='unknown'] {
   overflow-wrap: anywhere;
 }
 
+.vt-cve-reason,
+.vt-cve-product,
+.vt-cve-title {
+  margin: 4px 12px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.vt-cve-product {
+  font-weight: 600;
+}
+
+.vt-cve-title {
+  margin-bottom: 8px;
+  color: var(--vt-p-muted);
+}
+
 .vt-domain-panel-domain {
   flex: 0 1 auto;
   min-width: 0;

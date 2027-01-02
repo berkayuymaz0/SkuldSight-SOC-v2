@@ -1,4 +1,4 @@
-// Tarama, sayfa ve haber sekmeleri arasında geçiş.
+// Tarama, sayfa, haber ve Heimdal sekmeleri arasında geçiş.
 
 import { storageSet } from '@/shared/storage-gateway';
 
@@ -16,10 +16,17 @@ export function setPageTabHandler(handler: () => void): void {
   onPageTabOpen = handler;
 }
 
-/** Kayıtlı sekme değerini scan|page|news'e indirger (eski usom → news). */
+let onVulnTabOpen: () => void = () => {};
+
+/** Registered at mount; the Heimdal tab itself imports from this folder. */
+export function setVulnTabHandler(handler: () => void): void {
+  onVulnTabOpen = handler;
+}
+
+/** Kayıtlı sekme değerini scan|page|news|vulns'a indirger (eski usom → news). */
 export function normalizePopupActiveTab(raw: unknown): PopupTab {
-  if (raw === 'page') {
-    return 'page';
+  if (raw === 'page' || raw === 'vulns') {
+    return raw;
   }
   if (raw === 'news' || raw === 'usom') {
     return 'news';
@@ -49,7 +56,7 @@ export function setActiveTab(nextTab: string, persist = true): void {
     if (reduceMotion) {
       dom.characterSprite.classList.add('face-down');
     } else {
-      const tabOrder = { scan: 0, page: 1, news: 2 };
+      const tabOrder = { scan: 0, page: 1, news: 2, vulns: 3 };
       let turnFace = 'face-down';
       if (tabOrder[next] > tabOrder[prevTab]) {
         turnFace = 'face-right';
@@ -76,6 +83,7 @@ export function setActiveTab(nextTab: string, persist = true): void {
     [dom.tabScan, 'scan'],
     [dom.tabPage, 'page'],
     [dom.tabNews, 'news'],
+    [dom.tabVulns, 'vulns'],
   ] as const) {
     const active = next === id;
     tab?.classList.toggle('is-active', active);
@@ -91,6 +99,9 @@ export function setActiveTab(nextTab: string, persist = true): void {
   if (dom.panelNews) {
     dom.panelNews.hidden = popupState.activeTab !== 'news';
   }
+  if (dom.panelVulns) {
+    dom.panelVulns.hidden = popupState.activeTab !== 'vulns';
+  }
   if (popupState.activeTab === 'news') {
     syncNewsSearchExpanded();
     void loadNewsSourceFilterPrefs().then(() => loadNews(false));
@@ -99,6 +110,9 @@ export function setActiveTab(nextTab: string, persist = true): void {
   }
   if (popupState.activeTab === 'page') {
     onPageTabOpen();
+  }
+  if (popupState.activeTab === 'vulns') {
+    onVulnTabOpen();
   }
   if (persist) {
     void storageSet({ [POPUP_ACTIVE_TAB_KEY]: popupState.activeTab });

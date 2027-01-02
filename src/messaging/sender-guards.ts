@@ -64,6 +64,17 @@ export const MESSAGE_CONTEXT_MATRIX: Record<string, SenderContext[]> = {
   LIST_ANNOTATIONS: ['options'],
   CLEAR_ANNOTATIONS: ['options'],
   IMPORT_ANNOTATIONS: ['options'],
+  GET_VULN_STATE: ['popup'],
+  SET_VULN_PREFS: ['popup'],
+  SEARCH_VULNS: ['popup'],
+  GET_VULN: ['popup'],
+  GET_VULN_LEVELS: ['popup'],
+  // A page may ask about the one CVE that was pressed, never for the inbox or the followed ones.
+  GET_VULN_CARD: ['content'],
+  OPEN_VULN: ['content'],
+  MARK_VULNS_READ: ['popup'],
+  SET_VULN_WATCHED: ['popup'],
+  TEST_VULN_PUSH: ['popup'],
 };
 
 /** Gönderen URL'sinin kendi eklenti origin'i + beklenen pathname ile eşleşmesini doğrular. */

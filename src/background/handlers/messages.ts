@@ -10,6 +10,7 @@ import { registerFeedMessageHandlers } from './feed-message-handlers';
 import { registerHistoryMessageHandlers } from './history-message-handlers';
 import { registerMessageHandler } from './message-handler-registry';
 import { registerScanMessageHandlers } from './scan-message-handlers';
+import { registerVulnMessageHandlers } from './vulns';
 
 export function registerMessageHandlers(): void {
   registerMessageHandler('GET_CONTENT_SETTINGS', async () => {
@@ -42,4 +43,5 @@ export function registerMessageHandlers(): void {
   registerFeedMessageHandlers(registerMessageHandler);
   registerHistoryMessageHandlers(registerMessageHandler);
   registerScanMessageHandlers(registerMessageHandler);
+  registerVulnMessageHandlers(registerMessageHandler);
 }

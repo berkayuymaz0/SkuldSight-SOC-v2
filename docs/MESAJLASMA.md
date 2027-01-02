@@ -51,6 +51,16 @@ Tüm mesaj tipleri `ProtocolMap` interface'inde tanımlıdır. Handler'lar `back
 |------------|-------------------|---------|----------|----------|
 | `GET_CONTENT_SETTINGS` | content, popup, options | — | `{ ok, settings }` | Content script ayarları (API key yok) |
 | `GET_QUEUE` | content, popup, options | — | `{ pending }` | Henüz başlamamış taramalar (content + ui + batch şeritleri; çalışanlar ve sağlayıcı HTTP istekleri sayılmaz) |
+| `GET_VULN_STATE` | popup | — | `{ ok, state }` | Heimdal ayarı, push durumu, gelen kutusu, takip |
+| `SET_VULN_PREFS` | popup | `{ enabled, minLevel, trending }` | `{ ok, state }` | Aç, kapat, bildirim seçimi |
+| `SEARCH_VULNS` | popup | `{ query }` | `{ ok, total, items }` | CVE veya ürün arama |
+| `GET_VULN` | popup | `{ cve }` | `{ ok, vuln }` | CVE detayı; gelen kutusunda okundu sayar |
+| `GET_VULN_LEVELS` | popup | `{ cves }` (en çok 30) | `{ ok, vulns }` | Haberlerdeki CVE'lerin seviyesi; Heimdal'ın bilmedikleri dönmez |
+| `GET_VULN_CARD` | **content** | `{ cve }` | `{ ok, card }` | Sayfada basılan tek CVE'nin kısa kartı; sekme başına sınır sayfa taramalarıyla ortaktır |
+| `OPEN_VULN` | **content** | `{ cve }` | `{ ok }` | Popup/side panel'i CVE detayıyla açar |
+| `MARK_VULNS_READ` | popup | — | `{ ok }` | Tümünü okundu say |
+| `SET_VULN_WATCHED` | popup | `{ cve, on, … }` | `{ ok }` | Takibe al / bırak |
+| `TEST_VULN_PUSH` | popup | — | `{ ok }` | Test bildirimi |
 | `GET_NEWS` | popup, options | — | `{ ok, items, ... }` | Haber cache (RSS + USOM) |
 | `REFRESH_NEWS` | popup, options | `{ autoRefresh? }` | NewsFeedResponse | Haberleri yenile |
 | `GET_RECENT_HISTORY` | popup, options | — | `{ entries }` | Son taramalar |
@@ -132,7 +142,7 @@ Port bağlantısı: `canConnectPort(portName, sender)` — `ALLOWED_PORTS` allow
 
 ### Sayfa toplama portu
 
-`skuldsight-collect` ters yöndedir: popup veya yan panel `chrome.tabs.connect(tabId)` ile açar, her çerçevedeki content script yanıtlar (`started`, sonra `done`). Service worker araya girmez. Popup yanıtları Zod şemasıyla okur (`shared/scan/page-collect.ts`): çerçeve başına 500, toplam 1.000 IOC ve 2 MB metin sınırı vardır.
+`skuldsight-collect` ters yöndedir: popup veya yan panel `chrome.tabs.connect(tabId)` ile açar, her çerçevedeki content script yanıtlar (`started`, sonra `done`). Service worker araya girmez. Popup yanıtları Zod şemasıyla okur (`shared/scan/page-collect.ts`): çerçeve başına 500, toplam 1.000 IOC ve 2 MB metin sınırı vardır. CVE'ler ayrı `cves` alanındadır (çerçeve başına 200).
 
 ### Port mesaj formatları
 
@@ -264,6 +274,7 @@ Aşımda `errorContentScanRateLimit` döner.
 - `vtDomainBadgeWhitelist`
 - `vtContentIocListMode`
 - `vtContentIocKinds`
+- `vtVulnPrefs` (content script yalnızca `enabled` alanını okur)
 - `vtContentIocDensity`
 - `vtContentIocChip`
 - `vtContentPanelScale`

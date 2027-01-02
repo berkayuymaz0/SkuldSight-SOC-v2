@@ -1,15 +1,16 @@
 # Privacy Policy — SkuldSight SOC
 
-_Last updated: 27 December 2026 · Applies to version 2.5.2_
+_Last updated: 2 January 2027 · Applies to version 2.5.3_
 
 SkuldSight SOC is a Chrome extension that lets security analysts look up the
 reputation of indicators of compromise (IP addresses, domains, URLs and file
 hashes) in threat intelligence services.
 
-**In short:** the extension has no server of its own, no account, no analytics
-and no advertising. The developer receives none of your data. When you scan an
-indicator, it is sent directly from your browser to the services that are turned
-on. Everything else stays on your device.
+**In short:** the extension has no account, no analytics and no advertising. When
+you scan an indicator, it is sent directly from your browser to the services that
+are turned on. The developer receives none of your data unless you start the
+optional **Heimdal** tab, which uses the developer's own vulnerability tracker.
+Everything else stays on your device.
 
 ## What is sent, to whom, and when
 
@@ -30,6 +31,7 @@ indicator. You can turn each one off in **Options → Integrations**.
 | USOM (siberguvenlik.gov.tr) | IP address, domain or URL | On, no key needed |
 | Shodan InternetDB | IP address | **Off** until you turn it on |
 | SANS Internet Storm Center | IP address | **Off** until you turn it on |
+| Layer3 Intel Open API | Public IPv4 address | **Off** until you turn it on |
 | CIRCL hashlookup | File hash | **Off** until you turn it on |
 | Spamhaus DROP | No indicator: a public list is downloaded and compared on your device | On, no key needed |
 
@@ -50,6 +52,28 @@ placed in a web address. Private and local IP addresses are not looked up.
   in the confirmation is sent as an **unlisted** scan, and URLScan.io visits it.
 
 Do not scan addresses that contain confidential information.
+
+### Heimdal vulnerability tracking
+
+Heimdal (`heimdal-eye.site`) is run by the developer of this extension. It is
+**off until you press Start in the Heimdal tab**; before that nothing is sent to it.
+While it is on, it receives:
+
+- the CVE number or text you search for, and the CVE numbers you open, including
+  one you press on a web page or in the Page tab;
+- up to 30 CVE numbers found in the titles and summaries of the news list, sent
+  automatically when you open the News tab, to show their level;
+- the CVE numbers you follow, checked about once an hour while the browser runs;
+- the notification address that the browser creates for this extension, with your
+  choice of levels. Heimdal uses it only to send the notifications you chose.
+  Notifications travel through the browser maker's push service (Google for
+  Chrome) and are encrypted on the way.
+
+CVE numbers on a web page are marked and listed without asking Heimdal; one is sent
+only when you press it, without the address of the page.
+Scanned IP addresses, domains, URLs and file hashes are never sent to Heimdal.
+Turning Heimdal off in its settings stops all requests and asks Heimdal to delete
+the notification address.
 
 ### Other connections
 
@@ -72,14 +96,15 @@ and standard browser information.
 ## Page content
 
 - **On-page marking** is off until you turn it on. It reads the text of HTTPS
-  pages inside your browser to mark indicators.
+  pages inside your browser to mark indicators, and CVE numbers while Heimdal is on.
 - **The Page tab** reads the text and the link addresses of the open page when you
   open the tab, when you refresh the list, or when the page changes while the tab
-  is open in the side panel. It shows the indicators they contain.
+  is open in the side panel. It shows the indicators and CVE numbers they contain.
 - **The right-click menu** uses the text you selected.
 
 Page text and link addresses are processed on your device. It is not stored and not sent anywhere.
-Only an indicator that you choose to scan is sent, as described above. The
+Only an indicator that you choose to scan, or a CVE number that you press while
+Heimdal is on, is sent, as described above. The
 extension does not record which pages you visit.
 
 ## What is stored on your device
@@ -96,6 +121,8 @@ the extension:
 | Scan log for the Options dashboard (indicator, verdict, time) | You clear the lookup history; at most 180 days or 5,000 scans |
 | Usage counts for the Options dashboard | You clear the lookup history; daily counts at most 60 days |
 | Notes and tags you write | You delete them; clearing the history does not remove them |
+| Heimdal settings, notification address and the CVEs you follow | The address until you turn Heimdal off; the rest until you change it or remove the extension |
+| Heimdal inbox | 30 days, at most 100 entries |
 | Downloaded news and public lists | They are replaced by newer copies |
 
 Unsaved drafts and connection counters per source are kept in memory only and
@@ -114,12 +141,13 @@ is kept under that service's own policy.
 
 ## What we do not do
 
-- We do not collect, receive or sell your data.
+- We do not collect or sell your data. We receive only what the Heimdal section
+  above lists, and only while you have it turned on.
 - We do not track your browsing history or location.
 - We do not use your data for advertising, creditworthiness, or any purpose other
   than the features described here.
 - We do not transfer your data to anyone except the services listed above, to
-  provide the lookups you ask for.
+  provide the lookups and notifications you ask for.
 
 The use of information by SkuldSight SOC complies with the
 [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use),
@@ -135,6 +163,7 @@ including the Limited Use requirements.
 - [USOM](https://siberguvenlik.gov.tr/)
 - [Shodan](https://account.shodan.io/privacy)
 - [SANS Internet Storm Center](https://isc.sans.edu/privacy.html)
+- [Layer3 Intel](https://layer3intel.com/privacy-policy)
 - [CIRCL](https://www.circl.lu/privacy/)
 - [Spamhaus](https://www.spamhaus.org/privacy-notice/)
 - [CISA](https://www.cisa.gov/privacy-policy)

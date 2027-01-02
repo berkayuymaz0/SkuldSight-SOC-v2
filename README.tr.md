@@ -52,6 +52,7 @@ Sayfa içi işaretlemeyi açtığınızda HTTPS sayfalarının metnindeki göste
 - **Notlar ve etiketler.** Bir gösterge hakkındaki kararınızı kaydedin. Notlar hükmü değiştirmez; JSON olarak dışa ve içe aktarılır.
 - **Tarama derinliği.** Hızlı, Detaylı ve Analist ön ayarları, ayrıntı ile API kotası arasında denge kurar.
 - **Güvenlik haberleri.** Seçtiğiniz kaynakları ve USOM duyurularını Haberler sekmesinde izleyin.
+- **Heimdal zafiyet takibi.** İsteğe bağlı. Bir CVE sömürülmeye başlayınca bildirim alın, karşınıza çıkan CVE'yi tarama kutusundan, sağ tık menüsünden, web sayfasından veya Sayfa sekmesinden sorgulayın, haberlerde seviyesini görün, sizi ilgilendirenleri takibe alın. [heimdal-eye.site](https://heimdal-eye.site) kullanır; siz başlatana kadar oraya hiçbir şey gönderilmez. Bildirimler için Chrome 121 veya üstü gerekir.
 - **Bağlantı testi.** Kurum ağının hangi kaynakları engellediğini görün ve BT ekibi için rapor kopyalayın.
 - **Açılır pencere veya yan panel**, açık veya koyu tema, Türkçe veya İngilizce.
 
@@ -70,6 +71,7 @@ Sayfa içi işaretlemeyi açtığınızda HTTPS sayfalarının metnindeki göste
 | Spamhaus DROP | ✓ | | | | Gerekmez, cihazınızda karşılaştırılır | Açık |
 | Shodan InternetDB | ✓ | | | | Gerekmez | Kapalı |
 | SANS Internet Storm Center | ✓ | | | | Gerekmez | Kapalı |
+| Layer3 Intel Open API | ✓ (IPv4) | | | | Gerekmez | Kapalı |
 | CIRCL hashlookup | | | | ✓ | Gerekmez | Kapalı |
 
 Anahtar isteyen bir kaynak, ancak anahtarını eklediğinizde kullanılır.
@@ -137,6 +139,7 @@ src/
     rate-limiter/  # kaynak başına sınırlar ve tarama kuyruğu
     scan/          # taramayı yürütür, yanıtları birleştirir
     feeds/         # güvenlik haberleri
+    vulns/         # Heimdal: bildirimler, gelen kutusu, takip edilen CVE'ler
   messaging/       # tipli mesajlar ve gönderen denetimi
   shared/          # birden çok katmanın kullandığı kod
   content/         # sayfa işaretleri, tarama düğmesi ve panel

@@ -22,5 +22,6 @@ SkuldSight mimari karar günlüğü. Remediation planı (Balanced → Radical) b
 | [019](019-aggregate-threat-policy.md) | aggregateThreatFromPeers policy | Accepted |
 | [020](020-trusted-contexts-storage-access.md) | TRUSTED_CONTEXTS storage-access | Accepted |
 | [021](021-finish-presentation-hydrate.md) | Finish presentation hydrate | Accepted |
+| [022](022-heimdal-vulns-tab.md) | Heimdal vulnerability tab | Accepted |
 
 Yeni ADR: `docs/adr/NNN-short-title.md` — şablon skill `remediation.md`.

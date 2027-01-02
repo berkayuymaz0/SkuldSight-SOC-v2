@@ -148,12 +148,14 @@ export function attachPanelHandlers(domain: string): void {
       if (!e.isTrusted) return;
       e.preventDefault();
       e.stopPropagation();
-      void sendToBackground<{ ok?: boolean }>(
-        'OPEN_UI',
-        cs.panelAnchorMark
-          ? { iocKind: cs.panelAnchorMark.kind, ioc: cs.panelLastScanResult?.ioc || domain }
-          : undefined,
-      )
+      const kind = cs.panelAnchorMark?.kind;
+      const opened = kind === 'cve'
+        ? sendToBackground<{ ok?: boolean }>('OPEN_VULN', { cve: domain })
+        : sendToBackground<{ ok?: boolean }>(
+          'OPEN_UI',
+          kind ? { iocKind: kind, ioc: cs.panelLastScanResult?.ioc || domain } : undefined,
+        );
+      void opened
         .then((res) => {
           if (res?.ok) {
             return;

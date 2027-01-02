@@ -332,6 +332,20 @@ export function wireNewsCategoryFilters(): void {
   syncNewsFilterBarUi(0);
 }
 
+/** A shown news row and the text to search for CVE numbers. */
+export interface NewsRow {
+  row: HTMLElement;
+  text: string;
+}
+let onNewsRendered: (rows: NewsRow[], feedTexts: string[]) => void = () => {};
+
+/** Registered at mount: the Heimdal tab imports from this folder, not the other way round. */
+export function setNewsRenderedHandler(handler: typeof onNewsRendered): void {
+  onNewsRendered = handler;
+}
+
+const newsText = (item: FeedItem): string => `${item.title}\n${item.summary || ''}`;
+
 let lastNewsRenderKeySig = '';
 
 /** Siber haber listesini kaynak/kategori filtresi, arama ve okundu/yeni durumuyla çizer. */
@@ -458,6 +472,7 @@ export function renderNews(payload: FeedPayload | null): void {
       newsRows.push(li);
     });
     appendFragment(dom.newsList, newsRows);
+    onNewsRendered(newsRows.map((row, i) => ({ row, text: newsText(items[i]!) })), scopedItems.map(newsText));
   }
   if (payload?.fetchedAt) {
     dom.newsUpdatedAt.textContent = t('newsUpdatedAt', {

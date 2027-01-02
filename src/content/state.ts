@@ -2,10 +2,11 @@
 
 import type { CopySummaryConfig, SummaryPayloadLike as SummaryPayload } from '@/shared/summary/types';
 import type { ScanPresentationView } from '@/shared/scan/presentation';
-import type { ContentIocKind } from '@/core/ioc/extract/types';
+import type { MarkKind } from '@/shared/page-ioc/prefs';
 import type { IocMarkState } from '@/content/highlight/registry';
 
 export type { ContentIocKind, IocRange } from '@/core/ioc/extract/types';
+export type { MarkKind } from '@/shared/page-ioc/prefs';
 export type { IocMarkState } from '@/content/highlight/registry';
 
 export interface AbusePanelData {
@@ -90,7 +91,7 @@ export interface MarkPart {
 export interface IocMark extends MarkPart {
   /** Further text nodes when markup splits the IoC (`evil<b>[.]</b>com`). */
   rest?: readonly MarkPart[];
-  kind: ContentIocKind;
+  kind: MarkKind;
   value: string;
   /** Spans every part. */
   range: Range;
@@ -132,7 +133,9 @@ export const cs = {
     domain: true,
     url: true,
     file: true,
-  } as { ip: boolean; domain: boolean; url: boolean; file: boolean },
+    /** Also needs Heimdal to be started. */
+    cve: false,
+  } as Record<MarkKind, boolean>,
   contentIocDensity: 'normal' as 'subtle' | 'normal' | 'strong',
   contentIocChip: 'hover' as 'hover' | 'off',
   contentPanelScale: 1,

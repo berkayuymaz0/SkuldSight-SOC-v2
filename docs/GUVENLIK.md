@@ -134,7 +134,7 @@ Yayımlanacak metin: [PRIVACY.md](./PRIVACY.md). Veri akışı değişirse ikisi
 |-------|------------|----------|
 | VirusTotal, AbuseIPDB, URLScan.io, abuse.ch, OTX | Taranan gösterge ve kullanıcının o servise ait anahtarı | Kaynak açık ve anahtar kayıtlıysa |
 | USOM | Taranan IP, domain veya URL | Kaynak açıksa |
-| Shodan InternetDB, SANS ISC | Taranan IP | **Yalnızca kullanıcı kaynağı açarsa** (varsayılan kapalı) |
+| Shodan InternetDB, SANS ISC, Layer3 Intel (yalnız IPv4) | Taranan IP | **Yalnızca kullanıcı kaynağı açarsa** (varsayılan kapalı) |
 | CIRCL hashlookup | Taranan dosya hash'i | **Yalnızca kullanıcı kaynağı açarsa** (varsayılan kapalı) |
 | VirusTotal | İsteğe bağlı VirusTotal kullanıcı adı | Kullanıcı bu alanı doldurursa; ad ve kota okunurken |
 | Haber kaynakları | Hiçbir gösterge; yalnızca haber akışı indirilir | Açık haber kaynakları yenilenirken |

@@ -10,7 +10,7 @@ import {
 import { hideHoverChipIfMark } from '@/content/highlight/chip-reset';
 import { isDomRangeInViewport } from '@/content/badge-visibility';
 import { inlineCacheKey } from '@/content/content-utils';
-import { cs, MAX_MARKS, type ContentIocKind, type IocMark, type MarkPart } from '@/content/state';
+import { cs, MAX_MARKS, type IocMark, type MarkKind, type MarkPart } from '@/content/state';
 
 export type { IocMarkState };
 
@@ -153,7 +153,7 @@ export function moveMarkState(mark: IocMark, next: IocMarkState): void {
 
 /** Apply the same state to every mark with matching kind+value. */
 export function moveMarksForValue(
-  kind: ContentIocKind,
+  kind: MarkKind,
   value: string,
   next: IocMarkState,
 ): void {
@@ -282,7 +282,7 @@ export function addMark(opts: {
   textNode: Text;
   start: number;
   end: number;
-  kind: ContentIocKind;
+  kind: MarkKind;
   value: string;
   snapshot: string;
   rest?: readonly MarkPart[];

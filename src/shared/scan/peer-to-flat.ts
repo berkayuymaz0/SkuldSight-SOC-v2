@@ -114,6 +114,7 @@ export const PEER_TO_FLAT: Record<
   internetdb: keylessToLegacyFields,
   hashlookup: keylessToLegacyFields,
   dshield: keylessToLegacyFields,
+  layer3intel: keylessToLegacyFields,
   spamhaus: keylessToLegacyFields,
   vt: vtToLegacyFields,
   abuse: abuseToLegacyFields,

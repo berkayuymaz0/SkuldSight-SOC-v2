@@ -301,6 +301,11 @@ const MOCK_ADDITIONAL_PEERS: NonNullable<SummaryPayloadLike['peerSlots']> = {
     signals: { threatLevel: 'unknown' },
     detail: { ok: true, found: true, reports: 42, targets: 7, lastSeen: '2026-01-12' },
   },
+  layer3intel: {
+    status: 'ok',
+    signals: { threatLevel: 'unknown' },
+    detail: { ok: true, found: true, score: 20, level: 'low', addressType: 'corporate_proxy', reasons: ['corporate_proxy'] },
+  },
   spamhaus: {
     status: 'ok',
     signals: { threatLevel: 'unknown', listed: false },

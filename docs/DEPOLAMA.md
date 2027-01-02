@@ -127,6 +127,11 @@ Kaynak gerçek: [`src/shared/storage-keys.ts`](../src/shared/storage-keys.ts) (+
 | `vtNotifyContext` | Context menu tarama bildirimi |
 | `skuldsightScanDraft` | (session) Pop-up giriş alanındaki taslak; ilk sonuç gelince veya toplu tarama bitince silinir, diske yazılmaz |
 | `skuldsightNewsVisit` | (session) Haber ziyaretinin başındaki bilinen haberler; ziyaret 30 dakikalık arada sürer |
+| `skuldsightOpenVuln` | (session) Heimdal bildirimi veya sağ tıkla istenen CVE `{ cve, ts }`; boş CVE gelen kutusunu açar |
+| `vtVulnPrefs` | (local) Heimdal açık mı, en düşük seviye, gündem. Content script yalnızca `enabled` alanını okur |
+| `vtVulnPush` | (local) Push durumu ve abonelik adresi. Adres gizlidir; günlüğe ve arayüze yazılmaz |
+| `vtVulnInbox` | (local) Heimdal gelen kutusu; en çok 100 kayıt, 30 gün |
+| `vtVulnWatch` | (local) Takip edilen CVE'ler, en çok 50 |
 | `skuldsightOpenNews` | (session) Haber bildirimine tıklanma anı; açık panel Haberler'e geçer |
 | `skuldsightNoteDraft:<tür>:<IoC>` | (session) Pop-up'ta yazılıp kaydedilmemiş not; kaydedince veya vazgeçince silinir, diske yazılmaz |
 | `skuldsightNetworkStats` | (session) Kaynak başına ağ sonucu sayıları; IOC, adres veya anahtar içermez |
@@ -155,7 +160,7 @@ Content script ve popup tarafından paylaşılan UI ayarları. **API key içerme
 | `vtDomainBadgeBlacklist` | string | Sayfa içi IoC blacklist kuralları (newline). `alan[:port][/yol]`, `*.alan`, tam URL öneki, `/yol` öneki, sonda `/*`; IDN desteklenir. Ortada `*` ve CIDR desteklenmez |
 | `vtDomainBadgeWhitelist` | string | Sayfa içi IoC whitelist kuralları (newline) |
 | `vtContentIocListMode` | string | `blacklist` veya `whitelist` (varsayılan: blacklist) |
-| `vtContentIocKinds` | object | `{ ip, domain, url, file }` — sayfa içi tür filtreleri |
+| `vtContentIocKinds` | object | `{ ip, domain, url, file, cve }` — sayfa içi tür filtreleri; `cve` ayrıca Heimdal'ın açık olmasını ister |
 | `vtContentIocDensity` | string | `subtle` / `normal` / `strong` highlight yoğunluğu |
 | `vtContentIocChip` | string | `hover` veya `off` — hover tarama chip’i |
 | `vtContentPanelScale` | number | İkonla açılan sayfa içi skor kartının kalıcı ölçeği (`0.75`–`2`) |
@@ -182,7 +187,7 @@ Defaults: `defaultRateLimitsFromCatalog()` (`src/shared/integrations/catalog.ts`
   urlhaus:       { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
   malwarebazaar: { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
   otx:           { enabled: true,  intervalMs: 3000,  intervalCap: 1 },
-  // internetdb, hashlookup, dshield, spamhaus
+  // internetdb, hashlookup, dshield, layer3intel, spamhaus
   // her biri:   { enabled: true,  intervalMs: 1000,  intervalCap: 1 },
 }
 ```

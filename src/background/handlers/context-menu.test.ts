@@ -94,6 +94,41 @@ describe('resolveSelection', () => {
   });
 });
 
+describe('a CVE in the selection', () => {
+  it.each(['CVE-2024-3400', 'See cve-2024-3400 for details'])('opens in the Heimdal tab instead of a scan: %s', async (text) => {
+    expect(resolveSelection(text)).toEqual({ kind: 'cve', cve: 'CVE-2024-3400' });
+    click({ selectionText: text, menuItemId: 'vt-check-ioc-panel' }, { windowId: 3 });
+    await flush();
+    expect(panelOpen).toHaveBeenCalledWith({ windowId: 3 });
+    expect(scan).not.toHaveBeenCalled();
+    expect((await fakeBrowser.storage.session.get('skuldsightOpenVuln')).skuldsightOpenVuln).toMatchObject({ cve: 'CVE-2024-3400' });
+    expect((await fakeBrowser.storage.local.get('vtPopupActiveTab')).vtPopupActiveTab).toBe('vulns');
+  });
+
+  it('opens the popup when that is the active surface', async () => {
+    click({ selectionText: 'CVE-2024-3400', menuItemId: 'vt-check-ioc' }, { windowId: 3 });
+    await flush();
+    expect(popupOpen).toHaveBeenCalledOnce();
+  });
+
+  it('gives way to an IOC, and does not choose between two CVEs', () => {
+    expect(resolveSelection('CVE-2024-3400 seen from 8.8.8.8')).toEqual({ kind: 'scan', input: '8.8.8.8' });
+    expect(resolveSelection('CVE-2024-3400 CVE-2021-44228')).toEqual({ kind: 'multiple' });
+  });
+});
+
+describe('a Heimdal notification', () => {
+  it.each([
+    ['skuldsight-vuln-7-CVE-2026-1111-1700000000000', 'CVE-2026-1111'],
+    ['skuldsight-vuln-7--1700000000000', ''],
+  ])('%s opens the tab', async (id, cve) => {
+    clickNote(id);
+    await flush();
+    expect(popupOpen).toHaveBeenCalledOnce();
+    expect((await fakeBrowser.storage.session.get('skuldsightOpenVuln')).skuldsightOpenVuln).toMatchObject({ cve });
+  });
+});
+
 describe('context menu', () => {
   it('sends nothing for several IOCs and explains why', async () => {
     click({ selectionText: '8.8.8.8 1.1.1.1', menuItemId: 'vt-check-ioc' }, { windowId: 3 });

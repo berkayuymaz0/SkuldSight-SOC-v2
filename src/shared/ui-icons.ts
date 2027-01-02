@@ -16,7 +16,8 @@ export type UiIconName =
   | 'chevron-down'
   | 'chevron-up'
   | 'chart'
-  | 'page-search';
+  | 'page-search'
+  | 'bug';
 
 export function createSvgIcon(
   paths: string[],
@@ -92,6 +93,7 @@ const ICON_PATHS: Record<UiIconName, string[]> = {
     'M16 16m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
     'M18.2 18.2l2.3 2.3',
   ],
+  bug: ['M8 10a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0z', 'M9.5 6.5L8 4', 'M14.5 6.5L16 4', 'M8 11H4', 'M20 11h-4', 'M8 15l-3.5 3', 'M16 15l3.5 3', 'M12 11v8'],
   chart: ['M4 19V5', 'M4 19h16', 'M8 17V11', 'M12 17V7', 'M16 17v-4'],
 };
 

@@ -2,8 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   defaultIntegrationEnabledMap,
+  INTEGRATION_CATALOG,
   normalizeIntegrationEnabledMap,
 } from './catalog';
+
+it('tests connections without naming an IP address', () => {
+  for (const { id, check } of INTEGRATION_CATALOG) {
+    expect(new URL(check.url).pathname, id).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
+  }
+});
 
 describe('normalizeIntegrationEnabledMap', () => {
   it('returns defaults for null/undefined/non-object raw', () => {

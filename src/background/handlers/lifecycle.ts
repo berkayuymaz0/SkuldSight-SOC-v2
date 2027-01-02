@@ -7,6 +7,7 @@ import {
 import { applyStorageConfig } from '@/services/rate-limiter';
 import { refreshUiModeFromStorage, UI_MODE_KEY } from '@/services/settings/uimode';
 import { storageGet, storageSet } from '@/services/storage';
+import { ensureVulnWatchAlarm, refreshVulnBadge } from '@/services/vulns';
 
 import { ensureContextMenu } from './context-menu';
 
@@ -26,4 +27,6 @@ export async function onExtensionReady(): Promise<void> {
   void ensureContextMenu();
   await applyStorageConfig();
   await ensureNewsAutoRefreshAlarm();
+  await ensureVulnWatchAlarm();
+  await refreshVulnBadge();
 }

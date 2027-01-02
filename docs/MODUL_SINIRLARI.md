@@ -126,6 +126,13 @@ Architectural fences run in CI via `npm run fitness`:
 | USOM incident (News) | `src/services/feeds/news/usom-fetch.ts`, `usom-adapter.ts` |
 | USOM zararlı bağlantı (entegrasyon) | `src/services/integrations/usom/` |
 | News popup UI | `src/ui/popup/feeds/news.ts`, `news-search-ui.ts` |
+| Heimdal istemcisi, push, gelen kutusu, takip | `src/services/vulns/` |
+| Heimdal tipleri, sabitleri, özet metinleri | `src/shared/vulns/` (UI buradan alır; ayrıştırma `src/core/schemas/vulns.ts`) |
+| Heimdal'dan gelen bağlantıların denetimi | `src/shared/vulns/links.ts` (yeni kaynak eklenince alan adı buraya yazılır) |
+| Heimdal olayları ve mesajları | `src/background/handlers/vulns.ts` |
+| Heimdal sekmesi, haberlerdeki seviye rozetleri | `src/ui/popup/vulns/` (`news-badges.ts`) |
+| Sayfada işaretlenecek aralıklar (IoC + CVE) | `src/content/mark-ranges.ts` |
+| Sayfadaki CVE kartı | `src/content/cve-card.ts`, çizimi `panel/render-cve.ts` |
 | News options UI | `src/ui/options/news-sources.ts` |
 | Storage (UI) | `src/shared/storage-gateway.ts` |
 | Storage (services) | `src/services/storage.ts` |

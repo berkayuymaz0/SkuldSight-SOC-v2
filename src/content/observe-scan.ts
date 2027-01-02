@@ -6,11 +6,12 @@ import {
   estimateVisibleCharWindow,
   isDomRangeInViewport,
 } from '@/content/badge-visibility';
-import { textMayContainIoc } from '@/shared/page-ioc';
 import { inlineCacheKey } from '@/content/page-ioc';
 import { isContentIocKindEnabled } from '@/shared/page-ioc/prefs';
 import { inlineScanCacheGet } from '@/content/panel/index';
-import { collectIocRanges, shouldSkipTextNode } from '@/content/content-scan';
+import { shouldSkipTextNode } from '@/content/content-scan';
+import { knownCveState } from '@/content/cve-card';
+import { collectMarkRanges, textMayHoldMark, type MarkRange } from '@/content/mark-ranges';
 import { isInsideOwnVtDecoration } from '@/content/own-ui';
 import {
   addMark,
@@ -28,7 +29,7 @@ import {
 import { payloadToBadgeRisk } from '@/content/content-utils';
 import { runAround, touchesText, type TextRun } from '@/content/text-runs';
 import { isCommonOrOwnDomain } from '@/shared/scan/common-domains';
-import type { IocMark, IocMarkState, IocRange, MarkPart } from '@/content/state';
+import type { IocMark, IocMarkState, MarkPart } from '@/content/state';
 
 export type ScanPassResult = {
   /** Hit text-node or mark budget before finishing the root. */
@@ -69,7 +70,10 @@ export function resetScannedTextNodes(): void {
   scanEpoch = 0;
 }
 
-function resolveMarkState(kind: IocRange['kind'], value: string, common: boolean): IocMarkState {
+function resolveMarkState(kind: MarkRange['kind'], value: string, common: boolean): IocMarkState {
+  if (kind === 'cve') {
+    return knownCveState(value) ?? 'pending';
+  }
   const cached = inlineScanCacheGet(inlineCacheKey(kind, value));
   return cached?.ok ? payloadToBadgeRisk(cached) : unscannedState(common);
 }
@@ -156,7 +160,7 @@ function runFor(node: Text): TextRun {
 /** Walks the neighbours, so ask it only for text on or near the screen. */
 function isPartOfSplitIoc(node: Text): boolean {
   const run = runAround(node, true);
-  return run.parts.length > 1 && textMayContainIoc(run.text);
+  return run.parts.length > 1 && textMayHoldMark(run.text);
 }
 
 function recordIocsForRun(run: TextRun): RecordOutcome {
@@ -169,7 +173,7 @@ function recordIocsForRun(run: TextRun): RecordOutcome {
     visibleWindow && run.text.length > GIANT_TEXT_NODE_CHARS
       ? visibleWindow
       : { lo: 0, hi: run.text.length };
-  const ranges = collectIocRanges(run.text.slice(scanned.lo, scanned.hi))
+  const ranges = collectMarkRanges(run.text.slice(scanned.lo, scanned.hi))
     .map((r) => ({ ...r, start: r.start + scanned.lo, end: r.end + scanned.lo }))
     .filter((r) => !(run.cutStart && r.start === 0) && !(run.cutEnd && r.end === run.text.length));
   const kept = dropOutdatedMarks(run, new Set(ranges.map((r) => `${r.start}:${r.end}`)), scanned);
@@ -199,7 +203,7 @@ function recordIocsForRun(run: TextRun): RecordOutcome {
         continue;
       }
     }
-    const common = isCommonOrOwnDomain(r.kind, r.value, location.hostname);
+    const common = r.kind !== 'cve' && isCommonOrOwnDomain(r.kind, r.value, location.hostname);
     addMark({
       ...first,
       rest: rest.length ? rest : undefined,
@@ -259,7 +263,7 @@ export function collectVisibleTextNodes(
         continue;
       }
       // `185.220.` says nothing alone; `185.220.<wbr>101.4` does.
-      const alone = textMayContainIoc(cur.data);
+      const alone = textMayHoldMark(cur.data);
       if (!alone && (cur.data.length > GIANT_TEXT_NODE_CHARS || !touchesText(cur))) {
         continue;
       }

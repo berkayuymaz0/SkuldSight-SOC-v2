@@ -7,6 +7,7 @@ it.each([
   ['page', 'page'],
   ['news', 'news'],
   ['usom', 'news'],
+  ['vulns', 'vulns'],
   [undefined, 'scan'],
   ['other', 'scan'],
 ])('saved tab %s opens %s', (saved, tab) => {

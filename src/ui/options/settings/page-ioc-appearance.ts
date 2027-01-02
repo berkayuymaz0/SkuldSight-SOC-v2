@@ -33,6 +33,7 @@ export function setPageIocAppearanceFromStorage(opts: {
   const domain = kindEl('page-ioc-kind-domain');
   const url = kindEl('page-ioc-kind-url');
   const file = kindEl('page-ioc-kind-file');
+  const cve = kindEl('page-ioc-kind-cve');
   if (ip) {
     ip.checked = kinds.ip;
   }
@@ -44,6 +45,9 @@ export function setPageIocAppearanceFromStorage(opts: {
   }
   if (file) {
     file.checked = kinds.file;
+  }
+  if (cve) {
+    cve.checked = kinds.cve;
   }
   const density = densityEl();
   if (density) {
@@ -66,6 +70,7 @@ export function getPageIocAppearancePayload(): {
   const domain = kindEl('page-ioc-kind-domain');
   const url = kindEl('page-ioc-kind-url');
   const file = kindEl('page-ioc-kind-file');
+  const cve = kindEl('page-ioc-kind-cve');
   if (ip) {
     kinds.ip = ip.checked;
   }
@@ -78,6 +83,9 @@ export function getPageIocAppearancePayload(): {
   if (file) {
     kinds.file = file.checked;
   }
+  if (cve) {
+    kinds.cve = cve.checked;
+  }
   return {
     vtContentIocKinds: kinds,
     vtContentIocDensity: normalizeContentIocDensity(densityEl()?.value),
@@ -88,7 +96,7 @@ export function getPageIocAppearancePayload(): {
 /** True when at least one indicator kind is enabled. */
 export function hasAnyPageIocKindEnabled(): boolean {
   const kinds = getPageIocAppearancePayload().vtContentIocKinds;
-  return kinds.ip || kinds.domain || kinds.url || kinds.file;
+  return Object.values(kinds).some(Boolean);
 }
 
 /** Disable appearance + lists controls when the master toggle is off. */

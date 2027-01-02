@@ -252,3 +252,28 @@ describe('SPA navigation gate', () => {
     expect(cs.iocMarks).toHaveLength(0);
   });
 });
+
+describe('CVE marks', () => {
+  it('appear only while the CVE kind is on, and never inside another indicator', async () => {
+    addRows(document.body, 1, () => 'CVE-2024-3400 is used by 185.220.101.4, see https://nvd.nist.gov/vuln/detail/CVE-2024-3400');
+    addRows(document.body, 1, () => 'Only cve-2021-44228 here');
+    const { cs, scan } = await load();
+    scan.processVisibleTextIocs(document.body);
+    expect(cs.iocMarks.map(({ kind }) => kind)).toEqual(['ip', 'url']);
+    cs.contentIocKinds.cve = true;
+    scan.resetScannedTextNodes();
+    scan.processVisibleTextIocs(document.body);
+    expect(cs.iocMarks.filter(({ kind }) => kind === 'cve').map(({ value }) => value)).toEqual(['CVE-2024-3400', 'CVE-2021-44228']);
+  });
+
+  it('need Heimdal to be started', async () => {
+    const { cs } = await load();
+    const { applyContentSettings } = await import('@/content/page-ioc');
+    applyContentSettings({ vtContentIocBadges: true });
+    expect(cs.contentIocKinds.cve).toBe(false);
+    applyContentSettings({ vtContentIocBadges: true, vtVulnPrefs: { enabled: true } });
+    expect(cs.contentIocKinds.cve).toBe(true);
+    applyContentSettings({ vtContentIocBadges: true, vtVulnPrefs: { enabled: true }, vtContentIocKinds: { cve: false } });
+    expect(cs.contentIocKinds.cve).toBe(false);
+  });
+});

@@ -21,6 +21,7 @@ import {
 } from './handlers/lifecycle';
 import { registerMessageHandlers } from './handlers/messages';
 import { registerPortHandlers } from './handlers/ports';
+import { registerVulnEvents } from './handlers/vulns';
 
 // Extension açıldığında veya güncellendiğinde tüm background bileşenlerini sırayla hazırlar.
 export async function initBackground(): Promise<void> {
@@ -34,6 +35,7 @@ export async function initBackground(): Promise<void> {
   registerContextMenuHandler();
   registerContextNotificationClick();
   registerFeedAlarms();
+  registerVulnEvents();
   registerContentSettingsBroadcast();
   registerScanCacheInvalidation();
   registerContentScanRateLimitCleanup();

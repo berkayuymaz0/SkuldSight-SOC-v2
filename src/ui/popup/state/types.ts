@@ -89,7 +89,7 @@ export interface BatchUiState {
 
 /** Haber feed sekmesi ve arama filtreleri. */
 export interface FeedUiState {
-  activeTab: 'scan' | 'page' | 'news';
+  activeTab: 'scan' | 'page' | 'news' | 'vulns';
   newsLoading: boolean;
   lastNewsPayload: FeedPayload | null;
   newsSourceValue: string;
@@ -231,9 +231,11 @@ export interface PopupDom {
   tabScan: HTMLButtonElement | null;
   tabPage: HTMLButtonElement | null;
   tabNews: HTMLButtonElement | null;
+  tabVulns: HTMLButtonElement | null;
   panelScan: HTMLElement | null;
   panelPage: HTMLElement | null;
   panelNews: HTMLElement | null;
+  panelVulns: HTMLElement | null;
   btnNewsRefresh: HTMLButtonElement | null;
   newsActions: HTMLElement | null;
   newsUpdatedAt: HTMLElement | null;

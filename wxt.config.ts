@@ -6,6 +6,7 @@ import {
   integrationHostPermissions,
 } from './src/shared/integrations/catalog';
 import { newsSourceAllowedOrigins } from './src/shared/news-sources';
+import { HEIMDAL_ORIGIN } from './src/shared/vulns/origin';
 
 // Content script badge/panel CSS — docs/GELISTIRME.md#dev-yapılandırması
 const CONTENT_SCRIPT_CSS = ['styles/tokens.css', 'styles/content.css'] as const;
@@ -13,7 +14,7 @@ const CONTENT_SCRIPT_CSS = ['styles/tokens.css', 'styles/content.css'] as const;
 const INTEGRATION_CONNECT_ORIGINS = integrationConnectOrigins();
 const NEWS_CONNECT_ORIGINS = newsSourceAllowedOrigins();
 const CONNECT_SRC = [
-  ...new Set(["'self'", ...INTEGRATION_CONNECT_ORIGINS, ...NEWS_CONNECT_ORIGINS]),
+  ...new Set(["'self'", ...INTEGRATION_CONNECT_ORIGINS, ...NEWS_CONNECT_ORIGINS, HEIMDAL_ORIGIN]),
 ].join(' ');
 
 const CSP =
@@ -92,7 +93,7 @@ export default defineConfig({
       'alarms',
       'sidePanel',
     ],
-    host_permissions: [...new Set([...NEWS_HOST_PERMISSIONS, ...INTEGRATION_HOST_PERMISSIONS])],
+    host_permissions: [...new Set([...NEWS_HOST_PERMISSIONS, ...INTEGRATION_HOST_PERMISSIONS, `${HEIMDAL_ORIGIN}/*`])],
     web_accessible_resources: [],
     content_security_policy: {
       extension_pages: CSP,

@@ -27,7 +27,7 @@ it('says which sources are off instead of "ready"', async () => {
   expect(byId('usom-integration-status').hidden).toBe(true);
   expect(byId('usom-integration-status-off').hidden).toBe(false);
   expect(byId('vt-integration-status-off').hidden).toBe(true);
-  expect(byId('keyless-integration-status').textContent).toBe('1 of 4 sources on');
+  expect(byId('keyless-integration-status').textContent).toBe('1 of 5 sources on');
 });
 
 it('shows until when a key is kept, and stands out in the last days', async () => {

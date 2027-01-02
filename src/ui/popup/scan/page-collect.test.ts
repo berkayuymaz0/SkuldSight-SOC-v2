@@ -4,6 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const run = vi.hoisted(() => vi.fn());
+const showVulnTab = vi.hoisted(() => vi.fn());
+vi.mock('@/ui/popup/vulns/show', () => ({ showVulnTab }));
 const busy = vi.hoisted(() => ({ value: false }));
 vi.mock('./port-client', () => ({ runSingleScan: run, runBatchScan: run, stopBatchScan: vi.fn(), stopSingleScan: vi.fn() }));
 vi.mock('@/ui/popup/helpers', async (original) => ({
@@ -74,7 +76,7 @@ describe('collectFromTab', () => {
     message({ type: 'started' });
     message(done([]));
     await vi.advanceTimersByTimeAsync(4_000);
-    expect(await result).toEqual({ pageHost: 'blog.vendor.com', truncated: true, items: [] });
+    expect(await result).toEqual({ pageHost: 'blog.vendor.com', truncated: true, items: [], cves: [] });
   });
 
   it('returns null when no content script answers', async () => {
@@ -336,4 +338,45 @@ it('estimates minutes from the saved VirusTotal pace', () => {
   popupState.scanPresets = {} as typeof popupState.scanPresets;
   const pacing = { enabled: true, intervalMs: 16_000, intervalCap: 1 };
   expect(batchMinutes(30, pacing)).toBe(8);
+});
+
+describe('CVE numbers in the Page tab', () => {
+  const sendMessage = vi.fn();
+  const open = async (iocs: unknown[], cves: unknown[]) => {
+    (chrome.runtime as unknown as { sendMessage: unknown }).sendMessage = sendMessage;
+    document.body.innerHTML = '<p id="page-status"></p><div id="page-collect"></div><button id="btn-page-refresh"></button>';
+    resetPageCollectForTests();
+    wirePageCollect();
+    setActiveTab('page');
+    await vi.advanceTimersByTimeAsync(0);
+    message({ type: 'started' });
+    message({ ...done(iocs), cves });
+    await vi.advanceTimersByTimeAsync(300);
+  };
+  const values = () => [...document.querySelectorAll('.page-collect-value')].map((node) => node.textContent);
+  beforeEach(() => { showVulnTab.mockReset(); sendMessage.mockReset(); });
+
+  it('stand in their own group and are asked about only when pressed', async () => {
+    await open([{ kind: 'ip', value: '185.220.101.4', count: 1 }], [{ value: 'CVE-2024-3400', count: 2 }]);
+    expect(values()).toEqual(['CVE-2024-3400', '185.220.101.4']);
+    expect(document.querySelector('.page-collect-group')!.textContent).toBe('CVEs (1)');
+    expect(sendMessage).not.toHaveBeenCalled();
+    document.querySelector<HTMLButtonElement>('.page-collect-open')!.click();
+    expect(showVulnTab).toHaveBeenCalledWith('CVE-2024-3400');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('never enter a scan through "Select all"', async () => {
+    await open([{ kind: 'ip', value: '185.220.101.4', count: 1 }], [{ value: 'CVE-2024-3400', count: 1 }]);
+    document.querySelector<HTMLInputElement>('.page-collect-all input')!.click();
+    expect(document.querySelector('.page-collect-scan')!.textContent).toBe('Scan 1 IoC');
+  });
+
+  it('are shown on a page without any indicator, without scan controls', async () => {
+    await open([], [{ value: 'CVE-2024-3400', count: 1 }]);
+    expect(values()).toEqual(['CVE-2024-3400']);
+    expect(document.getElementById('page-status')!.textContent).toBe('1 CVE found on this page');
+    expect(document.querySelector<HTMLElement>('.page-collect-all')!.hidden).toBe(true);
+    expect(document.querySelector('.page-collect-copy')!.textContent).toBe('Copy all (1)');
+  });
 });

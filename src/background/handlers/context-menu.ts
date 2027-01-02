@@ -13,11 +13,12 @@ import {
   persistContextScanResult,
   UI_MODE_KEY,
 } from '@/services/settings/uimode';
-import { contextNotificationWindowId, newsNotificationWindowId } from '@/services/notifications';
+import { contextNotificationWindowId, newsNotificationWindowId, parseVulnNotificationId } from '@/services/notifications';
 import { storageGet, storageSet } from '@/services/storage';
 import { normalizeIocInput } from '@/shared/core';
 import { logBackgroundError } from '@/shared/log-background-error';
-import { OPEN_NEWS_KEY, STORAGE_KEYS } from '@/shared/storage-keys';
+import { OPEN_NEWS_KEY, OPEN_VULN_KEY, STORAGE_KEYS } from '@/shared/storage-keys';
+import { findCves } from '@/shared/vulns';
 
 import {
   ContextFull,
@@ -35,11 +36,12 @@ const MENU_ID_PANEL = 'vt-check-ioc-panel';
 
 export type SelectionResolution =
   | { kind: 'scan'; input: string }
+  | { kind: 'cve'; cve: string }
   | { kind: 'multiple' };
 
 /**
  * Picks what to scan from a page selection. An exact IOC is used as is; otherwise
- * the surrounding text is ignored when it holds exactly one distinct IOC.
+ * the surrounding text is ignored when it holds exactly one distinct IOC, or no IOC and one CVE.
  */
 export function resolveSelection(text: string): SelectionResolution {
   if (detectIoc(normalizeIocInput(text)).kind !== 'unknown') {
@@ -50,6 +52,13 @@ export function resolveSelection(text: string): SelectionResolution {
     return { kind: 'multiple' };
   }
   const [only] = found;
+  const cves = only ? [] : findCves(text);
+  if (cves.length > 1) {
+    return { kind: 'multiple' };
+  }
+  if (cves[0]) {
+    return { kind: 'cve', cve: cves[0] };
+  }
   return { kind: 'scan', input: only ?? text };
 }
 
@@ -121,6 +130,10 @@ export function registerContextMenuHandler(): void {
       );
       return;
     }
+    if (selection.kind === 'cve') {
+      openVuln(selection.cve, info.menuItemId === MENU_ID_PANEL ? null : (tab?.windowId ?? 0));
+      return;
+    }
     void handleScanInputStreaming(selection.input, 'context', {
       ...policyToOptions(ContextFull),
     }).catch((err) => {
@@ -130,22 +143,42 @@ export function registerContextMenuHandler(): void {
   });
 }
 
-/** The tab is set first but not awaited: waiting would cost the click its user gesture. */
-function openNews(windowId: number): void {
-  void storageSet({ [STORAGE_KEYS.popupActiveTab]: 'news' }).catch((err) => logBackgroundError('news:openTab', err));
-  // For a panel that is open already.
-  void chrome.storage.session?.set({ [OPEN_NEWS_KEY]: Date.now() }).catch((err) => logBackgroundError('news:openTab', err));
+/**
+ * Opens the popup or side panel on one of its tabs. The tab is set first but not awaited:
+ * waiting would cost the click its user gesture. `signal` reaches a panel that is open already.
+ * `windowId` null: the panel has been opened by the caller.
+ */
+function openTab(tab: 'news' | 'vulns', signal: Record<string, unknown>, windowId: number | null): void {
+  void storageSet({ [STORAGE_KEYS.popupActiveTab]: tab }).catch((err) => logBackgroundError(`${tab}:openTab`, err));
+  void chrome.storage.session?.set(signal).catch((err) => logBackgroundError(`${tab}:openTab`, err));
+  if (windowId === null) {
+    return;
+  }
   void openSkuldSightUi({ tab: windowId ? { windowId } : null }).then(async ({ ok }) => {
     if (!ok) await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html') });
-  }).catch((err) => logBackgroundError('news:open', err));
+  }).catch((err) => logBackgroundError(`${tab}:open`, err));
+}
+
+function openNews(windowId: number): void {
+  openTab('news', { [OPEN_NEWS_KEY]: Date.now() }, windowId);
+}
+
+/** Without a CVE the inbox opens. */
+export function openVuln(cve: string, windowId: number | null): void {
+  openTab('vulns', { [OPEN_VULN_KEY]: { cve, ts: Date.now() } }, windowId);
 }
 
 // Sağ tık taraması ve haber bildirimine tıklanınca sonucu popup/yan panelde açar.
 export function registerContextNotificationClick(): void {
   chrome.notifications.onClicked.addListener((id) => {
     const newsWindowId = newsNotificationWindowId(id);
-    if (newsWindowId !== null) {
-      openNews(newsWindowId);
+    const vuln = parseVulnNotificationId(id);
+    if (newsWindowId !== null || vuln) {
+      if (vuln) {
+        openVuln(vuln.cve, vuln.windowId);
+      } else if (newsWindowId !== null) {
+        openNews(newsWindowId);
+      }
       void Promise.resolve(chrome.notifications.clear(id)).catch((err) =>
         logBackgroundError('context-menu:notificationClear', err),
       );

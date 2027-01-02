@@ -52,6 +52,7 @@ Turn on on-page marking to highlight indicators in the text of any HTTPS page. A
 - **Notes and tags.** Record what you decided about an indicator. Notes never change the verdict, and they export and import as JSON.
 - **Scan depth.** Quick, Detailed and Analyst presets trade detail for API quota.
 - **Security news.** Follow selected feeds and USOM alerts in the News tab.
+- **Heimdal vulnerability tracking.** Optional. Get a notification when a CVE starts being exploited, look a CVE up from the scan box, the right-click menu, a web page or the Page tab, see its level next to security news, and follow the ones that matter to you. Uses [heimdal-eye.site](https://heimdal-eye.site); nothing is sent there until you start it. Notifications need Chrome 121 or later.
 - **Connection test.** See which sources a corporate network blocks, and copy a report for your IT team.
 - **Popup or side panel**, light or dark theme, English or Turkish.
 
@@ -70,6 +71,7 @@ Turn on on-page marking to highlight indicators in the text of any HTTPS page. A
 | Spamhaus DROP | ✓ | | | | Not needed, checked on your device | On |
 | Shodan InternetDB | ✓ | | | | Not needed | Off |
 | SANS Internet Storm Center | ✓ | | | | Not needed | Off |
+| Layer3 Intel Open API | ✓ (IPv4) | | | | Not needed | Off |
 | CIRCL hashlookup | | | | ✓ | Not needed | Off |
 
 A source that needs a key is used only after you add one.
@@ -137,6 +139,7 @@ src/
     rate-limiter/  # limits per source and the scan queue
     scan/          # runs a scan and combines the answers
     feeds/         # security news
+    vulns/         # Heimdal: notifications, inbox, followed CVEs
   messaging/       # typed messages and sender checks
   shared/          # code used by several layers
   content/         # on-page marks, scan button and panel

@@ -51,6 +51,7 @@ function pipelineRestartSignature(): string {
     `domain:${cs.contentIocKinds.domain ? 1 : 0}`,
     `url:${cs.contentIocKinds.url ? 1 : 0}`,
     `file:${cs.contentIocKinds.file ? 1 : 0}`,
+    `cve:${cs.contentIocKinds.cve ? 1 : 0}`,
   ].join('|');
 }
 

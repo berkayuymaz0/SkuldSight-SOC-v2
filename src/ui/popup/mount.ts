@@ -3,7 +3,8 @@
 import { resolveUiLang, setLang, t } from '@/i18n';
 import { STORAGE_KEYS } from '@/shared/core';
 import { storageGet } from '@/shared/storage-gateway';
-import { OPEN_NEWS_KEY } from '@/shared/storage-keys';
+import { OPEN_NEWS_KEY, OPEN_VULN_KEY } from '@/shared/storage-keys';
+import { isCve } from '@/shared/vulns';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
 import {
   loadNews,
@@ -12,6 +13,8 @@ import {
   enqueueNewsReadMapPersist,
   renderNews,
   setActiveTab,
+  setNewsRenderedHandler,
+  setVulnTabHandler,
   normalizePopupActiveTab,
   wireNewsSearch,
   wireNewsCategoryFilters,
@@ -92,6 +95,9 @@ import { refreshNoteBlock } from '@/ui/popup/result/note-block';
 import { closeSiemMenu, paintSiemTrigger, wireSiemMenu } from '@/ui/popup/result/siem-menu';
 import { closeSummaryMenu, wireSummaryMenu } from '@/ui/popup/result/summary-menu';
 import { refreshNoteMarks } from '@/ui/popup/note-marks';
+import { closeVulnView, mountVulns, openVulnTab, repaintVulns } from '@/ui/popup/vulns';
+import { paintNewsBadges, refreshNewsBadges } from '@/ui/popup/vulns/news-badges';
+import { showVulnTab } from '@/ui/popup/vulns/show';
 import { defangIoc } from '@/core/ioc/defang';
 import { normalizeIocInput } from '@/shared/core';
 import { readScanDraft, saveScanDraft } from '@/shared/scan/input-draft';
@@ -109,6 +115,19 @@ let keepSelection = false;
 
 function shouldRefetchFeedOnVisible(lastFetchAt: number): boolean {
   return !lastFetchAt || Date.now() - lastFetchAt >= FEED_VISIBILITY_REFETCH_MS;
+}
+/** Older than this, the click that asked for it was answered another way. */
+const OPEN_VULN_MAX_AGE_MS = 60_000;
+
+/** A Heimdal notification or a right-clicked CVE: opens it once, on the first surface that sees it. */
+function consumeOpenVuln(raw: unknown): boolean {
+  const request = raw as { cve?: unknown; ts?: unknown } | undefined;
+  if (!request || Date.now() - Number(request.ts) > OPEN_VULN_MAX_AGE_MS) {
+    return false;
+  }
+  void chrome.storage.session.remove(OPEN_VULN_KEY).catch((err) => logPopupError('popup:openVuln', err));
+  showVulnTab(isCve(request.cve) ? request.cve : '');
+  return true;
 }
 /** Kayıtlı dil, tema, tarama preset'i ve bekleyen sayfa-içi taramayı storage'dan yükler. */
 async function initLangAndUi(): Promise<void> {
@@ -163,6 +182,8 @@ async function initLangAndUi(): Promise<void> {
   } else {
     setActiveTab(savedTab, false);
   }
+  const openRequest = await chrome.storage.session.get(OPEN_VULN_KEY).catch(() => ({} as Record<string, unknown>));
+  consumeOpenVuln(openRequest[OPEN_VULN_KEY]);
   const draft = await readScanDraft().catch(() => '');
   if (draft && normalizeIocInput(draft) === pendingRow?.payload?.ioc) {
     // Its result is on screen: the popup had closed before the first answer came.
@@ -280,7 +301,8 @@ function wireEventListeners(): void {
   dom.btnOptionsInline?.addEventListener('click', () => openOptions(`integrations/${dom.noKeyHint?.dataset.tab || 'vt'}`));
   dom.btnResultClose?.addEventListener('click', closeResultAndCancel);
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !e.defaultPrevented && (closeSiemMenu() || closeSummaryMenu() || handleEscape())) {
+    if (e.key === 'Escape' && !e.defaultPrevented && (closeSiemMenu() || closeSummaryMenu() || handleEscape() ||
+      (popupState.activeTab === 'vulns' && closeVulnView()))) {
       e.preventDefault();
     }
   });
@@ -337,10 +359,11 @@ function wireEventListeners(): void {
     { node: dom.tabScan, name: 'scan' },
     { node: dom.tabPage, name: 'page' },
     { node: dom.tabNews, name: 'news' },
+    { node: dom.tabVulns, name: 'vulns' },
   ].forEach((tab) => {
     tab.node?.addEventListener('click', () => setActiveTab(tab.name));
   });
-  wireTablistKeys([dom.tabScan, dom.tabPage, dom.tabNews], (tab) => setActiveTab(tab.dataset.tab ?? 'scan'));
+  wireTablistKeys([dom.tabScan, dom.tabPage, dom.tabNews, dom.tabVulns], (tab) => setActiveTab(tab.dataset.tab ?? 'scan'));
   dom.recentTabGeneral?.addEventListener('click', () => setActiveRecentTab('general'));
   dom.recentTabBatch?.addEventListener('click', () => setActiveRecentTab('batch'));
   wireTablistKeys([dom.recentTabGeneral, dom.recentTabBatch], (tab) =>
@@ -409,6 +432,7 @@ function wireEventListeners(): void {
           repaintScanMessages();
           repaintBatchLines();
           repaintPageCollect();
+          repaintVulns();
           paintSiemTrigger();
           // A card hidden behind an error or the batch list must not come back.
           if (popupState.lastResultPayload && dom.batchWrap?.hidden && !dom.resultWrap?.hidden) {
@@ -457,6 +481,12 @@ function wireEventListeners(): void {
     }
     if (area === 'session' && changes[OPEN_NEWS_KEY]?.newValue && popupState.activeTab !== 'news') {
       setActiveTab('news');
+    }
+    if (area === 'session' && changes[OPEN_VULN_KEY]?.newValue) {
+      consumeOpenVuln(changes[OPEN_VULN_KEY].newValue);
+    }
+    if (area === 'local' && changes[STORAGE_KEYS.vulnPrefs]) {
+      void refreshNewsBadges();
     }
     if (area === 'local' && changes[NEWS_READ_MAP_KEY]) {
       applyNewsReadMapFromStorage(changes[NEWS_READ_MAP_KEY].newValue);
@@ -522,11 +552,18 @@ export async function mountPopup(): Promise<void> {
   hydrateUiIcons();
   wireScanFileInput();
   wirePageCollect();
+  mountVulns();
+  setVulnTabHandler(() => void openVulnTab());
+  setNewsRenderedHandler((rows, feed) => void paintNewsBadges(rows, feed));
   wireEventListeners();
   await initLangAndUi();
   setFileActionMode('load');
   setActiveRecentTab('general');
   ensureScanInputExpandedAndFocus('input');
+  // The unread count shows on the tab whichever tab is open.
+  if (popupState.activeTab !== 'vulns') {
+    void openVulnTab();
+  }
   // History must not block first paint / input focus.
   void Promise.all([loadRecentList({ force: true }), loadBatchHistoryList({ force: true })]);
 }

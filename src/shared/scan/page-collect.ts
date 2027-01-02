@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { isCve } from '@/shared/vulns';
+
 import { isCommonOrOwnDomain } from './common-domains';
 
 export const PAGE_COLLECT_PORT = 'skuldsight-collect';
@@ -26,6 +28,14 @@ const pageIocSchema = z.object({
   link: z.literal(true).optional(),
 });
 
+/** CVE numbers are looked up in Heimdal, never scanned, so they travel apart from the indicators. */
+export const MAX_COLLECT_CVES = 200;
+const pageCveSchema = z.object({
+  value: z.string().refine(isCve),
+  count: z.number().int().positive().max(1_000_000),
+});
+export type PageCve = z.infer<typeof pageCveSchema>;
+
 export const pageCollectMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('started') }),
   z.object({
@@ -34,6 +44,8 @@ export const pageCollectMessageSchema = z.discriminatedUnion('type', [
     pageHost: z.string().max(253),
     truncated: z.boolean(),
     iocs: z.array(pageIocSchema).max(MAX_COLLECT_IOCS_PER_FRAME),
+    /** Missing from a page that was open before the extension was updated. */
+    cves: z.array(pageCveSchema).max(MAX_COLLECT_CVES).optional(),
   }),
 ]);
 
@@ -51,6 +63,7 @@ export interface CollectedPage {
   /** Host of the top document; empty when it did not answer. */
   pageHost: string;
   items: CollectedIoc[];
+  cves: PageCve[];
   truncated: boolean;
 }
 
@@ -78,5 +91,9 @@ export function mergeCollectedFrames(frames: readonly PageCollectDone[]): Collec
       byKey.set(key, { ...ioc, key, common: isCommonOrOwnDomain(ioc.kind, ioc.value, pageHost) });
     }
   }
-  return { pageHost, items: [...byKey.values()], truncated };
+  const cves = new Map<string, PageCve>();
+  for (const { value, count } of ordered.flatMap((frame) => frame.cves ?? [])) {
+    cves.set(value, { value, count: count + (cves.get(value)?.count ?? 0) });
+  }
+  return { pageHost, items: [...byKey.values()], cves: [...cves.values()], truncated };
 }

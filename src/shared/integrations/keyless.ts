@@ -1,4 +1,4 @@
-// Keyless sources (Shodan InternetDB, CIRCL hashlookup, SANS ISC, Spamhaus DROP):
+// Keyless sources (Shodan InternetDB, CIRCL hashlookup, SANS ISC, Layer3 Intel, Spamhaus DROP):
 // result shapes and the wording shared by the popup card, page panel and copied summary.
 
 import { INTEGRATION_CATALOG, type IocKindId } from '@/shared/integrations/catalog';
@@ -9,6 +9,7 @@ const DISPLAY_NAMES = {
   internetdb: 'Shodan InternetDB',
   hashlookup: 'CIRCL hashlookup',
   dshield: 'SANS ISC',
+  layer3intel: 'Layer3 Intel',
   spamhaus: 'Spamhaus DROP',
 } as const;
 
@@ -17,6 +18,7 @@ const SHORT_NAMES: Record<keyof typeof DISPLAY_NAMES, string> = {
   internetdb: 'Shodan',
   hashlookup: 'CIRCL',
   dshield: 'SANS ISC',
+  layer3intel: 'Layer3',
   spamhaus: 'Spamhaus',
 };
 
@@ -92,6 +94,17 @@ export interface DshieldResult extends KeylessBase {
   country: string;
 }
 
+export interface Layer3IntelResult extends KeylessBase {
+  score: number;
+  level: string;
+  reasons: string[];
+  addressType: string;
+  flags: string[];
+  asn: string;
+  network: string;
+  country: string;
+}
+
 export interface SpamhausResult extends KeylessBase {
   listed: boolean;
   cidr: string;
@@ -110,10 +123,45 @@ const list = (value: unknown): string[] =>
     ? value.filter((item) => typeof item === 'string' || typeof item === 'number').map(String)
     : [];
 
+/** Documented fixed values: docs.layer3intel.com/docs/intel-api/vocabularies */
+const LAYER3_VALUE_KEYS: Record<string, string> = {
+  low: 'layer3LevelLow',
+  medium: 'layer3LevelMedium',
+  high: 'layer3LevelHigh',
+  critical: 'layer3LevelCritical',
+  residential: 'layer3Residential',
+  business: 'layer3Business',
+  mobile: 'layer3Mobile',
+  isp: 'layer3Isp',
+  hosting: 'layer3Hosting',
+  unknown: 'layer3Unknown',
+  not_announced: 'layer3NotAnnounced',
+  isp_proxy: 'layer3IspProxy',
+  datacenter_proxy: 'layer3DatacenterProxy',
+  vpn: 'layer3Vpn',
+  tor: 'layer3Tor',
+  relay: 'layer3Relay',
+  corporate_proxy: 'layer3CorporateProxy',
+  drop_listed: 'layer3DropListed',
+  recent_reassignment: 'layer3RecentReassignment',
+  leased_unattributed: 'layer3LeasedUnattributed',
+  nearby_vpn: 'layer3NearbyVpn',
+  open_proxy_port: 'layer3OpenProxyPort',
+  shared_address: 'layer3SharedAddress',
+  known_crawler: 'layer3KnownCrawler',
+  anonymizer: 'layer3Anonymizer',
+  proxy: 'layer3Proxy',
+};
+
+/** A value added by the source later is shown as sent. */
+const layer3Value = (value: string, t: Translate): string =>
+  Object.prototype.hasOwnProperty.call(LAYER3_VALUE_KEYS, value) ? t(LAYER3_VALUE_KEYS[value]!) : value;
+
 /** One short line: the chip, the page panel row and the summary header. */
 export function keylessHeadline(id: KeylessSourceId, detail: Detail | undefined, t: Translate): string {
   if (id === 'spamhaus') return t(detail?.listed === true ? 'spamhausListed' : 'spamhausNotListed');
   if (detail?.found !== true) return t('abusechNoDataShort');
+  if (id === 'layer3intel') return t('layer3Risk', { count: count(detail.score) });
   if (id === 'hashlookup') return t(text(detail.knownMalicious) ? 'hashlookupFlagged' : 'hashlookupKnown');
   if (id === 'dshield') {
     if (count(detail.reports) > 0) return t('dshieldReportsShort', { count: count(detail.reports) });
@@ -162,6 +210,17 @@ export function keylessFacts(id: KeylessSourceId, detail: Detail | undefined, t:
       ['hashlookupProduct', text(detail.product)],
       ['hashlookupDatabase', text(detail.database)],
     ];
+  } else if (id === 'layer3intel') {
+    const named = (values: string[]): string => values.map((value) => layer3Value(value, t)).join(', ');
+    rows = [
+      ['layer3Level', layer3Value(text(detail.level), t)],
+      ['layer3Type', layer3Value(text(detail.addressType), t)],
+      ['layer3Reasons', named(list(detail.reasons))],
+      ['layer3Flags', named(list(detail.flags))],
+      ['otxAsn', text(detail.asn)],
+      ['dshieldNetwork', text(detail.network)],
+      ['otxCountry', text(detail.country)],
+    ];
   } else if (id === 'dshield') {
     rows = [
       ['dshieldReports', number(detail.reports)],
@@ -195,6 +254,7 @@ export function keylessNotes(id: KeylessSourceId, detail: Detail | undefined, t:
     return notes;
   }
   if (detail.found !== true) return [t('abusechNoData')];
+  if (id === 'layer3intel') return [t('layer3Note')];
   if (id === 'dshield') return [t('dshieldNote')];
   if (id === 'hashlookup') return [t(text(detail.knownMalicious) ? 'hashlookupFlaggedNote' : 'hashlookupKnownNote')];
   if (count(detail.cveCount) === 0) return [];
@@ -210,6 +270,7 @@ export function keylessSourceUrl(id: KeylessSourceId, detail: Detail | undefined
   const ip = /^[0-9a-f.:]{3,45}$/i.test(indicator) ? encodeURIComponent(indicator) : '';
   if (id === 'internetdb') return ip ? `https://www.shodan.io/host/${ip}` : 'https://internetdb.shodan.io/';
   if (id === 'dshield') return ip ? `https://isc.sans.edu/ipinfo/${ip}` : 'https://isc.sans.edu/';
+  if (id === 'layer3intel') return ip ? `https://layer3intel.com/context/${ip}` : 'https://layer3intel.com/context';
   if (id === 'hashlookup') return 'https://www.circl.lu/services/hashlookup/';
   const sbl = text(detail?.sbl);
   return /^SBL\d{1,12}$/.test(sbl)

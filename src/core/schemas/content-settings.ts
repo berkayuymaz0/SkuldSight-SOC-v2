@@ -8,6 +8,7 @@ export const contentIocKindsSchema = z
     domain: z.boolean(),
     url: z.boolean(),
     file: z.boolean(),
+    cve: z.boolean(),
   })
   .partial()
   .optional();
@@ -24,6 +25,7 @@ export const contentSettingsSchema = z.object({
   vtPopupTheme: z.string().optional(),
   vtContentIocBadges: z.boolean().optional(),
   vtContentIocKinds: contentIocKindsSchema,
+  vtVulnPrefs: z.object({ enabled: z.boolean() }).partial().optional(),
   vtContentIocDensity: z.string().optional(),
   vtContentIocChip: z.string().optional(),
   // Prefer number; accept string/out-of-range — normalizeContentPanelScale clamps.

@@ -8,9 +8,9 @@ import {
   INLINE_SCAN_CACHE_ERROR_TTL_MS,
   INLINE_SCAN_CACHE_TTL_MS,
   cs,
-  type ContentIocKind,
   type ContentScanResult,
   type IocMark,
+  type MarkKind,
 } from '@/content/state';
 import { clearAllMarks, resetAllMarkStatesToPending } from '@/content/highlight/marks';
 import { disposeHighlights } from '@/content/highlight/registry';
@@ -52,7 +52,7 @@ export function disconnectInlineScanPort(): void {
 }
 
 /** Panel başlığında gösterilecek IoC etiketini kısaltır (hash ve uzun URL'ler için). */
-export function panelDisplayLabel(iocKind: ContentIocKind, value: string): string {
+export function panelDisplayLabel(iocKind: MarkKind, value: string): string {
   const v = String(value || '');
   if (iocKind === 'file') {
     return shortenHash(v);

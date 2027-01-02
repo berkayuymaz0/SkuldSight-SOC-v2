@@ -1,5 +1,16 @@
 # Sürüm Notları
 
+## 2.5.3
+
+### Yeni
+- **Heimdal sekmesi:** CVE'leri sömürülme kanıtına göre E0–E3 arasında gösterir. Arama, ayrıntı, gelen kutusu ve takip listesi vardır. Siz "Başla" diyene kadar kapalıdır ve `heimdal-eye.site` adresine istek gitmez.
+- **Bildirimler:** seçtiğiniz seviyedeki CVE'ler için tarayıcı bildirimi gelir. Takip edilen CVE'ler saatte bir kontrol edilir; seviye yükselince, CISA KEV'e girince ve KEV yama tarihi yaklaşınca haber verilir. Bildirimler Chrome 121 veya üstünü ister.
+- **CVE her yerde:** Heimdal açıkken sayfalardaki CVE'ler işaretlenir ve basınca kısa kart açılır. Sayfa sekmesi CVE'leri ayrı listeler, Haberler seviyelerini gösterir; tarama kutusu ve sağ tık menüsü CVE'yi Heimdal sekmesinde açar.
+- **Layer3 Intel Open API:** IPv4 adresleri için risk puanı ile proxy, VPN, Tor ve ağ bilgisi. Anahtar istemez, kapalı gelir (Options → Integrations → Anahtarsız). Yalnızca bilgi verir, hükmü değiştirmez.
+
+### İzinler
+- `heimdal-eye.site` ve `api.layer3intel.com` için site erişimi eklendi.
+
 ## 2.5.2
 
 ### Düzeltme

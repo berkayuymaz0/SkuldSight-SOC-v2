@@ -6,6 +6,7 @@
 import { isSkippedTextParent } from '@/content/content-scan';
 import { isInsideOwnVtDecoration } from '@/content/own-ui';
 import { textMayContainIoc } from '@/shared/page-ioc';
+import { mayContainCve } from '@/shared/vulns';
 
 export interface TextRun {
   text: string;
@@ -207,7 +208,7 @@ export function runAround(node: Text, quick = false): TextRun {
     before.found.map((n) => n.node.data).reverse().join('') +
     node.data +
     after.found.map((n) => n.node.data).join('');
-  if (raw.length > node.data.length && textMayContainIoc(raw)) {
+  if (raw.length > node.data.length && (textMayContainIoc(raw) || mayContainCve(raw))) {
     for (const { node: previous, between } of before.found) {
       if (!readsOn(previous, between, nodes[0]!)) {
         cutStart = false;

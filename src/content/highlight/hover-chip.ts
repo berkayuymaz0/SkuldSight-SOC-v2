@@ -4,6 +4,7 @@ import { mountIsolated, unmountIsolated } from '@/content/ui-root';
 import { markAtPoint } from '@/content/highlight/hit-test';
 import { showCachedOrScanPanel } from '@/content/inline-scan';
 import { resetHoverChip } from '@/content/highlight/chip-reset';
+import { chipTitleForMark } from '@/content/page-ioc';
 import { t } from '@/i18n';
 import { createContentBadgeIcon } from '@/shared/ui-icons';
 import {
@@ -11,33 +12,15 @@ import {
   HOVER_CHIP_GRACE_MS,
   HOVER_CHIP_HIT_PAD_PX,
   cs,
-  type ContentIocKind,
   type IocMark,
+  type MarkKind,
 } from '@/content/state';
 
 export { hideHoverChipIfMark } from '@/content/highlight/chip-reset';
 
 let listenersBound = false;
 
-function chipTitle(mark: IocMark): string {
-  const vars: Record<string, string> = {};
-  if (mark.kind === 'domain') {
-    vars.host = mark.value;
-    return t('domainBadgeButtonTitle', vars);
-  }
-  if (mark.kind === 'ip') {
-    vars.ip = mark.value;
-    return t('ipBadgeButtonTitle', vars);
-  }
-  if (mark.kind === 'url') {
-    vars.url = mark.value;
-    return t('urlBadgeButtonTitle', vars);
-  }
-  vars.hash = mark.value;
-  return t('hashBadgeButtonTitle', vars);
-}
-
-function kindIcon(kind: ContentIocKind): string {
+function kindIcon(kind: MarkKind): string {
   return kind === 'file' ? 'file' : kind;
 }
 
@@ -131,7 +114,7 @@ function paintChip(mark: IocMark, pointer?: { x: number; y: number }): void {
     return;
   }
   const chip = ensureHoverChip();
-  const title = chipTitle(mark);
+  const title = chipTitleForMark(mark);
   chip.setAttribute('data-vt-kind', mark.kind);
   chip.setAttribute('data-vt-state', mark.state);
   chip.setAttribute('data-vt-theme', cs.contentTheme);
@@ -279,7 +262,7 @@ export function disposeHoverChip(): void {
 }
 
 /** Refresh chip paint if it currently shows this mark (e.g. after verdict). */
-export function refreshHoverChipIfShowing(kind: ContentIocKind, value: string): void {
+export function refreshHoverChipIfShowing(kind: MarkKind, value: string): void {
   const mark = cs.hoverChipMark;
   if (!mark || mark.kind !== kind) {
     return;

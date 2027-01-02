@@ -19,6 +19,7 @@ describe('normalizeContentIocKinds', () => {
       domain: true,
       url: false,
       file: true,
+      cve: true,
     });
   });
 });

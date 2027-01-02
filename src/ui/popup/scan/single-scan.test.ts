@@ -24,6 +24,9 @@ vi.mock('@/ui/popup/result', () => ({
   stopQueuePoll: vi.fn(),
 }));
 
+const showVulnTab = vi.hoisted(() => vi.fn());
+vi.mock('@/ui/popup/vulns/show', () => ({ showVulnTab }));
+
 vi.mock('./file-input', () => ({
   setFileActionMode: vi.fn(),
   syncBatchDownloadButton: vi.fn(),
@@ -107,6 +110,29 @@ describe('expandScanInput', () => {
     expect(stopSingleScan).not.toHaveBeenCalled();
     expect(cancelInFlightScans).toHaveBeenCalledTimes(1);
     expect(dismissScanResultView).toHaveBeenCalled();
+  });
+});
+
+describe('a CVE in the scan box', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    dom.input = document.createElement('textarea');
+  });
+
+  it('opens in the Heimdal tab and leaves the field empty', () => {
+    dom.input!.value = ' cve-2024-3400 ';
+    runScan();
+    expect(showVulnTab).toHaveBeenCalledWith('CVE-2024-3400');
+    expect(dom.input!.value).toBe('');
+    expect(runSingleScan).not.toHaveBeenCalled();
+    expect(showInputError).not.toHaveBeenCalled();
+  });
+
+  it('does not change a bulk scan', () => {
+    dom.input!.value = 'CVE-2024-3400\n8.8.8.8';
+    runScan();
+    expect(showVulnTab).not.toHaveBeenCalled();
+    expect(runBatchScan).toHaveBeenCalled();
   });
 });
 

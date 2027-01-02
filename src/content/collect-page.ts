@@ -6,6 +6,7 @@ import { TextWalkInterrupted, textRuns } from '@/content/text-runs';
 import { registrableDomain, textMayContainIoc } from '@/shared/page-ioc';
 import {
   COLLECT_FRAME_DEADLINE_MS,
+  MAX_COLLECT_CVES,
   MAX_COLLECT_IOCS_PER_FRAME,
   MAX_COLLECT_LINKS_PER_FRAME,
   MAX_COLLECT_TEXT_CHARS,
@@ -14,8 +15,10 @@ import {
   pageIocKey,
   type PageCollectDone,
   type PageCollectMessage,
+  type PageCve,
   type PageIoc,
 } from '@/shared/scan/page-collect';
+import { findCveRanges, mayContainCve } from '@/shared/vulns';
 
 const CHUNK_CHARS = 32_768;
 /** Work this long, then let the page breathe. */
@@ -39,21 +42,26 @@ function yieldToPage(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+const cveList = (cves: ReadonlyMap<string, number>): PageCve[] =>
+  [...cves].slice(0, MAX_COLLECT_CVES).map(([value, count]) => ({ value, count }));
+
 /** Re-reading a page that keeps changing must end some time. */
 const MAX_ATTEMPTS = 3;
 
 export async function collectPageIocs(
   root: Node = document,
   isCancelled: () => boolean = () => false,
-): Promise<Pick<PageCollectDone, 'iocs' | 'truncated'>> {
+): Promise<Pick<PageCollectDone, 'iocs' | 'truncated'> & { cves: PageCve[] }> {
   const deadline = performance.now() + COLLECT_FRAME_DEADLINE_MS;
   const all = new Map<string, PageIoc>();
+  const allCves = new Map<string, number>();
   for (let attempt = 1; ; attempt++) {
     const found = new Map<string, PageIoc>();
+    const cves = new Map<string, number>();
     let interrupted = false;
     let truncated = true;
     try {
-      truncated = await readPage(root, found, deadline, isCancelled);
+      truncated = await readPage(root, found, cves, deadline, isCancelled);
     } catch (error) {
       if (!(error instanceof TextWalkInterrupted)) {
         throw error;
@@ -61,7 +69,7 @@ export async function collectPageIocs(
       interrupted = true;
     }
     if (!truncated) {
-      return { iocs: [...found.values()], truncated };
+      return { iocs: [...found.values()], cves: cveList(cves), truncated };
     }
     // Not read to the end: what an earlier attempt saw still counts.
     for (const [key, ioc] of found) {
@@ -72,8 +80,11 @@ export async function collectPageIocs(
         all.set(key, ioc);
       }
     }
+    for (const [cve, count] of cves) {
+      allCves.set(cve, Math.max(count, allCves.get(cve) ?? 0));
+    }
     if (!interrupted || attempt === MAX_ATTEMPTS || performance.now() > deadline || isCancelled()) {
-      return { iocs: [...all.values()], truncated: true };
+      return { iocs: [...all.values()], cves: cveList(allCves), truncated: true };
     }
   }
 }
@@ -82,6 +93,7 @@ export async function collectPageIocs(
 async function readPage(
   root: Node,
   found: Map<string, PageIoc>,
+  cves: Map<string, number>,
   deadline: number,
   isCancelled: () => boolean,
 ): Promise<boolean> {
@@ -110,6 +122,9 @@ async function readPage(
           found.set(key, { kind, value, count: 1 });
         }
       }
+      for (const { value } of mayContainCve(chunk) ? findCveRanges(chunk) : []) {
+        cves.set(value, (cves.get(value) ?? 0) + 1);
+      }
       const now = performance.now();
       if (now > deadline) {
         return true;
@@ -123,7 +138,7 @@ async function readPage(
       }
     }
   }
-  return addLinkTargets(root, found, deadline) || skipped;
+  return addLinkTargets(root, found, deadline) || skipped || cves.size > MAX_COLLECT_CVES;
 }
 
 /** `https://evil.com` in the text and `https://evil.com/` in the link are one address. */
@@ -195,7 +210,7 @@ export function registerPageCollectListener(): void {
     post({ type: 'started' });
     const pageHost = window === window.top ? location.hostname : '';
     void collectPageIocs(document, () => closed)
-      .catch(() => ({ iocs: [], truncated: true }))
+      .catch(() => ({ iocs: [], cves: [], truncated: true }))
       .then((collected) => post({ type: 'done', pageHost, ...collected }));
   });
 }

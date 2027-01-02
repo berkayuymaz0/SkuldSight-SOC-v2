@@ -72,9 +72,44 @@ describe('keyless source cards', () => {
     expect(JSON.stringify(stored)).toContain('SBL256894');
   });
 
+  it('shows Layer3 risk as context and includes it in the report', () => {
+    const p = payload('layer3intel', { status: 'ok', signals: { threatLevel: 'unknown' },
+      detail: { ok: true, found: true, indicator: '8.8.8.8', score: 0, level: 'low', flags: ['hosting'], network: '<img src=x>' } });
+    const el = host();
+    renderKeylessBlock(p, 'layer3intel', el);
+    expect(el.textContent).toContain('Risk 0/100');
+    expect(el.textContent).toContain('Network flags: Hosting server');
+    expect(el.querySelector('img')).toBeNull();
+    expect(card('layer3intel').isHostile!(p)).toBe(false);
+    const contributor = keylessSummaryContributors.find((c) => c.id === 'layer3intel')!;
+    const lines = contributor.renderSection('layer3intel.status', contributor.contribute(p, { kind: 'ip' }), t, p, { profile: 'report' });
+    expect(lines.join(' ')).toContain('Layer3 Intel: Risk 0/100');
+    expect(lines.join(' ')).toContain('https://layer3intel.com/context/8.8.8.8');
+  });
+
+  it('names Layer3 values in the UI language and leaves unknown ones as sent', () => {
+    const p = payload('layer3intel', { status: 'ok', signals: { threatLevel: 'unknown' }, detail: {
+      ok: true, found: true, indicator: '8.8.8.8', score: 95, level: 'critical', addressType: 'datacenter_proxy',
+      reasons: ['drop_listed', 'brand_new_reason', 'constructor'], flags: ['proxy', 'tor'] } });
+    const text = () => {
+      const el = host();
+      renderKeylessBlock(p, 'layer3intel', el);
+      return el.textContent;
+    };
+    expect(text()).toContain('Risk level: Critical');
+    expect(text()).toContain('Address type: Datacenter proxy');
+    expect(text()).toContain('Network on the Spamhaus ASN-DROP list, brand_new_reason, constructor');
+    setLang('tr');
+    expect(text()).toContain('Risk seviyesi: Kritik');
+    expect(text()).toContain('Adres türü: Veri merkezi proxy');
+    expect(text()).toContain('Proxy, Tor çıkışı');
+    expect(card('layer3intel').chipLevel!(p)).toBe('neutral');
+  });
+
   it('builds links only from checked values', () => {
     expect(keylessSourceUrl('spamhaus', { sbl: 'SBL1/../../evil' })).toBe('https://www.spamhaus.org/blocklists/do-not-route-or-peer/');
     expect(keylessSourceUrl('dshield', { indicator: 'x/../evil' })).toBe('https://isc.sans.edu/');
+    expect(keylessSourceUrl('layer3intel', { indicator: 'x/../evil' })).toBe('https://layer3intel.com/context');
   });
 
   it('copies one line without data and stays silent when off', () => {

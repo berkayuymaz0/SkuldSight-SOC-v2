@@ -27,6 +27,7 @@ const TRACKED_FORM_IDS = [
   'internetdb-integration-form',
   'hashlookup-integration-form',
   'dshield-integration-form',
+  'layer3intel-integration-form',
   'spamhaus-integration-form',
   'general-form',
   'vt-presets-form',

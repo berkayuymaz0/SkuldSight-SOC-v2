@@ -1,7 +1,7 @@
 // Provider JSON → bounded result shapes. Every answer must be about the asked indicator.
 
 import { canonicalIp } from '@/core/ioc/detect';
-import type { DshieldResult, HashlookupResult, InternetdbResult } from '@/shared/integrations/keyless';
+import type { DshieldResult, HashlookupResult, InternetdbResult, Layer3IntelResult } from '@/shared/integrations/keyless';
 import { malformedAnswer } from './client';
 
 type Json = Record<string, unknown>;
@@ -84,6 +84,28 @@ export function parseHashlookup(data: Json | null, hash: string): HashlookupResu
     fileName: text(data.FileName),
     product: text(record(data.ProductCode).ProductName),
     database: text(data.db) || text(data.source),
+  };
+}
+
+export function parseLayer3Intel(data: Json | null, ip: string): Layer3IntelResult {
+  const risk = record(data?.risk);
+  const score = risk.score;
+  const level = text(risk.level, 16);
+  const addressType = text(data?.type, 60);
+  if (!data || data.ip !== ip || !addressType || typeof score !== 'number' ||
+      !Number.isInteger(score) || score < 0 || score > 100 ||
+      !['low', 'medium', 'high', 'critical'].includes(level)) throw malformedAnswer();
+
+  const flags = record(data.flags);
+  const network = record(data.network);
+  const asn = count(network.asn);
+  return {
+    ok: true, found: true, indicator: ip, score, level, addressType,
+    reasons: texts(risk.reasons, 10),
+    flags: ['anonymizer', 'proxy', 'vpn', 'tor', 'relay', 'hosting'].filter((flag) => flags[flag] === true),
+    asn: asn ? `AS${asn}` : '',
+    network: text(network.name, 120),
+    country: text(record(data.location).country, 2),
   };
 }
 

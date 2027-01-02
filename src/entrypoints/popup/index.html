@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="/styles/popup/scan.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/page.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/feeds.css" wxt-ignore />
+  <link rel="stylesheet" href="/styles/popup/vulns.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/result/card.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/result/threat.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/result/details.css" wxt-ignore />
@@ -87,6 +88,11 @@
         <span class="tab-btn-icon" data-ui-icon="newspaper" data-ui-icon-size="14" aria-hidden="true"></span>
         <span data-i18n="tabNews">News</span>
       </button>
+      <button type="button" id="tab-vulns" class="tab-btn" data-tab="vulns" role="tab" aria-selected="false" aria-controls="panel-vulns" tabindex="-1">
+        <span class="tab-btn-icon" data-ui-icon="bug" data-ui-icon-size="14" aria-hidden="true"></span>
+        <span data-i18n="tabVulns">Heimdal</span>
+        <span id="tab-vulns-count" class="tab-count" hidden></span>
+      </button>
     </div>
 
     <section id="panel-scan" class="tab-panel" role="tabpanel" aria-labelledby="tab-scan">
@@ -111,7 +117,7 @@
         <div class="scan-input-surface-head">
           <div class="scan-input-surface-copy">
             <h2 class="sr-only" id="scan-expanded-label" data-i18n="scanExpandedLabel">New scan</h2>
-            <span id="scan-expanded-hint" class="scan-input-surface-hint" data-i18n="scanExpandedHint">IP, hash, domain, or URL — one per line</span>
+            <span id="scan-expanded-hint" class="scan-input-surface-hint" data-i18n="scanExpandedHint">IP, hash, domain, or URL — one per line. Or a CVE.</span>
           </div>
           <button
             type="button"
@@ -473,6 +479,8 @@
         <button type="button" id="btn-page-marking-settings" class="linkish" data-i18n="pageMarkingSettings">Marking settings</button>
       </p>
     </section>
+
+    <section id="panel-vulns" class="tab-panel vulns-panel" role="tabpanel" aria-labelledby="tab-vulns" hidden></section>
 
     <section id="panel-news" class="tab-panel" role="tabpanel" aria-labelledby="tab-news" hidden>
       <section class="news-panel">

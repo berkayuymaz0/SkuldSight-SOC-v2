@@ -28,11 +28,11 @@ beforeEach(() => {
 
 describe('keyless sources: shared behaviour', () => {
   it('sends nothing to new third parties until the user turns them on', () => {
-    for (const id of ['internetdb', 'hashlookup', 'dshield']) expect(getCatalogEntry(id)!.enabledByDefault).toBe(false);
+    for (const id of ['internetdb', 'hashlookup', 'dshield', 'layer3intel']) expect(getCatalogEntry(id)!.enabledByDefault).toBe(false);
     expect(getCatalogEntry('spamhaus')!.enabledByDefault).toBe(true);
   });
 
-  it.each(['internetdb', 'dshield', 'spamhaus'] as const)('%s never sends a private address', async (id) => {
+  it.each(['internetdb', 'dshield', 'layer3intel', 'spamhaus'] as const)('%s never sends a private address', async (id) => {
     for (const value of ['10.0.0.5', '192.168.1.1', '127.0.0.1']) {
       expect(await ip(id, value)).toMatchObject({ status: 'error' });
     }
@@ -79,7 +79,7 @@ describe('keyless sources: shared behaviour', () => {
 
   it('skips kinds a source does not cover', async () => {
     const domain = { detected: { kind: 'domain' as const, value: 'example.com' } };
-    for (const id of ['internetdb', 'hashlookup', 'dshield', 'spamhaus'] as const) {
+    for (const id of ['internetdb', 'hashlookup', 'dshield', 'layer3intel', 'spamhaus'] as const) {
       expect((await lookupKeyless(id, domain)).status).toBe('skipped');
     }
   });
@@ -160,5 +160,55 @@ describe('Spamhaus DROP', () => {
   it('a missing list is an error, not "not listed"', async () => {
     drop.mockRejectedValue(Object.assign(new Error('x'), { errorKey: 'errorReferenceListUnavailable' }));
     expect(await ip('spamhaus')).toMatchObject({ status: 'error', errorKey: 'errorReferenceListUnavailable' });
+  });
+});
+
+describe('Layer3 Intel Open API', () => {
+  const answer = {
+    ip: IP, type: 'datacenter_proxy',
+    risk: { score: 95, level: 'critical', reasons: ['datacenter_proxy', 'drop_listed'] },
+    flags: { proxy: true, vpn: false, tor: true, hosting: true },
+    network: { asn: 60729, name: 'Example Network' }, location: { country: 'DE' },
+  };
+
+  it('keeps risk as context and sends only the public IPv4 to the Open API', async () => {
+    respond(answer);
+    const signal = new AbortController().signal;
+    expect(await ip('layer3intel', IP, signal)).toMatchObject({
+      status: 'ok', data: { signals: { threatLevel: 'unknown' }, detail: {
+        ok: true, found: true, indicator: IP, score: 95, level: 'critical', addressType: 'datacenter_proxy',
+        flags: ['proxy', 'tor', 'hosting'], reasons: ['datacenter_proxy', 'drop_listed'],
+        asn: 'AS60729', network: 'Example Network', country: 'DE',
+      } },
+    });
+    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      id: 'layer3intel', url: `https://api.layer3intel.com/open/${IP}`,
+      headers: { Accept: 'application/json' }, redirect: 'error', signal,
+    }));
+  });
+
+  it('keeps a zero score and accepts addresses without network metadata', async () => {
+    respond({ ip: IP, type: 'residential', risk: { score: 0, level: 'low', reasons: [] } });
+    expect(await ip('layer3intel')).toMatchObject({ status: 'ok', data: { detail: { found: true, score: 0, asn: '' } } });
+  });
+
+  it('skips IPv6 without a request', async () => {
+    expect(await ip('layer3intel', '2606:4700:4700::1111')).toMatchObject({ status: 'skipped' });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('rejects mismatched, missing and out-of-range risk data', async () => {
+    for (const data of [{ ...answer, ip: '8.8.8.8' }, {}, null, ...[-1, 101, 0.5, '0', null].map(score =>
+      ({ ...answer, risk: { ...answer.risk, score } }))]) {
+      respond(data);
+      expect(await ip('layer3intel')).toMatchObject({ status: 'error', errorKey: 'errorKeylessMalformed' });
+    }
+  });
+
+  it('isolates throttling and network failure', async () => {
+    respond({}, 429);
+    expect(await ip('layer3intel')).toMatchObject({ status: 'error', errorKey: 'errorKeylessRateLimit' });
+    request.mockRejectedValue(new Error('offline'));
+    expect(await ip('layer3intel')).toMatchObject({ status: 'error', errorKey: 'errorKeylessUnavailable' });
   });
 });

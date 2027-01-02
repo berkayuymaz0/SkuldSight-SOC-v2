@@ -19,6 +19,7 @@ import {
   CONTENT_PANEL_SCALE_MIN,
 } from '@/shared/content-panel-scale';
 import { INTEGRATION_IDS, VAULT_INTEGRATION_IDS } from '@/shared/integrations/catalog';
+import { isCve, MAX_VULN_LEVELS, MAX_VULN_QUERY, type VulnBrief, type VulnCard, type VulnDetail, type VulnState } from '@/shared/vulns';
 
 export {
   CONTENT_SETTINGS_KEYS,
@@ -164,6 +165,30 @@ export const setIntegrationSettingsPayloadSchema = z.object({
     )
     .optional(),
 });
+
+// ── Heimdal (vulnerability tracking) ─────────────────────────────────────────
+
+const vulnLevelSchema = z.number().int().min(0).max(3);
+const cveSchema = z.string().refine(isCve);
+const vulnDaySchema = z.string().max(10);
+
+const emptyVulnPayloadSchema = z.undefined().optional();
+const vulnPrefsPayloadSchema = z.object({ enabled: z.boolean(), minLevel: vulnLevelSchema, trending: z.boolean() });
+const searchVulnsPayloadSchema = z.object({ query: z.string().trim().min(1).max(MAX_VULN_QUERY) });
+const getVulnPayloadSchema = z.object({ cve: cveSchema });
+const getVulnLevelsPayloadSchema = z.object({ cves: z.array(cveSchema).min(1).max(MAX_VULN_LEVELS) });
+const setVulnWatchedPayloadSchema = z.object({
+  cve: cveSchema, on: z.boolean(), level: vulnLevelSchema, title: z.string().max(300), product: z.string().max(260),
+  kev: vulnDaySchema, kevDue: vulnDaySchema,
+});
+
+export type VulnFailure = { ok: false; code: 'disabled' | 'network' | 'rateLimited' | 'server' | 'notFound' | 'watchFull' };
+export type VulnStateResponse = { ok: true; state: VulnState } | VulnFailure;
+export type SearchVulnsResponse = { ok: true; total: number; items: VulnBrief[] } | VulnFailure;
+export type GetVulnResponse = { ok: true; vuln: VulnDetail } | VulnFailure;
+export type GetVulnLevelsResponse = { ok: true; vulns: VulnBrief[] } | VulnFailure;
+export type GetVulnCardResponse = { ok: true; card: VulnCard } | VulnFailure;
+export type VulnActionResponse = { ok: true } | VulnFailure;
 
 // ── Response schemas ─────────────────────────────────────────────────────────
 
@@ -444,6 +469,16 @@ export interface ProtocolMap {
   LIST_ANNOTATIONS(): ListAnnotationsResponse;
   CLEAR_ANNOTATIONS(): OkResponse;
   IMPORT_ANNOTATIONS(data: ImportAnnotationsPayload): ImportAnnotationsResponse;
+  GET_VULN_STATE(): VulnStateResponse;
+  SET_VULN_PREFS(data: z.infer<typeof vulnPrefsPayloadSchema>): VulnStateResponse;
+  SEARCH_VULNS(data: z.infer<typeof searchVulnsPayloadSchema>): SearchVulnsResponse;
+  GET_VULN(data: z.infer<typeof getVulnPayloadSchema>): GetVulnResponse;
+  GET_VULN_LEVELS(data: z.infer<typeof getVulnLevelsPayloadSchema>): GetVulnLevelsResponse;
+  GET_VULN_CARD(data: z.infer<typeof getVulnPayloadSchema>): GetVulnCardResponse;
+  OPEN_VULN(data: z.infer<typeof getVulnPayloadSchema>): VulnActionResponse;
+  MARK_VULNS_READ(): VulnActionResponse;
+  SET_VULN_WATCHED(data: z.infer<typeof setVulnWatchedPayloadSchema>): VulnActionResponse;
+  TEST_VULN_PUSH(): VulnActionResponse;
 }
 
 export const { sendMessage, onMessage } = defineExtensionMessaging<ProtocolMap>();
@@ -483,6 +518,16 @@ export const payloadSchemas = {
   LIST_ANNOTATIONS: listAnnotationsPayloadSchema,
   CLEAR_ANNOTATIONS: clearAnnotationsPayloadSchema,
   IMPORT_ANNOTATIONS: importAnnotationsPayloadSchema,
+  GET_VULN_STATE: emptyVulnPayloadSchema,
+  SET_VULN_PREFS: vulnPrefsPayloadSchema,
+  SEARCH_VULNS: searchVulnsPayloadSchema,
+  GET_VULN: getVulnPayloadSchema,
+  GET_VULN_LEVELS: getVulnLevelsPayloadSchema,
+  GET_VULN_CARD: getVulnPayloadSchema,
+  OPEN_VULN: getVulnPayloadSchema,
+  MARK_VULNS_READ: emptyVulnPayloadSchema,
+  SET_VULN_WATCHED: setVulnWatchedPayloadSchema,
+  TEST_VULN_PUSH: emptyVulnPayloadSchema,
 } as const satisfies Record<BackgroundMessageType, z.ZodTypeAny>;
 
 /** Gelen mesaj verisini ilgili payload şemasıyla doğrular; uyuşmazlıkta hata fırlatır. */

@@ -82,7 +82,7 @@ function sanitizePermalink(url: unknown): string {
   }
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(
+export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
   text?: string,
@@ -123,7 +123,7 @@ export function announcePanel(panel: HTMLElement, text: string): void {
   }
 }
 
-function openPanelFrame(panel: HTMLElement, label: string, state: string): void {
+export function openPanelFrame(panel: HTMLElement, label: string, state: string): void {
   clearPanel(panel);
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', `SkuldSight: ${label}`);
@@ -173,8 +173,8 @@ function appendIocRow(panel: HTMLElement, label: string): void {
 }
 
 /** Loading / error: the same frame, with the state in place of a verdict. */
-function appendPanelHead(panel: HTMLElement, label: string, state: string): void {
-  const hero = el('div', 'vt-panel-hero is-neutral');
+export function appendPanelHead(panel: HTMLElement, label: string, state: string, tone = 'is-neutral'): void {
+  const hero = el('div', `vt-panel-hero ${tone}`);
   const main = el('div', 'vt-panel-hero-main');
   main.appendChild(el('span', 'vt-panel-verdict-label', state));
   hero.appendChild(main);
@@ -270,7 +270,7 @@ export function renderPanelLoading(panel: HTMLElement, domain: string): void {
   panel.appendChild(skel);
 }
 
-function createRetryButton(): HTMLButtonElement {
+export function createRetryButton(): HTMLButtonElement {
   const btn = el('button', 'vt-domain-panel-copy', ct('panelRetry'));
   btn.type = 'button';
   btn.setAttribute('data-vt-retry', '1');
