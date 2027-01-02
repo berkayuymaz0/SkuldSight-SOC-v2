@@ -97,11 +97,31 @@ export function parseLayer3Intel(data: Json | null, ip: string): Layer3IntelResu
       !['low', 'medium', 'high', 'critical'].includes(level)) throw malformedAnswer();
 
   const flags = record(data.flags);
+  const location = record(data.location);
+  const map = record(data.proxy_map);
+  // Counts describe the entire /24. Only an explicit per-address flag identifies an exit.
+  const exits = map.exits_24;
+  const regular = map.always_on_24;
+  const validExits = typeof exits === 'number' && Number.isInteger(exits) && exits >= 0 && exits <= 256;
+  const operators = record(data.privacy).operators;
   const network = record(data.network);
   const asn = count(network.asn);
   return {
     ok: true, found: true, indicator: ip, score, level, addressType,
     reasons: texts(risk.reasons, 10),
+    sharing: text(data.sharing, 32),
+    prefix: text(network.prefix, 32),
+    rpki: text(network.rpki, 24),
+    networkType: text(network.type, 50),
+    city: text(location.city, 80),
+    region: text(location.region, 80),
+    registered: day(network.registered),
+    ...(typeof flags.residential_proxy === 'boolean' && { residentialProxy: flags.residential_proxy }),
+    ...(validExits && { exits24: exits }),
+    ...(validExits && typeof regular === 'number' && Number.isInteger(regular) &&
+      regular >= 0 && regular <= exits && { alwaysOn24: regular }),
+    operators: Array.isArray(operators)
+      ? texts(operators.slice(0, 10).map(item => record(item).name), 10) : [],
     flags: ['anonymizer', 'proxy', 'vpn', 'tor', 'relay', 'hosting'].filter((flag) => flags[flag] === true),
     asn: asn ? `AS${asn}` : '',
     network: text(network.name, 120),

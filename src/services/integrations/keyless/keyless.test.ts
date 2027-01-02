@@ -171,7 +171,52 @@ describe('Layer3 Intel Open API', () => {
     network: { asn: 60729, name: 'Example Network' }, location: { country: 'DE' },
   };
 
-  it('keeps risk as context and sends only the public IPv4 to the Open API', async () => {
+  const publicPage = (ip: string, risk: string, activity = '') => `
+    <link rel="canonical" href="https://layer3intel.com/context/${ip}" />
+    <main><div>Data as of <time>Jan 2, 2027</time></div>
+      <dl><div><dt>Type</dt><dd>Mobile</dd></div>
+      <div><dt title="Score">Risk</dt><dd><div>${risk}</div></dd></div>
+      <div><dt>Proxy exit</dt><dd>${activity}</dd></div></dl></main>`;
+  const report = (html: string) => request.mockResolvedValueOnce({ ok: true, status: 200, data: null, text: html });
+
+  it.each([
+    [38, 'Former', false, 2, 64],
+    [94, 'Active', true, 12, 49],
+  ] as const)('uses the public proxy score %i and separates the Open score', async (score, status, active, days, observations) => {
+    request.mockResolvedValueOnce({ ok: true, status: 200, data: { ...answer, type: 'mobile', risk: { score: 10, level: 'low' },
+      sharing: 'mobile', network: { prefix: '46.106.172.0/22', rpki: 'valid' }, location: { city: 'Şişli', region: 'Istanbul', country: 'TR' } } });
+    report(publicPage(IP, `<strong>${score}</strong><span> / 100 · </span>${status} residential proxy exit <span>live residential-proxy score</span>`,
+      `<div>Seen in the past week · ${days} of 30 days · ${observations} observations</div>
+      <div>Example and 17 more pools · <a href="#activity">Day by day</a></div>`));
+    expect(await ip('layer3intel')).toMatchObject({ status: 'ok', data: { detail: {
+      score: 10, reportScore: score, proxyScore: score, residentialProxy: active, daysSeen30: days, observations,
+      providers: 'Example and 17 more pools', city: 'Şişli', region: 'Istanbul', sharing: 'mobile',
+      prefix: '46.106.172.0/22', rpki: 'valid', reportDate: 'Jan 2, 2027',
+    } } });
+    expect(request).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      url: `https://layer3intel.com/context/${IP}`, responseType: 'html', redirect: 'error', retry: false,
+    }));
+  });
+
+  it('falls back to Open API when the report fails, changes shape or names another address', async () => {
+    for (const body of ['', publicPage('1.1.1.1', '94 / 100 · High'), publicPage(IP, '101 / 100 · Low'), '<main>blocked</main>']) {
+      request.mockResolvedValueOnce({ ok: true, status: 200, data: answer });
+      report(body);
+      expect((await ip('layer3intel')).data?.detail).not.toHaveProperty('reportScore');
+    }
+    request.mockResolvedValueOnce({ ok: true, status: 200, data: answer }).mockRejectedValueOnce(new Error('offline'));
+    expect(await ip('layer3intel')).toMatchObject({ status: 'ok', data: { detail: { score: 95 } } });
+  });
+
+  it('retains zero in a non-proxy report', async () => {
+    request.mockResolvedValueOnce({ ok: true, status: 200, data: answer });
+    report(publicPage(IP, '0 / 100 · Low'));
+    const result = await ip('layer3intel');
+    expect(result.data?.detail).toMatchObject({ reportScore: 0, reportLabel: 'Low' });
+    expect(result.data?.detail).not.toHaveProperty('proxyScore');
+  });
+
+  it('keeps risk as context and sends only the public IPv4 to the two sources', async () => {
     respond(answer);
     const signal = new AbortController().signal;
     expect(await ip('layer3intel', IP, signal)).toMatchObject({
@@ -181,7 +226,7 @@ describe('Layer3 Intel Open API', () => {
         asn: 'AS60729', network: 'Example Network', country: 'DE',
       } },
     });
-    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    expect(request).toHaveBeenNthCalledWith(1, expect.objectContaining({
       id: 'layer3intel', url: `https://api.layer3intel.com/open/${IP}`,
       headers: { Accept: 'application/json' }, redirect: 'error', signal,
     }));
@@ -190,6 +235,31 @@ describe('Layer3 Intel Open API', () => {
   it('keeps a zero score and accepts addresses without network metadata', async () => {
     respond({ ip: IP, type: 'residential', risk: { score: 0, level: 'low', reasons: [] } });
     expect(await ip('layer3intel')).toMatchObject({ status: 'ok', data: { detail: { found: true, score: 0, asn: '' } } });
+  });
+
+  it('keeps subnet activity separate from an individual residential IP', async () => {
+    respond({ ...answer, type: 'residential', flags: { proxy: false },
+      proxy_map: { exits_24: 47, always_on_24: 0 },
+      privacy: { operators: [{ name: 'Example Relay' }, null, { name: 'Example Relay' }] } });
+    const row = await ip('layer3intel');
+    expect(row).toMatchObject({ data: { detail: { exits24: 47, alwaysOn24: 0, operators: ['Example Relay'] } } });
+    expect(row.data?.detail).not.toHaveProperty('residentialProxy');
+  });
+
+  it.each([true, false])('preserves explicit residential proxy status %s', async (active) => {
+    respond({ ...answer, flags: { residential_proxy: active }, proxy_map: { exits_24: 0, always_on_24: 0 } });
+    expect(await ip('layer3intel')).toMatchObject({ data: { detail: {
+      residentialProxy: active, exits24: 0, alwaysOn24: 0,
+    } } });
+  });
+
+  it('omits malformed counts instead of treating them as zero', async () => {
+    for (const map of [{ exits_24: 257 }, { exits_24: -1 }, { exits_24: '0' }, { exits_24: 1.5 }]) {
+      respond({ ...answer, proxy_map: map });
+      expect((await ip('layer3intel')).data?.detail).not.toHaveProperty('exits24');
+    }
+    respond({ ...answer, proxy_map: { exits_24: 2, always_on_24: 3 } });
+    expect((await ip('layer3intel')).data?.detail).not.toHaveProperty('alwaysOn24');
   });
 
   it('skips IPv6 without a request', async () => {

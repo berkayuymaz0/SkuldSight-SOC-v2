@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { integrationRequest } from './http-client';
+import { lookupKeyless } from './integrations/keyless/lookup';
 import { clearProviderHealthForTests, isProviderDegraded } from './integrations/provider-health';
 import { readNetworkStats, resetNetworkStatsForTests } from './integrations/network-stats';
 
@@ -91,6 +92,33 @@ describe('answers that do not come from the provider', () => {
     stubFetch(() => page(status));
     const { error } = await settle(integrationRequest(usom));
     expect(error?.errorKey).toBe('errorNetworkPage');
+  });
+
+  it('passes the real Layer3 HTML response through transport and keeps the Open score separate', async () => {
+    const ip = '46.106.175.221';
+    const report = `<!DOCTYPE html><html><head>
+      <link rel="canonical" href="https://layer3intel.com/context/${ip}"></head>
+      <body><main><dl><dt>Type</dt><dd>Mobile</dd>
+      <dt>Risk</dt><dd><div><span><strong>38</strong><span> / 100 · </span>Former residential proxy exit</span></div>
+      <div>live residential-proxy score</div></dd></dl></main></body></html>`;
+    const fetchMock = stubFetch(
+      () => json(JSON.stringify({ ip, type: 'mobile', risk: { score: 10, level: 'low' } })),
+      () => Promise.resolve(new Response(report, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })),
+    );
+    const { value } = await settle(lookupKeyless('layer3intel', { detected: { kind: 'ip', value: ip } }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(value).toMatchObject({ status: 'ok', data: { detail: {
+      score: 10, reportScore: 38, proxyScore: 38, residentialProxy: false,
+    } } });
+  });
+
+  it('still rejects blocked HTML responses and HTML on the Layer3 JSON endpoint', async () => {
+    const layer3 = { id: 'layer3intel' as const, url: 'https://layer3intel.com/context/46.106.175.221', useThrottle: false };
+    stubFetch(() => page(403));
+    expect((await settle(integrationRequest({ ...layer3, responseType: 'html' }))).error?.errorKey).toBe('errorNetworkPage');
+    stubFetch(() => page(200));
+    expect((await settle(integrationRequest({ ...layer3, url: 'https://api.layer3intel.com/open/46.106.175.221' }))).error?.errorKey)
+      .toBe('errorNetworkPage');
   });
 
   it('reports a web page for text requests too', async () => {

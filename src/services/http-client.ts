@@ -297,7 +297,7 @@ export interface IntegrationRequestOptions {
   /** Auth yalnızca header (x-apikey / Key / Bearer); URL path'te key yok. */
   authHeader?: IntegrationAuthHeader;
   /** Varsayılan json; text ham gövde döner (data null). */
-  responseType?: 'json' | 'text';
+  responseType?: 'json' | 'text' | 'html';
   /** ky timeout (ms). Defaults to the catalog `httpTimeoutMs` (ky's own default is 10 s). */
   timeoutMs?: number;
   /** false ise çağıran zaten throttle içinde. Varsayılan true. */
@@ -424,9 +424,12 @@ export async function integrationRequest<T = unknown>(
   if (response.status < 500 && !opts.diagnostic) {
     recordProviderResponse(opts.id);
   }
-  const intercepted = detectIntercepted(
-    response.status, response.headers.get('content-type'), fetched.text,
-  );
+  const contentType = response.headers.get('content-type');
+  // Only an explicit HTML lookup accepts a successful HTML document. Its parser
+  // must still verify the address and report structure before using any field.
+  const expectedHtml = opts.responseType === 'html' && response.status === 200 &&
+    /^text\/html(?:\s*;|$)/i.test(contentType ?? '');
+  const intercepted = expectedHtml ? null : detectIntercepted(response.status, contentType, fetched.text);
   count(intercepted ?? outcomeOfStatus(response.status));
   if (intercepted) {
     throw makeNetworkError(intercepted);
@@ -445,7 +448,7 @@ export async function integrationRequest<T = unknown>(
   const text = !response.ok && opts.authHeader?.value
     ? fetched.text.split(opts.authHeader.value).join('[REDACTED]') : fetched.text;
   let data: T | null = null;
-  if (opts.responseType !== 'text' && text) {
+  if ((opts.responseType ?? 'json') === 'json' && text) {
     try {
       data = JSON.parse(text) as T;
     } catch {

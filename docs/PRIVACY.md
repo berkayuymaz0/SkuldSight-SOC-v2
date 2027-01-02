@@ -30,7 +30,7 @@ indicator. You can turn each one off in **Options → Integrations**.
 | USOM (siberguvenlik.gov.tr) | IP address, domain or URL | On, no key needed |
 | Shodan InternetDB | IP address | **Off** until you turn it on |
 | SANS Internet Storm Center | IP address | **Off** until you turn it on |
-| Layer3 Intel Open API | Public IPv4 address | **Off** until you turn it on |
+| Layer3 Intel Open API and public IP Intel report | Public IPv4 address | **Off** until you turn it on |
 | CIRCL hashlookup | File hash | **Off** until you turn it on |
 | Spamhaus DROP | No indicator: a public list is downloaded and compared on your device | On, no key needed |
 

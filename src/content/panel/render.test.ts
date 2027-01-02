@@ -33,6 +33,17 @@ describe('content panel render', () => {
     document.body.replaceChildren(panel);
   });
 
+  it.each([[38, 'is-clean'], [94, 'is-mal']] as const)('colors the Layer3 score %i independently of Open risk', (proxyScore, tone) => {
+    renderPanelResult(panel, '46.106.175.221', baseResult({ iocKind: 'ip', peerSlots: {
+      layer3intel: { status: 'ok', signals: { threatLevel: 'unknown' },
+        detail: { ok: true, found: true, proxyScore, score: 10, level: 'low' } },
+    } }), 'ip');
+    const row = Array.from(panel.querySelectorAll('.vt-panel-peer'))
+      .find(item => item.querySelector('.vt-panel-peer-tag')?.textContent === 'Layer3 Intel');
+    expect(row?.classList.contains(tone)).toBe(true);
+    expect(row?.querySelector('.vt-panel-peer-sum')?.textContent).toContain(`${proxyScore}/100`);
+  });
+
   it.each([2, 8, null])('shows listed USOM criticality %s without a green peer row', criticality => {
     renderPanelResult(panel, 'example.com', baseResult({ peerSlots: {
       usom: { status: 'ok', signals: { listed: true, threatLevel: 'clean' },

@@ -128,6 +128,20 @@
   color: var(--info);
 }
 
+/* Layer3's score color is independent of the scan verdict and provider grouping. */
+[data-score-tone="low"] { --layer3-score-color: var(--clean); }
+[data-score-tone="medium"] { --layer3-score-color: var(--suspicious); }
+[data-score-tone="high"] { --layer3-score-color: var(--malicious); }
+
+.result-peer-cell--layer3intel[data-score-tone]:not([data-score-tone=""], .is-error, .is-pending) .result-peer-cell-dot {
+  background: var(--layer3-score-color);
+}
+
+.result-peer-cell--layer3intel[data-score-tone]:not([data-score-tone=""], .is-error, .is-pending) .result-peer-cell-summary,
+#result-layer3intel-block [data-score-tone]:not([data-score-tone=""]) {
+  color: var(--layer3-score-color);
+}
+
 .result-peer-clean-summary {
   display: flex;
   align-items: center;

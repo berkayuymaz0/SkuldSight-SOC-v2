@@ -245,8 +245,8 @@ export const INTEGRATION_CATALOG: readonly IntegrationCatalogEntry[] = [
   {
     id: 'layer3intel',
     displayNameKey: 'optTabLayer3Intel',
-    origins: ['https://api.layer3intel.com'],
-    hostPermissions: ['https://api.layer3intel.com/*'],
+    origins: ['https://api.layer3intel.com', 'https://layer3intel.com'],
+    hostPermissions: ['https://api.layer3intel.com/*', 'https://layer3intel.com/context/*'],
     capabilities: { iocKinds: ['ip'], requiresApiKey: false, timing: 'sync' },
     rateLimit: { default: { enabled: true, intervalMs: 1_000, intervalCap: 1 } },
     retry: { maxAttempts: 2, backoffBaseMs: 2_000, backoffMaxMs: 8_000 },

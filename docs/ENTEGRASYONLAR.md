@@ -31,7 +31,7 @@ Kod: `services/integrations/keyless/`, ortak sonuç metinleri `shared/integratio
 | `internetdb` | `GET https://internetdb.shodan.io/{ip}` | Her zaman `unknown` |
 | `hashlookup` | `GET https://hashlookup.circl.lu/lookup/{md5,sha1,sha256}/{hash}` | `KnownMalicious` doluysa `suspicious`, yoksa `unknown` |
 | `dshield` | `GET https://isc.sans.edu/api/ip/{ip}?json` | Her zaman `unknown` |
-| `layer3intel` | [Open API](https://docs.layer3intel.com/docs/intel-api/open-api) `GET https://api.layer3intel.com/open/{ip}` | Risk puanı ve ağ bağlamı, `unknown` |
+| `layer3intel` | `GET https://api.layer3intel.com/open/{ip}` ve `GET https://layer3intel.com/context/{ip}` | Kartta IP Intel rapor puanı, ayrıca Open API puanı. Rapor doğrulanamazsa yalnız Open API gösterilir. |
 | `spamhaus` | `https://www.spamhaus.org/drop/drop_v4.json`, `drop_v6.json` | Eşleşmede `suspicious`, yoksa `unknown` |
 
 - **Varsayılan kapalı** olanlar göstergeyi üçüncü tarafa gönderir; güncelleme bunu kullanıcıya sormadan başlatmaz. Spamhaus'ta sorgulanan IP cihazdan çıkmaz.

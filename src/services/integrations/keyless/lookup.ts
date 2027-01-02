@@ -7,6 +7,7 @@ import type { LookupContext } from '@/services/integrations/types';
 import { getCatalogEntry, type IocKindId } from '@/shared/integrations/catalog';
 import type { KeylessSourceId, SpamhausResult } from '@/shared/integrations/keyless';
 import { keylessGet } from './client';
+import { lookupLayer3Report } from './layer3-report';
 import { cveIds, HASH_FIELDS, parseDshield, parseHashlookup, parseInternetdb, parseLayer3Intel, withCves } from './parse';
 
 type Answer = { detail: object; signals: PeerSignals } | null;
@@ -50,7 +51,9 @@ async function dshield(ip: string, signal?: AbortSignal): Promise<Answer> {
 async function layer3intel(ip: string, signal?: AbortSignal): Promise<Answer> {
   if (ip.includes(':')) return null;
   const data = await keylessGet('layer3intel', `https://api.layer3intel.com/open/${encodeURIComponent(ip)}`, signal);
-  return { detail: parseLayer3Intel(data, ip), signals: { threatLevel: 'unknown' } };
+  const detail = parseLayer3Intel(data, ip);
+  const report = await lookupLayer3Report(ip, signal);
+  return { detail: { ...detail, ...report }, signals: { threatLevel: 'unknown' } };
 }
 
 async function spamhaus(ip: string, signal?: AbortSignal): Promise<Answer> {

@@ -99,6 +99,25 @@ export interface Layer3IntelResult extends KeylessBase {
   level: string;
   reasons: string[];
   addressType: string;
+  residentialProxy?: boolean;
+  proxyScore?: number;
+  reportScore?: number;
+  reportLabel?: string;
+  activity?: string;
+  daysSeen30?: number;
+  observations?: number;
+  providers?: string;
+  reportDate?: string;
+  sharing: string;
+  prefix: string;
+  rpki: string;
+  networkType: string;
+  city: string;
+  region: string;
+  registered: string;
+  exits24?: number;
+  alwaysOn24?: number;
+  operators: string[];
   flags: string[];
   asn: string;
   network: string;
@@ -123,11 +142,35 @@ const list = (value: unknown): string[] =>
     ? value.filter((item) => typeof item === 'string' || typeof item === 'number').map(String)
     : [];
 
+const validScore = (score: unknown): score is number =>
+  typeof score === 'number' && Number.isInteger(score) && score >= 0 && score <= 100;
+
+/** Presentation only. The residential exit model has its own 50-point cutoff. */
+export function layer3Tone(detail: Detail | undefined): 'low' | 'medium' | 'high' | '' {
+  if (detail?.found !== true || !validScore(detail.score)) return '';
+  if (validScore(detail.proxyScore)) return detail.proxyScore >= 50 ? 'high' : 'low';
+  const level = validScore(detail.reportScore) ? text(detail.reportLabel).toLowerCase() : detail.level;
+  if (level === 'low' || level === 'medium') return level;
+  if (level === 'high' || level === 'critical') return 'high';
+  return '';
+}
+
+function layer3Score(detail: Detail, t: Translate, compact = false): string {
+  const score = detail.score;
+  if (!validScore(score)) return t('abusechNoDataShort');
+  if (validScore(detail.proxyScore)) {
+    return t(compact ? 'layer3ExitChip' : 'layer3ExitScore', { count: detail.proxyScore });
+  }
+  if (validScore(detail.reportScore)) return t('layer3Risk', { count: detail.reportScore });
+  if (typeof detail.residentialProxy === 'boolean') return t('layer3Risk', { count: score });
+  return t(compact ? 'layer3OpenChip' : 'layer3OpenRisk', { count: score });
+}
+
 /** One short line: the chip, the page panel row and the summary header. */
 export function keylessHeadline(id: KeylessSourceId, detail: Detail | undefined, t: Translate): string {
   if (id === 'spamhaus') return t(detail?.listed === true ? 'spamhausListed' : 'spamhausNotListed');
   if (detail?.found !== true) return t('abusechNoDataShort');
-  if (id === 'layer3intel') return t('layer3Risk', { count: count(detail.score) });
+  if (id === 'layer3intel') return layer3Score(detail, t);
   if (id === 'hashlookup') return t(text(detail.knownMalicious) ? 'hashlookupFlagged' : 'hashlookupKnown');
   if (id === 'dshield') {
     if (count(detail.reports) > 0) return t('dshieldReportsShort', { count: count(detail.reports) });
@@ -142,6 +185,7 @@ export function keylessHeadline(id: KeylessSourceId, detail: Detail | undefined,
 
 /** The narrow provider cell has room for the most telling value only. */
 export function keylessChip(id: KeylessSourceId, detail: Detail | undefined, t: Translate): string {
+  if (id === 'layer3intel' && detail?.found === true) return layer3Score(detail, t, true);
   if (id === 'spamhaus' && detail?.listed !== true) return t('usomNotListedCell');
   if (id === 'internetdb' && count(detail?.kevCount) > 0) return t('internetdbKevShort', { count: count(detail?.kevCount) });
   if (id === 'internetdb' && count(detail?.cveCount) > 0) return t('internetdbCvesShort', { count: count(detail?.cveCount) });
@@ -177,14 +221,33 @@ export function keylessFacts(id: KeylessSourceId, detail: Detail | undefined, t:
       ['hashlookupDatabase', text(detail.database)],
     ];
   } else if (id === 'layer3intel') {
+    const hasReport = typeof detail.reportScore === 'number';
+    const status = typeof detail.residentialProxy === 'boolean'
+      ? t(detail.residentialProxy ? 'layer3Detected' : 'layer3NotDetected') : t('layer3OpenUnknown');
     rows = [
+      ['layer3Verdict', text(detail.reportLabel)],
+      ['layer3ResidentialIp', hasReport ? '' : status],
+      ['layer3Activity', text(detail.activity)],
+      ['layer3Days', typeof detail.daysSeen30 === 'number' ? String(detail.daysSeen30) : ''],
+      ['layer3Observations', typeof detail.observations === 'number' ? String(detail.observations) : ''],
+      ['layer3Providers', text(detail.providers)],
+      ['layer3Date', text(detail.reportDate)],
+      ['layer3General', hasReport && typeof detail.score === 'number' ? String(detail.score) + '/100' : ''],
       ['layer3Level', text(detail.level)],
-      ['layer3Type', text(detail.addressType)],
-      ['layer3Reasons', list(detail.reasons).join(', ')],
+      ['layer3Type', text(detail.addressType).replace(/_/g, ' ')],
+      ['layer3Sharing', text(detail.sharing)],
+      ['layer3Exits', typeof detail.exits24 === 'number' ? String(detail.exits24) : ''],
+      ['layer3AlwaysOn', typeof detail.alwaysOn24 === 'number' ? String(detail.alwaysOn24) : ''],
+      ['layer3Operators', list(detail.operators).join(', ')],
+      ['layer3Reasons', list(detail.reasons).map(reason => reason.replace(/_/g, ' ')).join(', ')],
       ['layer3Flags', list(detail.flags).join(', ')],
       ['otxAsn', text(detail.asn)],
       ['dshieldNetwork', text(detail.network)],
-      ['otxCountry', text(detail.country)],
+      ['layer3NetworkType', text(detail.networkType).replace(/_/g, ' ')],
+      ['layer3Prefix', text(detail.prefix)],
+      ['layer3Rpki', text(detail.rpki)],
+      ['layer3Registered', text(detail.registered)],
+      ['layer3Location', [text(detail.city), text(detail.region), text(detail.country)].filter(Boolean).join(', ')],
     ];
   } else if (id === 'dshield') {
     rows = [
@@ -219,7 +282,10 @@ export function keylessNotes(id: KeylessSourceId, detail: Detail | undefined, t:
     return notes;
   }
   if (detail.found !== true) return [t('abusechNoData')];
-  if (id === 'layer3intel') return [t('layer3Note')];
+  if (id === 'layer3intel') {
+    if (typeof detail.reportScore === 'number') return [t('layer3ReportNote')];
+    return [t(typeof detail.residentialProxy === 'boolean' ? 'layer3Note' : 'layer3OpenNote')];
+  }
   if (id === 'dshield') return [t('dshieldNote')];
   if (id === 'hashlookup') return [t(text(detail.knownMalicious) ? 'hashlookupFlaggedNote' : 'hashlookupKnownNote')];
   if (count(detail.cveCount) === 0) return [];
@@ -235,7 +301,8 @@ export function keylessSourceUrl(id: KeylessSourceId, detail: Detail | undefined
   const ip = /^[0-9a-f.:]{3,45}$/i.test(indicator) ? encodeURIComponent(indicator) : '';
   if (id === 'internetdb') return ip ? `https://www.shodan.io/host/${ip}` : 'https://internetdb.shodan.io/';
   if (id === 'dshield') return ip ? `https://isc.sans.edu/ipinfo/${ip}` : 'https://isc.sans.edu/';
-  if (id === 'layer3intel') return ip ? `https://api.layer3intel.com/open/${ip}` : 'https://layer3intel.com/';
+  if (id === 'layer3intel' && ip) return `https://layer3intel.com/context/${ip}`;
+  if (id === 'layer3intel') return 'https://layer3intel.com/context';
   if (id === 'hashlookup') return 'https://www.circl.lu/services/hashlookup/';
   const sbl = text(detail?.sbl);
   return /^SBL\d{1,12}$/.test(sbl)
@@ -247,7 +314,7 @@ export function keylessSourceUrl(id: KeylessSourceId, detail: Detail | undefined
 export function trimKeylessDetail(raw: unknown): Detail | null {
   if (!raw || typeof raw !== 'object' || (raw as Detail).ok !== true) return null;
   const out: Detail = {};
-  for (const [key, value] of Object.entries(raw as Detail).slice(0, 20)) {
+  for (const [key, value] of Object.entries(raw as Detail).slice(0, 32)) {
     if (typeof value === 'string') out[key] = value.slice(0, 200);
     else if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) out[key] = value;
     else if (Array.isArray(value)) {

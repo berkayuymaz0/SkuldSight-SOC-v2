@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import {
-  KEYLESS_SOURCES, keylessChip, keylessFacts, keylessHeadline, keylessNotes, keylessSourceUrl, type KeylessSourceId,
+  KEYLESS_SOURCES, keylessChip, keylessFacts, keylessHeadline, keylessNotes, keylessSourceUrl, layer3Tone, type KeylessSourceId,
 } from '@/shared/integrations/keyless';
 import { peerHasRenderableData, peerSignals, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
@@ -41,13 +41,15 @@ export function renderKeylessBlock(payload: ScanResultPayload, id: KeylessSource
       : peerErrorMessage(detail, { fallbackKey: 'errorKeylessUnavailable' }));
     return;
   }
-  paragraph(host, 'result-threat-empty', keylessHeadline(id, detail, t))
-    .classList.toggle('result-otx-context', isContextOnly(payload, id));
+  const headline = paragraph(host, 'result-threat-empty', keylessHeadline(id, detail, t));
+  if (id === 'layer3intel') headline.dataset.scoreTone = layer3Tone(detail);
+  else headline.classList.toggle('result-otx-context', isContextOnly(payload, id));
   for (const { labelKey, value } of keylessFacts(id, detail, t)) {
     const row = paragraph(host, 'result-extra-li', '');
     const label = document.createElement('strong');
     label.textContent = `${t(labelKey)}: `;
     row.append(label, document.createTextNode(value));
+    if (id === 'layer3intel' && labelKey === 'layer3Verdict') row.dataset.scoreTone = layer3Tone(detail);
   }
   for (const note of keylessNotes(id, detail, t)) paragraph(host, 'result-threat-empty', note);
   const link = document.createElement('a');
@@ -72,6 +74,11 @@ export const keylessCardRenderers: PeerCardRenderer[] = KEYLESS_SOURCES.map(({ i
   },
   chipLevel: (payload) =>
     cardState(payload, id) === 'ok' && peerSignals(payload, id)?.threatLevel === 'suspicious' ? 'suspicious' : 'neutral',
+  syncVisibility: (payload) => {
+    if (id !== 'layer3intel') return;
+    const cell = document.getElementById('result-peer-cell-layer3intel');
+    if (cell) cell.dataset.scoreTone = cardState(payload, id) === 'ok' ? layer3Tone(resolvePeerDetail(payload, id)) : '';
+  },
   isHostile: (payload) => cardState(payload, id) === 'ok' && peerSignals(payload, id)?.threatLevel === 'suspicious',
   buildBody: (body) => {
     const root = document.createElement('div');
