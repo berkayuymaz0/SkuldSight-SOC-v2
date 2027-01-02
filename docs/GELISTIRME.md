@@ -214,7 +214,7 @@ Manifest ve dev hook'ları [`wxt.config.ts`](../wxt.config.ts) ve [`web-ext.conf
 
 - `public/icons/` — Extension ikonları
 - `public/styles/` — Popup, options, content CSS
-- `public/pixel/`, `public/brand/` — Görsel asset'ler
+- `public/pixel/` — Görsel asset'ler
 
 Content script CSS:
 

@@ -81,7 +81,7 @@ Architectural fences run in CI via `npm run fitness`:
 | Options | `src/ui/options/` | Sekmeli ayarlar, entegrasyon durumu, dashboard React island (`settings/`, `dashboard/`, `tabs.ts`, …); `services/scan-events` chronolojik event log |
 | i18n | `src/i18n/` | EN + TR string tabloları (`messages/en.ts`, `messages/tr.ts`) |
 | Shared utils | `src/shared/` | Presets, `summary/`, `heimdall/`, `storage-gateway`, `ui-icons.ts`, `ui-toast.ts`, `rate-limits.ts`, core constants |
-| Settings (SW) | `src/services/settings/` | UI mode, bildirim tercihler, Heimdall flag re-export |
+| Settings (SW) | `src/services/settings/` | UI mode, bildirim tercihleri |
 | Rate limit config | `src/shared/rate-limits.ts` | Storage anahtarı, varsayılan aralıklar, `clampIntervalMs` (UI erişimi) |
 | Rate limiter runtime | `src/services/rate-limiter/` | Throttle, scan queue (yalnızca background/services) |
 
@@ -95,7 +95,6 @@ Architectural fences run in CI via `npm run fitness`:
 | Heimdall motor (stub) | `src/core/scoring/engine.ts` |
 | Heimdall iskelet (types/weights/rules) | `src/core/scoring/` |
 | Heimdall ayar + signals | `src/shared/heimdall/` |
-| Heimdall settings re-export | `src/services/settings/heimdall.ts` |
 | UI mode / bildirim ayarları | `src/services/settings/uimode.ts` |
 | Scan result (peer) | `src/services/scan/result.ts` → `ScanResult` / `byIntegration` |
 | Legacy flat payload (kanonik tip) | `src/shared/scan/legacy-payload.ts` → `LegacyScanPayload` / `ScanPayload` |
