@@ -17,6 +17,15 @@ function baseResult(partial: Partial<ScanResult> & Pick<ScanResult, 'byIntegrati
 }
 
 describe('composeAggregateThreat', () => {
+  it('reports unknown instead of clean while peers are pending', () => {
+    const result = baseResult({ byIntegration: {
+      urlscan: { integrationId: 'urlscan', status: 'ok', data: peerData({}, { threatLevel: 'clean' }) },
+    } });
+    expect(composeAggregateThreat(result)).toBe('clean');
+    expect(composeAggregateThreat(result, ['vt'])).toBe('unknown');
+    expect(composePresentation(result, { pendingPeerIds: ['vt'] }).aggregateThreat).toBe('unknown');
+  });
+
   it('does not hide an independent malicious match behind a clean IP score+level pair', () => {
     const result = baseResult({ byIntegration: {
       vt: { integrationId: 'vt', status: 'ok', data: peerData({}, { threatLevel: 'clean' }) },
@@ -46,7 +55,7 @@ describe('composeAggregateThreat', () => {
 });
 
 describe('composePresentation', () => {
-  it('embeds legacy ≈ toLegacyScanPayload and cards ordered by catalog', () => {
+  it('omits legacy by default (lazy wire path)', () => {
     const result = baseResult({
       byIntegration: {
         vt: {
@@ -65,15 +74,37 @@ describe('composePresentation', () => {
       },
     });
     const presentation = composePresentation(result);
-    const legacyDirect = toLegacyScanPayload(result);
-    expect(presentation.legacy.ioc).toBe(legacyDirect.ioc);
-    expect(presentation.legacy.iocKind).toBe(legacyDirect.iocKind);
+    expect(presentation.legacy).toBeUndefined();
     expect(presentation.cards.map((c) => c.id)).toEqual(
       expect.arrayContaining(['vt', 'abuse']),
     );
     expect(presentation.cards.findIndex((c) => c.id === 'vt')).toBeLessThan(
       presentation.cards.findIndex((c) => c.id === 'abuse'),
     );
+  });
+
+  it('embeds legacy ≈ toLegacyScanPayload when includeLegacy is true', () => {
+    const result = baseResult({
+      byIntegration: {
+        vt: {
+          integrationId: 'vt',
+          status: 'ok',
+          data: peerData(
+            { stats: { malicious: 0, suspicious: 0, undetected: 1, harmless: 0 } },
+            { threatLevel: 'clean' },
+          ),
+        },
+        abuse: {
+          integrationId: 'abuse',
+          status: 'ok',
+          data: peerData({ abuseConfidenceScore: 0 }, { score: 0, threatLevel: 'clean' }),
+        },
+      },
+    });
+    const presentation = composePresentation(result, { includeLegacy: true });
+    const legacyDirect = toLegacyScanPayload(result);
+    expect(presentation.legacy?.ioc).toBe(legacyDirect.ioc);
+    expect(presentation.legacy?.iocKind).toBe(legacyDirect.iocKind);
   });
 
   it('adds pending cards for pendingPeerIds', () => {
@@ -90,5 +121,6 @@ describe('composePresentation', () => {
     expect(presentation.cards.some((c) => c.id === 'usom' && c.status === 'pending')).toBe(
       true,
     );
+    expect(presentation.legacy).toBeUndefined();
   });
 });

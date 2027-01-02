@@ -10,16 +10,22 @@ import {
 import { hideHoverChipIfMark } from '@/content/highlight/chip-reset';
 import { isDomRangeInViewport } from '@/content/badge-visibility';
 import { inlineCacheKey } from '@/content/content-utils';
-import { cs, MAX_MARKS, type ContentIocKind, type IocMark } from '@/content/state';
+import { cs, MAX_MARKS, type ContentIocKind, type IocMark, type MarkPart } from '@/content/state';
 
 export type { IocMarkState };
 
-/** Margin so near-edge marks are not thrashed during scroll reclaim. */
-const OFFSCREEN_RECLAIM_MARGIN_PX = 100;
+/** Every text node the mark covers, in order. */
+export function markParts(mark: IocMark): readonly MarkPart[] {
+  return mark.rest ? [mark, ...mark.rest] : [mark];
+}
+
+function isMarkConnected(mark: IocMark): boolean {
+  return markParts(mark).every((part) => part.textNode.isConnected);
+}
 
 /**
- * Per-text-node index of marks by `start:end`, so hasMarkForRange avoids an
- * O(iocMarks.length) scan on every candidate range (hot path during mutation/scroll flushes).
+ * Per-text-node index of marks by `start:end`, so lookups avoid an O(iocMarks.length) scan
+ * (hot path during mutation/scroll flushes). A split IoC is indexed under each of its nodes.
  * Rebuilt (reassigned) on clearAllMarks; kept in sync by add/removeMark.
  */
 let marksIndex = new WeakMap<Text, Map<string, IocMark>>();
@@ -29,28 +35,41 @@ function rangeKey(start: number, end: number): string {
 }
 
 function indexAddMark(mark: IocMark): void {
-  let byRange = marksIndex.get(mark.textNode);
-  if (!byRange) {
-    byRange = new Map();
-    marksIndex.set(mark.textNode, byRange);
+  for (const { textNode, start, end } of markParts(mark)) {
+    let byRange = marksIndex.get(textNode);
+    if (!byRange) {
+      byRange = new Map();
+      marksIndex.set(textNode, byRange);
+    }
+    byRange.set(rangeKey(start, end), mark);
   }
-  byRange.set(rangeKey(mark.start, mark.end), mark);
 }
 
 function indexRemoveMark(mark: IocMark): void {
-  const byRange = marksIndex.get(mark.textNode);
-  byRange?.delete(rangeKey(mark.start, mark.end));
+  for (const { textNode, start, end } of markParts(mark)) {
+    const byRange = marksIndex.get(textNode);
+    if (byRange?.get(rangeKey(start, end)) === mark) {
+      byRange.delete(rangeKey(start, end));
+    }
+  }
 }
 
-function createRangeForOffsets(textNode: Text, start: number, end: number): Range | null {
-  const text = String(textNode.nodeValue || '');
-  if (start < 0 || end > text.length || start >= end) {
+/** One Range over all parts, or null when an offset no longer fits its node. */
+export function createRangeForParts(parts: readonly MarkPart[]): Range | null {
+  const first = parts[0];
+  const last = parts[parts.length - 1];
+  if (!first || !last) {
     return null;
+  }
+  for (const { textNode, start, end } of parts) {
+    if (start < 0 || end > textNode.length || start >= end) {
+      return null;
+    }
   }
   const range = document.createRange();
   try {
-    range.setStart(textNode, start);
-    range.setEnd(textNode, end);
+    range.setStart(first.textNode, first.start);
+    range.setEnd(last.textNode, last.end);
   } catch {
     return null;
   }
@@ -156,7 +175,7 @@ export function pruneDetachedMarks(): void {
   const drop = new Set<IocMark>();
   for (let i = 0; i < cs.iocMarks.length; i++) {
     const mark = cs.iocMarks[i]!;
-    if (!mark.textNode.isConnected) {
+    if (!isMarkConnected(mark)) {
       drop.add(mark);
     }
   }
@@ -169,7 +188,7 @@ export function pruneDetachedMarks(): void {
  * Stops once `stopAfter` slots are freed (capacity reclaim).
  */
 export function pruneOffscreenMarks(
-  margin = OFFSCREEN_RECLAIM_MARGIN_PX,
+  margin = 0,
   stopAfter = Number.POSITIVE_INFINITY,
 ): number {
   const drop = new Set<IocMark>();
@@ -178,7 +197,7 @@ export function pruneOffscreenMarks(
       break;
     }
     const mark = cs.iocMarks[i]!;
-    if (!mark.textNode.isConnected) {
+    if (!isMarkConnected(mark)) {
       drop.add(mark);
       continue;
     }
@@ -189,40 +208,16 @@ export function pruneOffscreenMarks(
   return removeMarksBulk(drop);
 }
 
-/** Remove every mark bound to a specific text node. */
+/**
+ * Remove every mark bound to a specific text node. Marks only enter via addMark, which
+ * indexes them, so an unindexed node has none — no O(marks) fallback scan. (The old
+ * fallback made removing a 20k-node subtree with 600 marks ~5× slower, synchronously
+ * inside the MutationObserver callback.)
+ */
 export function removeMarksForTextNode(textNode: Text): void {
   const byRange = marksIndex.get(textNode);
   if (byRange && byRange.size > 0) {
-    for (const mark of Array.from(byRange.values())) {
-      removeMark(mark);
-    }
-    return;
-  }
-  // Fallback for marks registered outside the index (tests / legacy).
-  for (let i = cs.iocMarks.length - 1; i >= 0; i--) {
-    const mark = cs.iocMarks[i]!;
-    if (mark.textNode === textNode) {
-      removeMark(mark);
-    }
-  }
-}
-
-/** Drop marks on a text node whose snapshot no longer matches. */
-export function removeStaleMarksForTextNode(textNode: Text, snapshot: string): void {
-  const byRange = marksIndex.get(textNode);
-  if (byRange && byRange.size > 0) {
-    for (const mark of Array.from(byRange.values())) {
-      if (mark.snapshot !== snapshot) {
-        removeMark(mark);
-      }
-    }
-    return;
-  }
-  for (let i = cs.iocMarks.length - 1; i >= 0; i--) {
-    const mark = cs.iocMarks[i]!;
-    if (mark.textNode === textNode && mark.snapshot !== snapshot) {
-      removeMark(mark);
-    }
+    removeMarksBulk(new Set(byRange.values()));
   }
 }
 
@@ -233,11 +228,23 @@ export function findIndexedMarkAtOffset(textNode: Text, offset: number): IocMark
     return null;
   }
   for (const mark of byRange.values()) {
-    if (offset >= mark.start && offset < mark.end) {
+    if (markCoversOffset(mark, textNode, offset)) {
       return mark;
     }
   }
   return null;
+}
+
+/** Exclusive end matches DOM Range semantics (caret after the IoC is outside the mark). */
+export function markCoversOffset(mark: IocMark, textNode: Text, offset: number): boolean {
+  return markParts(mark).some(
+    (part) => part.textNode === textNode && offset >= part.start && offset < part.end,
+  );
+}
+
+/** Marks that cover any part of this text node. */
+export function marksForTextNode(textNode: Text): IocMark[] {
+  return [...(marksIndex.get(textNode)?.values() ?? [])];
 }
 
 /** True when any mark is indexed for this text node (O(1) via marksIndex). */
@@ -246,25 +253,13 @@ export function hasAnyMarkForTextNode(textNode: Text): boolean {
   return !!byRange && byRange.size > 0;
 }
 
-/** True when a mark already covers this exact range+snapshot. */
-export function hasMarkForRange(
-  textNode: Text,
-  start: number,
-  end: number,
-  snapshot: string,
-): boolean {
-  const byRange = marksIndex.get(textNode);
-  const mark = byRange?.get(rangeKey(start, end));
-  return !!mark && mark.snapshot === snapshot;
-}
-
 /** Free slots by pruning detached marks, and offscreen ones when at capacity. */
 export function reclaimMarkBudget(): void {
   pruneDetachedMarks();
   if (cs.iocMarks.length >= MAX_MARKS) {
     // Free a modest batch of slots then stop (avoid full-list layout thrash).
     const need = Math.max(32, Math.min(120, cs.iocMarks.length - MAX_MARKS + 64));
-    pruneOffscreenMarks(OFFSCREEN_RECLAIM_MARGIN_PX, need);
+    pruneOffscreenMarks(0, need);
   }
 }
 
@@ -290,7 +285,9 @@ export function addMark(opts: {
   kind: ContentIocKind;
   value: string;
   snapshot: string;
+  rest?: readonly MarkPart[];
   state?: IocMarkState;
+  common?: boolean;
 }): IocMark | null {
   if (!supportsHighlightApi) {
     return null;
@@ -298,7 +295,7 @@ export function addMark(opts: {
   if (!ensureMarkBudget()) {
     return null;
   }
-  const range = createRangeForOffsets(opts.textNode, opts.start, opts.end);
+  const range = createRangeForParts(opts.rest ? [opts, ...opts.rest] : [opts]);
   if (!range) {
     return null;
   }
@@ -320,8 +317,10 @@ export function addMark(opts: {
     kind: opts.kind,
     value: opts.value,
     snapshot: opts.snapshot,
+    rest: opts.rest,
     range,
     state,
+    common: opts.common,
   };
   cs.iocMarks.push(mark);
   indexAddMark(mark);
@@ -338,9 +337,15 @@ export function clearAllMarks(): void {
   clearAllHighlights();
 }
 
-/** Move every painted mark back to pending (e.g. after CLEAR_SCAN_CACHE). */
+/** How a mark looks while there is no scan result. */
+export function unscannedState(common: boolean | undefined): IocMarkState {
+  return common ? 'common' : 'pending';
+}
+
+/** Move every painted mark back to its unscanned look (e.g. after CLEAR_SCAN_CACHE). */
 export function resetAllMarkStatesToPending(): void {
   for (let i = 0; i < cs.iocMarks.length; i++) {
-    moveMarkState(cs.iocMarks[i]!, 'pending');
+    const mark = cs.iocMarks[i]!;
+    moveMarkState(mark, unscannedState(mark.common));
   }
 }

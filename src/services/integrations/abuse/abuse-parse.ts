@@ -57,8 +57,11 @@ export interface AbuseLookupSuccess {
   windowDays: number;
   overallDays: number;
   includeReports: boolean;
-  windowReportTotal: number;
-  fetchedReports: number;
+  /** Reports were requested but could not be fetched (e.g. the separate /reports quota). */
+  reportsUnavailable?: true;
+  /** Undefined when /reports was not fetched — never a fabricated 0. */
+  windowReportTotal?: number;
+  fetchedReports?: number;
   lastReportedAt: string | null;
   countryCode: string | null;
   countryName: string | null;

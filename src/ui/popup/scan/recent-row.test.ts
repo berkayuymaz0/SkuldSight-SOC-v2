@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { recentPeerPresence, recentSeverityLevel } from './recent-row';
+import { recentPeerIds, recentSeverityLevel } from './recent-row';
 
 describe('recentSeverityLevel', () => {
   it('maps known levels and keeps missing or unknown verdicts neutral', () => {
@@ -14,39 +14,27 @@ describe('recentSeverityLevel', () => {
   });
 });
 
-describe('recentPeerPresence', () => {
+describe('recentPeerIds', () => {
   it('detects flat peer bags and VT fields', () => {
-    expect(
-      recentPeerPresence({
-        stats: { malicious: 0 },
-        abuseipdb: { ok: true },
-        usom: { ok: true },
-      }),
-    ).toEqual({ vt: true, abuse: true, usom: true });
+    expect(recentPeerIds({ stats: { malicious: 0 }, abuseipdb: { ok: true }, usom: { ok: true } })).toEqual([
+      'vt',
+      'abuse',
+      'usom',
+    ]);
   });
 
-  it('reads presentation cards and ignores disabled', () => {
-    expect(
-      recentPeerPresence({
-        presentation: {
-          ioc: '1.1.1.1',
-          iocKind: 'ip',
-          ok: true,
-          cards: [
-            { id: 'vt', status: 'ok', detail: {} },
-            { id: 'abuse', status: 'disabled', detail: {} },
-            { id: 'usom', status: 'skipped', detail: {} },
-          ],
-        },
-      }),
-    ).toEqual({ vt: true, abuse: false, usom: false });
+  it('names every source that took part and leaves out disabled ones', () => {
+    const card = (id: string, status = 'ok') => ({ id, status, detail: {} });
+    const cards = [card('otx'), card('threatfox'), card('urlscan'), card('vt'), card('abuse', 'disabled'), card('usom', 'skipped')];
+    expect(recentPeerIds({ presentation: { ioc: 'a.example', iocKind: 'domain', ok: true, cards } }).sort()).toEqual([
+      'otx',
+      'threatfox',
+      'urlscan',
+      'vt',
+    ]);
   });
 
   it('treats vtUnavailable as VT presence for the stub chip path', () => {
-    expect(recentPeerPresence({ vtUnavailable: true })).toEqual({
-      vt: true,
-      abuse: false,
-      usom: false,
-    });
+    expect(recentPeerIds({ vtUnavailable: true })).toEqual(['vt']);
   });
 });

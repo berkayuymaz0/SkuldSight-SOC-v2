@@ -6,7 +6,7 @@ const { request, keyState } = vi.hoisted(() => ({ request: vi.fn(), keyState: vi
 vi.mock('@/services/integrations/http', () => ({ integrationRequest: request }));
 vi.mock('@/services/storage', () => ({ getStoredApiKeyState: keyState }));
 
-import { lookupAbusech } from './lookup';
+import { abusechThreatLevel, lookupAbusech } from './lookup';
 import { queryAbusech } from './client';
 import { abusechDate, parseAbusechResponse } from './parse';
 import { abusechPlugins } from './plugin';
@@ -59,6 +59,37 @@ describe('abuse.ch lookups', () => {
     await queryAbusech('malwarebazaar', hash, 'file', 'key');
     expect(request.mock.calls[2]![0].body.get('query')).toBe('get_info');
     expect(request.mock.calls[2]![0].body.get('hash')).toBe(hash);
+  });
+
+  it.each([[75, 'malicious'], [50, 'malicious'], [49, 'suspicious'], [10, 'suspicious']] as const)(
+    'grades a ThreatFox match with confidence %i as %s', async (confidence, level) => {
+      respond({ ...threatfox, data: [{ ...threatfox.data[0], confidence_level: confidence }] });
+      const r = await lookupAbusech('threatfox', domain);
+      expect(r.data?.signals).toMatchObject({ threatLevel: level, listed: true });
+    });
+
+  it('keeps a ThreatFox match without a confidence value malicious', async () => {
+    const { confidence_level: _omit, ...row } = threatfox.data[0]!;
+    respond({ ...threatfox, data: [row] });
+    const r = await lookupAbusech('threatfox', domain);
+    expect(r.data?.signals).toMatchObject({ threatLevel: 'malicious' });
+  });
+
+  it('grades URLhaus host matches by live status; exact URL matches stay malicious', async () => {
+    const hostHit = (status: string) => ({ query_status: 'ok', urls: [
+      { url: 'https://evil.com/payload.exe', threat: 'malware_download', url_status: status },
+    ] });
+    respond(hostHit('online'));
+    let r = await lookupAbusech('urlhaus', domain);
+    expect(r.data?.signals).toMatchObject({ threatLevel: 'suspicious', listed: true });
+
+    respond(hostHit('offline'));
+    r = await lookupAbusech('urlhaus', domain);
+    expect(r.data?.signals).toMatchObject({ threatLevel: 'unknown', listed: true });
+
+    respond({ query_status: 'ok', url: 'https://evil.com/payload.exe', threat: 'malware_download', url_status: 'offline' });
+    r = await lookupAbusech('urlhaus', { detected: { kind: 'url', value: 'https://evil.com/payload.exe' } });
+    expect(r.data?.signals).toMatchObject({ threatLevel: 'malicious', listed: true });
   });
 
   it('keeps no data neutral for all sources', async () => {
@@ -159,5 +190,70 @@ describe('abuse.ch parsers', () => {
   it('accepts an empty successful result and invalid dates safely', () => {
     expect(parseAbusechResponse('threatfox', { query_status: 'ok', data: [] }, 'evil.com', 'domain').found).toBe(false);
     expect(abusechDate('not-a-date')).toBe('');
+  });
+
+  const uh = (url: string, url_status = 'offline') => ({ url, url_status, threat: 'malware_download' });
+  const tf = (ioc: string, ioc_type: string, confidence_level: unknown = 100) =>
+    ({ id: '1', ioc, ioc_type, threat_type: 'botnet_cc', confidence_level });
+  const ten = <T>(make: (i: number) => T): T[] => Array.from({ length: 10 }, (_, i) => make(i + 1));
+
+  it('keeps verdict-deciding records when more than ten match', () => {
+    const host = parseAbusechResponse('urlhaus', { query_status: 'ok',
+      urls: [...ten(i => uh(`http://evil.com/${i}`)), uh('http://evil.com/live', 'online')] }, 'evil.com', 'domain');
+    expect(host.matches).toHaveLength(10);
+    expect(host.matches[0]).toMatchObject({ status: 'online' });
+    expect(abusechThreatLevel('urlhaus', 'domain', host)).toBe('suspicious');
+    const ip = parseAbusechResponse('threatfox', { query_status: 'ok',
+      data: [...ten(i => tf(`8.8.8.8:${i}`, 'ip:port', 25)), tf('8.8.8.8:443', 'ip:port', 100)] }, '8.8.8.8', 'ip');
+    expect(abusechThreatLevel('threatfox', 'ip', ip)).toBe('malicious');
+  });
+
+  it('skips unreadable rows but never reports them as no data', () => {
+    const bad = uh('http://evil.com:99999/b');
+    expect(parseAbusechResponse('urlhaus', { query_status: 'ok', urls: [bad, uh('http://evil.com/a', 'online')] },
+      'evil.com', 'domain').matches).toHaveLength(1);
+    expect(() => parseAbusechResponse('urlhaus', { query_status: 'ok', urls: [bad] }, 'evil.com', 'domain')).toThrow();
+    expect(parseAbusechResponse('threatfox', { query_status: 'ok', data: [tf('evil.com', 'domain'), tf('https://evil.com/a', 'url')] },
+      'https://evil.com/a', 'url').matches).toHaveLength(1);
+  });
+
+  it.each(['[2606:4700::1111]:443', '2606:4700:0::1111:443'])('matches ThreatFox IPv6 record %s', ioc => {
+    const raw = { query_status: 'ok', data: [tf(ioc, 'ip:port')] };
+    expect(parseAbusechResponse('threatfox', raw, '2606:4700::1111', 'ip').found).toBe(true);
+    expect(parseAbusechResponse('threatfox', raw, '2606:4700::1112', 'ip').found).toBe(false);
+  });
+
+  it('reads string confidence, payload family and the documented status typo', () => {
+    const weak = parseAbusechResponse('threatfox', { query_status: 'ok', data: [tf('evil.com', 'domain', '25')] }, 'evil.com', 'domain');
+    expect(abusechThreatLevel('threatfox', 'domain', weak)).toBe('suspicious');
+    expect(parseAbusechResponse('urlhaus', { query_status: 'ok', ...uh('http://evil.com/a'),
+      payloads: [{ signature: null }, { signature: 'Emotet' }] }, 'http://evil.com/a', 'url').matches[0]!.malware).toBe('Emotet');
+    expect(parseAbusechResponse('urlhaus', { query_staus: 'ok', urls: [uh('http://evil.com/a')] }, 'evil.com', 'domain').found).toBe(true);
+  });
+
+  it.each([['unknown_auth_key', 'errorAbusechUnauthorized'], ['illegal_search_term', 'errorAbusechInvalidIoc'],
+    ['http_post_expected', 'errorAbusechMalformed']])('maps status %s to %s', (query_status, errorKey) => {
+    expect(() => parseAbusechResponse('threatfox', { query_status }, 'evil.com', 'domain'))
+      .toThrow(expect.objectContaining({ errorKey }));
+  });
+});
+
+describe('abuse.ch request normalization', () => {
+  beforeEach(() => {
+    request.mockReset();
+    keyState.mockResolvedValue({ key: 'secret-test-key', expired: false });
+  });
+
+  it('queries URLs without fragment and with a lowercase host, keeping path case', async () => {
+    respond({ query_status: 'ok', url: 'http://evil.com/Path?Q=A', url_status: 'online' });
+    const result = await queryAbusech('urlhaus', 'http://EVIL.com/Path?Q=A#frag', 'url', 'key');
+    expect(request.mock.calls[0]![0].body.get('url')).toBe('http://evil.com/Path?Q=A');
+    expect(result.found).toBe(true);
+  });
+
+  it('skips URLhaus for IPv6 instead of reporting an invalid indicator', async () => {
+    expect(await lookupAbusech('urlhaus', { detected: { kind: 'ip', value: '2606:4700::1111' } }))
+      .toMatchObject({ status: 'skipped' });
+    expect(request).not.toHaveBeenCalled();
   });
 });

@@ -33,7 +33,7 @@ npm run fitness
 npm run build
 ```
 
-`fitness` için yerel `rg` (ripgrep) gerekir. Güvenlik değişikliklerinde [GUVENLIK.md](./GUVENLIK.md) smoke test checklist'ini manuel uygulayın. Büyük değişikliklerde [MULTI_AGENT_CODE_REVIEW.md](./MULTI_AGENT_CODE_REVIEW.md) / skill `skuldsight-multi-agent-review` önerilir.
+`fitness` için yerel `rg` (ripgrep) gerekir. Güvenlik değişikliklerinde [GUVENLIK.md](./GUVENLIK.md) smoke test checklist'ini manuel uygulayın. Büyük değişikliklerde [MULTI_AGENT_CODE_REVIEW.md](./MULTI_AGENT_CODE_REVIEW.md) önerilir.
 
 ## Değişiklik türüne göre checklist
 
@@ -65,9 +65,15 @@ npm run build
 - [ ] `src/background/handlers/messages.ts` — handler kaydı
 - [ ] [MESAJLASMA.md](./MESAJLASMA.md) güncellendi (gerekirse)
 
+### Wire `errorKey` / kullanıcıya görünen hata
+
+- [ ] Yeni wire `errorKey` → `src/i18n/error-keys.ts` (`ERROR_MESSAGE_KEYS`) + `messages/en.ts` / `messages/tr.ts` aynı anahtar
+- [ ] `npm test -- src/i18n/error-keys.test.ts` geçiyor (producer literal ↔ katalog)
+- [ ] Ham İngilizce fallback yerine `errorKey` (+ isteğe `errorVars`) tercih edilir
+
 ### Yeni HTTP endpoint / entegrasyon
 
-- [ ] [`.cursor/skills/skuldsight-add-integration/`](../.cursor/skills/skuldsight-add-integration/) checklist (catalog + `registerIntegrationKit` + `PEER_TO_FLAT` + Options `mount-bindings`)
+- [ ] [Yeni entegrasyon ekleme](./ENTEGRASYONLAR.md#yeni-entegrasyon-ekleme) adımları (catalog + `registerIntegrationKit` + `PEER_TO_FLAT` + Options `mount-bindings`)
 - [ ] `wxt.config.ts` — elle dokunma; `host_permissions` + CSP `connect-src` catalog’dan türetilir
 - [ ] `configs.ts` / rate retry — elle dokunma; `catalog.retry` → `RETRY_CONFIGS`
 - [ ] Fan-out / compose — dokunma (peer-agnostic)

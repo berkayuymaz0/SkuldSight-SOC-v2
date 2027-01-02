@@ -78,6 +78,7 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
       totalReports: abuse.totalReports,
       lastReportedAt: abuse.lastReportedAt || '',
       categories: categoryLines(abuse),
+      reportsUnavailable: abuse.reportsUnavailable === true,
       abuseLink: abuse.abuseLink || '',
       threatLevelAbuse:
         payload.threatLevelAbuse || peerSignals(payload, 'abuse')?.threatLevel || '',
@@ -103,15 +104,11 @@ function renderSection(
 
   if (sectionId === 'abuse.score') {
     if (d.score != null && Number.isFinite(Number(d.score))) {
-      lines.push(t('summaryAbuseScore', { score: Number(d.score) }));
-      if (d.threatLevelAbuse && ctx.profile === 'triage') {
-        lines.push(
-          t('summaryPeerThreatLevel', {
-            peer: peerDisplayName('abuse'),
-            level: localizedThreatLevel(String(d.threatLevelAbuse), t),
-          }),
-        );
-      }
+      const level =
+        ctx.profile === 'triage' && d.threatLevelAbuse
+          ? ` · ${localizedThreatLevel(String(d.threatLevelAbuse), t)}`
+          : '';
+      lines.push(t('summaryAbuseScore', { score: Number(d.score) }) + level);
     }
     return lines;
   }
@@ -130,6 +127,8 @@ function renderSection(
     const cats = Array.isArray(d.categories) ? (d.categories as string[]) : [];
     if (cats.length) {
       lines.push(t('summaryAbuseCategories', { categories: cats.join(', ') }));
+    } else if (d.reportsUnavailable) {
+      lines.push(`${peerDisplayName('abuse')}: ${t('abuseReportsUnavailable')}`);
     }
     return lines;
   }

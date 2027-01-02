@@ -3,14 +3,16 @@ import { toLookupError } from '@/core/integrations/provider-error';
 import type { LookupContext } from '@/services/integrations/types';
 import { getStoredApiKeyState, storageGet } from '@/services/storage';
 import { normalizeApiKeyTtlDays } from '@/shared/core';
+import { getCatalogEntry } from '@/shared/integrations/catalog';
 import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 
 import { searchUrlscan } from './urlscan';
 
-const SUPPORTED_KINDS = new Set(['ip', 'domain', 'url']);
+const SUPPORTED_KINDS = new Set(getCatalogEntry('urlscan')!.capabilities.iocKinds);
 
 export async function lookupUrlscan(ctx: LookupContext): Promise<IntegrationLookupResult> {
-  if (!SUPPORTED_KINDS.has(ctx.detected.kind)) {
+  const kind = ctx.detected.kind;
+  if (kind === 'unknown' || !SUPPORTED_KINDS.has(kind)) {
     return { integrationId: 'urlscan', status: 'skipped' };
   }
 
@@ -36,7 +38,7 @@ export async function lookupUrlscan(ctx: LookupContext): Promise<IntegrationLook
   try {
     const result = await searchUrlscan(
       ctx.detected.value,
-      ctx.detected.kind as 'ip' | 'domain' | 'url',
+      kind,
       keyState.key,
       { signal: ctx.signal },
     );

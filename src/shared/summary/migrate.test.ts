@@ -3,10 +3,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { migrateCopySummaryFieldsToConfig, normalizeCopySummaryConfig } from './config';
+import { ensureSummaryContributorsRegistered } from './contributors/register-all';
 import { defaultCopySummaryFields } from '@/shared/copy-summary';
 
 describe('copy summary migrate', () => {
   it('maps v1 field matrix onto section flags', () => {
+    ensureSummaryContributorsRegistered();
     const fields = defaultCopySummaryFields();
     for (const kind of ['ip', 'domain', 'url', 'file'] as const) {
       fields[kind].time = false;
@@ -26,6 +28,7 @@ describe('copy summary migrate', () => {
   });
 
   it('migrate keeps vt.sandbox independent of file.mitre', () => {
+    ensureSummaryContributorsRegistered();
     const fields = defaultCopySummaryFields();
     fields.file.mitre = false;
     const cfg = migrateCopySummaryFieldsToConfig(fields);
@@ -48,6 +51,9 @@ describe('copy summary migrate', () => {
   });
 
   it('adds new TI sections to saved profiles without overwriting explicit choices', () => {
+    // normalize itself does not pull register-all (content boot); callers that need
+    // catalog fill for missing peer keys must ensure first (options UI).
+    ensureSummaryContributorsRegistered();
     const cfg = normalizeCopySummaryConfig({
       version: 2,
       activeProfile: 'triage',

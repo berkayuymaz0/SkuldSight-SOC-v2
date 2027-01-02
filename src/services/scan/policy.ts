@@ -6,6 +6,11 @@ export type ScanPhaseMode = 'streaming' | 'sync-only';
 export interface ScanPolicy {
   phaseMode: ScanPhaseMode;
   bypassCache?: boolean;
+  /**
+   * Skip provider-health circuit breaker (degraded peers).
+   * Independent of bypassCache — BatchFast bypasses IOC cache but still honors health.
+   */
+  ignoreProviderHealth?: boolean;
   skipAsyncPeers?: boolean;
   skipPersist?: boolean;
   skipExtras?: boolean;
@@ -22,6 +27,7 @@ export interface ScanPolicy {
 export const PopupLive: ScanPolicy = {
   phaseMode: 'streaming',
   bypassCache: true,
+  ignoreProviderHealth: true,
   skipPersist: false,
 };
 
@@ -31,20 +37,23 @@ export const PopupLive: ScanPolicy = {
 export const ContentCached: ScanPolicy = {
   phaseMode: 'streaming',
   bypassCache: false,
+  ignoreProviderHealth: false,
   skipPersist: false,
 };
 
 /**
- * Batch satır taraması — streaming core + skipAsyncPeers (USOM skip via skip ids).
- * Extras/recent yok; analytics batch tarafında.
+ * Batch satır taraması — streaming core, USOM dahil bütün kaynaklar.
+ * Extras/recent yok; analytics batch tarafında. VT poll yok (skipPolling) — hang budget = PEER.
+ * Cache bypass only — degraded peers still short-circuit (ignoreProviderHealth false).
  */
 export const BatchFast: ScanPolicy = {
   phaseMode: 'streaming',
   bypassCache: true,
+  ignoreProviderHealth: false,
   skipExtras: true,
   skipRecent: true,
   skipAnalytics: true,
-  skipAsyncPeers: true,
+  skipPolling: true,
   useBatchQueue: true,
 };
 
@@ -54,11 +63,12 @@ export const BatchFast: ScanPolicy = {
 export const ContextFull: ScanPolicy = {
   phaseMode: 'streaming',
   bypassCache: true,
+  ignoreProviderHealth: true,
   stripNoise: true,
 };
 
 /**
- * VT reanalyze sonrası yeniden tarama — sync peers only (Phase B yok).
+ * VT reanalyze sonrası yeniden tarama — çağıran yalnız VT'yi bırakır (Phase B yok).
  */
 export const ReanalyzeSyncOnly: ScanPolicy = {
   phaseMode: 'sync-only',
@@ -66,6 +76,7 @@ export const ReanalyzeSyncOnly: ScanPolicy = {
   skipPolling: true,
   skipAsyncPeers: true,
   bypassCache: true,
+  ignoreProviderHealth: true,
 };
 
 /** Popup vs content live port: ContentCached + isteğe bağlı forceRefresh. */
@@ -79,12 +90,14 @@ export function resolveLiveScanPolicy(
   return {
     ...ContentCached,
     bypassCache: forceRefresh || ContentCached.bypassCache === true,
+    ignoreProviderHealth: forceRefresh || ContentCached.ignoreProviderHealth === true,
   };
 }
 
 /** Policy alanlarını orchestrator / side-effect option bag'ine yayar. */
 export function policyToOptions(policy: ScanPolicy): {
   bypassCache?: boolean;
+  ignoreProviderHealth?: boolean;
   skipAsyncPeers?: boolean;
   skipPersist?: boolean;
   skipExtras?: boolean;
@@ -98,6 +111,7 @@ export function policyToOptions(policy: ScanPolicy): {
     policy.skipAsyncPeers === true || policy.phaseMode === 'sync-only';
   return {
     bypassCache: policy.bypassCache,
+    ignoreProviderHealth: policy.ignoreProviderHealth,
     skipAsyncPeers,
     skipPersist: policy.skipPersist,
     skipExtras: policy.skipExtras,

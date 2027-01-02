@@ -47,6 +47,19 @@ describe('scan cache', () => {
     expect(buildScanCacheKey(a, null, { scanFullUrls: true })).not.toBe(buildScanCacheKey(b, null, { scanFullUrls: true }));
   });
 
+  it('keeps a result with a failed source only briefly', () => {
+    vi.useFakeTimers();
+    const detected = { kind: 'domain' as const, value: 'example.com' };
+    const key = buildScanCacheKey(detected, null, {});
+    setCachedScanResult(key, {
+      ok: true, ioc: detected.value, iocKind: detected.kind,
+      byIntegration: { otx: { integrationId: 'otx', status: 'error', errorKey: 'errorOtxUnavailable' } },
+    });
+    expect(getCachedScanResult(key)).not.toBeNull();
+    vi.advanceTimersByTime(31_000);
+    expect(getCachedScanResult(key)).toBeNull();
+  });
+
   it('rejects stale in-flight writes after cache invalidation', () => {
     const detected = { kind: 'domain' as const, value: 'example.com' };
     const previousKey = buildScanCacheKey(detected, null, {});
@@ -175,5 +188,29 @@ describe('scan cache', () => {
     expect(
       getCachedScanResult(key)?.byIntegration.urlscan?.data?.detail,
     ).toMatchObject({ urlscan: { found: true, total: 1 } });
+  });
+
+  it('does not cache results that contain errorProviderDegraded peer stamps', () => {
+    const detected = { kind: 'domain' as const, value: 'example.com' };
+    const key = buildScanCacheKey(detected, null, {});
+    setCachedScanResult(key, {
+      ok: true,
+      ioc: detected.value,
+      iocKind: detected.kind,
+      byIntegration: {
+        vt: {
+          integrationId: 'vt',
+          status: 'ok',
+          data: { detail: {}, signals: { threatLevel: 'clean' } },
+        },
+        abuse: {
+          integrationId: 'abuse',
+          status: 'error',
+          error: 'Provider temporarily degraded',
+          errorKey: 'errorProviderDegraded',
+        },
+      },
+    });
+    expect(getCachedScanResult(key)).toBeNull();
   });
 });

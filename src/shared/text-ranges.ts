@@ -3,6 +3,7 @@
 export {
   findFileHashesInText,
   findUrlsInText,
+  insertOccupiedSorted,
   isFileHashToken,
   isLikelyHttpUrl,
   normalizeUrlCandidate,

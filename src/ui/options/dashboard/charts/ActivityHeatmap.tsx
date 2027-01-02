@@ -9,13 +9,16 @@ import { baseChartTextStyle, type EChartsOption } from './echarts';
 export function ActivityHeatmap({
   cells,
   emptyLabel,
+  describe,
 }: {
   cells: HeatmapCell[];
   emptyLabel: string;
+  describe: (total: number, busiestDay: string, count: number) => string;
 }): ReactElement {
   const colors = useThemeColors();
   const uiLang = useUiLang();
   const dayNames = heatmapDayNames(uiLang);
+  const busiest = cells.reduce<HeatmapCell | undefined>((a, b) => (!a || b.count > a.count ? b : a), undefined);
   const hasData = cells.some((c) => c.count > 0);
   const end = cells[cells.length - 1]?.date;
   const start = cells[0]?.date;
@@ -42,16 +45,18 @@ export function ActivityHeatmap({
             },
           },
           calendar: {
-            // Centred both ways so the card can absorb the column's leftover
-            // height without stranding the calendar at the top edge.
+            // Centred so the card can absorb the column's leftover height
+            // without stranding the calendar at the top edge.
             top: 'middle',
-            left: 'center',
-            // Fixed square cells: an 'auto' width would stretch the ~10 week
-            // columns across the whole card and read as a bar chart. 28px is
-            // the largest size that still fits the narrow column.
-            cellSize: [28, 28],
+            // Cell width follows the card (the left inset fits the day labels);
+            // .dash-heatmap caps it so the ~10 week columns stay near square.
+            left: 36,
+            right: 4,
+            cellSize: ['auto', 26],
             range: [start, end],
             itemStyle: {
+              // ECharts paints white behind the cells by default.
+              color: 'transparent',
               borderWidth: 2,
               borderColor: colors.surface,
               borderRadius: 4,
@@ -74,9 +79,10 @@ export function ActivityHeatmap({
   return (
     <ChartFrame
       option={option}
+      text={describe(cells.reduce((sum, c) => sum + c.count, 0), busiest?.date ?? '', busiest?.count ?? 0)}
       deps={[cells, uiLang]}
       empty={emptyLabel}
-      className="tw:min-h-52 tw:flex-1"
+      className="dash-heatmap tw:min-h-60 tw:flex-1"
     />
   );
 }

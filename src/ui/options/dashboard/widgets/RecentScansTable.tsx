@@ -1,15 +1,18 @@
 import { useMemo, useState, type KeyboardEvent, type ReactElement } from 'react';
-import { Search, TableProperties } from 'lucide-react';
+import { Copy, RefreshCw, Search, TableProperties } from 'lucide-react';
+import { uiLocale } from '@/i18n';
+import { isErrorMessageKey } from '@/i18n/error-keys';
+import { sendMessage } from '@/messaging/protocol';
 import {
   flexRender,
   getCoreRowModel,
-  getFilteredRowModel,
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
   type SortingState,
 } from '@tanstack/react-table';
 
+import { applyPasteDefang } from '@/core/ioc/normalize';
 import type {
   ScanEvent,
   ScanEventKind,
@@ -22,6 +25,9 @@ import { EmptyState } from '../components/EmptyState';
 import { SortIndicator } from '../components/SortIndicator';
 import type { TranslateFn } from '../lib/i18n';
 import { cn } from '../lib/utils';
+
+/** Rendered rows only; search and filters cover every event in the range. */
+const MAX_VISIBLE_ROWS = 100;
 
 const VERDICT_KEYS = {
   malicious: 'optDashVerdictMalicious',
@@ -58,10 +64,46 @@ function verdictVariant(
 
 function formatTs(ts: number): string {
   try {
-    return new Date(ts).toLocaleString();
+    return new Date(ts).toLocaleString(uiLocale());
   } catch {
     return String(ts);
   }
+}
+
+/** Why a scan failed, when the stored reason needs no further values. */
+function errorReason({ errorKey }: ScanEvent, t: TranslateFn): string {
+  const text = isErrorMessageKey(errorKey) ? t(errorKey!) : '';
+  return /\{\w+\}/.test(text) ? '' : text;
+}
+
+const COPIED_MS = 1500;
+
+function RowActions({ event, t }: { event: ScanEvent; t: TranslateFn }): ReactElement {
+  const [done, setDone] = useState('');
+  const show = (text: string) => {
+    setDone(text);
+    setTimeout(() => setDone(''), COPIED_MS);
+  };
+  const copy = () =>
+    void navigator.clipboard.writeText(event.ioc).then(() => show(t('optDashExportCopied')), () => show(t('optDashExportCopyFailed')));
+  const rescan = () =>
+    void sendMessage('OPEN_UI', { iocKind: event.kind, ioc: event.ioc, rescan: true }).then(
+      (res) => { if (!res?.ok) show(t('optDashRescanFailed')); },
+      () => show(t('optDashRescanFailed')),
+    );
+  return (
+    <span className="tw:flex tw:items-center tw:gap-1">
+      <button type="button" className="dash-row-btn dash-focusable" onClick={copy}
+        aria-label={`${t('optDashCopyIoc')}: ${event.ioc}`} title={t('optDashCopyIoc')}>
+        <Copy className="tw:h-4 tw:w-4" aria-hidden="true" />
+      </button>
+      <button type="button" className="dash-row-btn dash-focusable" onClick={rescan}
+        aria-label={`${t('rescan')}: ${event.ioc}`} title={t('rescan')}>
+        <RefreshCw className="tw:h-4 tw:w-4" aria-hidden="true" />
+      </button>
+      <span role="status" className="tw:text-xs tw:text-muted">{done}</span>
+    </span>
+  );
 }
 
 export function RecentScansTable({
@@ -74,19 +116,19 @@ export function RecentScansTable({
   t: TranslateFn;
 }): ReactElement {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'ts', desc: true }]);
-  const [globalFilter, setGlobalFilter] = useState('');
+  const [search, setSearch] = useState('');
   const [kindFilter, setKindFilter] = useState<ScanEventKind | 'all'>('all');
   const [verdictFilter, setVerdictFilter] = useState<ScanEventVerdict | 'all'>('all');
 
   const filtered = useMemo(() => {
-    // Cap before TanStack sort/filter — UI only renders 100 rows.
-    const capped = events.slice(0, 200);
-    return capped.filter((e) => {
+    // Pasted queries may be defanged, like the summaries this extension copies.
+    const query = applyPasteDefang(search.trim()).toLowerCase();
+    return events.filter((e) => {
       if (kindFilter !== 'all' && e.kind !== kindFilter) return false;
       if (verdictFilter !== 'all' && e.verdict !== verdictFilter) return false;
-      return true;
+      return !query || e.ioc.toLowerCase().includes(query);
     });
-  }, [events, kindFilter, verdictFilter]);
+  }, [events, kindFilter, verdictFilter, search]);
 
   const columns = useMemo<ColumnDef<ScanEvent>[]>(
     () => [
@@ -107,6 +149,12 @@ export function RecentScansTable({
         ),
       },
       {
+        id: 'actions',
+        enableSorting: false,
+        header: () => <span className="sr-only">{t('optDashColActions')}</span>,
+        cell: (info) => <RowActions event={info.row.original} t={t} />,
+      },
+      {
         accessorKey: 'kind',
         header: t('optDashColKind'),
         cell: (info) => t(KIND_KEYS[info.getValue<ScanEventKind>()]),
@@ -116,7 +164,13 @@ export function RecentScansTable({
         header: t('optDashColVerdict'),
         cell: (info) => {
           const v = info.getValue<ScanEventVerdict>();
-          return <Badge variant={verdictVariant(v)}>{t(VERDICT_KEYS[v])}</Badge>;
+          const reason = v === 'error' ? errorReason(info.row.original, t) : '';
+          return (
+            <>
+              <Badge variant={verdictVariant(v)}>{t(VERDICT_KEYS[v])}</Badge>
+              {reason ? <span className="tw:mt-1 tw:block tw:min-w-40 tw:max-w-56 tw:text-xs tw:whitespace-normal tw:text-muted">{reason}</span> : null}
+            </>
+          );
         },
       },
       {
@@ -145,12 +199,10 @@ export function RecentScansTable({
   const table = useReactTable({
     data: filtered,
     columns,
-    state: { sorting, globalFilter },
+    state: { sorting },
     onSortingChange: setSorting,
-    onGlobalFilterChange: setGlobalFilter,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
   });
 
   const rows = table.getRowModel().rows;
@@ -172,8 +224,8 @@ export function RecentScansTable({
                 className="dash-input dash-focusable dash-search-input"
                 placeholder={t('optDashSearch')}
                 aria-label={t('optDashSearch')}
-                value={globalFilter}
-                onChange={(e) => setGlobalFilter(e.target.value)}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
               />
             </div>
             <select
@@ -214,6 +266,9 @@ export function RecentScansTable({
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id}>
                     {hg.headers.map((header, index) => {
+                      if (!header.column.getCanSort()) {
+                        return <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>;
+                      }
                       const toggle = header.column.getToggleSortingHandler();
                       const onSortKeyDown = (e: KeyboardEvent<HTMLTableCellElement>) => {
                         if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -247,7 +302,7 @@ export function RecentScansTable({
                 ))}
               </thead>
               <tbody>
-                {rows.slice(0, 100).map((row) => (
+                {rows.slice(0, MAX_VISIBLE_ROWS).map((row) => (
                   <tr key={row.id}>
                     {row.getVisibleCells().map((cell, index) => (
                       <td
@@ -261,6 +316,11 @@ export function RecentScansTable({
                 ))}
               </tbody>
             </table>
+            {rows.length > MAX_VISIBLE_ROWS ? (
+              <p className="tw:mt-2 tw:text-xs tw:text-muted">
+                {t('optDashRecentTruncated', { shown: MAX_VISIBLE_ROWS, total: rows.length })}
+              </p>
+            ) : null}
           </div>
         )}
       </CardContent>

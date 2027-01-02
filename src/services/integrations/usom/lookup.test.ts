@@ -114,6 +114,18 @@ describe('lookupUsomForIoc IP matching', () => {
     expect(result.listed).toBe(true);
     expect(result.match?.id).toBe(2);
   });
+
+  it('rejects private IPs before network access', async () => {
+    vi.mocked(integrationRequest).mockClear();
+    const result = await lookupUsomForIoc('10.0.0.1', 'ip');
+    expect(result).toMatchObject({
+      ok: false,
+      applicable: true,
+      listed: false,
+      errorKey: 'errorPrivateIp',
+    });
+    expect(integrationRequest).not.toHaveBeenCalled();
+  });
 });
 
 describe('usomAddressMatchesIoc URL matching', () => {
@@ -183,5 +195,89 @@ describe('USOM successful envelope validation', () => {
     vi.mocked(integrationRequest).mockResolvedValue({ ok: true, status: 200, text: JSON.stringify({ models: [], totalCount: 0 }), data: null,
       response: { status: 200, ok: true, headers: new Headers() } });
     expect(await lookupUsomForIoc('example.com', 'domain')).toMatchObject({ ok: true, listed: false });
+  });
+});
+
+// Real USOM rows are scheme-less (`host/path/?query`), as returned by /api/address/index.
+describe('USOM real-format records', () => {
+  const rec = (url: string, type: string) => ({ id: 7, url, type, desc: 'PH', source: 'IH', date: '2024-12-13 07:31:42', criticality_level: 4, connectiontype: 'PH' });
+  const ok = (models: unknown[]) => ({ ok: true, status: 200, text: JSON.stringify({ models, totalCount: models.length }), data: null,
+    response: { status: 200, ok: true, headers: new Headers() } });
+  const sentQuery = (call: number) => new URL((vi.mocked(integrationRequest).mock.calls[call]![0] as { url: string }).url).searchParams;
+
+  it('queries scheme-less URLs and matches scheme-less records', async () => {
+    vi.mocked(integrationRequest).mockReset().mockResolvedValueOnce(ok([rec('bu-haftaninsonkampanyasi.shop/sadece-online-ozel/', 'url')]));
+    const result = await lookupUsomForIoc('https://bu-haftaninsonkampanyasi.shop/sadece-online-ozel/', 'url');
+    expect(result).toMatchObject({ ok: true, listed: true, match: { id: 7 } });
+    expect(sentQuery(0).get('q')).toBe('bu-haftaninsonkampanyasi.shop/sadece-online-ozel');
+    expect(sentQuery(0).get('type')).toBe('url');
+    expect(integrationRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches a redacted scanned URL against a listed URL with tracking query', () => {
+    expect(usomAddressMatchesIoc(rec('para-evreni.online/fz8cmD?utm_campaign=x', 'url'), 'https://para-evreni.online/fz8cmD', 'url')).toBe(true);
+    expect(usomAddressMatchesIoc(rec('evil.shop/login', 'url'), 'https://www.evil.shop/login?next=1', 'url')).toBe(true);
+    expect(usomAddressMatchesIoc(rec('evil.shop/login2', 'url'), 'https://evil.shop/login', 'url')).toBe(false);
+  });
+
+  it('falls back to the URL host as a listed domain only when no URL record matches', async () => {
+    vi.mocked(integrationRequest).mockReset()
+      .mockResolvedValueOnce(ok([]))
+      .mockResolvedValueOnce(ok([rec('uwmedupl.webflow.io', 'domain')]));
+    const result = await lookupUsomForIoc('https://uwmedupl.webflow.io/login', 'url');
+    expect(result).toMatchObject({ ok: true, listed: true, match: { type: 'domain', url: 'uwmedupl.webflow.io' } });
+    expect(sentQuery(1).get('type')).toBe('domain');
+    expect(sentQuery(1).get('q')).toBe('uwmedupl.webflow.io');
+  });
+
+  it('keeps a URL unlisted when the host fallback finds only sibling subdomains', async () => {
+    vi.mocked(integrationRequest).mockReset()
+      .mockResolvedValueOnce(ok([]))
+      .mockResolvedValueOnce(ok([rec('other.webflow.io', 'domain')]));
+    expect(await lookupUsomForIoc('https://mine.webflow.io/', 'url')).toMatchObject({ ok: true, listed: false });
+  });
+
+  it('does not flag shared-hosting parents of listed subdomains (PSL private suffixes)', () => {
+    expect(usomAddressMatchesIoc(rec('phish.blogspot.com', 'domain'), 'blogspot.com', 'domain')).toBe(false);
+    expect(usomAddressMatchesIoc(rec('uwmedupl.webflow.io', 'domain'), 'webflow.io', 'domain')).toBe(false);
+    expect(usomAddressMatchesIoc(rec('verifyaccount-google.com', 'domain'), 'google.com', 'domain')).toBe(false);
+  });
+
+  it('flags the attacker-owned parent site and subdomains of listed domains', () => {
+    expect(usomAddressMatchesIoc(rec('login.evil-bank.com', 'domain'), 'evil-bank.com', 'domain')).toBe(true);
+    expect(usomAddressMatchesIoc(rec('a.b.evil-bank.com', 'domain'), 'b.evil-bank.com', 'domain')).toBe(true);
+    expect(usomAddressMatchesIoc(rec('evil.com', 'domain'), 'a.evil.com', 'domain')).toBe(true);
+    expect(usomAddressMatchesIoc(rec('www.evil.com', 'domain'), 'evil.com', 'domain')).toBe(true);
+  });
+
+  it('searches domains without www so both stored forms are found', async () => {
+    vi.mocked(integrationRequest).mockReset().mockResolvedValueOnce(ok([rec('evil.com', 'domain')]));
+    expect(await lookupUsomForIoc('www.evil.com', 'domain')).toMatchObject({ listed: true });
+    expect(sentQuery(0).get('q')).toBe('evil.com');
+  });
+
+  it('uses the ip6 type and canonical IPv6 comparison', async () => {
+    vi.mocked(integrationRequest).mockReset().mockResolvedValueOnce(ok([rec('2001:4860:0:0:0:0:0:8888', 'ip6')]));
+    expect(await lookupUsomForIoc('2001:4860::8888', 'ip')).toMatchObject({ listed: true });
+    expect(sentQuery(0).get('type')).toBe('ip6');
+  });
+
+  it('turns a non-numeric criticality into null instead of NaN', () => {
+    expect(normalizeUsomAddress({ url: 'evil.com', criticality_level: 'high' })?.criticality_level).toBeNull();
+    expect(normalizeUsomAddress({ url: 'evil.com', criticality_level: '7' })?.criticality_level).toBe(7);
+  });
+});
+
+describe('URL host search', () => {
+  const answer = (ok: boolean, status: number, text: string) =>
+    ({ ok, status, text, data: null, response: { status, ok, headers: new Headers() } });
+
+  it('reports the failure instead of "not listed" when only the host search fails', async () => {
+    vi.mocked(integrationRequest)
+      .mockResolvedValueOnce(answer(true, 200, JSON.stringify({ models: [] })))
+      .mockResolvedValueOnce(answer(false, 429, ''));
+    expect(await lookupUsomForIoc('https://evil.example/a', 'url')).toMatchObject({
+      ok: false, listed: false, errorKey: 'errorUsomRateLimit',
+    });
   });
 });

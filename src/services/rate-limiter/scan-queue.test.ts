@@ -5,6 +5,7 @@ import {
   enqueueScan,
   queueDepth,
   resetScanQueueForTests,
+  waitingScanCount,
 } from '@/services/rate-limiter/scan-queue';
 
 describe('scan-queue', () => {
@@ -15,6 +16,19 @@ describe('scan-queue', () => {
   it('runs enqueued tasks and returns their results', async () => {
     const result = await enqueueScan(async () => 'scan-ok');
     expect(result).toBe('scan-ok');
+  });
+
+  it('counts only scans that have not started, across all lanes', async () => {
+    const gate = createGate();
+    const running = enqueueScan(() => gate.promise, { lane: 'ui' });
+    expect(waitingScanCount()).toBe(0);
+    const waitingUi = enqueueScan(async () => undefined, { lane: 'ui' });
+    const batch = [1, 2, 3].map(() => enqueueBatchScan(() => gate.promise));
+    // batch concurrency is 2: one of three is waiting
+    expect(waitingScanCount()).toBe(2);
+    gate.resolve();
+    await Promise.all([running, waitingUi, ...batch]);
+    expect(waitingScanCount()).toBe(0);
   });
 
   it('processes single-scan tasks sequentially within a lane', async () => {

@@ -2,22 +2,18 @@
 
 import type { DetectedIoc } from '@/core/ioc/detect';
 import { detectIoc } from '@/core/ioc/detect';
-import '@/services/integrations/register-all';
+import { ensurePluginsRegistered } from '@/services/integrations/register-all';
 import { enqueueBatchScan, enqueueScan, queueDepth } from '@/services/rate-limiter/scan-queue';
-import { normalizeIocInput } from '@/shared/core';
-import { logBackgroundError } from '@/shared/log-background-error';
+import {
+  batchThrottlePriority,
+  interactiveThrottlePriority,
+} from '@/services/rate-limiter';
 import { presetToRuntimeFlags, type RuntimeFlags, type ScanPresetKind } from '@/shared/presets';
 import { getPlugins } from '@/services/integrations/registry';
 import { storageGet } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/storage-keys';
 
-import { isLegacyFlatBridgeEnabled } from '@/shared/scan/legacy-flat-bridge';
-import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
-
-import { composePresentation, type ScanPresentation } from './compose';
-import type { ScanPresentationView } from '@/shared/scan/presentation';
-import { readEnabledMap, runAsyncPeerLookups, runPeerLookups, runPeerLookupsStreaming } from './fan-out';
-import type { ScanPayload } from './payload';
+import { readEnabledMap, runPeerLookups, runPeerLookupsStreaming } from './fan-out';
 import { loadScanPresetProfile } from './presets-runtime';
 import type { ScanResult } from './result';
 import {
@@ -25,6 +21,10 @@ import {
   getCachedScanResult,
   setCachedScanResult,
 } from './scan-cache';
+import { toRunResult, type ScanRunResult } from './wire';
+
+export type { ScanRunResult, WireScanRunResult } from './wire';
+export { toWireScanPayload } from './wire';
 
 const SKIP_EXTRAS_FLAGS: RuntimeFlags = {
   relPreview: false,
@@ -43,6 +43,11 @@ export interface ScanOptions {
   stripNoise?: boolean;
   signal?: AbortSignal;
   bypassCache?: boolean;
+  /**
+   * Skip provider-health degrade short-circuit. Defaults to bypassCache for
+   * backward compat when unset; prefer explicit policy.ignoreProviderHealth.
+   */
+  ignoreProviderHealth?: boolean;
   /** true: batch kuyruğu (concurrency 2); false/undefined: tekil (concurrency 1). */
   useBatchQueue?: boolean;
   /** Tekil şerit — content vs UI. Batch için yok sayılır. Varsayılan: `ui`. */
@@ -56,32 +61,6 @@ export interface ScanOptions {
   enabledMap?: Record<string, boolean>;
   /** Pre-read scan preset — avoids a second storage IPC in Phase B cache key. */
   scanPreset?: ScanPresetKind | null;
-}
-
-export interface ScanRunResult extends ScanPayload {
-  queued?: boolean;
-  queueAhead?: number;
-  /** Canonical peer sonuçları — SW-internal (Phase B / cache). Wire'a gönderilmez (ADR-010). */
-  scanResult?: ScanResult;
-  /** Wire presentation view (no legacy/byIntegration). */
-  presentation?: ScanPresentationView;
-  /** Hâlâ çalışan peer id'leri (streaming partial). */
-  pendingPeers?: string[];
-  /** Geriye uyumluluk: pendingPeers.length > 0. */
-  asyncPeersPending?: boolean;
-  /** Non-streaming path: Phase B (async peer) denemesi hata fırlattı — peer sonucu eksik kalmış olabilir. */
-  asyncPeersFailed?: boolean;
-  /** History/analytics/context persist failed after an otherwise ok scan. */
-  persistError?: boolean;
-}
-
-/** ScanRunResult minus SW-internal `scanResult` — safe to postMessage/sendMessage (ADR-010). */
-export type WireScanRunResult = Omit<ScanRunResult, 'scanResult'>;
-
-/** Strip SW-internal `scanResult` (byIntegration) before putting a ScanRunResult on the wire. */
-export function toWireScanPayload(result: ScanRunResult): WireScanRunResult {
-  const { scanResult: _scanResult, ...wire } = result;
-  return wire;
 }
 
 export type ScanStreamProgress = {
@@ -101,22 +80,6 @@ export type PreparedScanContext = {
   cacheKey: string;
 };
 
-/** Strip SW-internal fields before putting presentation on the wire. */
-function toPresentationView(presentation: ScanPresentation): ScanPresentationView {
-  return {
-    ioc: presentation.ioc,
-    iocKind: presentation.iocKind,
-    ok: presentation.ok,
-    cards: presentation.cards,
-    ...(presentation.aggregateThreat
-      ? { aggregateThreat: presentation.aggregateThreat }
-      : {}),
-    ...(presentation.error ? { error: presentation.error } : {}),
-    ...(presentation.errorKey ? { errorKey: presentation.errorKey } : {}),
-    ...(presentation.errorVars ? { errorVars: presentation.errorVars } : {}),
-  };
-}
-
 function throwIfScanAborted(signal?: AbortSignal): void {
   if (!signal?.aborted) {
     return;
@@ -124,55 +87,6 @@ function throwIfScanAborted(signal?: AbortSignal): void {
   const err = new Error('Scan aborted');
   err.name = 'AbortError';
   throw err;
-}
-
-/**
- * Wire DTO from canonical ScanResult.
- * Default (ADR-010): presentation + scanResult + minimal meta — no flat peer spread.
- * `LEGACY_FLAT_BRIDGE=1`: restore pre-B1 `...presentation.legacy` spread.
- */
-function toRunResult(
-  scanResult: ScanResult,
-  extras?: Pick<ScanRunResult, 'queued' | 'queueAhead' | 'pendingPeers' | 'asyncPeersPending'>,
-): ScanRunResult {
-  const pendingPeers = extras?.pendingPeers ?? [];
-  // Mid-stream: do not surface errorNoProvider while peers are still pending
-  const suppressNoProvider =
-    pendingPeers.length > 0 && scanResult.errorKey === 'errorNoProvider';
-  const presentationSource = suppressNoProvider
-    ? { ...scanResult, ok: true, error: undefined, errorKey: undefined, errorVars: undefined }
-    : scanResult;
-  const presentation = composePresentation(presentationSource, {
-    pendingPeerIds: pendingPeers,
-  });
-  const wireError = suppressNoProvider ? undefined : scanResult.error;
-  const wireErrorKey = suppressNoProvider ? undefined : scanResult.errorKey;
-  const wireErrorVars = suppressNoProvider ? undefined : scanResult.errorVars;
-  const wireOk = suppressNoProvider ? true : scanResult.ok;
-  const wireBase: ScanPayload = isLegacyFlatBridgeEnabled()
-    ? { ...presentation.legacy }
-    : {
-        ioc: scanResult.ioc,
-        iocKind: scanResult.iocKind,
-        ok: wireOk,
-        ...(presentation.aggregateThreat
-          ? { threatLevel: presentation.aggregateThreat as ScanPayload['threatLevel'] }
-          : {}),
-        ...(wireError ? { error: wireError } : {}),
-        ...(wireErrorKey ? { errorKey: wireErrorKey } : {}),
-        ...(wireErrorVars ? { errorVars: wireErrorVars } : {}),
-      };
-  return {
-    ...wireBase,
-    ok: isLegacyFlatBridgeEnabled() ? wireBase.ok : wireOk,
-    queued: extras?.queued,
-    queueAhead: extras?.queueAhead,
-    scanResult,
-    presentation: toPresentationView(presentation),
-    pendingPeers,
-    asyncPeersPending:
-      extras?.asyncPeersPending ?? (pendingPeers.length > 0 ? true : undefined),
-  };
 }
 
 /** Expand skipAsyncPeers into skipIntegrationIds for streaming fan-out (batch sync-only parity). */
@@ -195,6 +109,7 @@ export async function prepareScanContext(
   detected: DetectedIoc,
   opts: ScanOptions = {},
 ): Promise<PreparedScanContext> {
+  ensurePluginsRegistered();
   const signal = opts.signal;
   throwIfScanAborted(signal);
 
@@ -246,6 +161,8 @@ export async function scanIocResult(
     skipIntegrationIds: opts.skipIntegrationIds,
     settings,
     enabledMap,
+    ignoreProviderHealth: opts.ignoreProviderHealth ?? !!opts.bypassCache,
+    throttlePriority: opts.useBatchQueue ? batchThrottlePriority() : interactiveThrottlePriority(),
   });
 }
 
@@ -275,152 +192,6 @@ export async function scanIoc(
   return toRunResult(result);
 }
 
-export async function runScanPrepared(
-  prepared: string,
-  scanOpts: ScanOptions = {},
-): Promise<ScanRunResult> {
-  const detected = detectIoc(prepared);
-  if (detected.kind === 'unknown') {
-    return {
-      ok: false,
-      errorKey: 'errorEmptyIoc',
-      error: 'Could not classify IoC. Enter a valid IP, domain, URL, or file hash.',
-    };
-  }
-
-  throwIfScanAborted(scanOpts.signal);
-  // Read once and thread through both phases — Phase B reuses it instead of a second storageGet.
-  const enabledMap = scanOpts.enabledMap ?? (await readEnabledMap());
-  const scanPreset =
-    scanOpts.scanPreset !== undefined
-      ? scanOpts.scanPreset
-      : scanOpts.skipExtras
-        ? null
-        : await loadScanPresetProfile(detected.kind);
-  const scanFullUrls = detected.kind === 'url'
-    ? scanOpts.scanFullUrls ?? ((await storageGet([STORAGE_KEYS.scanFullUrls]))[STORAGE_KEYS.scanFullUrls] === true)
-    : undefined;
-  const effectiveOpts: ScanOptions = { ...scanOpts, enabledMap, scanPreset, scanFullUrls };
-  throwIfScanAborted(effectiveOpts.signal);
-  const lane = effectiveOpts.scanQueueLane === 'content' ? 'content' : 'ui';
-  const enqueue = effectiveOpts.useBatchQueue
-    ? enqueueBatchScan
-    : <T>(fn: () => Promise<T>, opts?: { signal?: AbortSignal }) =>
-        enqueueScan(fn, { ...opts, lane });
-  const queueAhead = effectiveOpts.useBatchQueue ? 0 : queueDepth(lane);
-  let payload = await enqueue(
-    () => {
-      throwIfScanAborted(effectiveOpts.signal);
-      return scanIoc(detected, effectiveOpts);
-    },
-    { signal: effectiveOpts.signal },
-  );
-  payload = {
-    ...payload,
-    queued: queueAhead > 0,
-    queueAhead,
-  };
-
-  // Phase B ownership: sync path; sync-only / skipAsyncPeers atlar.
-  if (!effectiveOpts.skipAsyncPeers && payload.scanResult) {
-    try {
-      throwIfScanAborted(effectiveOpts.signal);
-      payload = await completeAsyncScanPeers(payload, effectiveOpts);
-    } catch (err) {
-      if (effectiveOpts.signal?.aborted) {
-        throw err;
-      }
-      logBackgroundError('scan:completeAsyncPeers', err);
-      // Phase B başarısız oldu — bu non-streaming path'in tek denemesi (retry yok); pending
-      // durumunu terminalize et (stuck spinner önle) ve çağırana Phase B'nin atlandığını bildir.
-      payload = {
-        ...finalizePendingScanPayload(payload),
-        asyncPeersFailed: true,
-      };
-    }
-  }
-
-  return payload;
-}
-
-export async function handleScanInput(raw: string, scanOpts: ScanOptions = {}): Promise<ScanRunResult> {
-  const prepared = scanOpts.stripNoise ? normalizeIocInput(raw) : String(raw ?? '').trim();
-  return runScanPrepared(prepared, scanOpts);
-}
-
-/** Async peer slot'ları sync sonuçta henüz yok mu? */
-export async function needsAsyncPeerPhase(
-  result: ScanRunResult,
-  opts: ScanOptions = {},
-): Promise<boolean> {
-  // result.ok değil scanResult — sync peer disabled/error iken Phase B (USOM) çalışmalı
-  if (!result.scanResult || !result.ioc || !result.iocKind) {
-    return false;
-  }
-  const kind = String(result.iocKind);
-  const skip = new Set(opts.skipIntegrationIds ?? []);
-  const enabled = opts.enabledMap ?? (await readEnabledMap());
-  const asyncPlugins = getPlugins().filter(
-    (p) =>
-      p.capabilities.timing === 'async' &&
-      !skip.has(p.id) &&
-      enabled[p.id] !== false &&
-      (p.capabilities.iocKinds as string[]).includes(kind),
-  );
-  if (asyncPlugins.length === 0) {
-    return false;
-  }
-  return asyncPlugins.some((p) => {
-    const row = result.scanResult!.byIntegration[p.id];
-    return row == null;
-  });
-}
-
-/**
- * Phase B: async peer'ları çalıştır, cache'i güncelle, final ScanRunResult döndür.
- */
-export async function completeAsyncScanPeers(
-  syncResult: ScanRunResult,
-  opts: ScanOptions = {},
-): Promise<ScanRunResult> {
-  const enabledMap = opts.enabledMap ?? (await readEnabledMap());
-  const phaseOpts: ScanOptions = { ...opts, enabledMap };
-  if (
-    !(await needsAsyncPeerPhase(syncResult, phaseOpts)) ||
-    !syncResult.scanResult ||
-    !syncResult.ioc ||
-    !syncResult.iocKind
-  ) {
-    return syncResult;
-  }
-
-  const detected = {
-    kind: syncResult.iocKind as DetectedIoc['kind'],
-    value: syncResult.ioc,
-  };
-  const cacheContext = await prepareScanContext(detected, {
-    ...opts, enabledMap, skipAsyncPeers: false,
-  });
-  const merged = await runAsyncPeerLookups(detected, syncResult.scanResult, {
-    signal: opts.signal,
-    skipExtras: opts.skipExtras,
-    skipPolling: opts.skipPolling,
-    skipIntegrationIds: opts.skipIntegrationIds,
-    enabledMap,
-    settings: cacheContext.lookupSettings,
-  });
-
-  throwIfScanAborted(opts.signal);
-
-  // Use the key captured before network work; settings changes must invalidate late writes.
-  setCachedScanResult(cacheContext.cacheKey, merged);
-
-  return toRunResult(merged, {
-    queued: syncResult.queued,
-    queueAhead: syncResult.queueAhead,
-  });
-}
-
 /**
  * Per-peer streaming fan-out: her peer bitince onProgress(partial); sonunda final + cache.
  */
@@ -429,24 +200,46 @@ export async function scanIocStreaming(
   opts: ScanOptions = {},
   onProgress?: (progress: ScanStreamProgress) => void | Promise<void>,
 ): Promise<ScanRunResult> {
-  // Default: async-included. Batch sync-only keeps skipAsyncPeers + expands skip ids.
-  const skipIntegrationIds = resolveStreamingSkipIds(opts);
-  const streamOpts: ScanOptions = {
+  const streamOpts = toStreamingOptions(opts);
+  const ctx = await prepareScanContext(detected, streamOpts);
+  return scanIocStreamingWithContext(detected, streamOpts, ctx, onProgress);
+}
+
+/** Default: async-included. Batch sync-only keeps skipAsyncPeers + expands skip ids. */
+function toStreamingOptions(opts: ScanOptions): ScanOptions {
+  return {
     ...opts,
-    skipIntegrationIds,
+    skipIntegrationIds: resolveStreamingSkipIds(opts),
     skipAsyncPeers: opts.skipAsyncPeers === true,
   };
-  const ctx = await prepareScanContext(detected, streamOpts);
+}
+
+async function emitCachedFinal(
+  cached: ScanResult,
+  onProgress?: (progress: ScanStreamProgress) => void | Promise<void>,
+): Promise<ScanRunResult> {
+  const result = toRunResult(cached, { pendingPeers: [], asyncPeersPending: false });
+  if (onProgress) {
+    await onProgress({ result, phase: 'final', pendingPeers: [] });
+  }
+  return result;
+}
+
+async function scanIocStreamingWithContext(
+  detected: DetectedIoc,
+  opts: ScanOptions,
+  ctx: PreparedScanContext,
+  onProgress?: (progress: ScanStreamProgress) => void | Promise<void>,
+  onFinalScan?: (scan: ScanResult) => void,
+): Promise<ScanRunResult> {
   const signal = opts.signal;
+  const skipIntegrationIds = opts.skipIntegrationIds;
 
   if (!opts.bypassCache) {
     const cached = getCachedScanResult(ctx.cacheKey);
     if (cached) {
-      const result = toRunResult(cached, { pendingPeers: [], asyncPeersPending: false });
-      if (onProgress) {
-        await onProgress({ result, phase: 'final', pendingPeers: [] });
-      }
-      return result;
+      onFinalScan?.(cached);
+      return emitCachedFinal(cached, onProgress);
     }
   }
 
@@ -460,6 +253,8 @@ export async function scanIocStreaming(
       skipIntegrationIds,
       settings: ctx.lookupSettings,
       enabledMap: ctx.enabledMap,
+      ignoreProviderHealth: opts.ignoreProviderHealth ?? !!opts.bypassCache,
+      throttlePriority: opts.useBatchQueue ? batchThrottlePriority() : interactiveThrottlePriority(),
     },
     async ({ accumulated, completedId, pendingIds }) => {
       throwIfScanAborted(signal);
@@ -484,6 +279,7 @@ export async function scanIocStreaming(
 
   throwIfScanAborted(signal);
   setCachedScanResult(ctx.cacheKey, finalScan);
+  onFinalScan?.(finalScan);
   const finalResult = toRunResult(finalScan, {
     pendingPeers: [],
     asyncPeersPending: false,
@@ -517,22 +313,124 @@ export async function runScanPreparedStreaming(
   }
 
   throwIfScanAborted(scanOpts.signal);
-  const lane = scanOpts.scanQueueLane === 'content' ? 'content' : 'ui';
-  const enqueue = scanOpts.useBatchQueue
+  const streamOpts = toStreamingOptions(scanOpts);
+  // Prepared before the lane queue: a cache hit or an identical in-flight scan
+  // must not wait behind an unrelated slow scan (VT bulkhead is 180 s).
+  const ctx = await prepareScanContext(detected, streamOpts);
+
+  const key = inflightKey(ctx, streamOpts);
+  if (!streamOpts.bypassCache) {
+    const cached = getCachedScanResult(ctx.cacheKey);
+    if (cached) {
+      return { ...(await emitCachedFinal(cached, onProgress)), queued: false, queueAhead: 0 };
+    }
+    // Look up and (below) register with no await in between, so two callers
+    // finishing prepareScanContext back to back cannot both start a scan.
+    const existing = inflightScans.get(key);
+    if (existing) {
+      const joined = await joinInflightScan(existing, streamOpts.signal, onProgress);
+      if (joined) {
+        return joined;
+      }
+    }
+  }
+
+  const lane = streamOpts.scanQueueLane === 'content' ? 'content' : 'ui';
+  const enqueue = streamOpts.useBatchQueue
     ? enqueueBatchScan
     : <T>(fn: () => Promise<T>, opts?: { signal?: AbortSignal }) =>
         enqueueScan(fn, { ...opts, lane });
-  const queueAhead = scanOpts.useBatchQueue ? 0 : queueDepth(lane);
-  const payload = await enqueue(
-    () => {
-      throwIfScanAborted(scanOpts.signal);
-      return scanIocStreaming(detected, scanOpts, onProgress);
-    },
-    { signal: scanOpts.signal },
-  );
-  return {
-    ...payload,
-    queued: queueAhead > 0,
-    queueAhead,
-  };
+  const queueAhead = streamOpts.useBatchQueue ? 0 : queueDepth(lane);
+
+  let resolveShared!: (scan: ScanResult) => void;
+  let rejectShared!: (reason: unknown) => void;
+  const shared = new Promise<ScanResult>((resolve, reject) => {
+    resolveShared = resolve;
+    rejectShared = reject;
+  });
+  shared.catch(() => {}); // joiners handle rejection; never an unhandled one
+  inflightScans.set(key, shared);
+  try {
+    const payload = await enqueue(
+      () => {
+        throwIfScanAborted(streamOpts.signal);
+        return scanIocStreamingWithContext(detected, streamOpts, ctx, onProgress, resolveShared);
+      },
+      { signal: streamOpts.signal },
+    );
+    return {
+      ...payload,
+      queued: queueAhead > 0,
+      queueAhead,
+    };
+  } catch (err) {
+    rejectShared(err);
+    throw err;
+  } finally {
+    rejectShared(new Error('Scan ended without a result'));
+    if (inflightScans.get(key) === shared) {
+      inflightScans.delete(key);
+    }
+  }
+}
+
+/**
+ * Scans in progress, by cache identity. A second identical request (popup +
+ * hover, two tabs) waits for the first instead of spending provider quota
+ * again. Forced rescans (`bypassCache`) never join but can be joined.
+ */
+const inflightScans = new Map<string, Promise<ScanResult>>();
+
+function inflightKey(ctx: PreparedScanContext, opts: ScanOptions): string {
+  const ignoreHealth = opts.ignoreProviderHealth ?? !!opts.bypassCache;
+  return `${ctx.cacheKey}|health:${ignoreHealth ? '1' : '0'}`;
+}
+
+/**
+ * Wait for an identical in-flight scan. Returns null when it failed for a
+ * reason other than this caller's own abort (e.g. the owner's tab
+ * closed) — the caller then runs its own scan.
+ */
+async function joinInflightScan(
+  shared: Promise<ScanResult>,
+  signal: AbortSignal | undefined,
+  onProgress?: (progress: ScanStreamProgress) => void | Promise<void>,
+): Promise<ScanRunResult | null> {
+  let scan: ScanResult;
+  try {
+    scan = await raceAbort(shared, signal);
+  } catch (err) {
+    if (signal?.aborted) {
+      throw err;
+    }
+    return null;
+  }
+  throwIfScanAborted(signal);
+  return { ...(await emitCachedFinal(scan, onProgress)), queued: false, queueAhead: 0 };
+}
+
+function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) {
+    return promise;
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      try {
+        throwIfScanAborted(signal);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
+/** Test helper — drop in-flight scan registrations. */
+export function resetInflightScansForTests(): void {
+  inflightScans.clear();
 }

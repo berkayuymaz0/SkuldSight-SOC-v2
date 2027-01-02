@@ -10,7 +10,7 @@ vt-single per-peer streaming (`partial`/`final`) kullanıyor; dokümanlar hâlâ
 
 ## Decision
 
-**Balanced:** Streaming birincil model (`partial`/`final`). Phase A/B (`completeAsyncScanPeers`) yalnız **reanalyze / sync-only** ikincil yollarda kalır — batch/context streaming core kullanır. Port Zod `phase: partial|final`; `sync` alias bir dilim.
+**Balanced:** Streaming birincil model (`partial`/`final`). Non-streaming Phase B kaldırıldı (2026-12-20, ADR-011); yalnız **reanalyze** sync-only `scanIoc` kullanır — batch/context streaming core kullanır. Port Zod `phase: partial|final`; `sync` alias bir dilim.
 
 ## Alternatives considered
 

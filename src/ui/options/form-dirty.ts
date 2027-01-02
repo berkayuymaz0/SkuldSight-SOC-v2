@@ -1,6 +1,7 @@
 // Options — kaydedilmemiş form değişiklikleri ve sticky kaydet çubuğu.
 
 import { copySummaryDirtyFingerprint } from './settings/copy-summary';
+import { SIEM_REVERT_EVENT, siemDraftFingerprint } from './siem/draft';
 import { dom } from './state';
 import { showConfirm } from './confirm-dialog';
 import { setButtonBusy, showToast, t } from './settings';
@@ -23,13 +24,28 @@ const TRACKED_FORM_IDS = [
   'urlhaus-integration-form',
   'malwarebazaar-integration-form',
   'usom-integration-form',
+  'internetdb-integration-form',
+  'hashlookup-integration-form',
+  'dshield-integration-form',
+  'layer3intel-integration-form',
+  'spamhaus-integration-form',
   'general-form',
   'vt-presets-form',
   'abuse-presets-form',
   'page-badges-form',
   'copy-summary-form',
+  'siem-form',
   'news-sources-form',
 ] as const;
+
+/** Bubbles from a form after its saved values were put back. */
+export const FORM_REVERTED_EVENT = 'options-form-reverted';
+
+/** Forms whose controls show only part of the edited state: they compare and restore a draft. */
+const DRAFT_FORMS: Partial<Record<string, { fingerprint: () => string; revertEvent: string }>> = {
+  'copy-summary-form': { fingerprint: copySummaryDirtyFingerprint, revertEvent: 'copy-summary-revert' },
+  'siem-form': { fingerprint: siemDraftFingerprint, revertEvent: SIEM_REVERT_EVENT },
+};
 
 const snapshots = new Map<string, string>();
 let dirtyForms = new Set<string>();
@@ -41,8 +57,9 @@ function isDirtyIgnored(el: Element): boolean {
 }
 
 function serializeForm(form: HTMLFormElement): string {
-  if (form.id === 'copy-summary-form') {
-    return copySummaryDirtyFingerprint();
+  const draft = DRAFT_FORMS[form.id];
+  if (draft) {
+    return draft.fingerprint();
   }
   const entries: string[] = [];
   const seen = new Set<string>();
@@ -83,7 +100,8 @@ function serializeForm(form: HTMLFormElement): string {
         return;
       }
       seen.add(key);
-      entries.push(`${key}=${String(el.value)}`);
+      // Values may hold the "|" that separates entries (a URL rule, for example).
+      entries.push(`${key}=${encodeURIComponent(el.value)}`);
     });
 
   form
@@ -181,11 +199,18 @@ let unsavedSaveInFlight = false;
 
 /** Forms that finished submit with failure — sticky save should unlock immediately. */
 const failedSaveForms = new Set<string>();
+/** Forms whose save finished, even if newer edits made them dirty again. */
+const savedForms = new Set<string>();
 
 /** Form başarıyla kaydedildikten sonra dirty bayrağını temizler. */
 export function resetFormDirtyState(formId: string): void {
   failedSaveForms.delete(formId);
   clearDirty(formId);
+}
+
+/** After the first load: the values now on screen are the saved ones, for every form. */
+export function resetAllFormDirtyStates(): void {
+  TRACKED_FORM_IDS.forEach((id) => resetFormDirtyState(id));
 }
 
 /** True when the form has unsaved local edits. */
@@ -217,19 +242,39 @@ export function withFormSubmit(
   opts: { errToastKey: string; logTag: string; successToastKey?: string },
 ): void {
   setButtonBusy(btn ?? null, true);
+  const form = document.getElementById(formId) as HTMLFormElement | null;
+  const submitted = form ? serializeForm(form) : '';
+  let editedMeanwhile = false;
+  const onEdit = (): void => {
+    editedMeanwhile = true;
+  };
+  form?.addEventListener('input', onEdit);
+  form?.addEventListener('change', onEdit);
   void work()
     .then(() => {
       if (opts.successToastKey) {
         showToast(t(opts.successToastKey));
       }
       resetFormDirtyState(formId);
+      if (form && editedMeanwhile) {
+        // Typed while the save was running: what was sent is saved, the rest is not.
+        snapshots.set(formId, submitted);
+        if (serializeForm(form) !== submitted) {
+          markDirty(formId);
+        }
+      }
+      savedForms.add(formId);
     })
     .catch((err) => {
       console.error(`[SkuldSight:options:${opts.logTag}]`, err);
       notifyFormSaveFailed(formId);
-      showToast(chromeErrorMessage(t(opts.errToastKey)));
+      showToast(chromeErrorMessage(t(opts.errToastKey)), 'error');
     })
-    .finally(() => setButtonBusy(btn ?? null, false));
+    .finally(() => {
+      form?.removeEventListener('input', onEdit);
+      form?.removeEventListener('change', onEdit);
+      setButtonBusy(btn ?? null, false);
+    });
 }
 
 /** Sticky kaydet çubuğu dinleyicilerini kaydeder. */
@@ -248,11 +293,13 @@ export function bindUnsavedBar(): void {
         for (const form of forms) {
           const id = form.id;
           failedSaveForms.delete(id);
+          savedForms.delete(id);
           form.requestSubmit();
           const deadline = Date.now() + DIRTY_SAVE_WAIT_MS;
           while (
             dirtyForms.has(id) &&
             !failedSaveForms.has(id) &&
+            !savedForms.has(id) &&
             Date.now() < deadline
           ) {
             await new Promise((r) => setTimeout(r, DIRTY_SAVE_POLL_MS));
@@ -263,7 +310,7 @@ export function bindUnsavedBar(): void {
             showToast(t('optUnsavedSaveFailed'), 'error');
             break;
           }
-          if (dirtyForms.has(id)) {
+          if (dirtyForms.has(id) && !savedForms.has(id)) {
             console.warn('[SkuldSight:options:unsavedSave]', 'timeout waiting for', id);
             showToast(t('optUnsavedSaveTimeout'), 'error');
             break;
@@ -329,18 +376,20 @@ function restoreFormFromSnapshot(form: HTMLFormElement): void {
   if (!snap) {
     return;
   }
-  // copy-summary-form: native reset would rewind the preview-kind select
-  // (data-dirty-ignore) to HTML default; draft restore is the revert event.
-  if (id !== 'copy-summary-form') {
+  // Draft forms: a native reset would rewind their view selects to the HTML default, and
+  // the fingerprint is JSON. Their revert event restores the draft.
+  const draft = DRAFT_FORMS[id];
+  if (!draft) {
     form.reset();
   }
-  snap.split('|').forEach((pair) => {
+  const pairs = draft ? [] : snap.split('|');
+  pairs.forEach((pair) => {
     const eq = pair.indexOf('=');
     if (eq < 0) {
       return;
     }
     const key = pair.slice(0, eq);
-    const value = pair.slice(eq + 1);
+    const value = decodeURIComponent(pair.slice(eq + 1));
     const byName = form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
       `input[name="${CSS.escape(key)}"], select[name="${CSS.escape(key)}"], textarea[name="${CSS.escape(key)}"]`,
     );
@@ -375,8 +424,10 @@ function restoreFormFromSnapshot(form: HTMLFormElement): void {
   if (id === 'page-badges-form') {
     form.dispatchEvent(new Event('page-ioc-lists-revert', { bubbles: true }));
   }
-  if (id === 'copy-summary-form') {
-    form.dispatchEvent(new Event('copy-summary-revert', { bubbles: true }));
+  if (draft) {
+    form.dispatchEvent(new Event(draft.revertEvent, { bubbles: true }));
   }
+  // Values were set without events: dependent labels, matrices and disabled states follow.
+  form.dispatchEvent(new Event(FORM_REVERTED_EVENT, { bubbles: true }));
   clearDirty(id);
 }

@@ -1,5 +1,6 @@
 // URLScan.io summary contributor — ip/domain/url.
 
+import { pluralKey } from '@/i18n';
 import { peerSignals, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { sanitizeUrlscanResultUrl } from '@/shared/integrations/urlscan';
@@ -92,6 +93,7 @@ function contribute(payload: SummaryPayloadLike): PeerFactSlice {
       found: detail.found === true,
       total: Number(detail.total || 0),
       classification: String(detail.classification || 'unknown'),
+      verdictUnavailable: latest?.verdictUnavailable === true || detail.verdictUnavailable === true,
       searchWindowDays: searchWindowDays(detail),
       threatLevelUrlscan: String(peerSignals(payload, 'urlscan')?.threatLevel || ''),
       score: typeof latest?.score === 'number' ? latest.score : null,
@@ -140,19 +142,17 @@ function renderSection(
         classification: classificationLabel(String(data.classification || 'unknown'), t),
       }),
     ];
+    if (data.verdictUnavailable) lines.push(`${peerDisplayName('urlscan')}: ${t('urlscanVerdictUnavailable')}`);
     if (ctx.profile === 'triage') {
+      const parts = [lines[0]];
+      if (data.verdictUnavailable) parts.push(t('urlscanVerdictUnavailable'));
       if (data.score != null && Number.isFinite(Number(data.score))) {
-        const scoreLine = fieldLine(t, 'urlscanFieldScore', Number(data.score));
-        if (scoreLine) lines.push(scoreLine);
+        parts.push(`${t('urlscanFieldScore')}: ${Number(data.score)}`);
       }
       if (data.threatLevelUrlscan) {
-        lines.push(
-          t('summaryPeerThreatLevel', {
-            peer: peerDisplayName('urlscan'),
-            level: localizedThreatLevel(String(data.threatLevelUrlscan), t),
-          }),
-        );
+        parts.push(localizedThreatLevel(String(data.threatLevelUrlscan), t));
       }
+      return [parts.join(' · ')];
     }
     return lines;
   }
@@ -196,7 +196,7 @@ function renderSection(
     if (data.domainAgeDays != null && Number.isFinite(Number(data.domainAgeDays))) {
       push(
         'urlscanFieldDomainAge',
-        t('urlscanDaysValue', { days: Number(data.domainAgeDays) }),
+        t(pluralKey('urlscanDaysValue', Number(data.domainAgeDays)), { days: Number(data.domainAgeDays) }),
       );
     }
     return lines;

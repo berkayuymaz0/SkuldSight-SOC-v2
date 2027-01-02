@@ -40,7 +40,8 @@ function toggleSource(id: string, enabled: boolean): void {
     disabled.add(id);
   }
   workingPrefs = { ...workingPrefs, disabled: [...disabled] };
-  renderNewsSourcesList();
+  // Not the whole list: that would take the focus off this switch.
+  paintActiveCount();
   markNewsSourcesDirty();
 }
 
@@ -90,44 +91,40 @@ function buildSourceRow(id: string): HTMLLIElement {
   li.className = 'news-source-row';
   li.dataset.sourceId = id;
 
-  const main = document.createElement('div');
-  main.className = 'news-source-main';
-
   const toggleLabel = document.createElement('label');
-  toggleLabel.className = 'news-source-enable-toggle mini-toggle';
-  const toggle = document.createElement('input');
-  toggle.type = 'checkbox';
-  toggle.checked = isSourceEnabled(id);
-  toggle.addEventListener('change', () => toggleSource(id, toggle.checked));
-  const switchWrap = document.createElement('span');
-  switchWrap.className = 'switch';
-  switchWrap.setAttribute('aria-hidden', 'true');
-  const track = document.createElement('span');
-  track.className = 'switch-track';
-  const thumb = document.createElement('span');
-  thumb.className = 'switch-thumb';
-  track.appendChild(thumb);
-  switchWrap.appendChild(toggle);
-  switchWrap.appendChild(track);
-  toggleLabel.appendChild(switchWrap);
+  toggleLabel.className = 'pro-mode-toggle mini-toggle mini-toggle--has-hint news-source-enable-toggle';
 
-  const copy = document.createElement('div');
-  copy.className = 'news-source-copy';
+  const copy = document.createElement('span');
+  copy.className = 'pro-mode-copy news-source-copy';
   const title = document.createElement('span');
-  title.className = 'news-source-name';
+  title.className = 'pro-mode-title news-source-name';
   title.textContent = source?.name ?? id;
   const meta = document.createElement('span');
-  meta.className = 'news-source-meta';
+  meta.className = 'field-hint news-source-meta';
   meta.textContent = source
     ? `${newsSourceCategoryLabel(source.category)} · ${source.url}`
     : '';
   copy.appendChild(title);
   copy.appendChild(meta);
 
-  main.appendChild(toggleLabel);
-  main.appendChild(copy);
+  const toggle = document.createElement('input');
+  toggle.type = 'checkbox';
+  toggle.checked = isSourceEnabled(id);
+  toggle.addEventListener('change', () => toggleSource(id, toggle.checked));
+  const switchWrap = document.createElement('span');
+  switchWrap.className = 'switch';
+  const track = document.createElement('span');
+  track.className = 'switch-track';
+  track.setAttribute('aria-hidden', 'true');
+  const thumb = document.createElement('span');
+  thumb.className = 'switch-thumb';
+  track.appendChild(thumb);
+  switchWrap.appendChild(toggle);
+  switchWrap.appendChild(track);
 
-  li.appendChild(main);
+  toggleLabel.appendChild(copy);
+  toggleLabel.appendChild(switchWrap);
+  li.appendChild(toggleLabel);
   return li;
 }
 
@@ -139,12 +136,14 @@ export function renderNewsSourcesList(): void {
   }
   list.replaceChildren();
   const order = workingPrefs.order.filter((id) => !!getCatalogSourceById(id));
-  const rows = order.map((id) => buildSourceRow(id));
-  list.append(...rows);
+  list.append(...order.map((id) => buildSourceRow(id)));
+  paintActiveCount();
+}
 
+function paintActiveCount(): void {
   const countEl = dom.newsSourcesActiveCount;
   if (countEl) {
-    const active = order.filter((id) => isSourceEnabled(id)).length;
+    const active = workingPrefs.order.filter((id) => !!getCatalogSourceById(id) && isSourceEnabled(id)).length;
     countEl.textContent = t('optNewsSourcesActiveCount', {
       active: String(active),
       total: String(NEWS_SOURCE_CATALOG.length),
@@ -190,8 +189,12 @@ export async function saveNewsSourcePrefsFromForm(): Promise<void> {
         [STORAGE_KEYS.newsCache]: [],
         [STORAGE_KEYS.newsFetchedAt]: 0,
       });
-      void sendMessage('REFRESH_NEWS', undefined).catch(() => {
+      void sendMessage('REFRESH_NEWS', undefined).catch((err) => {
         // background refresh is best-effort after save
+        console.error(
+          '[SkuldSight:options:news:refresh]',
+          err instanceof Error ? err.name : 'Error',
+        );
       });
     },
     {

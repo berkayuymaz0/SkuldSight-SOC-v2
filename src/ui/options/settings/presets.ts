@@ -16,7 +16,7 @@ import { iocKindLabel } from '@/shared/ioc';
 
 import { KIND_ORDER, SCAN_PRESETS_KEY, dom, presetInputs, type PresetName } from '../state';
 import { withFormSubmit } from '../form-dirty';
-import { chromeErrorMessage, setButtonBusy, showToast, t } from './shared';
+import { t } from './shared';
 
 /** IoC türü kodunu yerelleştirilmiş etikete çevirir. */
 export function kindLabel(kind: string): string {
@@ -165,32 +165,50 @@ function syncAbusePresetControls(name: PresetName, ipProfile: unknown): void {
   }
 }
 
-/** Tüm preset formlarını ve özet matrislerini storage verisine göre doldurur. */
-export function renderPresetInputs(map: unknown): void {
-  const normalized = normalizeScanPresetsMap(map);
-  (['quick', 'detailed', 'analyst'] as const).forEach((name) => {
-    const profile = normalized[name];
-    renderPresetMatrix(name, profile);
-    const row = presetInputs[name];
-    const chk = presetProfileToCheckboxes(profile);
-    if (!row) {
-      return;
+const PRESET_NAMES = ['quick', 'detailed', 'analyst'] as const;
+
+/** Which of the two preset forms owns a field; both share one storage key. */
+export type PresetScope = 'vt' | 'abuse';
+
+/** Last map read from storage. The form shows less than it holds (one box per row, not per IOC kind). */
+let savedPresets: ScanPresetsMap = getDefaultScanPresetsMap();
+
+function renderVtRow(name: PresetName, profile: ScanPresetsMap[PresetName]): void {
+  renderVtPresetMatrix(name, profile);
+  const row = presetInputs[name];
+  const chk = presetProfileToCheckboxes(profile);
+  if (row?.rel) {
+    row.rel.checked = chk.boxes.rel;
+  }
+  if (row?.relSec) {
+    row.relSec.checked = chk.boxes.relSecondary;
+    row.relSec.disabled = !chk.boxes.rel;
+  }
+  if (row?.engine) {
+    row.engine.checked = chk.labelsExtended;
+  }
+  if (row?.mitre) {
+    row.mitre.checked = chk.mitreOn;
+  }
+}
+
+/** Storage verisini forma yazar; `skip` ile kaydedilmemiş düzenlemesi olan form korunur. */
+export function renderPresetInputs(map: unknown, skip: readonly PresetScope[] = []): void {
+  savedPresets = normalizeScanPresetsMap(map);
+  PRESET_NAMES.forEach((name) => {
+    if (!skip.includes('vt')) {
+      renderVtRow(name, savedPresets[name]);
     }
-    if (row.rel) {
-      row.rel.checked = chk.boxes.rel;
+    if (!skip.includes('abuse')) {
+      renderAbusePresetMatrix(name, savedPresets[name]);
+      syncAbusePresetControls(name, savedPresets[name].ip);
     }
-    if (row.relSec) {
-      row.relSec.checked = chk.boxes.relSecondary;
-      row.relSec.disabled = !chk.boxes.rel;
-    }
-    if (row.engine) {
-      row.engine.checked = chk.labelsExtended;
-    }
-    if (row.mitre) {
-      row.mitre.checked = chk.mitreOn;
-    }
-    syncAbusePresetControls(name, profile.ip);
   });
+}
+
+/** Puts the saved values of one form back on screen. */
+export function revertPresetInputs(scope: PresetScope): void {
+  renderPresetInputs(savedPresets, [scope === 'vt' ? 'abuse' : 'vt']);
 }
 
 function mergeVtDefaultsIntoMap(map: ScanPresetsMap): ScanPresetsMap {
@@ -228,13 +246,19 @@ function mergeAbuseDefaultsIntoMap(map: ScanPresetsMap): ScanPresetsMap {
 
 /** VT preset alanlarını fabrika ayarlarına sıfırlar. */
 export function resetVtScanPresetsToDefaults(): void {
-  const map = mergeVtDefaultsIntoMap(readPresetInputs());
-  renderPresetInputs(map);
+  const previous = savedPresets;
+  const map = mergeVtDefaultsIntoMap(previous);
+  renderPresetInputs(map, ['abuse']);
   withFormSubmit(
     'vt-presets-form',
     dom.btnResetVtPresets,
     async () => {
-      await storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) });
+      try {
+        await storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) });
+      } catch (err) {
+        renderPresetInputs(previous, ['abuse']);
+        throw err;
+      }
     },
     {
       successToastKey: 'toastVtPresetsReset',
@@ -246,13 +270,19 @@ export function resetVtScanPresetsToDefaults(): void {
 
 /** Abuse preset alanlarını fabrika ayarlarına sıfırlar. */
 export function resetAbuseScanPresetsToDefaults(): void {
-  const map = mergeAbuseDefaultsIntoMap(readPresetInputs());
-  renderPresetInputs(map);
+  const previous = savedPresets;
+  const map = mergeAbuseDefaultsIntoMap(previous);
+  renderPresetInputs(map, ['vt']);
   withFormSubmit(
     'abuse-presets-form',
     dom.btnResetAbusePresets,
     async () => {
-      await storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) });
+      try {
+        await storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) });
+      } catch (err) {
+        renderPresetInputs(previous, ['vt']);
+        throw err;
+      }
     },
     {
       successToastKey: 'toastAbusePresetsReset',
@@ -262,57 +292,40 @@ export function resetAbuseScanPresetsToDefaults(): void {
   );
 }
 
-/** Tüm preset'leri fabrika ayarlarına sıfırlar (geriye dönük uyumluluk). */
-export function resetScanPresetsToDefaults(): void {
-  const map = getDefaultScanPresetsMap();
-  renderPresetInputs(map);
-  const btn = dom.btnResetVtPresets;
-  setButtonBusy(btn, true);
-  void storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) })
-    .then(() => showToast(t('toastScanPresetsReset')))
-    .catch((err) => {
-      console.error('[SkuldSight:options:scanPresetsReset]', err);
-      showToast(chromeErrorMessage(t('toastErrPresetReset')));
-    })
-    .finally(() => setButtonBusy(btn, false));
-}
-
-/** Form checkbox'larından üç preset'in tam profil haritasını okur. */
-export function readPresetInputs(): ScanPresetsMap {
-  function readRow(name: PresetName): ScanPresetsMap[PresetName] {
+/**
+ * Saved map plus the edits of the given form(s). A box that was not changed keeps the
+ * saved per-kind values: writing it to every kind would, for example, turn a preset's
+ * "domain: full, URL: primary" into "full" for both and cost extra VT requests.
+ */
+export function readPresetInputs(scopes: readonly PresetScope[] = ['vt', 'abuse']): ScanPresetsMap {
+  const next = normalizeScanPresetsMap(savedPresets);
+  PRESET_NAMES.forEach((name) => {
     const row = presetInputs[name];
-    const relOn = !!row?.rel?.checked;
-    const relSecOn = !!row?.relSec?.checked;
-    const flat = {
-      relMode: relModeFromCheckboxes(relOn, relSecOn),
-      labels: row?.engine?.checked ? ('extended' as const) : ('standard' as const),
-      mitre: !!row?.mitre?.checked,
-    };
-    const abuseReports = !!row?.abuseReports?.checked;
-    const abuseWindowDays = row?.abuseWindow ? Number(row.abuseWindow.value) : 30;
-    const abuseOverallDays = row?.abuseOverall ? Number(row.abuseOverall.value) : 90;
-    const profile = {} as ScanPresetsMap[PresetName];
-    (IOC_KINDS || KIND_ORDER).forEach((k) => {
-      profile[k] = {
-        relMode: flat.relMode,
-        labels: flat.labels,
-        mitre: flat.mitre,
-        abuseReports: false,
-        abuseWindowDays: 30,
-        abuseOverallDays: 90,
+    if (scopes.includes('vt')) {
+      const saved = presetProfileToCheckboxes(savedPresets[name]);
+      const relMode = relModeFromCheckboxes(!!row?.rel?.checked, !!row?.relSec?.checked);
+      const savedRelMode = relModeFromCheckboxes(saved.boxes.rel, saved.boxes.relSecondary);
+      const extended = !!row?.engine?.checked;
+      const mitre = !!row?.mitre?.checked;
+      IOC_KINDS.forEach((kind) => {
+        const cfg = next[name][kind];
+        next[name][kind] = {
+          ...cfg,
+          relMode: relMode === savedRelMode ? cfg.relMode : relMode,
+          labels:
+            extended === saved.labelsExtended ? cfg.labels : extended ? 'extended' : 'standard',
+          mitre: mitre === saved.mitreOn ? cfg.mitre : mitre,
+        };
+      });
+    }
+    if (scopes.includes('abuse')) {
+      next[name].ip = {
+        ...next[name].ip,
+        abuseReports: !!row?.abuseReports?.checked,
+        abuseWindowDays: row?.abuseWindow ? Number(row.abuseWindow.value) : 30,
+        abuseOverallDays: row?.abuseOverall ? Number(row.abuseOverall.value) : 90,
       };
-    });
-    profile.ip = {
-      ...profile.ip,
-      abuseReports,
-      abuseWindowDays,
-      abuseOverallDays,
-    };
-    return profile;
-  }
-  return {
-    quick: readRow('quick'),
-    detailed: readRow('detailed'),
-    analyst: readRow('analyst'),
-  };
+    }
+  });
+  return next;
 }

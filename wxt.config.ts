@@ -12,7 +12,9 @@ const CONTENT_SCRIPT_CSS = ['styles/tokens.css', 'styles/content.css'] as const;
 
 const INTEGRATION_CONNECT_ORIGINS = integrationConnectOrigins();
 const NEWS_CONNECT_ORIGINS = newsSourceAllowedOrigins();
-const CONNECT_SRC = ["'self'", ...INTEGRATION_CONNECT_ORIGINS, ...NEWS_CONNECT_ORIGINS].join(' ');
+const CONNECT_SRC = [
+  ...new Set(["'self'", ...INTEGRATION_CONNECT_ORIGINS, ...NEWS_CONNECT_ORIGINS]),
+].join(' ');
 
 const CSP =
   `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ${CONNECT_SRC}; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; frame-ancestors 'none';`;
@@ -79,10 +81,9 @@ export default defineConfig({
   },
   manifest: {
     name: 'SkuldSight SOC',
-    version: '2.3.1',
     minimum_chrome_version: '105',
     description:
-      'SOC analysts: scan IPs, domains, URLs & hashes via VirusTotal, with AbuseIPDB, batch scans & on-page IOC highlights.',
+      'Check suspicious IPs, domains, URLs and file hashes without leaving the page. One clear verdict, single or bulk lookups.',
     permissions: [
       'storage',
       'contextMenus',
@@ -91,7 +92,7 @@ export default defineConfig({
       'alarms',
       'sidePanel',
     ],
-    host_permissions: [...NEWS_HOST_PERMISSIONS, ...INTEGRATION_HOST_PERMISSIONS],
+    host_permissions: [...new Set([...NEWS_HOST_PERMISSIONS, ...INTEGRATION_HOST_PERMISSIONS])],
     web_accessible_resources: [],
     content_security_policy: {
       extension_pages: CSP,
@@ -104,6 +105,10 @@ export default defineConfig({
         '48': 'icons/icon48.png',
         '128': 'icons/icon128.png',
       },
+    },
+    commands: {
+      // Opens the popup or the side panel, whichever the toolbar button opens.
+      _execute_action: { suggested_key: { default: 'Alt+Shift+S' } },
     },
     icons: {
       '16': 'icons/icon16.png',

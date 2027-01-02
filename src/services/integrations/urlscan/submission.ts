@@ -1,3 +1,4 @@
+import { detectIntercepted, isNetworkError, makeNetworkError } from '@/core/integrations/provider-error';
 import { detectIoc, assertPublicRoutableIp } from '@/core/ioc/detect';
 import { httpClient } from '@/services/http-client';
 import { readProviderResponseText } from '@/services/http-response';
@@ -5,16 +6,27 @@ import { integrationRequest, type IntegrationRequestResult } from '@/services/in
 import { throttle } from '@/services/rate-limiter';
 import { getStoredApiKeyState, storageGet } from '@/services/storage';
 import { normalizeApiKeyTtlDays } from '@/shared/core';
+import { getCatalogEntry } from '@/shared/integrations/catalog';
 import { urlscanResultUrl } from '@/shared/integrations/urlscan';
 import { API_KEY_TTL_DAYS_KEY } from '@/shared/storage-keys';
 import { z } from 'zod';
 
-import { parseUrlscanResultResponse, type UrlscanSearchResult } from './parse';
+import {
+  parseUrlscanResultResponse,
+  scopeUrlscanVerdictToTarget,
+  type UrlscanSearchResult,
+} from './parse';
 import { urlscanHttpErrorFields } from './urlscan';
 
 const URLSCAN_SCAN_ENDPOINT = 'https://urlscan.io/api/v1/scan';
 const URLSCAN_RESULT_ENDPOINT = 'https://urlscan.io/api/v1/result';
-const URLSCAN_SCAN_TIMEOUT_MS = 12_000;
+function urlscanHttpTimeoutMs(): number {
+  const fromCatalog = getCatalogEntry('urlscan')?.httpTimeoutMs;
+  if (typeof fromCatalog === 'number' && fromCatalog > 0) {
+    return fromCatalog;
+  }
+  return 12_000;
+}
 const SUBMISSION_CACHE_TTL_MS = 10 * 60_000;
 const SUBMISSION_CACHE_MAX = 10;
 const SUBMISSION_SESSION_KEY = 'urlscanPendingSubmissions';
@@ -289,9 +301,11 @@ export async function submitUrlscanScan(
         credentials: 'omit',
         redirect: 'error',
         referrerPolicy: 'no-referrer',
-        timeout: URLSCAN_SCAN_TIMEOUT_MS,
+        timeout: urlscanHttpTimeoutMs(),
       });
       const text = await readProviderResponseText(response);
+      const intercepted = detectIntercepted(response.status, response.headers.get('Content-Type'), text);
+      if (intercepted) return actionError(makeNetworkError(intercepted).errorKey!);
       let data: unknown = null;
       if (text) {
         try {
@@ -325,6 +339,12 @@ export async function submitUrlscanScan(
   }
 }
 
+/** The submitted URL is the target; a redirect elsewhere cannot vouch for it. */
+function scopedSubmittedResult(result: UrlscanSearchResult): UrlscanSearchResult {
+  const submittedUrl = result.latest?.submittedUrl ?? '';
+  return scopeUrlscanVerdictToTarget(result, { kind: 'url', value: submittedUrl });
+}
+
 export async function getUrlscanScanResult(uuidInput: string): Promise<UrlscanScanResult> {
   const uuid = String(uuidInput || '').trim().toLowerCase();
   if (!UUID_RE.test(uuid)) return actionError('errorUrlscanInvalidIoc');
@@ -345,10 +365,10 @@ export async function getUrlscanScanResult(uuidInput: string): Promise<UrlscanSc
       method: 'GET',
       headers: { Accept: 'application/json' },
       authHeader: { name: 'API-Key', value: keyState.key },
-      timeoutMs: URLSCAN_SCAN_TIMEOUT_MS,
+      timeoutMs: urlscanHttpTimeoutMs(),
     });
-  } catch {
-    return actionError('errorUrlscanUnavailable');
+  } catch (error) {
+    return actionError(isNetworkError(error) ? error.errorKey! : 'errorUrlscanUnavailable');
   }
 
   if (response.status === 404) return { ok: true, status: 'pending' };
@@ -366,7 +386,7 @@ export async function getUrlscanScanResult(uuidInput: string): Promise<UrlscanSc
     const result: UrlscanScanResult = {
       ok: true,
       status: 'complete',
-      result: parseUrlscanResultResponse(response.data ?? {}),
+      result: scopedSubmittedResult(parseUrlscanResultResponse(response.data ?? {})),
     };
     await forgetSubmission(uuid);
     return result;

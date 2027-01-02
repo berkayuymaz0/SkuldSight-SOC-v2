@@ -36,6 +36,17 @@ export default tseslint.config(
               group: ['@/background', '@/background/*'],
               message: 'ui/ cannot import background/',
             },
+            {
+              group: ['@/core/schemas', '@/core/schemas/*'],
+              allowTypeImports: true,
+              message:
+                'ui/ cannot value-import @/core/schemas — use @/shared guards (type-only OK)',
+            },
+            {
+              group: ['@/shared/scan/history-trim', '@/shared/scan/history-trim/*'],
+              message:
+                'Prefer @/shared/scan barrel — history-trim is internal (compat re-export)',
+            },
           ],
         },
       ],
@@ -74,6 +85,11 @@ export default tseslint.config(
               allowTypeImports: true,
               message:
                 'content/ cannot value-import @/core/schemas — use @/shared guards (type-only OK)',
+            },
+            {
+              group: ['@/shared/scan/history-trim', '@/shared/scan/history-trim/*'],
+              message:
+                'Prefer @/shared/scan barrel — history-trim is internal (compat re-export)',
             },
           ],
         },

@@ -11,12 +11,22 @@ flowchart TB
     Options[options]
     Content[content_script]
   end
+  subgraph msg [Messaging]
+    Protocol[messaging_protocol]
+    PortProto[port_protocol]
+  end
+  subgraph sharedLayer [Shared ChromeFree]
+    Catalog[integrations_catalog]
+    SharedScan[shared_scan]
+    Summary[shared_summary]
+  end
   subgraph bg [Background]
     Bootstrap[background_bootstrap]
     Handlers[background_handlers]
     Scan[services_scan]
     Feeds[services_feeds]
     Integrations[services_integrations]
+    HttpClient[http_client]
     RL[rate_limiter]
     Storage[chrome_storage_local]
   end
@@ -29,13 +39,21 @@ flowchart TB
     VT[VirusTotal]
     Abuse[AbuseIPDB]
     URLScan[URLScan_io]
+    AbuseCh[abuse_ch_TF_UH_MB]
+    OTX[AlienVault_OTX]
     RSS[RSS_Feeds]
     USOM[USOM_API]
   end
-  Popup -->|sendMessage| Handlers
-  Options -->|sendMessage| Handlers
-  Content -->|port_vt_single| Handlers
-  Popup -->|port_vt_batch| Handlers
+  Popup -->|sendMessage| Protocol
+  Options -->|sendMessage| Protocol
+  Protocol --> Handlers
+  Content -->|port_vt_single| PortProto
+  Popup -->|port_vt_batch| PortProto
+  PortProto --> Handlers
+  Content -.->|IPC sendToBackground| Handlers
+  ui --> SharedScan
+  ui --> Summary
+  ui --> Catalog
   Bootstrap --> Handlers
   Handlers --> Scan
   Handlers --> Feeds
@@ -43,18 +61,24 @@ flowchart TB
   Scan --> Score
   Scan --> RL
   Scan --> Integrations
-  RL --> VT
-  RL --> Abuse
-  RL --> URLScan
-  Integrations --> VT
-  Integrations --> Abuse
-  Integrations --> URLScan
-  Integrations --> USOM
+  Scan --> SharedScan
+  Integrations --> Catalog
+  Integrations --> HttpClient
+  Feeds --> HttpClient
+  RL --> HttpClient
+  HttpClient --> VT
+  HttpClient --> Abuse
+  HttpClient --> URLScan
+  HttpClient --> AbuseCh
+  HttpClient --> OTX
+  HttpClient --> USOM
   Feeds --> RSS
   Feeds --> USOM
   Handlers --> Storage
   Scan --> Storage
 ```
+
+> C4 as-is: UI talks to background via `messaging` (sendMessage) / port protocol; content uses IPC `sendToBackground` (not a module import). Integrations/feeds egress through `services/http-client` (+ rate-limiter). Catalog + `shared/scan` + summary are Chrome-free shared. External peers include abuse.ch (ThreatFox/URLhaus/MalwareBazaar) and OTX alongside VT/Abuse/URLScan/USOM.
 
 ## Bootstrap deseni
 
@@ -81,11 +105,17 @@ src/entrypoints/background.ts
 
 `background/notifications.ts` — kuyruk bildirimleri (init tarafından bağlanır).
 
+**Sağ tık taraması** (`handlers/context-menu.ts`):
+
+- Seçim tam IOC değilse içindeki tek IOC taranır; birden fazlaysa istek gönderilmez (`errorMultipleIocs`).
+- Yan panel modunda panel tıklama anında açılır. Mod menü öğesinin kimliğinde taşınır (`vt-check-ioc-panel`), çünkü storage beklenirse kullanıcı jesti kaybolabilir. Panel açılamazsa bildirim gösterilir.
+- Bildirim IOC'yi ve genel kararı yazar; VT sayıları yalnız VT başarılıysa eklenir. Tıklanınca sonuç açılır.
+
 ### Content script
 
 ```
 src/entrypoints/content.ts
-  └─ defineContentScript (matches: https://*/*, runAt: document_idle)
+  └─ defineContentScript (matches: https://*/*, runAt: document_idle, allFrames: true)
        └─ import('@/content/bootstrap')   (dynamic import)
             └─ content/index.ts
                  ├─ content/send-to-background.ts  (hafif BG proxy — @/messaging yasak)
@@ -103,14 +133,15 @@ src/entrypoints/content.ts
 
 ```
 src/entrypoints/popup/index.html + main.ts
-  └─ ui/popup/init.ts
-       ├─ ui/popup/scan/          (tekil + batch; scan-lifecycle, port-client, single-scan)
-       ├─ ui/popup/feeds/         (haber sekmesi)
-       ├─ ui/popup/state/         (tip + DOM ref + popupState; scanSessionId)
-       └─ ui/popup/result/        (sonuç kartı + threat/cards; peer-shell + provenance-rail)
+  └─ ui/popup/init.ts                 (statik import; initPopup)
+       └─ import('@/ui/popup/mount')  (dynamic hop — mountPopup)
+            ├─ ui/popup/scan/         (tekil + batch; scan-lifecycle, port-client, single-scan)
+            ├─ ui/popup/feeds/        (haber sekmesi)
+            ├─ ui/popup/state/        (tip + DOM ref + popupState; scanSessionId)
+            └─ ui/popup/result/       (sonuç kartı + threat/cards; peer-shell + provenance-rail)
 
 src/entrypoints/sidepanel.html
-  └─ aynı popup/main.ts (paylaşımlı UI)
+  └─ aynı popup/main.ts → init → dynamic mount (paylaşımlı UI)
 ```
 
 ### Options
@@ -118,8 +149,8 @@ src/entrypoints/sidepanel.html
 ```
 src/entrypoints/options/index.html + main.ts
   └─ ui/options/mount.ts (+ mount-bindings.ts, mount-load-settings.ts)
-       ├─ ui/options/tabs.ts              (Dashboard / Integrations / General / Copy summary / On-page IOC / News / Data; VT/Abuse/URLScan/USOM alt sekmeleri; hash deep link)
-       ├─ ui/options/dashboard/           (React island: KPI, ECharts, event log, entegrasyon sağlığı)
+       ├─ ui/options/tabs.ts              (Dashboard / Integrations / General / Copy summary / On-page IOC / News / Data; VT/Abuse/URLScan/USOM/abuse.ch/OTX/anahtarsız alt sekmeleri; hash deep link)
+       ├─ ui/options/dashboard/           (React island: KPI, ECharts, event log, entegrasyon sağlığı; dönem karşılaştırması yalnız günlük önceki dönemin tamamını kapsıyorsa gösterilir, tüm zamanların sayaçları yalnız "Tümü" aralığında kullanılır)
        ├─ ui/options/integration-status.ts (VT/Abuse/URLScan bağlantı şeridi, kota, sekme uyarı rozeti)
        ├─ ui/options/onboarding.ts        (kurulum checklist; vtOptionsSetupDismissed)
        ├─ ui/options/form-dirty.ts        (kaydedilmemiş değişiklik takibi, sticky bar)
@@ -141,10 +172,13 @@ Sekme durumu `vtOptionsActiveTab` / `vtOptionsIntegrationTab` ile kalıcıdır; 
 | `src/services/` | Tarama orchestrator, feed'ler, storage, rate limiter, entegrasyonlar |
 | `src/services/scan/` | Orchestrator, preset runtime, reanalyze, peer fan-out |
 | `src/services/feeds/` | RSS haberleri, News cache, auto-refresh alarm'ları (USOM incident = `kind: usom` kaynağı) |
-| `src/services/integrations/` | VT, AbuseIPDB, URLScan.io, USOM zararlı bağlantı lookup |
+| `src/services/integrations/` | VT, AbuseIPDB, URLScan.io, USOM, abuse.ch (ThreatFox/URLhaus/MalwareBazaar), OTX, anahtarsız kaynaklar (InternetDB/hashlookup/SANS ISC/Spamhaus) lookup |
 | `src/services/integrations/vt/parse/` | VT yanıt ayrıştırma (stats, threat, relationships, …) |
-| `src/messaging/` | Typed protocol, sender guards, content-settings broadcast |
+| `src/messaging/` | Typed protocol, sender guards, port encode, content-settings broadcast |
+| `src/services/http-client.ts` | Centralized HTTPS egress for integrations/feeds (ADR-018) |
 | `src/shared/` | Preset, analytics, summary, UI yardımcıları (`ui-icons.ts`, `ui-toast.ts`), normalize |
+| `src/shared/scan/` | Presentation wire, peer readers, port-session factories (public barrel `index.ts`) |
+| `src/shared/integrations/` | Catalog + abuse.ch/urlscan shared helpers (Chrome-free) |
 | `src/shared/storage-gateway.ts` | UI/messaging için ince `storageGet`/`storageSet` köprüsü |
 | `src/i18n/` | EN + TR mesaj tabloları (`messages/en.ts`, `messages/tr.ts`) |
 | `src/ui/` | Popup ve options DOM mantığı |
@@ -196,7 +230,7 @@ geçersiz kılar. Generation kontrolü, temizlemeden önce başlayan bir taraman
 tamamlanarak eski sonucu yeni cache'e yazmasını engeller. URL politikası aynı
 snapshot ile cache ve provider ayarlarına taşınır; Phase B anahtarı ağ isteğinden
 önce yakalanır.
-10. Side panel / popup: ilk `partial`/`final` → `renderResult()` (kart görünür); sonraki partial'lar kartı yerinde günceller.
+10. Side panel / popup: ilk `partial`/`final` → `renderResult()` (kart görünür); sonraki partial'lar kartı yerinde günceller. VT, ilişki/MITRE istekleri bitmeden kararını erken `partial` ile yayınlar.
 11. Content highlight: aynı port sözleşmesi → inline panel; partial'lar `CONTEXT_SCAN_RESULT_KEY` ile side panel'e yansır.
 
 ```mermaid
@@ -219,14 +253,16 @@ sequenceDiagram
   BG->>Store: persistFinal plus history
 ```
 
-> Not: Batch (`vt-batch`) ve context-menu de **streaming core** kullanır (`handleScanInputStreaming`). Batch satırları partial'ı yok sayar (final only); `skipAsyncPeers` → async peer id'leri `skipIntegrationIds`'e genişletilir. Sync `completeAsyncScanPeers` yalnız legacy/reanalyze yollarında kalır. Peer hang bulkhead: `PEER_LOOKUP_TIMEOUT_MS` (45s Abuse/USOM) + `VT_PEER_LOOKUP_TIMEOUT_MS` (180s VT poll); client Phase-B `PHASE_B_TIMEOUT_MS = max(PEER, VT)` (180s) — [`src/shared/scan/timeouts.ts`](../src/shared/scan/timeouts.ts). Timeout matrisi: [`MESAJLASMA.md`](./MESAJLASMA.md).
+> Not: Batch (`vt-batch`) ve context-menu de **streaming core** kullanır (`handleScanInputStreaming`). Batch satırları partial'ı yok sayar (final only) ve USOM dahil bütün açık kaynakları sorar. Reanalyze = sync-only `scanIoc` + `skipAsyncPeers` (non-streaming Phase B 2026-12-20'de kaldırıldı; ADR-011). Wire DTO: `services/scan/wire.ts` (`toRunResult` / `toWireScanPayload`). Peer hang bulkhead: `PEER_LOOKUP_TIMEOUT_MS` (45s Abuse/USOM) + `VT_PEER_LOOKUP_TIMEOUT_MS` (180s VT poll); client Phase-B `PHASE_B_TIMEOUT_MS = max(PEER, VT)` (180s) — [`src/shared/scan/timeouts.ts`](../src/shared/scan/timeouts.ts). Timeout matrisi: [`MESAJLASMA.md`](./MESAJLASMA.md).
+
 
 ## Batch tarama akışı
 
 1. Popup/options `vt-batch` portunu açar (content script batch yapamaz).
 2. `SCAN_BATCH` mesajı satır listesi taşır (max 250 satır, satır başına 4096 karakter).
 3. Her satır için scan pipeline `bypassCache` + satır `signal` ile çalışır; disconnect abort eder.
-4. Sonuçlar `BATCH_LINE` / `BATCH_DONE` / `BATCH_ERROR` ile port'a iletilir.
+4. Sonuçlar `BATCH_LINE` / `BATCH_DONE` / `BATCH_ERROR` ile port'a iletilir. Satır gelmeyen sürede `BATCH_WAIT` taramanın sürdüğünü bildirir.
+5. VirusTotal hız sınırında (429) liste bekletilir; kota bittiyse tarama durur ve taranmayan satırlar giriş alanına döner.
 
 ## Feed akışı
 
@@ -247,6 +283,8 @@ VT/Abuse `threatLevel` değerleri korunur. **Heimdall** birleşik verdict katman
 
 **Peer fan-out:** her sağlayıcı `lookup` ile bağımsız çalışır; orchestrator birleştirir. Detay: [ENTEGRASYONLAR.md](./ENTEGRASYONLAR.md).
 
+**Çoklu peer özet tehdit:** `composePresentation` sonrası hero/kopya özeti için kanonik aggregate `shared/scan/aggregate-threat` (`aggregateThreatFromPeers`); UI açık panel politikası ayrı, skor yeniden hesaplamaz — [ADR-019](./adr/019-aggregate-threat-policy.md).
+
 - Catalog (Chrome-free meta): `src/shared/integrations/catalog.ts`
 - Runtime registry: `src/services/integrations/registry.ts` + `*/plugin.ts`
 - Sonuç: `src/services/scan/result.ts` (`byIntegration`) + legacy `payload.ts`
@@ -264,6 +302,11 @@ VT/Abuse `threatLevel` değerleri korunur. **Heimdall** birleşik verdict katman
 | `abuse` | disabled, 5s interval | AbuseIPDB (etkinleştirilince) |
 | `urlscan` | enabled, 2s interval | URLScan.io historical search + kullanıcı onaylı unlisted submit/poll |
 | `usom` | enabled, 3s interval | SGB/USOM (~20/dk pratik) |
+| `threatfox` | enabled, 3s interval | abuse.ch ThreatFox (ortak Auth-Key) |
+| `urlhaus` | enabled, 3s interval | abuse.ch URLhaus (ortak Auth-Key) |
+| `malwarebazaar` | enabled, 3s interval | abuse.ch MalwareBazaar (ortak Auth-Key) |
+| `otx` | enabled, 3s interval | AlienVault OTX pulse context |
+| `internetdb`, `hashlookup`, `dshield`, `spamhaus` | enabled, 1s interval | Anahtarsız kaynaklar |
 
 Yapılandırma: Options → Integrations → ilgili peer sekmesi (rate limit kartı). Storage anahtarı: `integrationRateLimits`.
 

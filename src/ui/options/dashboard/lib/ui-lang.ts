@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { lang, setLang } from '@/i18n';
+import { lang, resolveUiLang, setLang } from '@/i18n';
 
 export type UiLang = 'en' | 'tr';
 
@@ -16,9 +16,9 @@ export function useUiLang(): UiLang {
       if (area !== 'local') return;
       const langChange = changes.vtUiLang;
       if (!langChange) return;
-      const next = String(langChange.newValue ?? 'en');
-      setLang(next === 'tr' ? 'tr' : 'en');
-      setUiLang(next === 'tr' ? 'tr' : 'en');
+      const next = resolveUiLang(langChange.newValue);
+      setLang(next);
+      setUiLang(next);
     };
     chrome.storage.onChanged.addListener(onChanged);
     return () => chrome.storage.onChanged.removeListener(onChanged);

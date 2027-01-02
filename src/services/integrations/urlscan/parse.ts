@@ -1,3 +1,4 @@
+import { getDomain } from 'tldts';
 import { z } from 'zod';
 import { urlscanResultUrl } from '@/shared/integrations/urlscan';
 
@@ -44,6 +45,8 @@ export interface UrlscanSearchResult {
   classification: UrlscanClassification;
   searchDateLimitDays: number | null;
   latest: UrlscanLatestScan | null;
+  /** The scan was found but its Result API verdict could not be fetched. */
+  verdictUnavailable?: true;
 }
 
 export interface UrlscanVerdict {
@@ -314,4 +317,54 @@ export function parseUrlscanSearchResponse(value: unknown): UrlscanSearchResult 
         : Math.floor(parsed.search_date_limit_days),
     latest,
   };
+}
+
+/**
+ * True when the first Search API hit already carries the URLScan engine verdict.
+ * The Result API returns the same verdict for the same scan UUID, so fetching it
+ * again only spends quota and a rate-limiter slot.
+ */
+export function searchHitHasEngineVerdict(value: unknown): boolean {
+  const results = asRecord(value)?.results;
+  const first = Array.isArray(results) ? asRecord(results[0]) : undefined;
+  const urlscan = asRecord(asRecord(first?.verdicts)?.urlscan);
+  return typeof urlscan?.malicious === 'boolean' && finiteScore(urlscan?.score) != null;
+}
+
+function hostOf(value: string): string {
+  try {
+    return new URL(value).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+function siteOf(host: string): string {
+  const clean = host.trim().toLowerCase().replace(/\.$/, '');
+  return clean ? getDomain(clean, { allowPrivateDomains: true }) || clean : '';
+}
+
+/**
+ * A "legitimate" verdict describes the page the scanner finally landed on. When
+ * that page is on another site (cloaking redirect to a well-known brand, or a
+ * search hit matched only through task.domain/task.url), the verdict says
+ * nothing about the queried target, so it must not become a "clean" claim.
+ * Malicious verdicts are kept: a hostile redirect chain is still evidence.
+ */
+export function scopeUrlscanVerdictToTarget(
+  result: UrlscanSearchResult,
+  target: { kind: string; value: string },
+): UrlscanSearchResult {
+  const latest = result.latest;
+  if (result.classification !== 'legitimate' || !latest) return result;
+  let matches = false;
+  if (target.kind === 'ip') {
+    matches = !!latest.ip && latest.ip.toLowerCase() === target.value.trim().toLowerCase();
+  } else {
+    const targetHost = target.kind === 'url' ? hostOf(target.value) : target.value;
+    const pageHost = hostOf(latest.pageUrl) || latest.domain;
+    const targetSite = siteOf(targetHost);
+    matches = !!targetSite && targetSite === siteOf(pageHost);
+  }
+  return matches ? result : { ...result, classification: 'unknown' };
 }

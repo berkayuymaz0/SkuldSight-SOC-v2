@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
+import { closedUi } from './lib/closed-ui.mjs';
 
 // Exercise WXT's development registration, not just the production manifest.
 const server = await createServer({
@@ -26,7 +27,7 @@ try {
   await worker.evaluate(async () => {
     await chrome.storage.local.set({ vtContentIocBadges: true, vtContentIocChip: 'hover',
       vtContentIocKinds: { domain: true, ip: true, url: true, file: true },
-      integrationEnabled: { vt: false, abuse: false, usom: false, urlscan: false, threatfox: false, urlhaus: false, malwarebazaar: false },
+      integrationEnabled: { vt: false, abuse: false, usom: false, urlscan: false, threatfox: false, urlhaus: false, malwarebazaar: false, spamhaus: false },
     });
   });
   let registered = [];
@@ -52,14 +53,13 @@ try {
   console.log('Moving to IOC', rect);
   await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
   console.log('Pointer moved');
-  const chip = page.locator('button.vt-ioc-chip');
-  await chip.waitFor({ state: 'visible', timeout: 10000 });
-  const styles = await chip.evaluate(el => ({ position: getComputedStyle(el).position, rect: el.getBoundingClientRect().toJSON() }));
-  assert.equal(styles.position, 'fixed');
-  assert.ok(styles.rect.width > 10 && styles.rect.width < 40);
-  await chip.click();
+  const ui = await closedUi(page);
+  const chip = await ui.waitFor('button.vt-ioc-chip');
+  assert.equal(await ui.evaluate('button.vt-ioc-chip', el => getComputedStyle(el).position), 'fixed');
+  assert.ok(chip.width > 10 && chip.width < 40);
+  await ui.click('button.vt-ioc-chip');
   console.log('Chip clicked');
-  await page.locator('.vt-domain-panel').waitFor({ state: 'visible', timeout: 10000 });
+  await ui.waitFor('.vt-domain-panel');
   console.log(JSON.stringify({ devOrigin: server.origin, icon: 'visible on hover', panel: 'opened', css: 'loaded' }));
 } catch (error) {
   console.error(error);

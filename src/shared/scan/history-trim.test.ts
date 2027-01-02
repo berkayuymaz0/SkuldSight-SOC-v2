@@ -68,6 +68,18 @@ describe('trimUsomForHistory', () => {
 });
 
 describe('buildRecentHistoryItem', () => {
+  it('caps flat ioc and permalink lengths', () => {
+    const item = buildRecentHistoryItem({
+      ok: true,
+      ioc: `https://example.com/${'a'.repeat(3000)}`,
+      iocKind: 'url',
+      threatLevel: 'clean',
+      permalink: `https://www.virustotal.com/gui/url/${'b'.repeat(800)}`,
+    });
+    expect(item?.ioc?.length).toBeLessThanOrEqual(2048);
+    expect(item?.permalink?.length).toBeLessThanOrEqual(512);
+  });
+
   it('persists usom + threatLevelUsom for domain scans', () => {
     const payload: ScanPayload = {
       ok: true,

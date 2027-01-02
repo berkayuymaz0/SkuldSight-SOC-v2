@@ -1,6 +1,7 @@
 // Thin chrome.runtime.connect wrapper — popup + content ortak vt-single oturumu.
 
 import { safeParseScanResultMessage } from '@/core/schemas/scan-port-wire';
+import { logBackgroundError } from '@/shared/log-background-error';
 import { PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
 import {
   decideSingleScanPortMessage,
@@ -122,7 +123,13 @@ export function createSingleScanPortSession(
     }
     const wasPhaseB = phaseBArmed;
     clearPhaseBWatchdog();
-    if (finished || opts.isStale?.()) {
+    if (finished) {
+      return;
+    }
+    // Stale: still notify once so clients can clear overall timers (content finishPort).
+    if (opts.isStale?.()) {
+      opts.onDisconnect?.();
+      finished = true;
       return;
     }
     // Mid Phase B: treat disconnect like Phase B timeout so clients can finalize pending UI
@@ -132,6 +139,7 @@ export function createSingleScanPortSession(
       return;
     }
     opts.onDisconnect?.();
+    finished = true;
   });
 
   return {
@@ -146,7 +154,7 @@ export function createSingleScanPortSession(
           forceRefresh: msg.forceRefresh,
         });
       } catch (err) {
-        console.error('[SkuldSight:ports:vt-single:postScan]', err);
+        logBackgroundError('ports:vt-single:postScan', err);
         if (finished || opts.isStale?.()) {
           return;
         }

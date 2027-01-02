@@ -1,9 +1,11 @@
 // Options — on-page IoC blacklist/whitelist tag editor.
 
 import {
+  isUsablePageRule,
   normalizeContentIocListMode,
   parsePageListRules,
   serializePageListRules,
+  splitPageRules,
   type ContentIocListMode,
 } from '@/shared/page-ioc/gate';
 import { showToast, t } from './shared';
@@ -110,6 +112,7 @@ function renderTags(): void {
   }
   host.replaceChildren();
   const rules = activeRules();
+  const master = document.getElementById('content-ioc-badges') as HTMLInputElement | null;
   for (let i = 0; i < rules.length; i++) {
     const rule = rules[i]!;
     const tag = document.createElement('span');
@@ -119,9 +122,15 @@ function renderTags(): void {
     const label = document.createElement('span');
     label.className = 'page-ioc-tag-label';
     label.textContent = rule;
+    if (!isUsablePageRule(rule)) {
+      tag.classList.add('is-invalid');
+      label.title = t('pageIocRuleNeverMatches');
+    }
 
     const remove = document.createElement('button');
     remove.type = 'button';
+    // Rows drawn while highlighting is off stay as locked as the rest of the card.
+    remove.disabled = master?.checked === false;
     remove.className = 'page-ioc-tag-remove';
     remove.setAttribute('aria-label', t('optPageIocRuleRemove'));
     remove.textContent = '×';
@@ -137,23 +146,56 @@ function renderTags(): void {
   syncHiddenFields();
 }
 
-type AddRuleResult = 'ok' | 'empty' | 'duplicate';
-
-function addRule(raw: string): AddRuleResult {
-  const normalized = String(raw || '')
-    .trim()
-    .toLowerCase();
-  if (!normalized || normalized.indexOf('#') === 0) {
-    return 'empty';
-  }
+/** Adds every usable rule in the text; what cannot work stays in the box with the reason. */
+function addRulesFromText(text: string): boolean {
+  const { input } = els();
   const rules = activeRules();
-  if (rules.includes(normalized)) {
-    return 'duplicate';
+  const invalid: string[] = [];
+  let added = 0;
+  const parts = splitPageRules(text);
+  for (const part of parts) {
+    const rule = part.toLowerCase();
+    if (!isUsablePageRule(rule)) {
+      invalid.push(part);
+    } else if (!rules.includes(rule)) {
+      rules.push(rule);
+      added += 1;
+    }
   }
-  rules.push(normalized);
-  renderTags();
-  markFormDirty();
-  return 'ok';
+  if (input) {
+    input.value = invalid.join(', ');
+    input.removeAttribute('aria-invalid');
+    if (invalid.length) {
+      input.setAttribute('aria-invalid', 'true');
+    }
+  }
+  if (added) {
+    renderTags();
+  }
+  if (added || invalid.length) {
+    markFormDirty();
+  }
+  if (invalid.length) {
+    showToast(t('toastPageIocRuleInvalid', { rule: invalid[0]!.slice(0, 60) }), 'warn');
+  } else if (!parts.length) {
+    showToast(t('toastPageIocRuleEmpty'), 'warn');
+  } else if (!added) {
+    showToast(t('toastPageIocRuleDuplicate'), 'warn');
+  }
+  return !invalid.length;
+}
+
+/** Before saving: a rule typed but not added counts too. False when it cannot be used. */
+export function commitPendingPageRule(): boolean {
+  const { input } = els();
+  if (!input?.value.trim()) {
+    return true;
+  }
+  const ok = addRulesFromText(input.value);
+  if (!ok) {
+    input.focus();
+  }
+  return ok;
 }
 
 function removeRule(rule: string): void {
@@ -177,19 +219,11 @@ function setMode(next: ContentIocListMode): void {
 }
 
 function tryAddFromInput(): void {
-  const e = els();
-  if (!e.input) {
-    return;
+  const { input } = els();
+  if (input) {
+    addRulesFromText(input.value);
+    input.focus();
   }
-  const result = addRule(e.input.value);
-  if (result === 'ok') {
-    e.input.value = '';
-  } else if (result === 'empty') {
-    showToast(t('toastPageIocRuleEmpty'), 'warn');
-  } else {
-    showToast(t('toastPageIocRuleDuplicate'), 'warn');
-  }
-  e.input.focus();
 }
 
 function revertListsFromHiddenFields(): void {
@@ -226,6 +260,15 @@ export function initPageIocListsUi(): void {
     if (ev.key === 'Enter') {
       ev.preventDefault();
       tryAddFromInput();
+    }
+  });
+  e.input?.addEventListener('input', () => e.input?.removeAttribute('aria-invalid'));
+  e.input?.addEventListener('paste', (ev) => {
+    const text = ev.clipboardData?.getData('text') ?? '';
+    // A one-line box would join the lines into a single broken rule.
+    if (/[\r\n]/.test(text.trim())) {
+      ev.preventDefault();
+      addRulesFromText(text);
     }
   });
   e.form?.addEventListener('page-ioc-lists-revert', () => {

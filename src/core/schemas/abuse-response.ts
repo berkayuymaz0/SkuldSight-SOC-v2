@@ -15,6 +15,7 @@ export const abuseLookupSuccessSchema = z.object({
   windowDays: z.number().optional(),
   overallDays: z.number().optional(),
   includeReports: z.boolean().optional(),
+  reportsUnavailable: z.boolean().optional(),
   windowReportTotal: z.number().optional(),
   fetchedReports: z.number().optional(),
   lastReportedAt: z.string().nullable().optional(),

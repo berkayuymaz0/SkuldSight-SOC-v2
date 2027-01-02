@@ -15,15 +15,17 @@
   <link rel="stylesheet" href="/styles/shared/forms.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/segments.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/toast.css" wxt-ignore />
+  <link rel="stylesheet" href="/styles/shared/notes.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/shared/theme-light.css" wxt-ignore />
+  <link rel="stylesheet" href="/styles/shared/theme.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/base.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/shell.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/scan.css" wxt-ignore />
+  <link rel="stylesheet" href="/styles/popup/page.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/feeds.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/result/card.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/result/threat.css" wxt-ignore />
   <link rel="stylesheet" href="/styles/popup/result/details.css" wxt-ignore />
-  <link rel="stylesheet" href="/styles/popup/theme-overrides.css" wxt-ignore />
 </head>
 <body>
 <div class="app">
@@ -31,8 +33,8 @@
       <div class="header-start">
         <div class="header-mascot" aria-hidden="true">
         <div class="Character Character--mark">
-          <img class="Character_shadow pixelart" src="/pixel/DemoRpgCharacterShadow.png" alt="Shadow" />
-          <img class="Character_spritesheet pixelart face-down" src="/pixel/DemoRpgCharacter.png" alt="Character" />
+          <img class="Character_shadow pixelart" src="/pixel/skuld-shadow.png" alt="" />
+          <img class="Character_spritesheet pixelart face-down" src="/pixel/skuld.png" alt="" />
         </div>
         <div id="mascot-bubble" class="mascot-bubble"></div>
       </div>
@@ -73,20 +75,24 @@
       </div>
     </header>
 
-    <nav class="tab-nav soc-segments" data-i18n-aria-label="popupSections">
-      <button type="button" id="tab-scan" class="tab-btn soc-seg is-active" data-tab="scan" aria-pressed="true">
+    <div class="tab-nav" role="tablist" data-i18n-aria-label="popupSections">
+      <button type="button" id="tab-scan" class="tab-btn is-active" data-tab="scan" role="tab" aria-selected="true" aria-controls="panel-scan">
         <span class="tab-btn-icon" data-ui-icon="shield-check" data-ui-icon-size="14" aria-hidden="true"></span>
         <span data-i18n="tabScan">Scan</span>
       </button>
-      <button type="button" id="tab-news" class="tab-btn soc-seg" data-tab="news" aria-pressed="false">
+      <button type="button" id="tab-page" class="tab-btn" data-tab="page" role="tab" aria-selected="false" aria-controls="panel-page" tabindex="-1">
+        <span class="tab-btn-icon" data-ui-icon="page-search" data-ui-icon-size="14" aria-hidden="true"></span>
+        <span data-i18n="tabPage">Page</span>
+      </button>
+      <button type="button" id="tab-news" class="tab-btn" data-tab="news" role="tab" aria-selected="false" aria-controls="panel-news" tabindex="-1">
         <span class="tab-btn-icon" data-ui-icon="newspaper" data-ui-icon-size="14" aria-hidden="true"></span>
         <span data-i18n="tabNews">News</span>
       </button>
-    </nav>
+    </div>
 
-    <section id="panel-scan" class="tab-panel">
+    <section id="panel-scan" class="tab-panel" role="tabpanel" aria-labelledby="tab-scan">
     <section class="panel">
-      <div id="input-surface-card" class="input-surface-card soc-surface" data-scan-input-expanded="true">
+      <div id="input-surface-card" class="input-surface-card" data-scan-input-expanded="true">
         <button
           type="button"
           id="btn-scan-input-expand"
@@ -95,18 +101,17 @@
           aria-controls="ioc-input"
           aria-expanded="false"
         >
-          <span class="scan-input-surface-icon scan-input-compact-icon" data-ui-icon="shield-check" data-ui-icon-size="18" data-ui-icon-stroke="1.85" aria-hidden="true"></span>
-          <span class="scan-input-surface-copy scan-input-compact-copy">
-            <span class="scan-input-surface-label scan-input-compact-label" data-i18n="scanCompactLabel">New scan</span>
+          <span class="scan-input-compact-copy">
+            <span class="scan-input-compact-label" data-i18n="scanCompactLabel">New scan</span>
             <span class="scan-input-compact-preview is-empty" id="scan-compact-preview"></span>
           </span>
           <span class="scan-input-compact-chevron" data-ui-icon="chevron-down" aria-hidden="true"></span>
         </button>
+        <button type="button" id="btn-compact-stop" class="btn btn-danger btn-small scan-compact-stop" data-i18n="singleStopScan" hidden>Stop scan</button>
         <div class="scan-input-body">
         <div class="scan-input-surface-head">
-          <span class="scan-input-surface-icon" data-ui-icon="shield-check" data-ui-icon-size="18" data-ui-icon-stroke="1.85" aria-hidden="true"></span>
           <div class="scan-input-surface-copy">
-            <h2 class="scan-input-surface-label" id="scan-expanded-label" data-i18n="scanExpandedLabel">New scan</h2>
+            <h2 class="sr-only" id="scan-expanded-label" data-i18n="scanExpandedLabel">New scan</h2>
             <span id="scan-expanded-hint" class="scan-input-surface-hint" data-i18n="scanExpandedHint">IP, hash, domain, or URL — one per line</span>
           </div>
           <button
@@ -188,13 +193,15 @@
           </button>
           <button type="button" id="btn-file-action" class="btn btn-secondary btn-small btn-file-action is-icon-only" data-mode="load" data-i18n-aria-label="loadFromFile" aria-label="Load from file"></button>
         </div>
+        <p id="file-import-status" class="file-import-status" hidden aria-live="polite"></p>
+        </div>
         <p id="error-msg" class="error" role="alert" hidden></p>
+        <button type="button" id="btn-error-rescan" class="btn btn-secondary btn-small error-rescan" data-i18n="rescan" hidden>Scan again</button>
+        <div id="note-slot" class="note-slot"></div>
         <p id="no-key-hint" class="hint" hidden>
           <span data-i18n="noApiKey">No API key configured.</span>
           <button type="button" id="btn-options-inline" class="linkish" data-i18n="openSettingsLink">Open settings</button>
         </p>
-        <p id="file-import-status" class="file-import-status" hidden aria-live="polite"></p>
-        </div>
       </div>
     </section>
 
@@ -220,6 +227,7 @@
               >
                 Stop scan
               </button>
+              <button type="button" id="btn-batch-retry" class="btn btn-secondary btn-small" hidden></button>
               <button
                 type="button"
                 id="btn-batch-download"
@@ -242,10 +250,22 @@
           >
             <div id="batch-bar-fill" class="batch-bar-fill"></div>
           </div>
+          <p id="batch-note" class="batch-note" hidden></p>
+          <div id="batch-filters" class="batch-filters" role="group" data-i18n-aria-label="batchFilterAria" hidden></div>
+          <div id="batch-siem" class="batch-siem" role="group" aria-labelledby="batch-siem-label" hidden>
+            <span id="batch-siem-label" data-i18n="batchSiem">SIEM query for malicious and suspicious</span>
+            <select id="batch-siem-platform" class="batch-siem-platform" data-i18n-aria-label="siemChoose" aria-label="Choose the SIEM platform"></select>
+            <div id="batch-siem-kinds" class="batch-siem-kinds"></div>
+            <p id="batch-siem-note" class="batch-siem-note" data-i18n="batchSiemBuiltIn" hidden>Uses the built-in query; your own template holds one indicator.</p>
+          </div>
         </div>
         <ul id="batch-lines" class="batch-lines scroll-area" role="list"></ul>
       </section>
-      <article id="result-card" class="result-card soc-surface" data-level="neutral">
+      <button type="button" id="btn-batch-back" class="linkish batch-back" hidden>
+        <span aria-hidden="true">&larr;</span>
+        <span data-i18n="batchBackToList">Back to list</span>
+      </button>
+      <article id="result-card" class="result-card" data-level="neutral">
         <div class="result-card-top">
           <button
             type="button"
@@ -257,13 +277,24 @@
             <span aria-hidden="true">&times;</span>
           </button>
           <div class="result-hero-body result-l0">
-            <p class="result-ioc" id="result-ioc"></p>
+            <span class="result-verdict" id="result-verdict"></span>
+            <div class="result-ioc-row">
+              <p class="result-ioc" id="result-ioc"></p>
+              <span class="result-ioc-actions">
+                <button type="button" id="btn-copy-ioc" class="result-ioc-copy" data-i18n-title="copyIocTitle" data-i18n-aria-label="copyIocTitle">
+                  <span data-ui-icon="copy" data-ui-icon-size="14" aria-hidden="true"></span>
+                </button>
+                <button type="button" id="btn-copy-ioc-safe" class="result-ioc-copy" data-i18n-title="copyIocSafeTitle" data-i18n-aria-label="copyIocSafeTitle">
+                  <span aria-hidden="true">[.]</span>
+                </button>
+              </span>
+            </div>
             <div class="result-hero-summary">
               <div class="result-hero-meta">
                 <span class="result-kind" id="result-kind"></span>
-                <span class="result-verdict" id="result-verdict"></span>
                 <span class="result-reputation" id="result-reputation" hidden></span>
                 <span id="result-freshness-l0" class="result-freshness-l0" hidden></span>
+                <button type="button" id="btn-rescan" class="linkish" data-i18n="rescan" hidden>Scan again</button>
               </div>
               <p id="result-hero-subline" class="result-hero-subline" hidden></p>
               <div class="result-hero-badges">
@@ -276,9 +307,11 @@
                 hidden
                 data-i18n-aria-label="resultProvenanceAria"
               ></div>
+              <p id="result-coverage" class="result-coverage" hidden></p>
             </div>
           </div>
         </div>
+        <section id="result-note" class="result-note" data-i18n-aria-label="noteHeading" aria-label="Your note" hidden></section>
         <div id="result-card-body" class="result-card-body scroll-area">
           <div id="result-peer-slots" class="result-threat-dashboard result-peer-slots" hidden></div>
           <div id="result-pivot" class="result-pivot-l1">
@@ -333,10 +366,27 @@
         </div>
         <footer class="result-card-footer">
           <div id="result-action-bar" class="result-actions">
-            <button type="button" id="btn-copy-summary" class="result-foot-link result-foot-link--copy">
-              <span class="result-foot-link-icon" data-ui-icon="copy" data-ui-icon-size="14" aria-hidden="true"></span>
-              <span data-i18n="copySummary">Copy summary</span>
-            </button>
+            <div id="summary-action" class="siem-action">
+              <button type="button" id="btn-copy-summary" class="result-foot-link result-foot-link--copy">
+                <span class="result-foot-link-icon" data-ui-icon="copy" data-ui-icon-size="14" aria-hidden="true"></span>
+                <span data-i18n="copySummary">Copy summary</span>
+              </button>
+              <button type="button" id="btn-summary-menu" class="result-foot-link siem-arrow" aria-expanded="false" aria-controls="summary-menu" data-i18n-aria-label="summaryChoose" aria-label="Choose the summary length">
+                <span class="result-foot-link-icon siem-chevron" data-ui-icon="chevron-up" data-ui-icon-size="14" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div id="siem-action" class="siem-action">
+              <button type="button" id="btn-siem-query" class="result-foot-link"><span id="siem-query-label">SIEM query</span></button>
+              <button type="button" id="btn-siem-menu" class="result-foot-link siem-arrow" aria-expanded="false" aria-controls="siem-menu" data-i18n-aria-label="siemChoose" aria-label="Choose the SIEM platform">
+                <span class="result-foot-link-icon siem-chevron" data-ui-icon="chevron-up" data-ui-icon-size="14" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+          <div id="summary-menu" class="siem-menu siem-platforms" role="group" data-i18n-aria-label="summaryChoose" aria-label="Choose the summary length" hidden></div>
+          <div id="siem-menu" class="siem-menu" role="group" data-i18n-aria-label="siemMenuAria" aria-label="Copy the query for" hidden>
+            <div id="siem-platforms" class="siem-platforms"></div>
+            <p id="siem-field-note" class="siem-field-note" data-i18n="siemFieldNote" hidden>QRadar: URL and hash field names differ between organisations. Check the field name in the query.</p>
+            <button type="button" id="btn-siem-templates" class="linkish siem-templates-link" data-i18n="siemEditTemplates">Edit templates</button>
           </div>
         </footer>
       </article>
@@ -345,33 +395,33 @@
     <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden></div>
 
     <section class="recent-section" aria-labelledby="recent-title">
+      <h2 id="recent-title" class="sr-only" data-i18n="recent">Recent</h2>
       <div class="recent-head">
-        <h2 id="recent-title" class="recent-title" data-i18n="recent">Recent</h2>
+        <div class="recent-tabs" role="tablist" data-i18n-aria-label="recentViewsAria">
+          <button
+            type="button"
+            id="recent-tab-general"
+            class="recent-tab is-active"
+            role="tab"
+            data-tab="general"
+            aria-selected="true"
+            aria-controls="recent-panel-general"
+            tabindex="0"
+            data-i18n="recent"
+          >Recent</button>
+          <button
+            type="button"
+            id="recent-tab-batch"
+            class="recent-tab"
+            role="tab"
+            data-tab="batch"
+            aria-selected="false"
+            aria-controls="recent-panel-batch"
+            tabindex="-1"
+            data-i18n="recentTabFileScans"
+          >File scans</button>
+        </div>
         <button type="button" id="btn-clear-recent" class="btn btn-ghost btn-tiny" data-i18n-title="clearRecentTitle" data-i18n="clearRecent">Clear</button>
-      </div>
-      <div class="recent-tabs soc-segments" role="tablist" data-i18n-aria-label="recentViewsAria">
-        <button
-          type="button"
-          id="recent-tab-general"
-          class="recent-tab soc-seg is-active"
-          role="tab"
-          data-tab="general"
-          aria-selected="true"
-          aria-controls="recent-panel-general"
-          tabindex="0"
-          data-i18n="recentTabGeneral"
-        >General</button>
-        <button
-          type="button"
-          id="recent-tab-batch"
-          class="recent-tab soc-seg"
-          role="tab"
-          data-tab="batch"
-          aria-selected="false"
-          aria-controls="recent-panel-batch"
-          tabindex="-1"
-          data-i18n="recentTabFileScans"
-        >File scans</button>
       </div>
       <div
         id="recent-panel-general"
@@ -380,6 +430,7 @@
         aria-labelledby="recent-tab-general"
       >
         <ul id="recent-list" class="recent-list scroll-area"></ul>
+        <button type="button" id="recent-show-all" class="btn btn-ghost btn-tiny recent-show-all" aria-controls="recent-list" aria-expanded="false" hidden></button>
         <p id="recent-empty" class="recent-empty" data-i18n="recentEmpty">No lookups yet.</p>
         <button type="button" id="recent-empty-hint" class="recent-empty-hint" hidden data-i18n="recentEmptyHint">
           Paste an IoC above to scan
@@ -393,7 +444,7 @@
         hidden
       >
         <ul id="batch-history-list" class="recent-list scroll-area"></ul>
-        <p id="batch-history-empty" class="recent-empty" data-i18n="emptyFileScans">No file scans yet.</p>
+        <p id="batch-history-empty" class="recent-empty" data-i18n="emptyFileScans">No bulk scans yet.</p>
         <button type="button" id="batch-empty-hint" class="recent-empty-hint" hidden data-i18n="batchEmptyHint">
           Import a file to scan
         </button>
@@ -402,8 +453,30 @@
 
     </section>
 
-    <section id="panel-news" class="tab-panel" hidden>
-      <section class="news-panel soc-surface">
+    <section id="panel-page" class="tab-panel page-panel" role="tabpanel" aria-labelledby="tab-page" hidden>
+      <div class="page-head">
+        <div class="page-head-copy">
+          <p id="page-host" class="page-host" hidden></p>
+          <p id="page-status" class="page-status" aria-live="polite"></p>
+        </div>
+        <button type="button" id="btn-page-refresh" class="btn btn-secondary btn-small" data-i18n="pageRefresh">Refresh</button>
+      </div>
+      <div class="page-stale-region" role="status">
+        <p id="page-stale" class="page-stale" hidden>
+          <span data-i18n="pageStale">You are on a different page now.</span>
+          <button type="button" id="btn-page-read" class="linkish" data-i18n="pageReadThis">Read this page</button>
+        </p>
+      </div>
+      <div id="page-collect" class="page-collect" hidden></div>
+      <p id="page-marking" class="page-marking">
+        <span id="page-marking-state"></span>
+        <button type="button" id="btn-page-marking" class="linkish" hidden></button>
+        <button type="button" id="btn-page-marking-settings" class="linkish" data-i18n="pageMarkingSettings">Marking settings</button>
+      </p>
+    </section>
+
+    <section id="panel-news" class="tab-panel" role="tabpanel" aria-labelledby="tab-news" hidden>
+      <section class="news-panel">
         <div class="news-head">
           <div class="news-actions" id="news-actions">
             <div class="news-search-wrap" id="news-search-wrap">
@@ -469,6 +542,7 @@
           </div>
           <div class="news-filter-meta">
             <span id="news-event-count" class="news-event-count" aria-live="polite"></span>
+            <p id="news-updated-at" class="news-updated-at"></p>
             <button
               type="button"
               id="btn-news-clear-filters"
@@ -476,10 +550,10 @@
               hidden
               data-i18n="newsClearFilters"
             >Clear filters</button>
+            <button type="button" id="btn-news-sources" class="news-clear-filters" data-i18n="newsEditSources">Sources</button>
           </div>
         </div>
-        <p id="news-updated-at" class="news-updated-at"></p>
-        <p id="news-status" class="news-status" hidden></p>
+        <p id="news-status" class="news-status" hidden aria-live="polite"></p>
         <ul id="news-list" class="news-list scroll-area"></ul>
         <p id="news-empty" class="news-empty" data-i18n="newsEmpty" hidden>No news available.</p>
       </section>

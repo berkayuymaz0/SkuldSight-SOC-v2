@@ -7,10 +7,12 @@ import {
   applyUiModePayloadSchema,
   getContentSettingsResponseSchema,
   hasApiKeyResponseSchema,
+  historyEntrySchema,
   historyResponseSchema,
   parseMessagePayload,
   payloadSchemas,
   setContentPanelScalePayloadSchema,
+  testConnectionResponseSchema,
   vtReanalyzePayloadSchema,
 } from '@/messaging/protocol';
 
@@ -101,6 +103,31 @@ describe('messaging protocol', () => {
     expect(parseMessagePayload('GET_QUEUE', undefined)).toBeUndefined();
   });
 
+  it('accepts nullish GET_VT_QUOTAS payloads and caps apiKey length', () => {
+    expect(parseMessagePayload('GET_VT_QUOTAS', undefined)).toBeUndefined();
+    expect(parseMessagePayload('GET_VT_QUOTAS', null)).toBeNull();
+    expect(parseMessagePayload('GET_VT_QUOTAS', {})).toEqual({});
+    expect(parseMessagePayload('GET_VT_QUOTAS', { apiKey: 'abc' })).toEqual({ apiKey: 'abc' });
+    expect(() => parseMessagePayload('GET_VT_QUOTAS', { apiKey: 'x'.repeat(513) })).toThrow();
+  });
+
+  it('accepts TEST_INTEGRATION_CONNECTION errorKey on the response schema', () => {
+    expect(
+      testConnectionResponseSchema.safeParse({
+        ok: false,
+        error: 'request_failed',
+        detail: 'errorOtxUnavailable',
+        errorKey: 'errorOtxUnavailable',
+      }).success,
+    ).toBe(true);
+    expect(() =>
+      parseMessagePayload('TEST_INTEGRATION_CONNECTION', {
+        integrationId: 'otx',
+        apiKey: 'y'.repeat(513),
+      }),
+    ).toThrow();
+  });
+
   it('rejects invalid APPLY_UI_MODE payloads', () => {
     expect(() => parseMessagePayload('APPLY_UI_MODE', { mode: 'invalid' })).toThrow();
     expect(() => parseMessagePayload('APPLY_UI_MODE', {})).toThrow();
@@ -126,6 +153,19 @@ describe('messaging protocol', () => {
 
     expect(parsed.ok).toBe(true);
     expect(parsed.settings.vtUiLang).toBe('en');
+  });
+
+  it('accepts unnormalized content settings prefs for soft Zod wire', () => {
+    const parsed = getContentSettingsResponseSchema.safeParse({
+      ok: true,
+      settings: {
+        vtContentIocListMode: 'nope',
+        vtContentIocDensity: 'loud',
+        vtContentIocChip: 'always',
+        vtContentPanelScale: '1.35',
+      },
+    });
+    expect(parsed.success).toBe(true);
   });
 
   it('validates historyResponseSchema shape used by GET_RECENT_HISTORY / GET_BATCH_HISTORY', () => {
@@ -157,5 +197,20 @@ describe('messaging protocol', () => {
 
   it('allows historyResponseSchema entries with only the required ts field', () => {
     expect(historyResponseSchema.safeParse({ entries: [{ ts: 0 }] }).success).toBe(true);
+  });
+
+  it('requires presentation.cards[].id when cards are present', () => {
+    expect(
+      historyEntrySchema.safeParse({
+        ts: 1,
+        presentation: { cards: [{ status: 'ok' }] },
+      }).success,
+    ).toBe(false);
+    expect(
+      historyEntrySchema.safeParse({
+        ts: 1,
+        presentation: { cards: [{ id: 'vt', status: 'ok' }] },
+      }).success,
+    ).toBe(true);
   });
 });

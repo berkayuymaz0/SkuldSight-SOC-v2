@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 
+import { uiLocale } from '@/i18n';
 import { BatchCompare } from '../charts/BatchCompare';
 import type { VerdictLabels } from '../charts/ThreatTrend';
 import type { BatchSummaryView } from '../data/selectors';
@@ -40,7 +41,7 @@ export function BatchPanel({
                 <li key={b.id} className="tw:flex tw:items-center tw:justify-between tw:gap-2">
                   <span className="tw:truncate">{b.fileName || b.id}</span>
                   <span className="tw:shrink-0 tw:tabular-nums">
-                    {new Date(b.ts).toLocaleDateString()} · {b.total}
+                    {new Date(b.ts).toLocaleDateString(uiLocale())} · {b.total}
                   </span>
                 </li>
               ))}

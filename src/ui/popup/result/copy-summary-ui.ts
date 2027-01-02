@@ -1,12 +1,14 @@
 // Özet kopyalama ve sonuç paneli yaşam döngüsü — kuyruk rozeti, kapatma ve bekleyen context taraması.
 
 import { t } from '@/i18n';
+import { logPopupError } from '@/ui/popup/helpers/safe-log';
+import { showScannedIoc } from '@/ui/popup/helpers/scan-form';
 import { finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
 import { isNoMatchScanFailure, promoteNoMatchScanResult } from '@/shared/scan/no-match';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 import { PHASE_B_TIMEOUT_MS } from '@/shared/scan/timeouts';
 import { storageRemove } from '@/shared/storage-gateway';
-import { renderCopySummary } from '@/shared/summary';
+import { renderCopySummary, type CopySummaryProfileId } from '@/shared/summary';
 import {
   CONTEXT_SCAN_RESULT_KEY,
   dom,
@@ -34,10 +36,11 @@ import {
 } from './threat';
 
 /** Kullanıcı ayarlarına göre tarama sonucundan panoya kopyalanacak çok satırlı özet üretir. */
-export function buildPopupCopySummary(payload: ScanResultPayload): string {
+export function buildPopupCopySummary(payload: ScanResultPayload, profile?: CopySummaryProfileId): string {
   return renderCopySummary(payload, {
     translate: t,
     config: popupState.copySummaryConfig || undefined,
+    profile,
   });
 }
 
@@ -56,7 +59,7 @@ export async function updateQueueBadge(): Promise<void> {
       dom.queueBadge.hidden = true;
     }
   } catch (err) {
-    console.error('[SkuldSight:popup:queueBadge]', err);
+    logPopupError('popup:queueBadge', err);
   }
 }
 /** Kuyruk rozetini periyodik olarak güncellemek için interval başlatır. */
@@ -73,8 +76,41 @@ export function stopQueuePoll(): void {
     popupState.queueTimer = null;
   }
 }
+/** The card is being replaced or closed, so there is no list to go back to. */
+export function leaveBatchLineDetail(): void {
+  popupState.batchDetailOpen = false;
+  if (dom.btnBatchBack) dom.btnBatchBack.hidden = true;
+}
+
+/** A closed scan still running in the background would write its result back once more. */
+let dismissedWhilePending: { ioc: string; until: number } | null = null;
+
+/** Kapatılan sonuç bir sonraki açılışta geri gelmesin. */
+export function forgetPinnedResult(): void {
+  const last = popupState.lastResultPayload;
+  dismissedWhilePending =
+    last?.ioc && hasAnyPendingPeer(last)
+      ? { ioc: last.ioc, until: Date.now() + PHASE_B_TIMEOUT_MS }
+      : null;
+  void storageRemove(CONTEXT_SCAN_RESULT_KEY);
+}
+
+function isDismissed(payload: ScanResultPayload): boolean {
+  if (!dismissedWhilePending || dismissedWhilePending.ioc !== payload.ioc) return false;
+  if (Date.now() > dismissedWhilePending.until) {
+    dismissedWhilePending = null;
+    return false;
+  }
+  if (!hasAnyPendingPeer(payload)) {
+    dismissedWhilePending = null;
+    void storageRemove(CONTEXT_SCAN_RESULT_KEY);
+  }
+  return true;
+}
+
 /** Sonuç panelini kapatır; son payload ve VT yeniden analiz durumunu sıfırlar. */
 export function closeResult(): void {
+  leaveBatchLineDetail();
   clearContextPhaseBWatchdog();
   if (dom.resultWrap) {
     dom.resultWrap.hidden = true;
@@ -121,12 +157,14 @@ export function showPendingContextScan(row: { ioc?: string; payload?: ScanResult
   if (!row?.payload) {
     return;
   }
+  leaveBatchLineDetail();
   if (dom.batchWrap) {
     dom.batchWrap.hidden = true;
   }
   const iocText = row.ioc || row.payload.ioc || '';
-  if (dom.input && iocText) {
-    dom.input.value = iocText;
+  // A result from the page or context menu must not erase what is being typed here.
+  if (iocText && !popupState.inputHasDraft) {
+    showScannedIoc(iocText);
   }
   const payload = row.payload;
   if (payload.ok || hasAnyPendingPeer(payload)) {
@@ -177,6 +215,20 @@ function armContextPhaseBWatchdog(
   }, Math.max(0, remainingMs));
 }
 
+/**
+ * Whether a shared result is new to this surface. Updates of the scan running here, or of the
+ * result already on the card, must not pull the reader back from another tab.
+ */
+export function isNewContextResult(payload: ScanResultPayload): boolean {
+  if (popupState.singleScanPort || popupState.batchPort) return false;
+  // Closed here a moment ago: consumePendingContextScan will not show it either.
+  if (dismissedWhilePending && dismissedWhilePending.ioc === payload.ioc && Date.now() <= dismissedWhilePending.until) {
+    return false;
+  }
+  const shown = popupState.lastResultPayload;
+  return shown?.ioc !== payload.ioc || shown?.iocKind !== payload.iocKind;
+}
+
 /** Bekleyen context taramasını UI'da gösterir; final ise storage kaydını tüketerek siler. */
 export function consumePendingContextScan(row: {
   payload?: ScanResultPayload;
@@ -184,7 +236,7 @@ export function consumePendingContextScan(row: {
 }): void {
   // The active local port owns this surface; shared updates may belong to another tab.
   if (popupState.singleScanPort || popupState.batchPort) return;
-  if (!row?.payload) {
+  if (!row?.payload || isDismissed(row.payload)) {
     return;
   }
   clearContextPhaseBWatchdog();

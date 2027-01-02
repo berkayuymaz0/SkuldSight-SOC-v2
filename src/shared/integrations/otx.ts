@@ -29,13 +29,22 @@ export function hasOtxContext(detail: Record<string, unknown> | undefined): bool
   return detail?.ok === true && detail.found === true;
 }
 
+/** `/general` lists at most 50 pulses and reports that as the count. */
+const OTX_PULSE_COUNT_CAP = 50;
+
+/** Pulse count for display; the capped value means "at least". */
+export function otxPulseCountText(detail: Record<string, unknown> | undefined): string {
+  const count = Number(detail?.pulseCount) || 0;
+  return count === OTX_PULSE_COUNT_CAP ? `${count}+` : String(count);
+}
+
 export function sanitizeOtxReportUrl(value: unknown): string {
   if (typeof value !== 'string') return '';
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && url.hostname === 'otx.alienvault.com' &&
       !url.username && !url.password && !url.port && !url.search && !url.hash &&
-      /^\/(?:pulse\/[a-f0-9]{24}|indicator\/(?:IPv4|IPv6|domain|url|file)\/[^/]+)\/?$/i.test(url.pathname)
+      /^\/(?:pulse\/[a-f0-9]{24}|indicator\/(?:IPv4|IPv6|domain|hostname|url|file)\/[^/]+)\/?$/i.test(url.pathname)
       ? url.href : '';
   } catch {
     return '';

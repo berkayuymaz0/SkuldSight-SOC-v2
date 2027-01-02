@@ -87,6 +87,18 @@ açık `npm run dev` oturumunun dosyalarının üzerine yazmaz. Aynı standart �
 diziniyle iki dev sunucusu çalıştırmayın: son derleme kapanmış sunucunun HMR
 portuna bağlı kalabilir ve content script kaydı oluşmayabilir.
 
+`node scripts/ui-runtime-smoke.mjs` derlenmiş eklentiyi gerçek Chrome'da dener (önce `npm run build`).
+Sayfa içi düğme ve panel kapalı shadow root içindedir; sayfa seçicileri onları göremez, betikler
+`scripts/lib/closed-ui.mjs` kullanmalıdır.
+
+| Komut | Ne dener |
+|-------|----------|
+| `npm run smoke:ui` | Derlenmiş eklentinin arayüzü (popup, yan panel, sayfa, ayarlar) |
+| `npm run smoke:security` | Betikle yapılan tıklama ve boyutlandırma engelleniyor mu, sayfa betiği depoyu okuyabiliyor mu |
+| `npm run smoke:dev` | Dev content script kaydı ve CSS |
+
+İlk ikisi CI'da derlemeden sonra çalışır; önce `npm run build` ister.
+
 WXT 0.21 için otomatik tarayıcı açma `web-ext` geliştirme bağımlılığıyla sağlanır.
 Terminal yalnızca `Load ... as an unpacked extension manually` yazıyorsa
 `npm install` ile repodaki geliştirme bağımlılıklarını kurun. `minimatch` override'ı
@@ -220,16 +232,16 @@ Stiller `public/styles/` altında katmanlıdır. Her extension sayfası CSS'i `<
 **Popup / side panel** (`src/entrypoints/popup/index.html` — side panel otomatik senkron):
 
 1. `tokens.css` → `base.css`
-2. `shared/` — `surface-tokens`, `soc-tokens`, `states`, `utilities`, `buttons`, `forms`, `segments`, `toast`, `theme-light`
+2. `shared/` — `surface-tokens`, `soc-tokens`, `states`, `utilities`, `buttons`, `forms`, `segments`, `toast`, `theme-light`, `theme` (son: palet, düğme ve alanlar)
 3. `popup/` — `base`, `shell`, `scan`, `feeds`, `result/card`, `result/threat`, `result/details`
-4. `popup/theme-overrides.css` (son)
+4. Ayrı bir light tema dosyası yoktur; dosyalar yalnız `shared/theme.css` tokenlarını okur
 
 **Options** (`src/entrypoints/options/index.html`):
 
 1. `tokens.css` → `base.css`
 2. Aynı `shared/` dosyaları (popup ile aynı sıra) + `shared/status-badges.css`
 3. `options/` — `base`, `settings`, `tabs`, `modals`, `copy-summary`
-4. `options/theme-overrides.css` (son)
+4. Ayrı bir light tema dosyası yoktur; dosyalar yalnız `shared/theme.css` tokenlarını okur
 
 Dashboard (React island) stilleri Vite ile bundle edilir: `src/ui/options/dashboard/dashboard.css` (Tailwind v4, `tw:` prefix, preflight kapalı). Dev CSP’ye `style-src 'unsafe-inline'` yalnızca `wxt serve` sırasında eklenir.
 
@@ -245,7 +257,7 @@ Dashboard (React island) stilleri Vite ile bundle edilir: `src/ui/options/dashbo
 | Durum stilleri | `shared/states.css` | `.ui-error`, `.ui-hint`, `.ui-empty` (+ `.error`, `.recent-empty` alias'ları) |
 | Yüzey primitifi | `shared/utilities.css` | `.ui-surface` / `.soc-surface`, `.ui-label`, `.glass` |
 | Light tema | `shared/theme-light.css` | `html[data-theme="light"]` token + ortak bileşen override'ları (`.btn-primary`, toast) |
-| Yüzeye özgü light tema | `popup/theme-overrides.css`, `options/theme-overrides.css` | Popup/options'a özel layout ve bileşen light tweak'leri |
+| Palet (popup, yan panel, options) | `shared/theme.css` | `--panel`, `--inset`, `--on-accent`, `--accent-soft` … (koyu + açık); renk yalnız durum taşır |
 
 `popup/base.css` artık yalnızca popup'a özgü layout değişkenlerini tutar (`--pixel-size` vb.); `--soc-*` tokenları `soc-tokens.css`'e taşınmıştır.
 

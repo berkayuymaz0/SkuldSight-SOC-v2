@@ -276,6 +276,28 @@ describe('renderUrlscanBlock', () => {
     ).toBe('polite');
   });
 
+  it('explains a found scan whose verdict could not be fetched', () => {
+    const host = document.createElement('div');
+    dom.resultUrlscanBlock = host;
+    renderUrlscanBlock({
+      ok: true,
+      iocKind: 'domain',
+      peerSlots: {
+        urlscan: {
+          status: 'ok',
+          detail: {
+            urlscan: {
+              ok: true, found: true, classification: 'unknown', total: 1, verdictUnavailable: true,
+              latest: { uuid: '0196d976-07f6-7aae-8a57-aa019145f31c', domain: 'example.com' },
+            },
+          },
+        },
+      },
+    });
+    expect(host.textContent).toContain('verdict could not be fetched');
+    expect(host.querySelector('.result-usom-status.is-clean')).toBeNull();
+  });
+
   it('offers an explicit unlisted scan only for empty domain and URL results', () => {
     const host = document.createElement('div');
     dom.resultUrlscanBlock = host;

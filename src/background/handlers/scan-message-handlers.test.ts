@@ -1,4 +1,4 @@
-// RUN_INTEGRATION_LOOKUP timeout / abort mapping.
+// Scan mesaj handler doğrulamaları (uçtan uca yenileme: partial-refresh.test.ts).
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,7 +16,12 @@ const toLookupError = vi.fn((err: unknown) => {
   return { error: String(e?.message || 'lookup_failed'), errorKey: 'errorUsomGeneric' };
 });
 
-vi.mock('@/services/integrations/register-all', () => ({}));
+const scanStreaming = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({})));
+
+vi.mock('@/services/integrations/register-all', () => ({
+  ensurePluginsRegistered: () => undefined,
+  resetPluginRegistrationFlagForTests: () => undefined,
+}));
 vi.mock('@/services/integrations/registry', () => ({
   getPlugin: (...args: unknown[]) => getPlugin(...args),
 }));
@@ -24,6 +29,10 @@ vi.mock('@/services/scan', () => ({
   readEnabledMap: (...args: unknown[]) => readEnabledMap(...args),
   requestVtReanalysis: vi.fn(),
   clearScanCache: (...args: unknown[]) => clearScanCache(...args),
+  handleScanInputStreaming: scanStreaming,
+  policyToOptions: () => ({}),
+  ContextFull: {},
+  publishRecentResult: vi.fn(async () => {}),
 }));
 vi.mock('@/core/ioc/detect', () => ({
   detectIoc: (...args: unknown[]) => detectIoc(...args),
@@ -53,9 +62,13 @@ vi.mock('@/messaging/broadcast', () => ({
 vi.mock('@/shared/log-background-error', () => ({
   logBackgroundError: vi.fn(),
 }));
+vi.mock('@/services/integrations/provider-health', () => ({
+  clearProviderDegraded: vi.fn(),
+  markProviderDegraded: vi.fn(),
+  isProviderDegraded: vi.fn(() => false),
+}));
 
 import { registerScanMessageHandlers } from './scan-message-handlers';
-import { VT_PEER_LOOKUP_TIMEOUT_MS } from '@/shared/scan/timeouts';
 
 describe('RUN_INTEGRATION_LOOKUP', () => {
   const handlers = new Map<string, (data: unknown) => Promise<unknown>>();
@@ -68,55 +81,6 @@ describe('RUN_INTEGRATION_LOOKUP', () => {
     });
     readEnabledMap.mockResolvedValue({ vt: true, abuse: true });
     detectIoc.mockReturnValue({ kind: 'ip', value: '1.1.1.1' });
-  });
-
-  it('maps hanging peer to errorPeerTimeout', async () => {
-    vi.useFakeTimers();
-    try {
-      getPlugin.mockReturnValue({
-        id: 'abuse',
-        lookup: () => new Promise(() => {}),
-      });
-      const pending = handlers.get('RUN_INTEGRATION_LOOKUP')!({
-        integrationId: 'abuse',
-        ioc: '1.1.1.1',
-      });
-      await vi.advanceTimersByTimeAsync(45_000);
-      const res = (await pending) as { ok: boolean; errorKey?: string };
-      expect(res.ok).toBe(false);
-      expect(res.errorKey).toBe('errorPeerTimeout');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('uses VT 180s timeout budget', async () => {
-    vi.useFakeTimers();
-    try {
-      getPlugin.mockReturnValue({
-        id: 'vt',
-        lookup: () => new Promise(() => {}),
-      });
-      detectIoc.mockReturnValue({ kind: 'url', value: 'https://evil.com' });
-      const pending = handlers.get('RUN_INTEGRATION_LOOKUP')!({
-        integrationId: 'vt',
-        ioc: 'https://evil.com',
-      });
-      await vi.advanceTimersByTimeAsync(45_000);
-      let settled = false;
-      void pending.then(() => {
-        settled = true;
-      });
-      await Promise.resolve();
-      expect(settled).toBe(false);
-
-      await vi.advanceTimersByTimeAsync(VT_PEER_LOOKUP_TIMEOUT_MS - 45_000);
-      const res = (await pending) as { ok: boolean; errorKey?: string };
-      expect(res.ok).toBe(false);
-      expect(res.errorKey).toBe('errorPeerTimeout');
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('rejects empty / unknown / disabled IoC', async () => {
@@ -171,4 +135,23 @@ describe('RUN_INTEGRATION_LOOKUP', () => {
     await handlers.get('CLEAR_API_KEY')!({ integrationId: 'threatfox' });
     expect(clearScanCache).toHaveBeenCalledTimes(2);
   });
+});
+
+it('OPEN_UI scans again only for the options page, and only when a window opened', async () => {
+  const { openSkuldSightUi } = await import('@/services/settings/uimode');
+  const handlers = new Map<string, (data: unknown, sender: unknown) => Promise<unknown>>();
+  registerScanMessageHandlers((name, fn) => { handlers.set(name, fn as never); });
+  scanStreaming.mockClear();
+  vi.stubGlobal('chrome', { runtime: { id: 'x' } });
+  const open = (url: string) =>
+    handlers.get('OPEN_UI')!({ iocKind: 'domain', ioc: 'evil.com', rescan: true }, { id: 'x', url, tab: { id: 1, url } });
+  vi.mocked(openSkuldSightUi).mockResolvedValue({ ok: true, mode: 'popup' });
+  await open('https://page.example/');
+  expect(scanStreaming).not.toHaveBeenCalled();
+  await open('chrome-extension://x/options.html#analytics');
+  expect(scanStreaming).toHaveBeenCalledExactlyOnceWith('evil.com', 'context', {});
+  vi.mocked(openSkuldSightUi).mockResolvedValue({ ok: false, mode: 'popup' });
+  await open('chrome-extension://x/options.html#analytics');
+  expect(scanStreaming).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
 });

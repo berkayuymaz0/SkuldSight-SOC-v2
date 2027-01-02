@@ -1,0 +1,249 @@
+/* Page tab: IoCs collected from the open page. Only the list scrolls; the actions stay in view. */
+.page-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.page-head-copy {
+  min-width: 0;
+}
+
+.page-host {
+  margin: 0 0 0.15rem;
+  overflow: hidden;
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-status {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.page-status.is-message {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.page-stale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+  margin: 0.6rem 0 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  font-size: 0.78rem;
+}
+
+.page-collect {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-height: 0;
+  margin-top: 0.7rem;
+}
+
+.page-collect[hidden] {
+  display: none;
+}
+
+.page-collect-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.page-collect-filter {
+  min-height: 1.6rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.page-collect-filter[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.page-collect-all {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  padding: 0 0.6rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.page-collect-list {
+  flex: 0 1 auto;
+  min-height: 4rem;
+  margin: 0;
+  padding: 0.2rem 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--inset);
+  list-style: none;
+}
+
+.page-collect-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.page-collect-pick {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 0.35rem 0 0.6rem;
+  cursor: pointer;
+}
+
+.page-collect-pick input,
+.page-collect-all input {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.page-collect-open {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 1.85rem;
+  padding: 0 0.6rem 0 0.35rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.page-collect-open svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.page-collect-open:hover {
+  background: var(--surface-soft);
+}
+
+.page-collect-open:hover .page-collect-value,
+.page-collect-open:hover svg,
+.page-collect-open[aria-current] .page-collect-value {
+  color: var(--accent-text);
+}
+
+.page-collect-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.page-collect-value.is-common {
+  color: var(--muted);
+}
+
+.page-collect-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-collect-kind,
+.page-collect-count {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.page-collect-group {
+  padding: 0.6rem 0.6rem 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.page-collect-group:not(:first-child) {
+  margin-top: 0.3rem;
+  border-top: 1px solid var(--border);
+}
+
+.page-collect-note:empty {
+  display: none;
+}
+
+.page-collect-verdict {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+}
+
+.page-collect-hint,
+.page-collect-status {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.page-collect-actions .page-collect-status {
+  flex: 1 1 9rem;
+}
+
+.page-collect-status:empty {
+  display: none;
+}
+
+.page-collect-hint.is-warn {
+  color: var(--warn-text);
+}
+
+.page-collect-status.is-over {
+  color: var(--danger-text);
+}
+
+.page-collect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+
+.page-marking {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}

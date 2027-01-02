@@ -4,6 +4,9 @@ export const dom: PopupDom = {
   input: null,
   inputSurfaceCard: null,
   btnScanInputExpand: null,
+  btnCompactStop: null,
+  btnRescan: null,
+  btnErrorRescan: null,
   btnScanInputCollapse: null,
   scanCompactPreview: null,
   presetQuick: null,
@@ -28,6 +31,9 @@ export const dom: PopupDom = {
   batchLinesEl: null,
   resultWrap: null,
   btnResultClose: null,
+  btnBatchBack: null,
+  btnCopyIoc: null,
+  btnCopyIocSafe: null,
   resultCard: null,
   resultKind: null,
   resultIoc: null,
@@ -35,6 +41,7 @@ export const dom: PopupDom = {
   resultThreatDashboard: null,
   resultPeerSlots: null,
   resultProvenanceRail: null,
+  resultCoverage: null,
   resultTrustHint: null,
   resultFreshnessL0: null,
   resultFootLinks: null,
@@ -95,6 +102,7 @@ export const dom: PopupDom = {
   noKeyHint: null,
   queueBadge: null,
   recentList: null,
+  recentShowAll: null,
   recentEmpty: null,
   recentEmptyHint: null,
   batchEmptyHint: null,
@@ -106,8 +114,10 @@ export const dom: PopupDom = {
   batchHistoryEmpty: null,
   fileIocList: null,
   tabScan: null,
+  tabPage: null,
   tabNews: null,
   panelScan: null,
+  panelPage: null,
   panelNews: null,
   btnNewsRefresh: null,
   newsActions: null,
@@ -143,6 +153,9 @@ export function isSidepanel(): boolean {
 export function bindDomRefs(): void {
   dom.input = document.getElementById('ioc-input') as HTMLTextAreaElement | null;
   dom.inputSurfaceCard = document.getElementById('input-surface-card');
+  dom.btnCompactStop = document.getElementById('btn-compact-stop') as HTMLButtonElement | null;
+  dom.btnRescan = document.getElementById('btn-rescan') as HTMLButtonElement | null;
+  dom.btnErrorRescan = document.getElementById('btn-error-rescan') as HTMLButtonElement | null;
   dom.btnScanInputExpand = document.getElementById('btn-scan-input-expand') as HTMLButtonElement | null;
   dom.btnScanInputCollapse = document.getElementById('btn-scan-input-collapse') as HTMLButtonElement | null;
   dom.scanCompactPreview = document.getElementById('scan-compact-preview');
@@ -167,6 +180,9 @@ export function bindDomRefs(): void {
   dom.batchBarFill = document.getElementById('batch-bar-fill');
   dom.batchLinesEl = document.getElementById('batch-lines') as HTMLUListElement | null;
   dom.resultWrap = document.getElementById('result-wrap');
+  dom.btnBatchBack = document.getElementById('btn-batch-back') as HTMLButtonElement | null;
+  dom.btnCopyIoc = document.getElementById('btn-copy-ioc') as HTMLButtonElement | null;
+  dom.btnCopyIocSafe = document.getElementById('btn-copy-ioc-safe') as HTMLButtonElement | null;
   dom.btnResultClose = document.getElementById('btn-result-close') as HTMLButtonElement | null;
   dom.resultCard = document.getElementById('result-card');
   dom.resultKind = document.getElementById('result-kind');
@@ -174,6 +190,7 @@ export function bindDomRefs(): void {
   dom.resultVerdict = document.getElementById('result-verdict');
   dom.resultPeerSlots = document.getElementById('result-peer-slots');
   dom.resultThreatDashboard = dom.resultPeerSlots;
+  dom.resultCoverage = document.getElementById('result-coverage');
   dom.resultProvenanceRail = document.getElementById('result-provenance-rail');
   dom.resultTrustHint = null;
   dom.resultFreshnessL0 = document.getElementById('result-freshness-l0');
@@ -190,11 +207,12 @@ export function bindDomRefs(): void {
   dom.btnVtReanalyze = document.getElementById('btn-vt-reanalyze') as HTMLButtonElement | null;
   dom.vtReanalyzeStatus = document.getElementById('result-vt-reanalyze-status');
   dom.resultAbuseCard = document.getElementById('result-abuse-card');
-  dom.resultAbusePill = document.getElementById('result-abuse-pill');
+  // Legacy collapsible pills removed from shell; peer-shell remounts detail hosts.
+  dom.resultAbusePill = null;
   dom.resultAbuseInlineSummary = document.getElementById('result-abuse-inline-summary');
   dom.resultUrlscanCard = document.getElementById('result-urlscan-card');
   dom.resultUsomCard = document.getElementById('result-usom-card');
-  dom.resultUsomPill = document.getElementById('result-usom-pill');
+  dom.resultUsomPill = null;
   dom.resultUsomInlineSummary = document.getElementById('result-usom-inline-summary');
   dom.resultEngineBlock = document.getElementById('result-engine-block');
   dom.resultEngineSummary = document.getElementById('result-engine-summary');
@@ -235,6 +253,7 @@ export function bindDomRefs(): void {
   dom.noKeyHint = document.getElementById('no-key-hint');
   dom.queueBadge = document.getElementById('queue-badge');
   dom.recentList = document.getElementById('recent-list') as HTMLUListElement | null;
+  dom.recentShowAll = document.getElementById('recent-show-all') as HTMLButtonElement | null;
   dom.recentEmpty = document.getElementById('recent-empty');
   dom.recentEmptyHint = document.getElementById('recent-empty-hint') as HTMLButtonElement | null;
   dom.batchEmptyHint = document.getElementById('batch-empty-hint') as HTMLButtonElement | null;
@@ -246,8 +265,10 @@ export function bindDomRefs(): void {
   dom.batchHistoryEmpty = document.getElementById('batch-history-empty');
   dom.fileIocList = document.getElementById('file-ioc-list') as HTMLInputElement | null;
   dom.tabScan = document.getElementById('tab-scan') as HTMLButtonElement | null;
+  dom.tabPage = document.getElementById('tab-page') as HTMLButtonElement | null;
   dom.tabNews = document.getElementById('tab-news') as HTMLButtonElement | null;
   dom.panelScan = document.getElementById('panel-scan');
+  dom.panelPage = document.getElementById('panel-page');
   dom.panelNews = document.getElementById('panel-news');
   dom.btnNewsRefresh = document.getElementById('btn-news-refresh') as HTMLButtonElement | null;
   dom.newsActions = document.getElementById('news-actions');

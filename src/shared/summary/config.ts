@@ -17,7 +17,11 @@ function isV2Config(raw: unknown): raw is CopySummaryConfig {
   return copySummaryConfigSchema.safeParse(raw).success;
 }
 
-/** Eski matris → v2 section flags (best-effort). */
+/**
+ * Eski matris → v2 section flags (best-effort).
+ * Callers that need peer defaults must `ensureSummaryContributorsRegistered()` first
+ * (this module intentionally does not import register-all — content boot path).
+ */
 export function migrateCopySummaryFieldsToConfig(
   fieldsRaw: unknown,
 ): CopySummaryConfig {
@@ -65,10 +69,18 @@ export function normalizeCopySummaryConfig(raw: unknown): CopySummaryConfig {
       raw.activeProfile === 'report' ? 'report' : 'triage';
     const fill = (profile: CopySummaryProfileId): Record<string, boolean> => {
       const src = raw.profiles?.[profile] || {};
+      // Catalog defaults (core + already-registered peers); do not pull register-all here.
       const out = buildDefaultProfileFlags(profile);
       for (const sec of listAllSummarySections()) {
         if (typeof src[sec.id] === 'boolean') {
           out[sec.id] = src[sec.id] === true;
+        }
+      }
+      // Preserve peer flags from storage even when contributors are not registered yet
+      // (content boot deep-imports config without register-all).
+      for (const [id, val] of Object.entries(src)) {
+        if (typeof val === 'boolean' && !(id in out)) {
+          out[id] = val;
         }
       }
       return out;

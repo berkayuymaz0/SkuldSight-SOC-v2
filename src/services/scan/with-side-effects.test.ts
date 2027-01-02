@@ -6,7 +6,6 @@ const persistSingleScanSuccess = vi.fn();
 const recordScanStat = vi.fn();
 const persistContextScanResult = vi.fn();
 const notifyContextMenuScanOutcome = vi.fn();
-const runScanPrepared = vi.fn();
 const runScanPreparedStreaming = vi.fn();
 const detectIoc = vi.fn();
 const writeScanSessionIntent = vi.fn();
@@ -24,7 +23,6 @@ vi.mock('@/services/analytics', () => ({
 }));
 
 vi.mock('@/services/scan/orchestrator', () => ({
-  runScanPrepared: (...args: unknown[]) => runScanPrepared(...args),
   runScanPreparedStreaming: (...args: unknown[]) => runScanPreparedStreaming(...args),
 }));
 
@@ -44,10 +42,17 @@ vi.mock('@/shared/log-background-error', () => ({
   logBackgroundError: (...args: unknown[]) => logBackgroundError(...args),
 }));
 
+const storageGet = vi.fn();
+vi.mock('@/services/storage', () => ({
+  RECENT_HISTORY_KEY: 'vtRecentHistory',
+  storageGet: (...args: unknown[]) => storageGet(...args),
+}));
+
 import {
   handleScanInputStreaming,
   persistFinalScanResult,
   persistPartialScanResult,
+  publishRecentResult,
 } from '@/services/scan/with-side-effects';
 
 const okResult = {
@@ -388,8 +393,12 @@ describe('persistPartialScanResult', () => {
     persistContextScanResult.mockResolvedValue(undefined);
   });
 
-  it('writes context sticky for popup/content only', async () => {
+  it('writes context sticky for every single scan, never for batch', async () => {
     await persistPartialScanResult(okResult, 'popup');
+    expect(persistContextScanResult).toHaveBeenCalledWith(okResult, '1.1.1.1');
+
+    persistContextScanResult.mockClear();
+    await persistPartialScanResult(okResult, 'context');
     expect(persistContextScanResult).toHaveBeenCalledWith(okResult, '1.1.1.1');
 
     persistContextScanResult.mockClear();
@@ -446,5 +455,27 @@ describe('persistFinalScanResult', () => {
     await persistFinalScanResult(failure, 'context');
     expect(persistContextScanResult).toHaveBeenCalledWith(failure, 'example.com');
     expect(notifyContextMenuScanOutcome).toHaveBeenCalledWith(failure);
+  });
+});
+
+describe('publishRecentResult', () => {
+  const row = { ioc: '1.1.1.1', kind: 'ip', ts: 123, threatLevel: 'malicious' };
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it('puts the saved result of the asked indicator into the shared slot', async () => {
+    storageGet.mockResolvedValue({
+      vtRecentHistory: [{ ioc: '8.8.8.8', kind: 'ip', ts: 456 }, row],
+      vtContextScanResult: { payload: { ok: true, ioc: '8.8.8.8', iocKind: 'ip' } },
+    });
+    await publishRecentResult('ip', '1.1.1.1');
+    expect(persistContextScanResult).toHaveBeenCalledWith(
+      { ok: true, ioc: '1.1.1.1', iocKind: 'ip', savedAt: 123, threatLevel: 'malicious' }, '1.1.1.1',
+    );
+  });
+
+  it('leaves the slot alone without a saved result', async () => {
+    storageGet.mockResolvedValue({ vtRecentHistory: [] });
+    await publishRecentResult('ip', '1.1.1.1');
+    expect(persistContextScanResult).not.toHaveBeenCalled();
   });
 });

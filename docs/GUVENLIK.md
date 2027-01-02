@@ -66,10 +66,13 @@ Extension sayfaları için CSP [`wxt.config.ts`](../wxt.config.ts) içinde tanı
 - `https://urlscan.io` (catalog `origins` → CSP / `host_permissions`)
 - RSS feed host'ları: katalogdan otomatik (`newsSourceAllowedOrigins()` → `wxt.config.ts`). Tam liste: [NEWS_SOURCES.md](./NEWS_SOURCES.md).
 - `https://siberguvenlik.gov.tr`
+- `https://internetdb.shodan.io`, `https://www.cisa.gov` (KEV listesi), `https://hashlookup.circl.lu`, `https://isc.sans.edu`, `https://www.spamhaus.org`
 
 News kaynak yönetimi yalnızca onaylı katalog (`src/shared/news-sources.ts`) üzerinden çalışır; kullanıcı serbest URL ekleyemez. RSS host izinleri katalogdan otomatik türetilir (`newsSourceAllowedOrigins`). Detay: [NEWS_SOURCES.md](./NEWS_SOURCES.md).
 
 URLScan Scan API otomatik tetiklenmez: yalnız popup/sidepanel içindeki açık kullanıcı onayıyla domain veya URL gönderilir ve görünürlük `unlisted` istenir. UI, tam URL'nin üçüncü tarafa gönderileceğini ve hassas query parametrelerinin kaldırılması gerektiğini bildirir. URL userinfo/credentials normalize aşamasında temizlenir; özel/rezerve IP host'ları ve IP/hash submit türleri reddedilir. Non-idempotent submit POST'u otomatik retry edilmez; başarılı UUID ve hedef en fazla 10 dakika `chrome.storage.session` dedupe kaydında tutulur, API anahtarı bu kayda yazılmaz.
+
+VirusTotal farklı davranır: tek taramada VT'nin tanımadığı URL, analiz için **onay sorulmadan** `POST /urls` ile gönderilir ve başka VT kullanıcılarına görünebilir. `scanFullUrls` kapalıyken (varsayılan) query ve fragment önce kırpılır. Toplu taramada URL gönderilmez.
 
 Yeni HTTP endpoint eklerken **hem CSP hem host_permissions** güncellenmelidir.
 
@@ -96,7 +99,17 @@ Pre-release: gereksiz permission eklenmediğini doğrulayın.
 
 - `matches`: `https://*/*` (yalnızca HTTPS)
 - `runAt`: `document_idle`
+- `allFrames`: **true** — ana belge + HTTPS iframe’ler (`src/entrypoints/content.ts`); her frame kendi IoC highlight / chip / panel örneğini çalıştırır
 - `web_accessible_resources`: **boş** (asset sızdırma yok)
+- **Highlight renkleri güvenilir sinyal değildir.** `CSS.highlights` belge düzeyinde paylaşılan
+  bir kayıt; sayfa scripti `vt-ioc-*` Highlight nesnelerini okuyabilir, aralıkları başka renge
+  taşıyabilir veya `--vt-hl-*` değişkenlerini ezebilir (örn. "malicious" işareti yeşil boyanır).
+  Bu, Highlight API tasarımının doğal sınırıdır. Güvenilir verdict kapalı shadow root içindeki
+  chip/panelde gösterilir ve `mark.state` (izole dünya JS durumu) kaynaklıdır, highlight
+  üyeliğinden okunmaz.
+- **SPA gezinmesi:** content script izole dünyada çalıştığı için `history.pushState` sarmalamak
+  sayfanın kendi çağrılarını görmez; URL liste kapısı Navigation API `currententrychange`
+  (Chrome 102+) ve mutasyon anında `location.href` karşılaştırmasıyla yeniden değerlendirilir.
 
 ## Runtime mesajlaşma güvenliği
 
@@ -106,31 +119,50 @@ Pre-release: gereksiz permission eklenmediğini doğrulayın.
 | Context matrisi | `MESSAGE_CONTEXT_MATRIX` — mesaj tipi × gönderen context |
 | Port allowlist | `ALLOWED_PORTS`: `vt-single`, `vt-batch` |
 | Batch port | Yalnızca popup/options (`canConnectPort`) |
+| `OPEN_UI.rescan` | Yalnızca options sayfasından kabul edilir; web sayfasındaki panel bununla tarama başlatamaz |
 | Payload doğrulama | Zod şemaları + `isValidSingleScanMessage` / `isValidBatchScanMessage` |
 | Payload limitleri | Tekil: 4096 char; batch: 250 satır × 4096 char |
 | Content rate limit | Tab başına 10 tarama / 60 saniye |
 
 Detay: [MESAJLASMA.md](./MESAJLASMA.md)
 
+## Dışarı giden veriler (mağaza gizlilik beyanı için)
+
+Yayımlanacak metin: [PRIVACY.md](./PRIVACY.md). Veri akışı değişirse ikisi birlikte güncellenir.
+
+| Alıcı | Gönderilen | Ne zaman |
+|-------|------------|----------|
+| VirusTotal, AbuseIPDB, URLScan.io, abuse.ch, OTX | Taranan gösterge ve kullanıcının o servise ait anahtarı | Kaynak açık ve anahtar kayıtlıysa |
+| USOM | Taranan IP, domain veya URL | Kaynak açıksa |
+| Shodan InternetDB, SANS ISC | Taranan IP | **Yalnızca kullanıcı kaynağı açarsa** (varsayılan kapalı) |
+| CIRCL hashlookup | Taranan dosya hash'i | **Yalnızca kullanıcı kaynağı açarsa** (varsayılan kapalı) |
+| VirusTotal | İsteğe bağlı VirusTotal kullanıcı adı | Kullanıcı bu alanı doldurursa; ad ve kota okunurken |
+| Haber kaynakları | Hiçbir gösterge; yalnızca haber akışı indirilir | Açık haber kaynakları yenilenirken |
+| Spamhaus, CISA | Hiçbir gösterge; yalnızca herkese açık liste indirilir | Kaynak açıksa ve liste 24 saatten eskiyse |
+
+Bağlantı testi yalnızca kullanıcı başlatınca açık kaynaklara anahtarsız ve IOC'siz istek gönderir. Kaynak başına sonuç sayaçları `chrome.storage.session` içinde kalır, IOC veya adres içermez; rapor yalnızca kullanıcı kopyalarsa panoya yazılır.
+
+Analist notları, etiketler, SIEM şablonları, sayfadan toplanan metin ve bağlantı adresleri cihazdan çıkmaz. Toplanan IOC'ler, kullanıcı seçip "Tara" dediğinde normal tarama gibi gönderilir. Notlar JSON olarak yalnızca kullanıcının kendi indirdiği dosyaya yazılır.
+
 ## API key yönetimi
 
 | Kural | Uygulama |
 |-------|----------|
 | Loglama | API key'ler loglanmaz |
-| TTL | Kullanıcı `vtApiKeyTtlDays` (7/14/30/60/90; varsayılan 14, `API_KEY_TTL_MS`); TTL’de `getStoredApiKeyState` secret wipe + `savedAt` marker; UI `HAS_API_KEY.expired` / popup–Options expired hint; explicit clear → `clearStoredKey` (`savedAt=0`) — UI wipe yok |
+| TTL | Kullanıcı `vtApiKeyTtlDays` (7/14/30/60/90/180/360; varsayılan 14, `API_KEY_TTL_MS`); TTL’de `getStoredApiKeyState` secret wipe + `savedAt` marker; UI `HAS_API_KEY.expired` / popup–Options expired hint; explicit clear → `clearStoredKey` (`savedAt=0`) — UI wipe yok |
 | Persist / form | SW-only vault (`SAVE_API_KEY` / `CLEAR_API_KEY`); UI presence DTO (`HAS_API_KEY`) |
 | HTTP header | Yalnızca SW (`integrationRequest` authHeader) |
 | Content erişimi | API key content script'e **gönderilmez** |
 | Test mesajları | `TEST_INTEGRATION_CONNECTION` options/popup; keyless peer'larda `testConnection` yok |
-| Storage access | `TRUSTED_CONTEXTS` access level (background startup) |
+| Storage access | `TRUSTED_CONTEXTS` access level (background startup — `ensureTrustedStorageAccessLevel()`); vault okuma/yazma erişim kısıtı uygulanamazsa fail-closed — [ADR-020](./adr/020-trusted-contexts-storage-access.md) |
 
 ## Private IP guard
 
-Outbound VT/Abuse/URLScan IP çağrılarından önce `assertPublicRoutableIp()` çalışır:
+Outbound VT/Abuse/URLScan ve anahtarsız kaynak IP çağrılarından önce `assertPublicRoutableIp()` çalışır:
 
 - RFC1918 private range'ler (10.x, 172.16–31.x, 192.168.x)
 - Loopback, link-local, reserved range'ler
-- IPv6 mapped IPv4 desteği
+- IPv6 mapped IPv4 (`::ffff:a.b.c.d`) ve deprecated IPv4-compatible (`::a.b.c.d`, `::7f00:1`) → IPv4 kuralları
 - Uzun/sıfır dolgulu IPv6 yazımları kontrol öncesi canonical biçime çevrilir;
   interface scope (`%eth0`) içeren adresler dış servise gönderilmez.
 
@@ -184,6 +216,7 @@ Release öncesi veya güvenlik değişikliği sonrası:
 - [ ] On-page IOC: kinds / density / chip / list mode kaydı (`#page-badges`)
 - [ ] Master toggle kapalıyken appearance/lists disabled
 - [ ] Whitelist + boş liste kaydı engelleniyor
+- [ ] Bağlantı testi: sonuç satırları, rapor ve alan adı kopyalama; raporda anahtar ve IOC yok
 - [ ] Rate limit yapılandırması kaydediliyor (Integrations → VT/Abuse/URLScan/USOM rate-limit kartı)
 - [ ] Sekme geçişi ve hash deep link (`#integrations/vt`, `#copy-summary`, `#page-badges`, `#general`) çalışıyor
 - [ ] Popup ayarlar düğmesi options sayfasını açıyor
@@ -197,6 +230,7 @@ Release öncesi veya güvenlik değişikliği sonrası:
 ### Private IP guard
 
 - [ ] `10.0.0.1`, `192.168.1.1` gibi IP'ler taramadan önce engelleniyor
+- [ ] IPv4-compatible IPv6 (`::127.0.0.1`, `::10.0.0.1`) de engelleniyor
 
 ### Güvenlik negatif testleri
 

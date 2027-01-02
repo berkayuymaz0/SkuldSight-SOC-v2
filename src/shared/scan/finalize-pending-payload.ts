@@ -1,6 +1,8 @@
 // Terminalize stuck pending peer state after Phase B timeout / unexpected disconnect.
 
 import type { PeerSlotLike } from '@/shared/scan/peer-slot-read';
+import { PEER_STOPPED_KEY } from '@/shared/scan/aggregate-threat';
+import { isTerminalPeerStatus } from '@/shared/scan/peer-status';
 
 const DEFAULT_TIMEOUT_ERROR_KEY = 'errorPeerTimeout';
 
@@ -57,20 +59,20 @@ function skipPendingCard(card: PendingFinalizableCard): PendingFinalizableCard {
     ...card,
     status: 'skipped',
     error: undefined,
-    errorKey: undefined,
+    errorKey: PEER_STOPPED_KEY,
     errorVars: undefined,
   };
 }
 
 function skipPendingSlot(slot: PeerSlotLike | undefined): PeerSlotLike {
   if (!slot || slot.status !== 'pending') {
-    return slot ?? { status: 'skipped' };
+    return slot ?? { status: 'skipped', errorKey: PEER_STOPPED_KEY };
   }
   return {
     ...slot,
     status: 'skipped',
     error: undefined,
-    errorKey: undefined,
+    errorKey: PEER_STOPPED_KEY,
     errorVars: undefined,
   };
 }
@@ -92,7 +94,7 @@ export function finalizePendingScanPayload<T extends PendingFinalizablePayload>(
   if (peerSlots) {
     for (const id of Object.keys(peerSlots)) {
       const slot = peerSlots[id];
-      if (slot?.status === 'pending' || pendingIds.has(id)) {
+      if (slot?.status === 'pending' || (pendingIds.has(id) && !isTerminalPeerStatus(slot?.status))) {
         peerSlots[id] = demotePendingSlot(
           slot?.status === 'pending' ? slot : { ...slot, status: 'pending' },
           errorKey,
@@ -107,11 +109,19 @@ export function finalizePendingScanPayload<T extends PendingFinalizablePayload>(
   }
 
   let presentation = payload.presentation;
-  if (presentation?.cards?.length) {
+  if (presentation) {
+    const cards = Array.isArray(presentation.cards) ? [...presentation.cards] : [];
+    const cardIds = new Set(cards.map((c) => c.id));
+    for (const id of pendingIds) {
+      if (!cardIds.has(id)) {
+        cards.push({ id, status: 'pending' });
+        cardIds.add(id);
+      }
+    }
     presentation = {
       ...presentation,
-      cards: presentation.cards.map((c) =>
-        pendingIds.has(c.id) || c.status === 'pending'
+      cards: cards.map((c) =>
+        c.status === 'pending' || (pendingIds.has(c.id) && !isTerminalPeerStatus(c.status))
           ? demotePendingCard(
               c.status === 'pending' ? c : { ...c, status: 'pending' },
               errorKey,
@@ -131,7 +141,8 @@ export function finalizePendingScanPayload<T extends PendingFinalizablePayload>(
 }
 
 /**
- * User cancel: clear pending flags and demote pending peers to skipped (not error).
+ * User cancel: clear pending flags and demote pending peers to skipped (not error), marked as stopped
+ * so that no surface reads the result as complete.
  */
 export function finalizePendingOnUserCancel<T extends PendingFinalizablePayload>(payload: T): T {
   const pendingIds = new Set(
@@ -142,7 +153,7 @@ export function finalizePendingOnUserCancel<T extends PendingFinalizablePayload>
   if (peerSlots) {
     for (const id of Object.keys(peerSlots)) {
       const slot = peerSlots[id];
-      if (slot?.status === 'pending' || pendingIds.has(id)) {
+      if (slot?.status === 'pending' || (pendingIds.has(id) && !isTerminalPeerStatus(slot?.status))) {
         peerSlots[id] = skipPendingSlot(
           slot?.status === 'pending' ? slot : { ...slot, status: 'pending' },
         );
@@ -150,17 +161,25 @@ export function finalizePendingOnUserCancel<T extends PendingFinalizablePayload>
     }
     for (const id of pendingIds) {
       if (!peerSlots[id]) {
-        peerSlots[id] = { status: 'skipped' };
+        peerSlots[id] = { status: 'skipped', errorKey: PEER_STOPPED_KEY };
       }
     }
   }
 
   let presentation = payload.presentation;
-  if (presentation?.cards?.length) {
+  if (presentation) {
+    const cards = Array.isArray(presentation.cards) ? [...presentation.cards] : [];
+    const cardIds = new Set(cards.map((c) => c.id));
+    for (const id of pendingIds) {
+      if (!cardIds.has(id)) {
+        cards.push({ id, status: 'pending' });
+        cardIds.add(id);
+      }
+    }
     presentation = {
       ...presentation,
-      cards: presentation.cards.map((c) =>
-        pendingIds.has(c.id) || c.status === 'pending'
+      cards: cards.map((c) =>
+        c.status === 'pending' || (pendingIds.has(c.id) && !isTerminalPeerStatus(c.status))
           ? skipPendingCard(c.status === 'pending' ? c : { ...c, status: 'pending' })
           : c,
       ),
@@ -174,4 +193,18 @@ export function finalizePendingOnUserCancel<T extends PendingFinalizablePayload>
     ...(peerSlots ? { peerSlots } : {}),
     ...(presentation ? { presentation } : {}),
   };
+}
+
+/**
+ * Closes a stream that ended with an error result. The terminal result already holds
+ * every source's own outcome, so it wins over the last partial; only without cards is
+ * the partial kept and its pending sources marked with `errorKey`.
+ */
+export function finalizeWithTerminalResult<T extends PendingFinalizablePayload>(
+  lastPartial: T,
+  terminal: T | null | undefined,
+  errorKey: string,
+): T {
+  const source = terminal?.presentation?.cards?.length ? terminal : lastPartial;
+  return finalizePendingScanPayload(source, { errorKey });
 }

@@ -4,6 +4,9 @@ import { dom, popupState } from '@/ui/popup/state';
 
 import { renderNews } from './news';
 
+/** Debounce news list re-render while typing in the search box. */
+export const NEWS_SEARCH_DEBOUNCE_MS = 150;
+
 function isNewsSearchExpanded(): boolean {
   return dom.newsSearchWrap?.classList.contains('is-expanded') ?? false;
 }
@@ -190,7 +193,7 @@ export function wireNewsSearch(): void {
       if (popupState.lastNewsPayload) {
         renderNews(popupState.lastNewsPayload);
       }
-    }, 120);
+    }, NEWS_SEARCH_DEBOUNCE_MS);
   });
 
   dom.newsSearch?.addEventListener('keydown', (e) => {

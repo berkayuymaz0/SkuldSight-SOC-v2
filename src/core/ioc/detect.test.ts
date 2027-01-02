@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { detectIoc, isPublicRoutableIp } from './detect';
 
 describe('detectIoc', () => {
+  it('returns IDN domains in punycode form', () => {
+    expect(detectIoc('пример.рф')).toEqual({ kind: 'domain', value: 'xn--e1afmkfd.xn--p1ai' });
+  });
+
   it.each([
     '$(printf test)', '`printf test`', 'example.com; printf test',
     '8.8.8.8 && printf test', 'powershell -EncodedCommand AAAA',
@@ -197,6 +201,8 @@ describe('isPublicRoutableIp', () => {
     expect(isPublicRoutableIp('::1')).toBe(false);
     expect(isPublicRoutableIp('::')).toBe(false);
     expect(isPublicRoutableIp('fe80::1')).toBe(false);
+    expect(isPublicRoutableIp('fec0::1')).toBe(false);
+    expect(isPublicRoutableIp('feff::1')).toBe(false);
     expect(isPublicRoutableIp('fc00::1')).toBe(false);
     expect(isPublicRoutableIp('ff00::1')).toBe(false);
     expect(isPublicRoutableIp('2001:db8::1')).toBe(false);
@@ -211,5 +217,47 @@ describe('isPublicRoutableIp', () => {
     expect(isPublicRoutableIp('::ffff:192.168.1.1')).toBe(false);
     expect(isPublicRoutableIp('::ffff:8.8.8.8')).toBe(true);
     expect(isPublicRoutableIp('::ffff:0a00:0001')).toBe(false);
+  });
+
+  it('evaluates deprecated IPv4-compatible IPv6 via IPv4 rules', () => {
+    expect(isPublicRoutableIp('::127.0.0.1')).toBe(false);
+    expect(isPublicRoutableIp('::10.0.0.1')).toBe(false);
+    expect(isPublicRoutableIp('::192.168.1.1')).toBe(false);
+    expect(isPublicRoutableIp('::7f00:1')).toBe(false);
+    expect(isPublicRoutableIp('::a00:1')).toBe(false);
+    expect(isPublicRoutableIp('::8.8.8.8')).toBe(true);
+  });
+
+  it('rejects non-decimal IPv4 octet forms Number() would coerce', () => {
+    expect(isPublicRoutableIp('0x10.0.0.1')).toBe(false);
+    expect(isPublicRoutableIp('1e2.0.0.1')).toBe(false);
+    expect(isPublicRoutableIp('+1.2.3.4')).toBe(false);
+    expect(isPublicRoutableIp('08.0.0.1')).toBe(false);
+  });
+});
+
+describe('octal/hex IPv4 URL hosts', () => {
+  it('rejects misleading octal/hex hosts that URL parsers decimalize', () => {
+    // 010.0.0.1 → 8.0.0.1 (public) but literal looks like RFC1918 10.x
+    expect(detectIoc('http://010.0.0.1/')).toEqual({
+      kind: 'unknown',
+      value: 'http://010.0.0.1/',
+      reason: 'invalid-url',
+    });
+    expect(detectIoc('https://0177.0.0.1/')).toEqual({
+      kind: 'unknown',
+      value: 'https://0177.0.0.1/',
+      reason: 'invalid-url',
+    });
+    expect(detectIoc('http://0x7f.0.0.1/')).toEqual({
+      kind: 'unknown',
+      value: 'http://0x7f.0.0.1/',
+      reason: 'invalid-url',
+    });
+  });
+
+  it('still accepts strict dotted-decimal public URL hosts', () => {
+    expect(detectIoc('http://8.8.8.8/')).toEqual({ kind: 'url', value: 'http://8.8.8.8/' });
+    expect(detectIoc('http://1.1.1.1/path')).toEqual({ kind: 'url', value: 'http://1.1.1.1/path' });
   });
 });

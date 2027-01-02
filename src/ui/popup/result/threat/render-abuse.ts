@@ -1,5 +1,6 @@
 // AbuseIPDB tehdit paneli — skor göstergesi, istatistikler ve rapor linki.
 
+import { formatWhen } from '@/ui/popup/result/format-when';
 import { t } from '@/i18n';
 
 import { abuseThreatFromScore } from '@/shared/threat-level';
@@ -124,7 +125,7 @@ function appendAbuseStatGrid(parent: HTMLElement, abuse: Record<string, unknown>
   if (abuse.lastReportedAt) {
     items.push({
       label: t('abuseStatLastReported'),
-      value: String(abuse.lastReportedAt).slice(0, 16).replace('T', ' '),
+      value: formatWhen(abuse.lastReportedAt),
       sub: '',
     });
   }
@@ -270,7 +271,13 @@ export function renderAbuseBlock(payload: ScanResultPayload): void {
     dom.resultAbuseBlock.appendChild(meter);
   }
   appendAbuseStatGrid(dom.resultAbuseBlock, abuse);
-  if (abuse.includeReports) {
+  if (abuse.reportsUnavailable === true) {
+    const note = document.createElement('p');
+    note.className = 'result-abuse-note';
+    note.setAttribute('role', 'status');
+    note.textContent = t('abuseReportsUnavailable');
+    dom.resultAbuseBlock.appendChild(note);
+  } else if (abuse.includeReports) {
     appendAbuseCategoryBars(dom.resultAbuseBlock, abuse.categoryBreakdown);
   } else {
     const hint = document.createElement('p');

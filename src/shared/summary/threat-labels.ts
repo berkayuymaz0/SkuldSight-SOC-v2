@@ -1,5 +1,6 @@
 // Copy summary — localized threat levels and peer display names (Chrome-free).
 
+import { KEYLESS_SOURCES } from '@/shared/integrations/keyless';
 import type { ThreatLevel } from '@/core/schemas/scan-result';
 import type { TranslateFn } from './fields';
 
@@ -35,6 +36,7 @@ const PEER_DISPLAY_NAMES: Record<string, string> = {
   urlhaus: 'URLhaus',
   malwarebazaar: 'MalwareBazaar',
   usom: 'USOM',
+  ...Object.fromEntries(KEYLESS_SOURCES.map(({ id, name }) => [id, name])),
 };
 
 /** Contributor id → human-readable peer name for summary lines. */

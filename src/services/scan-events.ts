@@ -1,24 +1,31 @@
 // Per-scan event log yazımı — Options dashboard chronolojik kayıt.
 
 import { enqueueLocalDataWrite } from '@/services/analytics';
-import { localStorage } from '@/services/storage';
+import { storageGet, storageRemove, storageSet } from '@/services/storage';
+import { logBackgroundError } from '@/shared/log-background-error';
 import type { ScanPayload } from '@/shared/scan/legacy-payload';
 import type { ScanPresentationCardView } from '@/shared/scan/presentation';
 import {
-  appendScanEventToList,
-  appendScanEventsToList,
+  SCAN_EVENTS_KEY,
   createScanEventId,
+  emptyScanEventLogMeta,
+  normalizeScanEventChunk,
   normalizeScanEvents,
+  parseScanEventLogMeta,
+  planScanEventLogAppend,
+  planScanEventLogRewrite,
+  planScanEventLogShrink,
+  readScanEventLog,
+  scanEventChunkKey,
   type ScanEvent,
+  type ScanEventLogMeta,
+  type ScanEventLogPlan,
   type ScanEventKind,
   type ScanEventPeer,
   type ScanEventPeerStatus,
   type ScanEventSource,
   type ScanEventVerdict,
 } from '@/shared/scan-events';
-import { STORAGE_KEYS } from '@/shared/storage-keys';
-
-const EVENTS_STORAGE_KEY = STORAGE_KEYS.scanEvents;
 
 function asKind(raw: unknown): ScanEventKind | null {
   const k = String(raw ?? '');
@@ -119,23 +126,74 @@ export function buildScanEventFromPayload(
   return event;
 }
 
-/** Tek olayı storage'a yazar (enqueueLocalDataWrite kuyruğu). */
-export function appendScanEvent(event: ScanEvent): Promise<void> {
-  return enqueueLocalDataWrite(async () => {
-    const current = await localStorage.getItem(EVENTS_STORAGE_KEY);
-    const list = normalizeScanEvents(current);
-    const next = appendScanEventToList(list, event);
-    await localStorage.setItem(EVENTS_STORAGE_KEY, next);
+function isQuotaError(err: unknown): boolean {
+  return /quota/i.test(String((err as Error)?.message ?? err));
+}
+
+async function applyPlan(plan: ScanEventLogPlan): Promise<void> {
+  // Index first: it never points at a chunk that is about to be removed.
+  await storageSet({ [SCAN_EVENTS_KEY]: plan.meta, ...plan.writes });
+  if (plan.removes.length) await storageRemove(plan.removes);
+}
+
+/** Current index; a legacy single-array log is migrated to chunks on first touch. */
+async function loadIndex(): Promise<ScanEventLogMeta> {
+  const raw = (await storageGet([SCAN_EVENTS_KEY]))[SCAN_EVENTS_KEY];
+  if (Array.isArray(raw)) {
+    const plan = planScanEventLogRewrite(null, normalizeScanEvents(raw));
+    await applyPlan(plan);
+    return plan.meta;
+  }
+  return parseScanEventLogMeta(raw) ?? emptyScanEventLogMeta();
+}
+
+/**
+ * Runs a log write; on a storage quota error drops the oldest half of the log
+ * (freeing space for every other writer too) and retries once.
+ */
+async function withQuotaRecovery(write: () => Promise<void>): Promise<void> {
+  try {
+    await write();
+  } catch (err) {
+    if (!isQuotaError(err)) throw err;
+    logBackgroundError('scanEvents:quota', err);
+    await applyPlan(planScanEventLogShrink(await loadIndex()));
+    await write();
+  }
+}
+
+async function appendInChain(events: ScanEvent[]): Promise<void> {
+  await withQuotaRecovery(async () => {
+    const meta = await loadIndex();
+    const headRef = meta.chunks[0];
+    const head = headRef
+      ? normalizeScanEventChunk((await storageGet([scanEventChunkKey(headRef.id)]))[scanEventChunkKey(headRef.id)])
+      : [];
+    await applyPlan(planScanEventLogAppend(meta, head, events));
   });
 }
 
-/** Birden fazla olayı tek yazımda ekler. */
+/** Tek olayı storage'a yazar (enqueueLocalDataWrite kuyruğu). */
+export function appendScanEvent(event: ScanEvent): Promise<void> {
+  return enqueueLocalDataWrite(() => appendInChain([event]));
+}
+
+/** Birden fazla olayı (en yeni önce) tek yazımda ekler. */
 export function appendScanEvents(events: ScanEvent[]): Promise<void> {
   if (!events.length) return Promise.resolve();
-  return enqueueLocalDataWrite(async () => {
-    const current = await localStorage.getItem(EVENTS_STORAGE_KEY);
-    const list = normalizeScanEvents(current);
-    const next = appendScanEventsToList(list, events);
-    await localStorage.setItem(EVENTS_STORAGE_KEY, next);
-  });
+  return enqueueLocalDataWrite(() => appendInChain(events));
+}
+
+/**
+ * Must run inside enqueueLocalDataWrite. Without `keep` the whole log is removed;
+ * otherwise it is rewritten with the events `keep` accepts.
+ */
+export async function clearScanEventLogInChain(keep?: (event: ScanEvent) => boolean): Promise<void> {
+  const meta = await loadIndex();
+  if (!keep) {
+    await storageRemove([SCAN_EVENTS_KEY, ...meta.chunks.map((c) => scanEventChunkKey(c.id))]);
+    return;
+  }
+  const events = (await readScanEventLog(storageGet)).filter(keep);
+  await applyPlan(planScanEventLogRewrite(meta, events));
 }

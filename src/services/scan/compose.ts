@@ -19,8 +19,11 @@ import type {
 export type ScanPresentationCard = ScanPresentationCardView;
 
 export interface ScanPresentation extends ScanPresentationView {
-  /** Flat fields for history/CSV (services only). */
-  legacy: ScanPayload;
+  /**
+   * Flat fields for history/CSV/LEGACY_FLAT_BRIDGE (services only).
+   * Materialized only when `includeLegacy: true` — wire path stays lazy by default.
+   */
+  legacy?: ScanPayload;
   byIntegration: Record<string, IntegrationLookupResult>;
 }
 
@@ -35,15 +38,24 @@ const EMPTY_VT_STATS: VtStats = {
   typeUnsupported: 0,
 };
 
-/** Peer signal'larından aggregate threat; IP'de skor+threat birleşimi. */
-export function composeAggregateThreat(result: ScanResult): string | undefined {
-  const signalRows: Array<{ id: string; status: string; signals?: PeerSignals }> = [];
+/** Peer signal'larından aggregate threat (en yüksek seviye; eksik kapsamda temiz → unknown). */
+export function composeAggregateThreat(
+  result: ScanResult,
+  pendingPeerIds: readonly string[] = [],
+): string | undefined {
+  const signalRows: Array<{ id: string; status: string; errorKey?: string; signals?: PeerSignals }> = [];
   for (const [id, row] of Object.entries(result.byIntegration)) {
     signalRows.push({
       id,
       status: row.status,
+      errorKey: row.errorKey,
       signals: unwrapPeerData(row.data).signals,
     });
+  }
+  for (const id of pendingPeerIds) {
+    if (!(id in result.byIntegration)) {
+      signalRows.push({ id, status: 'pending' });
+    }
   }
 
   return aggregateThreatFromPeers(result.iocKind, signalRows);
@@ -62,23 +74,37 @@ function cardFromLookup(id: string, row: IntegrationLookupResult): ScanPresentat
   };
 }
 
+export type ComposePresentationOpts = {
+  pendingPeerIds?: string[];
+  /**
+   * When true, materialize `legacy` via `toLegacyScanPayload` (+ Heimdall stub).
+   * Default false — presentation wire path must not always pay for full flat bags.
+   * Pass true for history/CSV adapters and `LEGACY_FLAT_BRIDGE`.
+   */
+  includeLegacy?: boolean;
+};
+
 /**
  * Canonical ScanResult → presentation view-model.
- * Popup mevcut renderer'ları için `legacy` flat payload da üretir.
  * `pendingPeerIds`: henüz bitmemiş peer'lar için status=pending kartları ekler.
+ * `includeLegacy`: opt-in flat bag for history/CSV/bridge (default false).
  */
 export function composePresentation(
   result: ScanResult,
-  opts?: { pendingPeerIds?: string[] },
+  opts?: ComposePresentationOpts,
 ): ScanPresentation {
-  const aggregateThreat = composeAggregateThreat(result);
-  const legacy = toLegacyScanPayload(result);
-  if (aggregateThreat) {
-    legacy.threatLevel = aggregateThreat as ScanPayload['threatLevel'];
-  }
+  const aggregateThreat = composeAggregateThreat(result, opts?.pendingPeerIds);
+  const includeLegacy = opts?.includeLegacy === true;
 
-  const stats = legacy.stats ?? EMPTY_VT_STATS;
-  wireCustomVerdict(legacy, stats, null, null, false);
+  let legacy: ScanPayload | undefined;
+  if (includeLegacy) {
+    legacy = toLegacyScanPayload(result);
+    if (aggregateThreat) {
+      legacy.threatLevel = aggregateThreat as ScanPayload['threatLevel'];
+    }
+    const stats = legacy.stats ?? EMPTY_VT_STATS;
+    wireCustomVerdict(legacy, stats, null, null, false);
+  }
 
   const cards: ScanPresentationCard[] = [];
   const seen = new Set<string>();
@@ -138,7 +164,7 @@ export function composePresentation(
     iocKind: result.iocKind,
     ok: result.ok,
     aggregateThreat,
-    legacy,
+    ...(legacy ? { legacy } : {}),
     cards,
     byIntegration: result.byIntegration,
     error: result.error,

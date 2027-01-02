@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
-import { appendBatchSummaryRowFromMessage, escapeCsvField, summarizeBatchRows } from './batch-csv';
+import { escapeCsvField } from '@/shared/csv-escape';
+import { batchExportRowFromMessage, buildBatchCsv, summarizeBatchRows } from '@/shared/scan/batch-export';
+
+import { appendBatchSummaryRowFromMessage } from './batch-csv';
 import { popupState } from '@/ui/popup/state';
 
 describe('batch unknown verdicts', () => {
   it('does not turn a successful no-data response into a clean summary row', () => {
     popupState.lastBatchSummaryRows = [];
-    appendBatchSummaryRowFromMessage({ type: 'BATCH_LINE', ok: true, ioc: 'example.com', iocKind: 'domain' });
+    // Client flattens nested wire `result` before summary rows (batch-port-controller).
+    appendBatchSummaryRowFromMessage({
+      type: 'BATCH_LINE',
+      index: 0,
+      ok: true,
+      ioc: 'example.com',
+      iocKind: 'domain',
+    } as Parameters<typeof appendBatchSummaryRowFromMessage>[0]);
     expect(popupState.lastBatchSummaryRows[0]?.threat).toBe('unknown');
   });
   it('keeps unknown separate from explicit clean, error and empty counts', () => {
@@ -55,4 +65,18 @@ describe('escapeCsvField', () => {
     expect(escapeCsvField('\u00a0+1+1')).toBe("'\u00a0+1+1");
     expect(escapeCsvField('  @sum(1)')).toBe("'  @sum(1)");
   });
+});
+
+it('names the sources behind the verdict in the CSV', () => {
+  const message = {
+    ok: true, ioc: '1.10.16.5', iocKind: 'ip', threatLevel: 'suspicious',
+    peerSlots: {
+      vt: { status: 'ok', signals: { threatLevel: 'suspicious' } },
+      dshield: { status: 'ok', signals: { threatLevel: 'unknown' } },
+      spamhaus: { status: 'ok', signals: { threatLevel: 'suspicious' } },
+    },
+  } as unknown as Parameters<typeof batchExportRowFromMessage>[0];
+  const row = batchExportRowFromMessage(message, '1.10.16.5', 0, { fileName: '', useAbuse: true });
+  expect(row.flagged_by).toBe('VirusTotal, Spamhaus DROP');
+  expect(buildBatchCsv([row])).toContain('"VirusTotal, Spamhaus DROP"');
 });

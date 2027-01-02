@@ -2,7 +2,11 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { finalizePendingOnUserCancel, finalizePendingScanPayload } from '@/shared/scan/finalize-pending-payload';
+import {
+  finalizePendingOnUserCancel,
+  finalizePendingScanPayload,
+  finalizeWithTerminalResult,
+} from '@/shared/scan/finalize-pending-payload';
 import type { PendingFinalizablePayload } from '@/shared/scan/finalize-pending-payload';
 
 describe('finalizePendingScanPayload', () => {
@@ -69,6 +73,20 @@ describe('finalizePendingScanPayload', () => {
     expect(out.peerSlots?.vt?.status).toBe('ok');
   });
 
+  it('synthesizes a demoted card for a pendingPeers id missing from presentation.cards', () => {
+    const payload: PendingFinalizablePayload = {
+      pendingPeers: ['usom'],
+      peerSlots: { vt: { status: 'ok' } },
+      presentation: {
+        cards: [{ id: 'vt', status: 'ok' }],
+      },
+    };
+    const out = finalizePendingScanPayload(payload);
+    const usom = out.presentation?.cards?.find((c) => c.id === 'usom');
+    expect(usom).toMatchObject({ status: 'error', errorKey: 'errorPeerTimeout' });
+    expect(out.peerSlots?.usom).toMatchObject({ status: 'error', errorKey: 'errorPeerTimeout' });
+  });
+
   it('leaves non-pending slots and cards untouched even when peerSlots exist', () => {
     const out = finalizePendingScanPayload({
       pendingPeers: [],
@@ -128,7 +146,7 @@ describe('finalizePendingScanPayload', () => {
 });
 
 describe('finalizePendingOnUserCancel', () => {
-  it('demotes pending peers to skipped without error keys', () => {
+  it('demotes pending peers to skipped and marks them as stopped', () => {
     const out = finalizePendingOnUserCancel({
       ok: true,
       pendingPeers: ['usom'],
@@ -156,7 +174,7 @@ describe('finalizePendingOnUserCancel', () => {
     expect(out.pendingPeers).toEqual([]);
     expect(out.asyncPeersPending).toBe(false);
     expect(out.peerSlots?.usom?.status).toBe('skipped');
-    expect((out.peerSlots?.usom as { errorKey?: string } | undefined)?.errorKey).toBeUndefined();
+    expect((out.peerSlots?.usom as { errorKey?: string } | undefined)?.errorKey).toBe('errorPeerStopped');
     expect((out.peerSlots?.usom as { errorVars?: unknown } | undefined)?.errorVars).toBeUndefined();
     const usomCard = out.presentation?.cards.find((c) => c.id === 'usom');
     expect(usomCard?.status).toBe('skipped');
@@ -178,6 +196,39 @@ describe('finalizePendingOnUserCancel', () => {
       pendingPeers: ['abuse'],
       peerSlots: { vt: { status: 'ok' } } as Record<string, { status: string }>,
     });
-    expect(out.peerSlots?.abuse).toEqual({ status: 'skipped' });
+    expect(out.peerSlots?.abuse).toEqual({ status: 'skipped', errorKey: 'errorPeerStopped' });
+  });
+});
+
+describe('early result of a peer that is still enriching', () => {
+  const payload = {
+    pendingPeers: ['vt', 'usom'],
+    peerSlots: { vt: { status: 'ok' } },
+    presentation: { cards: [{ id: 'vt', status: 'ok' }, { id: 'usom', status: 'pending' }] },
+  } as unknown as PendingFinalizablePayload;
+
+  it.each([
+    ['timeout', finalizePendingScanPayload, 'error'],
+    ['user cancel', finalizePendingOnUserCancel, 'skipped'],
+  ] as const)('is kept on %s', (_name, finalize, pendingBecomes) => {
+    const out = finalize(payload);
+    expect(out.peerSlots?.vt?.status).toBe('ok');
+    expect(out.presentation?.cards?.map((c) => c.status)).toEqual(['ok', pendingBecomes]);
+    expect(out.pendingPeers).toEqual([]);
+  });
+});
+
+describe('finalizeWithTerminalResult', () => {
+  const partial = { pendingPeers: ['urlhaus'], presentation: { cards: [{ id: 'urlhaus', status: 'pending' }] } };
+
+  it('shows each source with its own error, not the last one', () => {
+    const terminal = { presentation: { cards: [{ id: 'urlhaus', status: 'error', errorKey: 'errorUrlhaus' }] } };
+    expect(finalizeWithTerminalResult<PendingFinalizablePayload>(partial, terminal, 'errorOtx').presentation?.cards)
+      .toEqual([{ id: 'urlhaus', status: 'error', errorKey: 'errorUrlhaus' }]);
+  });
+
+  it('keeps the partial when the terminal result carries no cards', () => {
+    expect(finalizeWithTerminalResult<PendingFinalizablePayload>(partial, {}, 'errorScanFailed').presentation?.cards?.[0])
+      .toMatchObject({ id: 'urlhaus', status: 'error', errorKey: 'errorScanFailed' });
   });
 });

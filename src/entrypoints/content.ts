@@ -7,7 +7,11 @@ export default defineContentScript({
   allFrames: true,
   // Sayfa yüklendikten sonra içerik scripti kurulumunu dinamik olarak başlatır.
   async main() {
-    const { initContent } = await import('@/content/bootstrap');
-    await initContent();
+    try {
+      const { initContent } = await import('@/content/bootstrap');
+      await initContent();
+    } catch (err) {
+      console.error('[SkuldSight:content:boot]', err);
+    }
   },
 });

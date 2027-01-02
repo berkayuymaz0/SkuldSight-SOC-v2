@@ -1,8 +1,9 @@
 // Peer kart registry kayıtları — VT / Abuse / URLScan / USOM.
 import { usomThreatFromLookup } from '@/shared/feeds/usom-address';
 
-import { t } from '@/i18n';
+import { lang, t } from '@/i18n';
 import { abusechCardRenderers } from './render-abusech';
+import { keylessCardRenderers } from './render-keyless';
 import { otxCardRenderer } from './render-otx';
 import { abuseThreatFromScore, ABUSE_DOMINANT_PEER_SCORE, vtThreatFromStats } from '@/shared/threat-level';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
@@ -13,9 +14,11 @@ import {
   resolveAbuseDetail,
   resolvePeerDetail,
   resolveUsomDetail,
+  isVtUnavailable,
   resolveVtStats,
   resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
+import { resolvePeerSummaryKindForPeer } from '@/shared/scan/peer-summary';
 import type { ScanResultPayload } from '@/ui/popup/state';
 
 import { getRegisteredPeerRenderers } from './peer-registry';
@@ -37,6 +40,7 @@ import {
   shouldShowUsomCard,
   syncUsomCardVisibility,
 } from './render-usom';
+import { getSelectedPeerId } from './peer-shell';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -143,21 +147,18 @@ function buildUsomBody(body: HTMLElement): void {
 }
 
 function vtChipSummary(payload: ScanResultPayload): string {
-  if (payload.vtUnavailable) {
+  if (isVtUnavailable(payload)) {
     return t('vtNotConfiguredShort');
   }
   const status = peerSlotStatus(payload, 'vt');
-  const pending =
-    status === 'pending' ||
-    isPeerPending(payload, 'vt') ||
-    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('vt'));
-  if (pending) {
+  const kind = resolvePeerSummaryKindForPeer(payload, 'vt');
+  if (kind === 'pending') {
     return '…';
   }
   if (status === 'disabled') {
     return t('vtNotConfiguredShort');
   }
-  if (status === 'error') {
+  if (kind === 'error') {
     const slot = getPeerSlot(payload, 'vt');
     if (slot?.errorKey && t(slot.errorKey) !== slot.errorKey) {
       return t(slot.errorKey, slot.errorVars);
@@ -175,11 +176,8 @@ function vtChipSummary(payload: ScanResultPayload): string {
 }
 
 function abuseChipSummary(payload: ScanResultPayload): string {
-  const pending =
-    peerSlotStatus(payload, 'abuse') === 'pending' ||
-    isPeerPending(payload, 'abuse') ||
-    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('abuse'));
-  if (pending) {
+  const kind = resolvePeerSummaryKindForPeer(payload, 'abuse');
+  if (kind === 'pending') {
     return '…';
   }
   const signals = peerSignals(payload, 'abuse');
@@ -198,14 +196,14 @@ function abuseChipSummary(payload: ScanResultPayload): string {
   if (abuse?.error === 'not_configured') {
     return t('abuseNotConfiguredShort');
   }
-  if (abuse) {
+  if (abuse || kind === 'error') {
     const slot = getPeerSlot(payload, 'abuse');
     const errorKey =
-      (typeof (abuse as { errorKey?: string }).errorKey === 'string'
+      (typeof (abuse as { errorKey?: string } | undefined)?.errorKey === 'string'
         ? (abuse as { errorKey?: string }).errorKey
         : undefined) || slot?.errorKey;
     if (errorKey && t(errorKey) !== errorKey) {
-      return t(errorKey, slot?.errorVars || (abuse as { errorVars?: Record<string, string | number> }).errorVars);
+      return t(errorKey, slot?.errorVars || (abuse as { errorVars?: Record<string, string | number> } | undefined)?.errorVars);
     }
     return t('resultProvStatusError');
   }
@@ -214,11 +212,8 @@ function abuseChipSummary(payload: ScanResultPayload): string {
 
 function usomChipSummary(payload: ScanResultPayload): string {
   const status = peerSlotStatus(payload, 'usom');
-  const pending =
-    status === 'pending' ||
-    isPeerPending(payload, 'usom') ||
-    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('usom'));
-  if (pending) {
+  const kind = resolvePeerSummaryKindForPeer(payload, 'usom');
+  if (kind === 'pending') {
     return '…';
   }
   const signals = peerSignals(payload, 'usom');
@@ -229,9 +224,9 @@ function usomChipSummary(payload: ScanResultPayload): string {
     | { ok?: boolean; listed?: boolean; errorKey?: string; errorVars?: Record<string, string | number> }
     | undefined;
   if (!usom) {
-    return '—';
+    return kind === 'error' ? t('resultProvStatusError') : '—';
   }
-  if (usom.ok !== true) {
+  if (usom.ok !== true || kind === 'error') {
     const slot = getPeerSlot(payload, 'usom');
     const errorKey = usom.errorKey || slot?.errorKey;
     if (errorKey && t(errorKey) !== errorKey) {
@@ -259,6 +254,7 @@ export function ensurePeerCardRenderersRegistered(): void {
   registerPeerUiKit([
     otxCardRenderer,
     ...abusechCardRenderers,
+    ...keylessCardRenderers,
     {
       id: 'vt',
       order: 10,
@@ -268,7 +264,7 @@ export function ensurePeerCardRenderersRegistered(): void {
       chipLevel: (p) => {
         const status = peerSlotStatus(p, 'vt');
         if (
-          p.vtUnavailable ||
+          isVtUnavailable(p) ||
           status === 'error' ||
           status === 'disabled' ||
           status === 'pending' ||
@@ -288,7 +284,7 @@ export function ensurePeerCardRenderersRegistered(): void {
       isHostile: (p) => {
         const status = peerSlotStatus(p, 'vt');
         if (
-          p.vtUnavailable ||
+          isVtUnavailable(p) ||
           status === 'error' ||
           status === 'disabled' ||
           status === 'pending' ||
@@ -310,7 +306,7 @@ export function ensurePeerCardRenderersRegistered(): void {
         if (
           resolveVtStats(p) ||
           resolveVtUiField(p, 'vtNotFound') === true ||
-          p.vtUnavailable ||
+          isVtUnavailable(p) ||
           peerSlotStatus(p, 'vt') === 'error'
         ) {
           return DOMINANCE_VT;
@@ -474,15 +470,55 @@ export function ensurePeerCardRenderersRegistered(): void {
   ]);
 }
 
+const lastPeerBodySig = new Map<string, string>();
+
+export type RenderPeerThreatCardsOptions = {
+  /** Mid-stream: paint selected peer body only; chips still update via mount. */
+  bodies?: 'all' | 'selected';
+};
+
+/** Everything a body is drawn from: the peer's own data and the UI language. */
+function peerBodySignature(payload: ScanResultPayload, peerId: string): string {
+  return JSON.stringify([
+    lang(),
+    payload.ioc,
+    peerSlotStatus(payload, peerId),
+    getPeerSlot(payload, peerId),
+    resolvePeerDetail(payload, peerId),
+    peerSignals(payload, peerId),
+  ]);
+}
+
+/** Drop body-signature cache (new IoC / full remount). */
+export function clearPeerBodyRenderSignatures(): void {
+  lastPeerBodySig.clear();
+}
+
 /** Catalog sırasıyla peer body render (mount sonrası). */
-export function renderPeerThreatCards(payload: ScanResultPayload): void {
+export function renderPeerThreatCards(
+  payload: ScanResultPayload,
+  opts: RenderPeerThreatCardsOptions = {},
+): void {
   ensurePeerCardRenderersRegistered();
+  const selected = getSelectedPeerId();
+  const bodies = opts.bodies ?? 'all';
   for (const card of getRegisteredPeerRenderers()) {
     if (!card.applies(payload)) {
       card.syncVisibility?.(payload);
+      lastPeerBodySig.delete(card.id);
       continue;
     }
     card.syncVisibility?.(payload);
+    // Mid-stream paints selected body only (isHostile is false while pending).
+    const shouldRenderBody = bodies === 'all' || card.id === selected;
+    if (!shouldRenderBody) {
+      continue;
+    }
+    const sig = peerBodySignature(payload, card.id);
+    if (lastPeerBodySig.get(card.id) === sig) {
+      continue;
+    }
     card.render(payload);
+    lastPeerBodySig.set(card.id, sig);
   }
 }

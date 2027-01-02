@@ -193,8 +193,8 @@ describe('summary contributors', () => {
       ctx,
     );
     expect(triageStatus[0]).toContain('summaryUrlscanFound');
-    expect(triageStatus.some((line) => line.includes('urlscanFieldScore'))).toBe(true);
-    expect(triageStatus.some((line) => line.includes('summaryPeerThreatLevel'))).toBe(true);
+    expect(triageStatus).toHaveLength(1);
+    expect(triageStatus[0]).toContain('urlscanFieldScore');
 
     const reportLatest = urlscanSummaryContributor.renderSection(
       'urlscan.latest',

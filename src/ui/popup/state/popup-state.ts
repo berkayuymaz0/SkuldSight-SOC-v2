@@ -14,7 +14,7 @@ const scan: ScanUiState = {
   singleScanTimer: null,
   singleScanTimerSessionId: 0,
   scanSessionId: 0,
-  recentOpenRequestId: 0,
+  inputHasDraft: false,
   batchUseAbuse: true,
   batchPort: null,
   singleScanPort: null,
@@ -29,7 +29,11 @@ const batch: BatchUiState = {
   lastBatchExportRows: [],
   lastBatchSummaryRows: [],
   lastBatchSourceLines: [],
+  batchRunId: '',
+  batchDuplicates: 0,
+  batchDetailOpen: false,
   lastImportedFileName: '',
+  lastImportedLinesKey: '',
   activeRecentTab: 'general',
 };
 

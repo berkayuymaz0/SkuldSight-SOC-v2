@@ -3,17 +3,12 @@
 
 import { detectIoc } from '@/core/ioc/detect';
 import { toLookupError } from '@/core/integrations/provider-error';
-import {
-  analyticsEntryFromPayload,
-  persistSingleScanSuccess,
-  recordScanStat,
-} from '@/services/analytics';
+import { persistSingleScanSuccess, refreshRecentHistoryEntry } from '@/services/analytics';
 import {
   appendScanEvent,
   buildScanEventFromPayload,
 } from '@/services/scan-events';
 import {
-  runScanPrepared,
   runScanPreparedStreaming,
   type ScanOptions,
   type ScanRunResult,
@@ -24,8 +19,11 @@ import {
   isExternalScanPersistSource,
   notifyContextMenuScanOutcome,
   persistContextScanResult,
+  refreshContextScanResult,
 } from '@/services/settings/uimode';
-import { normalizeIocInput } from '@/shared/core';
+import { RECENT_HISTORY_KEY, storageGet } from '@/services/storage';
+import { normalizeIocInput, STORAGE_KEYS } from '@/shared/core';
+import type { RecentHistoryItem } from '@/shared/scan/legacy-payload';
 import { logBackgroundError } from '@/shared/log-background-error';
 import { finalizePendingOnUserCancel } from '@/shared/scan/finalize-pending-payload';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
@@ -64,6 +62,46 @@ function publishContextResult(result: ScanRunResult, ioc: string, contextRunId?:
   return write;
 }
 
+/**
+ * Puts the saved result of this indicator into the shared slot, so that the popup opens what the
+ * page panel shows and not whatever was scanned last. A row that already holds it is kept: it
+ * may still be streaming.
+ */
+export async function publishRecentResult(iocKind: string, ioc: string): Promise<void> {
+  const write = contextWriteChain.then(async () => {
+    const data = await storageGet([RECENT_HISTORY_KEY, STORAGE_KEYS.contextScanResult]);
+    const current = data[STORAGE_KEYS.contextScanResult] as { payload?: ScanRunResult } | undefined;
+    if (current?.payload?.ioc === ioc && current.payload.iocKind === iocKind) return;
+    const list = Array.isArray(data[RECENT_HISTORY_KEY]) ? data[RECENT_HISTORY_KEY] : [];
+    const row = (list as RecentHistoryItem[]).find((entry) => entry?.ioc === ioc && entry.kind === iocKind);
+    if (!row) return;
+    // The scan that filled the slot before must not write over what the user asked to see.
+    latestContextRunId += 1;
+    const { kind, ts, ...saved } = row;
+    await persistContextScanResult({ ...saved, ok: true, iocKind: kind, savedAt: ts } as unknown as ScanRunResult, ioc);
+  });
+  contextWriteChain = write.catch(() => {});
+  return write;
+}
+
+/**
+ * Apply a partial refresh (single-peer retry, VT reanalysis) to the stored copies
+ * of an existing result. Not a new scan: no analytics, event or reordering.
+ */
+export async function persistRefreshedPeers(
+  ioc: string,
+  iocKind: string,
+  result: ScanRunResult,
+): Promise<void> {
+  if (!result.ok) return;
+  const slot = contextWriteChain.then(() => refreshContextScanResult(ioc, iocKind, result));
+  contextWriteChain = slot.catch(() => {});
+  const settled = await Promise.allSettled([slot, refreshRecentHistoryEntry(ioc, iocKind, result)]);
+  for (const row of settled) {
+    if (row.status === 'rejected') logBackgroundError('scan:persistRefresh', row.reason);
+  }
+}
+
 async function recordScanEventSafe(
   result: ScanRunResult,
   source: ScanSource,
@@ -76,51 +114,6 @@ async function recordScanEventSafe(
     }
   } catch (err) {
     logBackgroundError('scan:appendEvent', err);
-  }
-}
-
-async function persistScanOutcome(
-  result: ScanRunResult,
-  source: ScanSource,
-  detectedValue: string,
-  scanOpts: ScanSideEffectOptions,
-  startedAt?: number,
-): Promise<void> {
-  if (scanOpts.skipPersist || scanOpts.signal?.aborted) {
-    return;
-  }
-
-  if (
-    result.ok &&
-    source !== 'batch' &&
-    scanOpts.skipRecent !== true &&
-    scanOpts.skipAnalytics !== true
-  ) {
-    if (scanOpts.signal?.aborted) {
-      return;
-    }
-    await persistSingleScanSuccess(result);
-  } else if (result.ok && scanOpts.skipAnalytics !== true) {
-    if (scanOpts.signal?.aborted) {
-      return;
-    }
-    await recordScanStat(analyticsEntryFromPayload(result));
-  }
-
-  // Event log: başarılı + hatalı (batch hariç — ports toplu yazar)
-  if (source !== 'batch' && scanOpts.skipAnalytics !== true) {
-    await recordScanEventSafe(result, source, startedAt);
-  }
-
-  if (scanOpts.signal?.aborted) {
-    return;
-  }
-
-  if (isExternalScanPersistSource(source)) {
-    await publishContextResult(result, detectedValue, scanOpts.contextRunId);
-  }
-  if (isContextMenuScanSource(source)) {
-    await notifyContextMenuScanOutcome(result);
   }
 }
 
@@ -188,7 +181,8 @@ export async function persistPartialScanResult(
   if (opts.signal?.aborted) {
     return;
   }
-  if (source !== 'content' && source !== 'popup') {
+  // The panel opened by a right-click must drop the previous verdict at once, so it streams too.
+  if (source === 'batch') {
     return;
   }
   const ioc = String(result.ioc ?? '').trim();
@@ -196,65 +190,6 @@ export async function persistPartialScanResult(
     return;
   }
   await publishContextResult(result, ioc || String(result.ioc ?? ''), opts.contextRunId);
-}
-
-export async function runScanWithSideEffects(
-  prepared: string,
-  source: ScanSource,
-  scanOpts: ScanSideEffectOptions = {},
-): Promise<ScanRunResult> {
-  scanOpts = ownContextRun(source, scanOpts);
-  const startedAt = Date.now();
-  const detected = detectIoc(prepared);
-  if (detected.kind === 'unknown') {
-    const errPayload: ScanRunResult = {
-      ok: false,
-      ioc: prepared,
-      errorKey: 'errorEmptyIoc',
-      error: 'Could not classify IoC. Enter a valid IP, domain, URL, or file hash.',
-    };
-    if (scanOpts.skipPersist || scanOpts.signal?.aborted) return errPayload;
-    try {
-      if (isExternalScanPersistSource(source)) {
-        await publishContextResult(errPayload, prepared, scanOpts.contextRunId);
-      }
-      if (isContextMenuScanSource(source)) {
-        await notifyContextMenuScanOutcome(errPayload);
-      }
-    } catch (err) {
-      logBackgroundError('scan:persistOutcome', err);
-    }
-    return errPayload;
-  }
-
-  const result = await runScanPrepared(prepared, {
-    ...scanOpts,
-    useBatchQueue: source === 'batch' || scanOpts.useBatchQueue === true,
-    scanQueueLane: source === 'content' ? 'content' : 'ui',
-  });
-
-  if (scanOpts.signal?.aborted) {
-    return result;
-  }
-
-  try {
-    await persistScanOutcome(result, source, detected.value, scanOpts, startedAt);
-  } catch (err) {
-    logBackgroundError('scan:persistOutcome', err);
-    if (result.ok) {
-      return { ...result, persistError: true };
-    }
-  }
-  return result;
-}
-
-export async function handleScanInputWithSource(
-  raw: string,
-  source: ScanSource,
-  opts: ScanSideEffectOptions = {},
-): Promise<ScanRunResult> {
-  const prepared = opts.stripNoise ? normalizeIocInput(raw) : String(raw ?? '').trim();
-  return runScanWithSideEffects(prepared, source, opts);
 }
 
 /**
@@ -325,7 +260,7 @@ export async function handleScanInputStreaming(
     await partialPersistChain;
     if (
       !opts.skipPersist &&
-      (source === 'popup' || source === 'content') &&
+      source !== 'batch' &&
       partial &&
       hasAnyPendingPeer(partial)
     ) {

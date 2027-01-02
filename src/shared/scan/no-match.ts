@@ -30,24 +30,11 @@ export type NoMatchScanLike = {
   } | null;
 };
 
-function textLooksLikeNotFound(raw: unknown): boolean {
-  const s = String(raw || '').toLowerCase();
-  if (!s) {
-    return false;
-  }
-  return (
-    s.includes('not found') ||
-    s.includes('notfound') ||
-    s.includes('bulunamadı') ||
-    s.includes('eşleşme yok') ||
-    s.includes('no match') ||
-    /status code 404\b/.test(s) ||
-    /\bhttp\/?\s*\??\s*404\b/.test(s) ||
-    /\b404\b/.test(s)
-  );
-}
-
-/** Top-level veya VT peer slot/card'tan corpus miss sinyali. */
+/**
+ * Top-level veya VT peer slot/card'tan corpus miss sinyali.
+ * Yalnız sınıflandırılmış `errorVtNotFound` anahtarı: hata metni başka bir
+ * provider'dan ("API key not found") veya upstream hata sayfasından gelebilir.
+ */
 export function isNoMatchScanFailure(result: NoMatchScanLike | null | undefined): boolean {
   if (!result || result.ok === true) {
     return false;
@@ -55,15 +42,12 @@ export function isNoMatchScanFailure(result: NoMatchScanLike | null | undefined)
   if (result.errorKey === 'errorVtNotFound') {
     return true;
   }
-  if (textLooksLikeNotFound(result.error)) {
-    return true;
-  }
   const slot = result.peerSlots?.vt;
-  if (slot?.errorKey === 'errorVtNotFound' || textLooksLikeNotFound(slot?.error)) {
+  if (slot?.errorKey === 'errorVtNotFound') {
     return true;
   }
   const card = result.presentation?.cards?.find((c) => c.id === 'vt');
-  if (card?.errorKey === 'errorVtNotFound' || textLooksLikeNotFound(card?.error)) {
+  if (card?.errorKey === 'errorVtNotFound') {
     return true;
   }
   if (result.presentation?.errorKey === 'errorVtNotFound') {

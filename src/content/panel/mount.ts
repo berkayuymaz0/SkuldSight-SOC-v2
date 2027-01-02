@@ -1,9 +1,11 @@
 // Sayfa içi IoC detay paneli — mount, konumlandırma ve önbellek.
 
+import { mountIsolated } from '@/content/ui-root';
 import { isRectInViewport } from '@/content/badge-visibility';
 import { shortenHash } from '@/content/content-utils';
 import {
   INLINE_SCAN_CACHE_MAX,
+  INLINE_SCAN_CACHE_ERROR_TTL_MS,
   INLINE_SCAN_CACHE_TTL_MS,
   cs,
   type ContentIocKind,
@@ -13,6 +15,8 @@ import {
 import { clearAllMarks, resetAllMarkStatesToPending } from '@/content/highlight/marks';
 import { disposeHighlights } from '@/content/highlight/registry';
 import { disposeHoverChip, hideHoverChip } from '@/content/highlight/hover-chip';
+
+import { hasFailedPeer } from '@/shared/scan/coverage';
 
 import { computePanelPosition } from './position';
 import { applyPanelScale } from './scale';
@@ -27,8 +31,14 @@ export function isPanelDismissedForCurrentScan(): boolean {
   return panelDismissedForGeneration === cs.inlineScanGeneration;
 }
 
-/** Disconnects the live inline-scan port; safe if already gone. */
+/** Disconnects the live inline-scan port and finishes its session; safe if already gone. */
 export function disconnectInlineScanPort(): void {
+  const cleanup = cs.inlineScanSessionCleanup;
+  if (cleanup) {
+    cs.inlineScanSessionCleanup = null;
+    cleanup();
+    return;
+  }
   if (!cs.inlineScanPort) {
     return;
   }
@@ -64,7 +74,8 @@ export function ensureDomainPanel(): HTMLDivElement {
   cs.domainPanel.setAttribute('data-vt-theme', cs.contentTheme);
   applyPanelScale(cs.domainPanel, cs.contentPanelScale);
   cs.domainPanel.hidden = true;
-  document.documentElement.appendChild(cs.domainPanel);
+  // Closed shadow host: a hostile page cannot read or rewrite the verdict.
+  mountIsolated(cs.domainPanel, 'data-vt-domain-panel');
   return cs.domainPanel;
 }
 
@@ -77,8 +88,11 @@ export function hideDomainPanel(): void {
   panelDismissedForGeneration = cs.inlineScanGeneration;
   disconnectInlineScanPort();
   cs.domainPanel.hidden = true;
+  cs.domainPanel.removeAttribute('data-vt-panel-result-sig');
   cs.domainPanel.replaceChildren();
   cs.panelLastScanResult = null;
+  cs.panelRedraw = null;
+  cs.panelRescan = null;
   cs.panelAnchorMark = null;
   if (panelRepositionRaf !== 0) {
     cancelAnimationFrame(panelRepositionRaf);
@@ -102,7 +116,7 @@ export function clearDomainDecorations(): void {
 }
 
 function readMarkAnchorRect(mark: IocMark): DOMRect | null {
-  if (!mark.textNode.isConnected) {
+  if (![mark, ...(mark.rest ?? [])].every((part) => part.textNode.isConnected)) {
     return null;
   }
   try {
@@ -116,8 +130,8 @@ function readMarkAnchorRect(mark: IocMark): DOMRect | null {
   }
 }
 
-const PANEL_FALLBACK_WIDTH_PX = 248;
-const PANEL_FALLBACK_HEIGHT_PX = 132;
+const PANEL_FALLBACK_WIDTH_PX = 304;
+const PANEL_FALLBACK_HEIGHT_PX = 210;
 
 function applyPanelPositionFromRect(rect: DOMRect): void {
   const panel = ensureDomainPanel();
@@ -199,7 +213,8 @@ export function inlineScanCacheSet(key: string, value: ContentScanResult): void 
   if (cs.inlineScanCache.has(key)) {
     cs.inlineScanCache.delete(key);
   }
-  cs.inlineScanCache.set(key, { result: value, expiresAt: Date.now() + INLINE_SCAN_CACHE_TTL_MS });
+  const ttl = hasFailedPeer(value) ? INLINE_SCAN_CACHE_ERROR_TTL_MS : INLINE_SCAN_CACHE_TTL_MS;
+  cs.inlineScanCache.set(key, { result: value, expiresAt: Date.now() + ttl });
   while (cs.inlineScanCache.size > INLINE_SCAN_CACHE_MAX) {
     const oldest = cs.inlineScanCache.keys().next().value;
     if (oldest === undefined) {

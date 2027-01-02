@@ -34,9 +34,26 @@ describe('vt parse relationships', () => {
 
     expect(preview.count).toBe(2);
     expect(preview.items).toHaveLength(2);
-    expect(preview.items[0]?.label).toBe('dns.google');
+    expect(preview.items[0]?.label).toBe('8.8.8.8');
+    expect(preview.items[0]?.iocKind).toBe('ip');
     expect(preview.items[0]?.suspicious).toBe(1);
     expect(preview.items[1]?.malicious).toBe(3);
+  });
+
+  it('shows the hostname side of a resolution for an IP, with that side\'s stats', () => {
+    const [item] = parseRelationshipPreviewResponse('ip', 'resolutions', {
+      data: [{
+        type: 'resolution',
+        id: '1.2.3.4evil.example',
+        attributes: {
+          host_name: 'evil.example',
+          host_name_last_analysis_stats: { malicious: 9, suspicious: 2 },
+          ip_address: '1.2.3.4',
+          ip_address_last_analysis_stats: { malicious: 1, suspicious: 0 },
+        },
+      }],
+    }).items;
+    expect(item).toEqual({ label: 'evil.example', iocKind: 'domain', malicious: 9, suspicious: 2 });
   });
 
   it('infers related item kinds from entry metadata', () => {

@@ -7,7 +7,7 @@ import {
   ensureSummaryContributorsRegistered,
   resetSummaryContributorRegistrationForTests,
 } from './contributors/register-all';
-import { buildSummaryLine } from './build-line';
+import { buildSummaryLine } from './render';
 import { formatReputationSummary, resolveSignatureState } from './fields';
 
 describe('shared summary helpers', () => {
@@ -28,7 +28,7 @@ describe('shared summary helpers', () => {
     );
 
     expect(line).toContain('summaryIoc:');
-    expect(line).toContain('8.8.8.8');
+    expect(line).toContain('8[.]8[.]8[.]8');
     expect(line).toContain('summaryType:');
     expect(line).toContain('summaryVtDetections:');
   });
@@ -57,7 +57,18 @@ describe('shared summary helpers', () => {
   it('resolveSignatureState maps VT signature_info payloads', () => {
     expect(resolveSignatureState({ verified: true })).toBe('valid');
     expect(resolveSignatureState({ verified: false })).toBe('invalid');
-    expect(resolveSignatureState({ signers: ['Microsoft'] })).toBe('valid');
+    expect(resolveSignatureState({ signers: ['Microsoft'] })).toBe('unknown');
     expect(resolveSignatureState({})).toBe('unknown');
+  });
+
+  it.each([
+    ['Signed', 'valid'],
+    ['Unsigned', 'invalid'],
+    ['A certificate was explicitly revoked by its issuer.', 'invalid'],
+    ['The digital signature of the object did not verify.', 'invalid'],
+    ['A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider.', 'invalid'],
+    ['Notarized', 'unknown'],
+  ])('resolveSignatureState reads "%s" as %s', (verified, state) => {
+    expect(resolveSignatureState({ verified, signers: 'Microsoft' })).toBe(state);
   });
 });

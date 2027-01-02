@@ -4,6 +4,7 @@ import { t } from '@/i18n';
 
 import { dom, popupState } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
+import { isVtUnavailable } from '@/shared/scan/peer-slot-read';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 
 function canVtReanalyzePayload(payload: ScanResultPayload | null): boolean {
@@ -16,7 +17,7 @@ function canVtReanalyzePayload(payload: ScanResultPayload | null): boolean {
   ) {
     return false;
   }
-  if (payload.vtUnavailable) {
+  if (isVtUnavailable(payload)) {
     return false;
   }
   const status = peerSlotStatus(payload, 'vt');

@@ -1,11 +1,13 @@
 // Popup/sidepanel geçişi, context scan persist ve bildirim tercihleri yönetimi.
 
+import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
+import { refreshStoredPayload } from '@/shared/scan/refresh-stored-result';
 import {
   applyStorageConfig,
   INTEGRATION_RATE_LIMITS_KEY,
 } from '@/services/rate-limiter';
-import { resolveErrorMessage, setLang, t } from '@/i18n';
-import { APP_NAME, showNotification } from '@/services/notifications';
+import { resolveErrorMessage, resolveUiLang, setLang, t } from '@/i18n';
+import { APP_NAME, contextNotificationId, showNotification } from '@/services/notifications';
 import { trimErrorVars, trimPayloadForHistory, trimPresentationForHistory } from '@/shared/scan/history-trim';
 import type { ScanPayload, VtStats } from '@/shared/scan/legacy-payload';
 import { resolveVtStats } from '@/shared/scan/peer-slot-read';
@@ -36,6 +38,8 @@ let notifyNewsEnabled = true;
 let notifyContextEnabled = true;
 /** In-memory UI mode mirror for notification gating without extra storage reads. */
 let currentUiMode: UiMode = 'popup';
+/** False until the mirrors above were read from storage (cold service worker). */
+let settingsHydrated = false;
 
 // Kuyruk bildirimlerinin kullanıcı tarafından kapatılıp kapatılmadığını döndürür.
 export function isNotifyQueuedEnabled(): boolean {
@@ -64,6 +68,12 @@ export function getCurrentUiMode(): UiMode {
 export async function openSkuldSightUi(sender: {
   tab?: { id?: number; windowId?: number } | null;
 }): Promise<{ ok: boolean; mode: UiMode; error?: string }> {
+  // Await only on a cold worker: waiting here can cost the caller its user gesture.
+  if (!settingsHydrated) {
+    await refreshSettingsFromStorage().catch((err) =>
+      logBackgroundError('settings/uimode:openUiHydrate', err),
+    );
+  }
   const mode = getCurrentUiMode();
   try {
     if (mode === 'sidepanel') {
@@ -115,10 +125,8 @@ function applySettingsSnapshot(data: SettingsSnapshot): void {
   notifyQueuedEnabled = src[NOTIFY_QUEUED_KEY] !== false;
   notifyNewsEnabled = src[NOTIFY_NEWS_KEY] !== false;
   notifyContextEnabled = src[NOTIFY_CONTEXT_KEY] !== false;
-  if (src.vtUiLang) {
-    // Background service worker'da `t()` çağırabilmek için (bildirim metinleri) dili senkron tut.
-    setLang(src.vtUiLang);
-  }
+  // Background service worker'da `t()` çağırabilmek için (bildirim metinleri) dili senkron tut.
+  setLang(resolveUiLang(src.vtUiLang));
 }
 
 // Bildirim ve UI modu ayarlarını storage'dan yeniden yükler.
@@ -132,14 +140,17 @@ export async function refreshSettingsFromStorage(): Promise<void> {
   ]);
   applySettingsSnapshot(data);
   currentUiMode = data[UI_MODE_KEY] === 'sidepanel' ? 'sidepanel' : 'popup';
+  settingsHydrated = true;
 }
 
-/** SW cold-start: hydrate vtUiLang before t() in notification paths. */
+/** SW cold-start: hydrate language and notification preferences before notifying. */
 export async function ensureUiLangHydrated(): Promise<void> {
-  const data = await storageGet(['vtUiLang']);
-  if (data.vtUiLang) {
-    setLang(String(data.vtUiLang));
+  if (!settingsHydrated) {
+    await refreshSettingsFromStorage();
+    return;
   }
+  const data = await storageGet(['vtUiLang']);
+  setLang(resolveUiLang(data.vtUiLang));
 }
 
 // chrome.storage.onChanged ile gelen bildirim tercihi değişikliklerini uygular.
@@ -153,8 +164,8 @@ function applySettingChanges(changes: Record<string, chrome.storage.StorageChang
   if (changes[NOTIFY_CONTEXT_KEY]) {
     notifyContextEnabled = changes[NOTIFY_CONTEXT_KEY].newValue !== false;
   }
-  if (changes.vtUiLang?.newValue) {
-    setLang(String(changes.vtUiLang.newValue));
+  if (changes.vtUiLang) {
+    setLang(resolveUiLang(changes.vtUiLang.newValue));
   }
 }
 
@@ -187,7 +198,9 @@ export function isContextMenuScanSource(source: string): boolean {
 }
 
 // Popup veya sidepanel moduna geçiş yapar; chrome.action ve sidePanel API'lerini buna göre yapılandırır.
-export async function applyUiMode(mode: UiMode): Promise<void> {
+// `closePanel` yalnız kullanıcı modu değiştirince verilir: worker her uyandığında bu ayar yeniden
+// uygulanır ve elle açılmış paneli kapatmamalıdır.
+export async function applyUiMode(mode: UiMode, opts: { closePanel?: boolean } = {}): Promise<void> {
   currentUiMode = mode === 'sidepanel' ? 'sidepanel' : 'popup';
   const isPanel = mode === 'sidepanel';
   if (!chrome.sidePanel) {
@@ -206,7 +219,9 @@ export async function applyUiMode(mode: UiMode): Promise<void> {
     } else {
       await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
       await chrome.action.setPopup({ popup: POPUP_PATH });
-      await closeGlobalSidePanel();
+      if (opts.closePanel) {
+        await closeGlobalSidePanel();
+      }
     }
   } catch (err) {
     logBackgroundError('settings:uimode:applyUiMode', err);
@@ -230,36 +245,75 @@ export async function refreshUiModeFromStorage(): Promise<void> {
   await applyUiMode(mode);
 }
 
-// Sağ tık tarama sonucu için bildirim gösterilip gösterilmeyeceğini belirler (yalnızca popup modunda).
-export async function shouldNotifyContextMenuScan(): Promise<boolean> {
-  const data = await storageGet([NOTIFY_CONTEXT_KEY, UI_MODE_KEY, 'vtUiLang']);
-  notifyContextEnabled = data[NOTIFY_CONTEXT_KEY] !== false;
-  currentUiMode = data[UI_MODE_KEY] === 'sidepanel' ? 'sidepanel' : 'popup';
-  if (data.vtUiLang) {
-    setLang(String(data.vtUiLang));
+/** Outcome of the panel opened for the latest context-menu click, and its window. */
+let contextPanel: Promise<boolean> = Promise.resolve(false);
+let contextWindowId: number | undefined;
+
+/**
+ * Opens the side panel for a context-menu scan. Call it synchronously from the
+ * click listener. When the panel does not open, the scan falls back to a notification.
+ */
+export function openContextScanPanel(panelMode: boolean, windowId?: number): void {
+  contextWindowId = windowId;
+  contextPanel = Promise.resolve(false);
+  const sidePanel = chrome.sidePanel as
+    | { open?: (opts: { windowId: number }) => Promise<void> }
+    | undefined;
+  if (!panelMode || windowId == null || typeof sidePanel?.open !== 'function') {
+    return;
   }
-  return notifyContextEnabled && currentUiMode === 'popup';
+  try {
+    contextPanel = Promise.resolve(sidePanel.open({ windowId })).then(
+      () => true,
+      (err) => {
+        logBackgroundError('settings/uimode:contextPanel', err);
+        return false;
+      },
+    );
+  } catch (err) {
+    logBackgroundError('settings/uimode:contextPanel', err);
+  }
 }
 
-// Sağ tık menüsü taramasının sonucunu kullanıcıya chrome bildirimi olarak gösterir.
+const VERDICT_KEYS = {
+  malicious: 'panelVerdictMalicious',
+  suspicious: 'panelVerdictSuspicious',
+  clean: 'panelVerdictClean',
+} as const;
+
+// Sağ tık menüsü taramasının sonucunu, yan panelde görünmüyorsa chrome bildirimi olarak gösterir.
 export async function notifyContextMenuScanOutcome(payload: ScanPayload | null | undefined): Promise<void> {
-  if (!(await shouldNotifyContextMenuScan())) {
+  const windowId = contextWindowId;
+  const panelOpen = await contextPanel;
+  await refreshSettingsFromStorage();
+  if (panelOpen || !notifyContextEnabled) {
     return;
   }
-  if (payload?.ok) {
-    const s: Partial<VtStats> = resolveVtStats(payload) ?? payload.stats ?? {};
-    showNotification(
-      'context',
-      `${APP_NAME} — ${payload.iocKind || 'IoC'}`,
+  const options = { replaceId: contextNotificationId(windowId) };
+  if (!payload?.ok) {
+    showNotification('context', APP_NAME, resolveErrorMessage(payload), options);
+    return;
+  }
+  // Overall verdict first: VirusTotal alone may say 0 while another source says malicious.
+  const level = String(payload.presentation?.aggregateThreat ?? payload.threatLevel ?? '');
+  const verdict = t(
+    level in VERDICT_KEYS
+      ? VERDICT_KEYS[level as keyof typeof VERDICT_KEYS]
+      : 'panelVerdictUnknown',
+  );
+  const lines = [String(payload.ioc || '').slice(0, 120)];
+  const vtOk = payload.presentation?.cards?.some((card) => card.id === 'vt' && card.status === 'ok');
+  const stats: Partial<VtStats> | null | undefined = vtOk ? resolveVtStats(payload) : null;
+  if (stats) {
+    lines.push(
       t('notifyContextScanResult', {
-        malicious: Number(s.malicious) || 0,
-        suspicious: Number(s.suspicious) || 0,
-        undetected: Number(s.undetected) || 0,
+        malicious: Number(stats.malicious) || 0,
+        suspicious: Number(stats.suspicious) || 0,
+        undetected: Number(stats.undetected) || 0,
       }),
     );
-    return;
   }
-  showNotification('context', APP_NAME, resolveErrorMessage(payload));
+  showNotification('context', `${APP_NAME} — ${verdict}`, lines.filter(Boolean).join('\n'), options);
 }
 
 // Context veya sayfa içi chip tarama sonucunu popup/sidepanel açılışında gösterilmek üzere storage'a yazar.
@@ -303,6 +357,30 @@ export async function persistContextScanResult(
   await localStorage.setItem(CONTEXT_SCAN_RESULT_KEY, row);
 }
 
+/**
+ * Applies a partial refresh to the stored "last result" when it is still the same
+ * IOC. A row with pending peers belongs to a running scan, which will rewrite it.
+ */
+export async function refreshContextScanResult(
+  ioc: string,
+  iocKind: string,
+  result: ScanPayload,
+): Promise<void> {
+  const row = (await localStorage.getItem(CONTEXT_SCAN_RESULT_KEY)) as ContextScanResult | null;
+  const payload = row?.payload as ScanPayload | undefined;
+  if (!row || !payload || payload.ioc !== ioc || payload.iocKind !== iocKind || hasAnyPendingPeer(payload)) {
+    return;
+  }
+  const updated = refreshStoredPayload(payload, result);
+  if (!updated) return;
+  // `refreshed`: open surfaces already show the richer live copy and must not reload this one.
+  await localStorage.setItem(CONTEXT_SCAN_RESULT_KEY, {
+    ...row,
+    payload: updated as ContextScanResult['payload'],
+    refreshed: true,
+  });
+}
+
 // Storage değişikliklerini dinler; bildirim tercihleri, UI modu ve rate limit güncellemelerini uygular.
 function handleStorageChanges(
   changes: Record<string, chrome.storage.StorageChange>,
@@ -315,7 +393,7 @@ function handleStorageChanges(
   if (changes[UI_MODE_KEY]) {
     const mode = changes[UI_MODE_KEY].newValue === 'sidepanel' ? 'sidepanel' : 'popup';
     currentUiMode = mode;
-    void applyUiMode(mode).catch((err) => logBackgroundError('settings/uimode:applyUiMode', err));
+    void applyUiMode(mode, { closePanel: true }).catch((err) => logBackgroundError('settings/uimode:applyUiMode', err));
   }
   if (changes[INTEGRATION_RATE_LIMITS_KEY]) {
     void applyStorageConfig().catch((err) => logBackgroundError('settings/uimode:rateLimits', err));

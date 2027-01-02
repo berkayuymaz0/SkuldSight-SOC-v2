@@ -1,5 +1,6 @@
 // Profil + fact bag → düz metin özet.
 
+import { pluralKey, uiLocale } from '@/i18n';
 import { localizedIocKind, type TranslateFn } from './fields';
 import { buildSummaryFacts } from './facts';
 import { ensureSummaryContributorsRegistered } from './contributors/register-all';
@@ -17,9 +18,12 @@ import type {
   SummaryFactBag,
   SummaryPayloadLike,
 } from './types';
-import { CORE_SUMMARY_SECTIONS } from './sections-core';
+import { CORE_SUMMARY_SECTIONS, DEFANG_SECTION_ID } from './sections-core';
 import { localizedThreatLevel, peerDisplayName } from './threat-labels';
 import { peerErrorLine } from './peer-error';
+import { defangText } from '@/core/ioc/defang';
+import { getPeerSlot, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
+import { coverageGaps, isIncompleteVerdict } from '@/shared/scan/coverage';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
 
 export type RenderCopySummaryOptions = {
@@ -28,11 +32,44 @@ export type RenderCopySummaryOptions = {
   profile?: CopySummaryProfileId;
 };
 
+/**
+ * One entry, one line. Page titles, pulse names and tags are written by third parties
+ * (often the attacker): a line break in them could add a fake "Threat level: clean" row.
+ */
+function toSingleLine(line: unknown): string {
+  return String(line || '')
+    .replace(/\p{Bidi_Control}/gu, '')
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    .trim();
+}
+
+/** Hosts that peers print without a scheme and that must not turn into links. */
+function hostsToDefang(payload: SummaryPayloadLike): string[] {
+  const latest = resolvePeerDetail(payload, 'urlscan')?.latest as Record<string, unknown> | undefined;
+  const candidates: unknown[] = [payload.ioc, latest?.domain, latest?.ip];
+  for (const id of ['threatfox', 'urlhaus']) {
+    const matches = resolvePeerDetail(payload, id)?.matches;
+    if (Array.isArray(matches)) {
+      candidates.push(...matches.map((m: { indicator?: unknown } | null) => m?.indicator));
+    }
+  }
+  return candidates.flatMap((value) => {
+    const raw = typeof value === 'string' ? value.trim() : '';
+    if (!raw || raw.length > 2048) return [];
+    try {
+      return [new URL(raw.includes('://') ? raw : `http://${raw}`).hostname];
+    } catch {
+      return [];
+    }
+  });
+}
+
 function renderCoreSection(
   sectionId: string,
   bag: SummaryFactBag,
   t: TranslateFn,
   profile: CopySummaryProfileId,
+  incomplete = false,
 ): string[] {
   const { core } = bag;
   const lines: string[] = [];
@@ -50,7 +87,7 @@ function renderCoreSection(
     if (core.threatLevel) {
       lines.push(
         t('summaryThreatLevel', {
-          level: localizedThreatLevel(core.threatLevel, t),
+          level: incomplete ? t('threatIncomplete') : localizedThreatLevel(core.threatLevel, t),
         }),
       );
     }
@@ -73,9 +110,9 @@ function renderCoreSection(
       lines.push(t('summaryTime', { time: core.scannedAt }));
     } else if (core.analysisDays != null) {
       if (core.analysisDays === 0) {
-        lines.push(t('analysisFreshnessToday'));
+        lines.push(t('summaryVtAnalyzedToday'));
       } else {
-        lines.push(t('analysisFreshnessDays', { n: core.analysisDays }));
+        lines.push(t(pluralKey('summaryVtAnalyzedDays', core.analysisDays), { n: core.analysisDays }));
       }
     }
     return lines;
@@ -87,6 +124,33 @@ function renderCoreSection(
     return lines;
   }
   return lines;
+}
+
+/** Always printed: a ticket must show how old the result is and what is missing from it. */
+function coverageLines(payload: SummaryPayloadLike, bag: SummaryFactBag, t: TranslateFn): string[] {
+  const { expired, stopped, vtNotAsked } = coverageGaps(payload);
+  const names = (ids: readonly string[]): string => ids.map(peerDisplayName).join(', ');
+  const at = bag.core.completedAt;
+  return [
+    at
+      ? t('summaryScannedAt', {
+          time: new Date(at).toLocaleString(uiLocale(), {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          }) + ` (${utcOffset(at)})`,
+        })
+      : '',
+    stopped.length ? t('summaryNotCompleted', { sources: names(stopped) }) : '',
+    expired.length ? t('summaryKeysExpired', { sources: names(expired) }) : '',
+    vtNotAsked ? t('summaryVtNotAsked') : '',
+  ].filter(Boolean);
+}
+
+/** The reader of a ticket may sit in another time zone. */
+function utcOffset(at: number): string {
+  const minutes = -new Date(at).getTimezoneOffset();
+  const rest = Math.abs(minutes) % 60;
+  return `UTC${minutes < 0 ? '-' : '+'}${Math.floor(Math.abs(minutes) / 60)}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`;
 }
 
 function appendPeerSections(
@@ -114,7 +178,7 @@ function appendPeerSections(
         (slice.status === 'error' || slice.error === 'vt_unavailable') &&
         !peerErrorEmitted
       ) {
-        const out = [peerErrorLine(contrib.id, t)];
+        const out = [peerErrorLine(contrib.id, t, getPeerSlot(payload, contrib.id))];
         if (sec.group === 'links') {
           deferredLinkLines.push(...out);
         } else {
@@ -143,8 +207,15 @@ export function renderCopySummary(
   opts: RenderCopySummaryOptions = {},
 ): string {
   ensureSummaryContributorsRegistered();
-  const t: TranslateFn =
+  const translate: TranslateFn =
     typeof opts.translate === 'function' ? opts.translate : (key) => key;
+  // Report links go to the providers themselves and stay clickable when defanging.
+  const reportLinkLines = new Set<string>();
+  const t: TranslateFn = (key, vars) => {
+    const text = translate(key, vars);
+    if (key === 'summaryReportLink') reportLinkLines.add(text);
+    return text;
+  };
   const config = normalizeCopySummaryConfig(
     opts.config ?? buildDefaultCopySummaryConfig(),
   );
@@ -162,6 +233,8 @@ export function renderCopySummary(
 
   const lines: string[] = [];
   const deferredLinkLines: string[] = [];
+  const level = bag.core.threatLevel;
+  const incomplete = (!level || level === 'unknown') && isIncompleteVerdict(p);
 
   if (hasAnyPendingPeer(p)) {
     lines.push(t('summaryPeersPending'));
@@ -171,8 +244,9 @@ export function renderCopySummary(
     if (sec.id === 'links') continue;
     if (!sectionAppliesToKind(sec, kind)) continue;
     if (!isSectionEnabled(config, profile, sec.id, kind)) continue;
-    lines.push(...renderCoreSection(sec.id, bag, t, profile));
+    lines.push(...renderCoreSection(sec.id, bag, t, profile, incomplete));
   }
+  lines.push(...coverageLines(p, bag, t));
 
   appendPeerSections(lines, deferredLinkLines, p, bag, config, profile, kind, t);
 
@@ -187,7 +261,14 @@ export function renderCopySummary(
     lines.push(...renderCoreSection('links', bag, t, profile));
   }
 
-  return lines.filter((l) => String(l || '').trim()).join('\n');
+  const hosts = isSectionEnabled(config, profile, DEFANG_SECTION_ID, kind) ? hostsToDefang(p) : null;
+  return lines
+    .map((line) => {
+      const text = toSingleLine(line);
+      return hosts && !reportLinkLines.has(line) ? defangText(text, hosts) : text;
+    })
+    .filter(Boolean)
+    .join('\n');
 }
 
 /** @deprecated Use renderCopySummary — thin compatibility wrapper. */

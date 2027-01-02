@@ -1,9 +1,10 @@
 // Scan, bağlantı testi ve UI modu mesaj handler kayıtları.
 
+import { cleanApiKey, isSendableKey } from '@/shared/api-key-text';
 import type { GetReturnType } from '@webext-core/messaging';
 
 import type { ProtocolMap } from '@/messaging/protocol';
-import '@/services/integrations/register-all';
+import { ensurePluginsRegistered } from '@/services/integrations/register-all';
 import { getPlugin } from '@/services/integrations/registry';
 import { detectIoc } from '@/core/ioc/detect';
 import { fetchVtQuotas } from '@/services/integrations/vt';
@@ -12,25 +13,59 @@ import {
   getUrlscanScanResult,
   submitUrlscanScan,
 } from '@/services/integrations/urlscan';
-import { readEnabledMap, requestVtReanalysis, clearScanCache, type VtReanalyzeMessage } from '@/services/scan';
+import {
+  clearScanCache,
+  invalidateScanCacheFor,
+  persistRefreshedPeers,
+  publishRecentResult,
+  readEnabledMap,
+  requestVtReanalysis,
+  runSinglePeerLookup,
+  type ScanRunResult,
+  type VtReanalyzeMessage,
+  ContextFull,
+  handleScanInputStreaming,
+  policyToOptions,
+} from '@/services/scan';
+import { runConnectionCheck } from '@/services/connection-check';
 import { broadcastScanCacheCleared } from '@/messaging/broadcast';
 import { applyUiMode, openSkuldSightUi } from '@/services/settings/uimode';
 import { hasStoredApiKey, saveStoredApiKey } from '@/services/storage';
 import { toLookupError } from '@/core/integrations/provider-error';
+import { ABUSECH_SOURCES, isAbusechSourceId } from '@/shared/integrations/abusech';
+import { getSenderContext } from '@/messaging/sender-guards';
 import { logBackgroundError } from '@/shared/log-background-error';
 
 import type { MessageHandlerRegistrar } from './message-handler-registry';
-import {
-  INTEGRATION_LOOKUP_TIMEOUT_MS,
-  VT_PEER_LOOKUP_TIMEOUT_MS,
-} from '@/shared/scan/timeouts';
+
+/** Stored copies and caches must not keep serving the result this refresh replaced. */
+async function publishRefresh(ioc: string, iocKind: string, result: ScanRunResult): Promise<void> {
+  if (!result.ok) return;
+  for (const value of new Set([ioc, String(result.ioc ?? '')])) {
+    invalidateScanCacheFor(iocKind, value);
+  }
+  broadcastScanCacheCleared();
+  await persistRefreshedPeers(ioc, iocKind, result);
+}
+
+/** A new or removed key makes earlier failures meaningless for every source that uses it. */
+async function clearKeyOwnersDegraded(integrationId: string): Promise<void> {
+  const { clearProviderDegraded } = await import('@/services/integrations/provider-health');
+  const owners = isAbusechSourceId(integrationId)
+    ? ABUSECH_SOURCES.map((source) => source.id)
+    : [integrationId];
+  owners.forEach((id) => clearProviderDegraded(id));
+}
 
 export function registerScanMessageHandlers(register: MessageHandlerRegistrar): void {
+  ensurePluginsRegistered();
   register('VT_REANALYZE', async (data) => {
     try {
-      return (await requestVtReanalysis(data as VtReanalyzeMessage)) as GetReturnType<
-        ProtocolMap['VT_REANALYZE']
-      >;
+      const res = await requestVtReanalysis(data as VtReanalyzeMessage);
+      if (res.scan) {
+        await publishRefresh(res.ioc, res.iocKind, res.scan);
+      }
+      return res as GetReturnType<ProtocolMap['VT_REANALYZE']>;
     } catch (err) {
       logBackgroundError('messages:VT_REANALYZE', err);
       const e = err as { message?: string; errorKey?: string; errorVars?: Record<string, string> };
@@ -48,6 +83,8 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     return payload as GetReturnType<ProtocolMap['GET_VT_QUOTAS']>;
   });
 
+  register('RUN_CONNECTION_CHECK', async () => runConnectionCheck(await readEnabledMap()));
+
   register('TEST_INTEGRATION_CONNECTION', async (data) => {
     const id = String(data.integrationId ?? '').trim();
     const plugin = getPlugin(id);
@@ -59,7 +96,7 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
       };
     }
     try {
-      return await plugin.testConnection(data.apiKey != null ? String(data.apiKey) : undefined);
+      return await plugin.testConnection(data.apiKey != null ? cleanApiKey(String(data.apiKey)) : undefined);
     } catch (err) {
       logBackgroundError('messages:TEST_INTEGRATION_CONNECTION', err);
       const e = err as Error;
@@ -72,7 +109,14 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
   });
 
   register('SAVE_API_KEY', async (data) => {
-    await saveStoredApiKey(String(data.integrationId), String(data.apiKey ?? ''));
+    const apiKey = cleanApiKey(String(data.apiKey ?? ''));
+    if (!isSendableKey(apiKey)) {
+      throw new Error('API key contains invalid characters');
+    }
+    await saveStoredApiKey(String(data.integrationId), apiKey);
+    const { bumpVaultEpoch } = await import('@/services/settings/integration-settings');
+    await bumpVaultEpoch();
+    await clearKeyOwnersDegraded(String(data.integrationId));
     clearScanCache();
     broadcastScanCacheCleared();
     return { ok: true as const };
@@ -80,14 +124,27 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
 
   register('CLEAR_API_KEY', async (data) => {
     await saveStoredApiKey(String(data.integrationId), '');
+    const { bumpVaultEpoch } = await import('@/services/settings/integration-settings');
+    await bumpVaultEpoch();
+    await clearKeyOwnersDegraded(String(data.integrationId));
     clearScanCache();
     broadcastScanCacheCleared();
     return { ok: true as const };
   });
 
+  register('SET_INTEGRATION_SETTINGS', async (data) => {
+    const { setIntegrationSettings } = await import('@/services/settings/integration-settings');
+    await setIntegrationSettings({
+      integrationId: String(data.integrationId),
+      rateLimit: data.rateLimit,
+      enabled: data.enabled,
+      extras: data.extras as Record<string, unknown> | undefined,
+    });
+    return { ok: true as const };
+  });
+
   register('HAS_API_KEY', async (data) => {
-    const { hasKey, expired } = await hasStoredApiKey(String(data.integrationId));
-    return { ok: true as const, hasKey, expired };
+    return { ok: true as const, ...(await hasStoredApiKey(String(data.integrationId))) };
   });
 
   register('RUN_INTEGRATION_LOOKUP', async (data) => {
@@ -100,6 +157,10 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
         integrationId: id,
       } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
     }
+
+    // User-initiated single-peer retry must bypass Wave 9 health TTL.
+    const { clearProviderDegraded } = await import('@/services/integrations/provider-health');
+    clearProviderDegraded(id);
 
     const enabled = await readEnabledMap();
     if (enabled[id] === false) {
@@ -129,36 +190,9 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
       } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
     }
 
-    const timeoutMs = id === 'vt' ? VT_PEER_LOOKUP_TIMEOUT_MS : INTEGRATION_LOOKUP_TIMEOUT_MS;
-    const ac = new AbortController();
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      const timeoutErr = new Error('Peer lookup timed out');
-      timeoutErr.name = 'TimeoutError';
-      ac.abort(timeoutErr);
-    }, timeoutMs);
     try {
-      // HTTP katmanı zaten throttle ediyor — dış throttle çift kuyruk oluşturur.
-      // Promise.race cuts the await even if the plugin ignores AbortSignal.
-      const lookup = await Promise.race([
-        plugin.lookup({
-          detected: { kind: detected.kind, value: detected.value },
-          signal: ac.signal,
-        }),
-        new Promise<never>((_, reject) => {
-          const onAbort = () => {
-            const reason = ac.signal.reason ?? new Error('Peer lookup timed out');
-            reject(reason instanceof Error ? reason : new Error(String(reason)));
-          };
-          if (ac.signal.aborted) {
-            onAbort();
-            return;
-          }
-          ac.signal.addEventListener('abort', onAbort, { once: true });
-        }),
-      ]);
-
+      const { lookup, result } = await runSinglePeerLookup(detected, plugin);
+      await publishRefresh(ioc, detected.kind, result);
       return {
         ok: lookup.status === 'ok',
         integrationId: id,
@@ -169,26 +203,15 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
         ...(lookup.errorVars ? { errorVars: lookup.errorVars } : {}),
       } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
     } catch (err) {
-      if (ac.signal.aborted || timedOut) {
-        const mapped = toLookupError(ac.signal.reason ?? err);
-        return {
-          ok: false,
-          error: mapped.error || 'aborted',
-          errorKey: mapped.errorKey || 'errorPeerTimeout',
-          integrationId: id,
-        } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
-      }
       logBackgroundError('messages:RUN_INTEGRATION_LOOKUP', err);
       const mapped = toLookupError(err);
       return {
         ok: false,
         error: mapped.error || 'lookup_failed',
-        errorKey: mapped.errorKey,
+        errorKey: mapped.errorKey || 'errorScanFailed',
         ...(mapped.errorVars ? { errorVars: mapped.errorVars } : {}),
         integrationId: id,
       } as GetReturnType<ProtocolMap['RUN_INTEGRATION_LOOKUP']>;
-    } finally {
-      clearTimeout(timer);
     }
   });
 
@@ -208,13 +231,15 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     const result = await getUrlscanScanResult(String(data.uuid));
     if (result.ok && result.status === 'complete') {
       clearScanCache();
+      // Same contract as the other clear paths: content inline caches drop too.
+      broadcastScanCacheCleared();
     }
     return result as GetReturnType<ProtocolMap['GET_URLSCAN_SCAN_RESULT']>;
   });
 
   register('APPLY_UI_MODE', async (data) => {
     const mode = data.mode === 'sidepanel' ? 'sidepanel' : 'popup';
-    await applyUiMode(mode);
+    await applyUiMode(mode, { closePanel: true });
     return { ok: true, mode };
   });
 
@@ -224,7 +249,24 @@ export function registerScanMessageHandlers(register: MessageHandlerRegistrar): 
     return { ok: true as const };
   });
 
-  register('OPEN_UI', async (_data, sender) => {
-    return openSkuldSightUi(sender);
+  register('OPEN_UI', async (data, sender) => {
+    // The panel opens first: an await before it would cost the click its user gesture.
+    const opened = openSkuldSightUi(sender);
+    if (data?.rescan && getSenderContext(sender) === 'options') {
+      const result = await opened;
+      // Without a window the result would go nowhere visible.
+      if (result.ok) {
+        void handleScanInputStreaming(data.ioc, 'context', policyToOptions(ContextFull)).catch((err) =>
+          logBackgroundError('scan:optionsRescan', err),
+        );
+      }
+      return result;
+    }
+    if (data) {
+      await publishRecentResult(data.iocKind, data.ioc).catch((err) =>
+        logBackgroundError('scan:openUiResult', err),
+      );
+    }
+    return opened;
   });
 }

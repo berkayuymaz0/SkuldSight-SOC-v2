@@ -1,12 +1,29 @@
 import type { ReactElement } from 'react';
+import { useMemo } from 'react';
 
 import { useThemeColors } from '../lib/theme';
-import { ChartFrame } from './ChartFrame';
-import { type EChartsOption } from './echarts';
 
-/** ECharts paints on canvas and cannot resolve `var(--token)`, so callers pick
- *  a tone and the resolved theme colour is looked up here. */
+/** Stroke tone mapped through theme CSS vars (canvas-free SVG). */
 export type SparklineTone = 'accent' | 'danger' | 'warn' | 'muted' | 'info';
+
+const W = 120;
+const H = 32;
+const PAD = 2;
+
+function buildPolyline(values: number[]): string {
+  const max = Math.max(...values, 1);
+  const n = values.length;
+  if (n === 0) return '';
+  const usableW = W - PAD * 2;
+  const usableH = H - PAD * 2;
+  return values
+    .map((v, i) => {
+      const x = PAD + (n === 1 ? usableW / 2 : (i / (n - 1)) * usableW);
+      const y = PAD + usableH - (v / max) * usableH;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+}
 
 export function Sparkline({
   values,
@@ -27,25 +44,35 @@ export function Sparkline({
             ? colors.info
             : colors.accent;
   const hasData = values.some((v) => v > 0);
+  const points = useMemo(() => (hasData ? buildPolyline(values) : ''), [hasData, values]);
 
-  const option: EChartsOption | null = hasData
-    ? {
-        animation: false,
-        grid: { left: 0, right: 0, top: 2, bottom: 2 },
-        xAxis: { type: 'category', show: false, data: values.map((_, i) => i) },
-        yAxis: { type: 'value', show: false, min: 0 },
-        series: [
-          {
-            type: 'line',
-            data: values,
-            showSymbol: false,
-            smooth: true,
-            lineStyle: { width: 1.5, color: stroke },
-            areaStyle: { color: stroke, opacity: 0.18 },
-          },
-        ],
-      }
-    : null;
-
-  return <ChartFrame option={option} deps={[values, stroke]} className="tw:h-8" />;
+  return (
+    <svg
+      className="tw:h-8 tw:w-full"
+      viewBox={`0 0 ${W} ${H}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-hidden="true"
+    >
+      {hasData && points ? (
+        <>
+          <polyline
+            points={points}
+            fill="none"
+            stroke={stroke}
+            strokeWidth={1.5}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+          <polyline
+            points={`${PAD},${H - PAD} ${points} ${W - PAD},${H - PAD}`}
+            fill={stroke}
+            fillOpacity={0.18}
+            stroke="none"
+          />
+        </>
+      ) : null}
+    </svg>
+  );
 }

@@ -53,6 +53,7 @@ export interface OptionsDom {
   apiKeyTtlDays: HTMLSelectElement | null;
   contentIocBadges: HTMLInputElement | null;
   scanFullUrls: HTMLInputElement | null;
+  vtUsername: HTMLInputElement | null;
   btnClearHistory: HTMLButtonElement | null;
   btnClearBatch: HTMLButtonElement | null;
   btnTestApi: HTMLButtonElement | null;
@@ -75,8 +76,6 @@ export interface OptionsDom {
   setupChecklist: HTMLElement | null;
   setupChecklistDismiss: HTMLButtonElement | null;
   btnThemeToggle: HTMLButtonElement | null;
-  themeIconSun: HTMLElement | null;
-  themeIconMoon: HTMLElement | null;
   btnToggleVtKey: HTMLButtonElement | null;
   btnToggleAbuseKey: HTMLButtonElement | null;
   btnToggleUrlscanKey: HTMLButtonElement | null;
@@ -132,6 +131,7 @@ export const dom: OptionsDom = {
   apiKeyTtlDays: document.getElementById('api-key-ttl-days') as HTMLSelectElement | null,
   contentIocBadges: document.getElementById('content-ioc-badges') as HTMLInputElement | null,
   scanFullUrls: document.getElementById('scan-full-urls') as HTMLInputElement | null,
+  vtUsername: document.getElementById('vt-username') as HTMLInputElement | null,
   btnClearHistory: document.getElementById('btn-clear-history') as HTMLButtonElement | null,
   btnClearBatch: document.getElementById('btn-clear-batch') as HTMLButtonElement | null,
   btnTestApi: document.getElementById('btn-test-api') as HTMLButtonElement | null,
@@ -154,8 +154,6 @@ export const dom: OptionsDom = {
   setupChecklist: document.getElementById('setup-checklist'),
   setupChecklistDismiss: document.getElementById('btn-setup-checklist-dismiss') as HTMLButtonElement | null,
   btnThemeToggle: document.getElementById('btn-theme-toggle') as HTMLButtonElement | null,
-  themeIconSun: document.querySelector('.options-theme-icon-sun'),
-  themeIconMoon: document.querySelector('.options-theme-icon-moon'),
   btnToggleVtKey: document.getElementById('btn-toggle-vt-key') as HTMLButtonElement | null,
   btnToggleAbuseKey: document.getElementById('btn-toggle-abuse-key') as HTMLButtonElement | null,
   btnToggleUrlscanKey: document.getElementById('btn-toggle-urlscan-key') as HTMLButtonElement | null,

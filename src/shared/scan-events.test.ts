@@ -8,6 +8,14 @@ import {
   normalizeScanEvent,
   normalizeScanEvents,
   SCAN_EVENTS_DAYS_KEEP,
+  SCAN_EVENTS_KEY,
+  emptyScanEventLogMeta,
+  parseScanEventLogMeta,
+  planScanEventLogAppend,
+  planScanEventLogRewrite,
+  planScanEventLogShrink,
+  readScanEventLog,
+  scanEventChunkKey,
   type ScanEvent,
 } from '@/shared/scan-events';
 
@@ -129,5 +137,71 @@ describe('scan-events', () => {
     });
     expect(e?.durationMs).toBe(12);
     expect(Number.isFinite(e?.ts)).toBe(true);
+  });
+});
+
+describe('chunked scan event log planning', () => {
+  const ev = (i: number, ts: number): ScanEvent => ({
+    v: 1, id: `e${i}`, ts, ioc: `h${i}.example`, kind: 'domain', verdict: 'clean', source: 'popup', peers: [],
+  });
+
+  it('rolls over to a new head chunk and keeps newest-first order', () => {
+    const now = Date.now();
+    let meta = emptyScanEventLogMeta();
+    const chunks = new Map<string, ScanEvent[]>();
+    for (let i = 0; i < 7; i++) {
+      const head = meta.chunks[0] ? chunks.get(scanEventChunkKey(meta.chunks[0].id)) ?? [] : [];
+      const plan = planScanEventLogAppend(meta, head, [ev(i, now + i)], { chunkSize: 3 });
+      for (const [k, v] of Object.entries(plan.writes)) chunks.set(k, v);
+      for (const k of plan.removes) chunks.delete(k);
+      meta = plan.meta;
+    }
+    expect(meta.chunks.map((c) => c.n)).toEqual([1, 3, 3]);
+    const all = meta.chunks.flatMap((c) => chunks.get(scanEventChunkKey(c.id)) ?? []);
+    expect(all.map((e) => e.id)).toEqual(['e6', 'e5', 'e4', 'e3', 'e2', 'e1', 'e0']);
+  });
+
+  it('drops whole oldest chunks past the count, byte and age limits but never the head', async () => {
+    const now = Date.now();
+    const old = now - 200 * 86_400_000;
+    const events = [ev(5, now), ev(4, now), ev(3, now), ev(2, old), ev(1, old)];
+    // Chunks [e5,e4] [e3,e2] [e1]: only the fully expired chunk goes; the reader trims e2 by age.
+    const byAge = planScanEventLogRewrite(null, events, { chunkSize: 2, now });
+    expect(byAge.meta.chunks.map((c) => c.n)).toEqual([2, 2]);
+    expect(byAge.removes).toEqual([]);
+    const stored = { [SCAN_EVENTS_KEY]: byAge.meta, ...byAge.writes } as Record<string, unknown>;
+    const ids = (await readScanEventLog(async (keys) => Object.fromEntries(keys.map((k) => [k, stored[k]])), { now }))
+      .map((e) => e.id);
+    expect(ids).toEqual(['e5', 'e4', 'e3']);
+    const byCount = planScanEventLogRewrite(null, events.map((e) => ({ ...e, ts: now })), { chunkSize: 2, max: 3, now });
+    expect(byCount.meta.chunks.map((c) => c.n)).toEqual([2, 2]);
+    const byBytes = planScanEventLogRewrite(null, events.map((e) => ({ ...e, ts: now })), { chunkSize: 2, bytes: 1, now });
+    expect(byBytes.meta.chunks.map((c) => c.n)).toEqual([2]);
+    expect(Object.keys(byBytes.writes)).toEqual([scanEventChunkKey(byBytes.meta.chunks[0]!.id)]);
+  });
+
+  it('rewrite removes every previous chunk key and never reuses ids', () => {
+    const first = planScanEventLogRewrite(null, [ev(2, Date.now()), ev(1, Date.now())], { chunkSize: 1 });
+    const second = planScanEventLogRewrite(first.meta, [ev(3, Date.now())], { chunkSize: 1 });
+    expect(second.removes.sort()).toEqual(first.meta.chunks.map((c) => scanEventChunkKey(c.id)).sort());
+    expect(second.meta.chunks[0]!.id).toBeGreaterThan(Math.max(...first.meta.chunks.map((c) => c.id)));
+  });
+
+  it('shrink keeps the newest half', () => {
+    const plan = planScanEventLogRewrite(null, [1, 2, 3, 4, 5].map((i) => ev(i, Date.now())), { chunkSize: 1 });
+    const shrink = planScanEventLogShrink(plan.meta);
+    expect(shrink.meta.chunks.map((c) => c.id)).toEqual(plan.meta.chunks.slice(0, 3).map((c) => c.id));
+    expect(shrink.removes).toHaveLength(2);
+  });
+
+  it('treats corrupt or legacy index values safely', async () => {
+    expect(parseScanEventLogMeta([])).toBeNull();
+    expect(parseScanEventLogMeta({ v: 1, chunks: [] })).toBeNull();
+    const parsed = parseScanEventLogMeta({ v: 2, nextId: 1, chunks: [{ id: 4 }, { id: 4 }, { id: -1 }, null] });
+    expect(parsed?.chunks.map((c) => c.id)).toEqual([4]);
+    expect(parsed?.nextId).toBe(5);
+    const get = async (keys: string[]) =>
+      Object.fromEntries(keys.map((k) => [k, k === SCAN_EVENTS_KEY ? { v: 2, chunks: [{ id: 1 }, { id: 2 }] } : [ev(1, Date.now())]]));
+    expect((await readScanEventLog(get)).map((e) => e.id)).toEqual(['e1']);
   });
 });

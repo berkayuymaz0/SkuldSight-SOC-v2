@@ -2,7 +2,8 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { INTEGRATION_CATALOG, INTEGRATION_IDS } from '@/shared/integrations/catalog';
+import { ABUSECH_SOURCES } from '@/shared/integrations/abusech';
+import { INTEGRATION_CATALOG, INTEGRATION_IDS, getCatalogEntry } from '@/shared/integrations/catalog';
 import { PEER_TO_FLAT } from '@/shared/scan/peer-to-flat';
 import { RETRY_CONFIGS } from '@/services/rate-limiter/configs';
 import {
@@ -99,5 +100,24 @@ describe('integration catalog ↔ registry drift', () => {
     for (const id of INTEGRATION_IDS) {
       expect(summaryIds.has(id), `summary contributor missing for ${id}`).toBe(true);
     }
+  });
+
+  it('ABUSECH_SOURCES matches catalog optionsTabId === abusech', () => {
+    const fromCatalog = INTEGRATION_CATALOG.filter((e) => e.optionsTabId === 'abusech');
+    expect([...ABUSECH_SOURCES.map((s) => s.id)].sort()).toEqual(
+      [...fromCatalog.map((e) => e.id)].sort(),
+    );
+    for (const source of ABUSECH_SOURCES) {
+      const entry = getCatalogEntry(source.id)!;
+      expect(entry.optionsTabId).toBe('abusech');
+      expect([...source.kinds]).toEqual([...entry.capabilities.iocKinds]);
+      expect(source.order).toBe(entry.resultCardOrder);
+      expect(source.labelKey).toBe(entry.displayNameKey);
+    }
+  });
+
+  it('urlscan SUPPORTED_KINDS matches catalog iocKinds', () => {
+    const kinds = getCatalogEntry('urlscan')!.capabilities.iocKinds;
+    expect([...kinds].sort()).toEqual(['domain', 'ip', 'url'].sort());
   });
 });

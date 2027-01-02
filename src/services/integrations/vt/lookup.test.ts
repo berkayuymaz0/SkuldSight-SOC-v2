@@ -83,6 +83,21 @@ describe('lookupVt private IP guard', () => {
     expect(vi.mocked(vtFetch).mock.calls[0]?.[0]).toContain('8.8.8.8');
   });
 
+  it('keeps a non-404 VT error whose body mentions "not found" as an error', async () => {
+    const err = Object.assign(new Error('<html><h1>404 Not Found</h1> upstream gateway</html>'), {
+      vtStatus: 503,
+      errorKey: 'errorVtGeneric',
+      errorVars: { status: '503', detail: '' },
+      iocKind: 'domain',
+    });
+    vi.mocked(vtFetch).mockRejectedValue(err);
+
+    const result = await lookupVt({ detected: { kind: 'domain', value: 'example.com' } });
+
+    expect(result.status).toBe('error');
+    expect(result.errorKey).toBe('errorVtGeneric');
+  });
+
   it('treats VT HTTP 404 as ok empty (not API error)', async () => {
     const err = Object.assign(new Error('NotFoundError'), {
       vtStatus: 404,

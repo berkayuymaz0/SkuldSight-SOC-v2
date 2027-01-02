@@ -31,9 +31,11 @@ import {
   type AbusechResult,
   type AbusechSourceId,
 } from '@/shared/integrations/abusech';
+import { isKeylessSourceId, trimKeylessDetail } from '@/shared/integrations/keyless';
 import { sanitizeOtxReportUrl } from '@/shared/integrations/otx';
 
 const MAX_HISTORY_IOC_CHARS = 2048;
+const MAX_HISTORY_PERMALINK_CHARS = 512;
 
 // Relationship preview öğelerini geçmiş limitlerine göre kısaltır.
 function trimRelPreviewItems(items: RelPreviewItem[]): RelPreviewItem[] {
@@ -193,7 +195,7 @@ function trimVtDetailForHistory(
     slim.vtUnavailable = true;
   }
   if (detail.permalink) {
-    slim.permalink = String(detail.permalink).slice(0, 512);
+    slim.permalink = String(detail.permalink).slice(0, MAX_HISTORY_PERMALINK_CHARS);
   }
   return Object.keys(slim).length ? slim : null;
 }
@@ -277,6 +279,12 @@ export function trimPayloadForHistory(payload: ScanPayload | null | undefined): 
     (payload as ScanPayload & { presentation?: ScanPresentationView }).presentation;
   const seeded = seedPayloadFromVtPresentation(payload, rawPresentation);
   const out: ScanPayload = { ...seeded };
+  if (out.ioc != null) {
+    out.ioc = String(out.ioc).slice(0, MAX_HISTORY_IOC_CHARS);
+  }
+  if (out.permalink != null) {
+    out.permalink = String(out.permalink).slice(0, MAX_HISTORY_PERMALINK_CHARS);
+  }
   // SW-internal byIntegration duplicates rich provider data and is not a storage DTO.
   delete (out as ScanPayload & { scanResult?: unknown }).scanResult;
   const rel = trimRelPreview(out.relationshipPreview);
@@ -345,6 +353,7 @@ export function trimAbuseForHistory(abuse: unknown): AbuseHistorySummary | null 
     windowDays: a.windowDays,
     overallDays: a.overallDays,
     includeReports: a.includeReports === true,
+    ...(a.reportsUnavailable === true ? { reportsUnavailable: true } : {}),
     windowReportTotal: a.windowReportTotal,
     fetchedReports: a.fetchedReports,
     lastReportedAt: a.lastReportedAt ? String(a.lastReportedAt).slice(0, 40) : null,
@@ -412,9 +421,17 @@ function trimAbusechForHistory(value: unknown, id: AbusechSourceId): AbusechResu
   if (detail?.ok !== true || !Array.isArray(detail.matches)) return null;
   const text = (value: unknown, max = 256): string =>
     typeof value === 'string' ? value.slice(0, max) : '';
-  const matches: AbusechMatch[] = detail.matches.filter(asRecord).slice(0, 10).map((value: unknown) => {
-    const row = asRecord(value)!;
-    return {
+  // Cap early — avoid filter/map over unbounded provider match arrays.
+  const matches: AbusechMatch[] = [];
+  for (const value of detail.matches) {
+    if (matches.length >= 10) {
+      break;
+    }
+    const row = asRecord(value);
+    if (!row) {
+      continue;
+    }
+    matches.push({
       indicator: text(row.indicator, 2048),
       malware: text(row.malware),
       threatType: text(row.threatType),
@@ -429,8 +446,8 @@ function trimAbusechForHistory(value: unknown, id: AbusechSourceId): AbusechResu
       fileName: text(row.fileName),
       fileType: text(row.fileType),
       reportUrl: sanitizeAbusechReportUrl(row.reportUrl, id),
-    };
-  });
+    });
+  }
   return { ok: true, found: detail.found === true, matches };
 }
 
@@ -597,6 +614,9 @@ export function trimPresentationForHistory(
     } else if (card.id === 'otx') {
       const detail = asRecord(card.detail);
       out.detail = trimOtxForHistory(detail?.otx ?? detail);
+    } else if (isKeylessSourceId(card.id)) {
+      const detail = asRecord(card.detail);
+      out.detail = trimKeylessDetail(detail?.[card.id] ?? detail);
     } else if (card.id === 'urlscan') {
       const detail = asRecord(card.detail);
       const urlscanRaw = detail?.urlscan ?? detail;
@@ -637,17 +657,19 @@ export function buildRecentHistoryItem(payload: ScanPayload | null | undefined):
   }
   const rawPresentation =
     (payload as ScanPayload & { presentation?: ScanPresentationView }).presentation;
-  const seeded = seedPayloadFromVtPresentation(payload, rawPresentation);
-  const trimmed = trimPayloadForHistory(seeded);
+  // trimPayloadForHistory already seeds flat from VT presentation — do not double-seed.
+  const trimmed = trimPayloadForHistory(payload);
   if (!trimmed) {
     return null;
   }
   const item: RecentHistoryItem = {
     ts: Date.now(),
-    ioc: trimmed.ioc,
+    ioc: trimmed.ioc ? String(trimmed.ioc).slice(0, MAX_HISTORY_IOC_CHARS) : trimmed.ioc,
     kind: trimmed.iocKind,
     stats: trimmed.stats,
-    permalink: trimmed.permalink,
+    permalink: trimmed.permalink
+      ? String(trimmed.permalink).slice(0, MAX_HISTORY_PERMALINK_CHARS)
+      : trimmed.permalink,
     threatLevel: trimmed.threatLevel,
     details: Array.isArray(trimmed.details) ? trimmed.details : [],
   };

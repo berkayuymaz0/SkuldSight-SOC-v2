@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inlineCacheKey } from '@/content/content-utils';
-import { cs, INLINE_SCAN_CACHE_MAX, INLINE_SCAN_CACHE_TTL_MS } from '@/content/state';
+import { cs, INLINE_SCAN_CACHE_ERROR_TTL_MS, INLINE_SCAN_CACHE_MAX, INLINE_SCAN_CACHE_TTL_MS } from '@/content/state';
 import { inlineScanCacheGet, inlineScanCacheSet } from './mount';
 
 describe('inline scan cache', () => {
@@ -21,6 +21,14 @@ describe('inline scan cache', () => {
     vi.advanceTimersByTime(1);
     expect(inlineScanCacheGet('ioc')).toBeUndefined();
     expect(cs.inlineScanCache.size).toBe(0);
+  });
+
+  it('asks again soon when a source failed', () => {
+    inlineScanCacheSet('ioc', { ok: true, presentation: { ioc: 'x', iocKind: 'ip', ok: true, cards: [
+      { id: 'vt', status: 'error', detail: null }, { id: 'abuse', status: 'ok', detail: null },
+    ] } });
+    vi.advanceTimersByTime(INLINE_SCAN_CACHE_ERROR_TTL_MS);
+    expect(inlineScanCacheGet('ioc')).toBeUndefined();
   });
 
   it('keeps its size bound and gives a fresh scan a new lifetime', () => {

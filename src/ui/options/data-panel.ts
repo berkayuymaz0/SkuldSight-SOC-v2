@@ -1,8 +1,9 @@
-// Options — Data sekmesi: yerel geçmiş sayaçları.
+// Options — Data sekmesi: yerel geçmiş sayaçları + scan cache clear.
 
+import { pluralKey } from '@/i18n';
 import { sendMessage } from '@/messaging/protocol';
 
-import { t } from './settings/shared';
+import { showToast, t } from './settings/shared';
 
 function countEntries(payload: { entries?: unknown[] } | undefined): number {
   return Array.isArray(payload?.entries) ? payload.entries.length : 0;
@@ -22,10 +23,10 @@ export async function refreshDataPanelCounts(): Promise<void> {
       sendMessage('GET_BATCH_HISTORY'),
     ]);
     if (recentEl) {
-      recentEl.textContent = t('optDataRecentCount', { n: countEntries(recent) });
+      recentEl.textContent = t(pluralKey('optDataRecentCount', countEntries(recent)), { n: countEntries(recent) });
     }
     if (batchEl) {
-      batchEl.textContent = t('optDataBatchCount', { n: countEntries(batch) });
+      batchEl.textContent = t(pluralKey('optDataBatchCount', countEntries(batch)), { n: countEntries(batch) });
     }
   } catch {
     if (recentEl) {
@@ -37,7 +38,17 @@ export async function refreshDataPanelCounts(): Promise<void> {
   }
 }
 
-/** Data panel sayaçlarını mount sırasında yükler. */
+/** Data panel sayaçlarını mount sırasında yükler + cache clear. */
 export function bindDataPanel(): void {
   void refreshDataPanelCounts();
+  document.getElementById('btn-clear-scan-cache')?.addEventListener('click', () => {
+    void (async () => {
+      try {
+        await sendMessage('CLEAR_SCAN_CACHE');
+        showToast(t('toastScanCacheCleared'), 'success');
+      } catch {
+        showToast(t('toastErrGeneric'), 'error');
+      }
+    })();
+  });
 }

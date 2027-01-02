@@ -1,6 +1,6 @@
 // Deterministic stand-in for VirusTotal / AbuseIPDB / USOM during store-asset capture.
 //
-// Chrome is launched with --host-resolver-rules so the three catalog origins resolve to this
+// Chrome is launched with --host-resolver-rules so every host resolves to this
 // server, and with --ignore-certificate-errors so a self-signed certificate is accepted. The
 // extension keeps using its real URLs, host permissions and CSP connect-src; only DNS changes.
 
@@ -17,11 +17,11 @@ const CACHE_DIR = join(HERE, '.cache');
 
 export const MOCK_PORT = 8443;
 
-export const MOCK_HOSTS = ['www.virustotal.com', 'api.abuseipdb.com', 'siberguvenlik.gov.tr'];
+export const MOCK_HOSTS = ['www.virustotal.com', 'api.abuseipdb.com', 'siberguvenlik.gov.tr', 'www.spamhaus.org'];
 
-/** Chrome flag that points the three integration origins at this server. */
+/** Chrome flag that points every host at this server, so a capture never reaches the network. */
 export function hostResolverRules(port = MOCK_PORT) {
-  return MOCK_HOSTS.map((host) => `MAP ${host} 127.0.0.1:${port}`).join(',');
+  return `MAP * 127.0.0.1:${port}`;
 }
 
 function ensureCertificate() {
@@ -103,24 +103,36 @@ function handleUsom(url, res) {
   return json(res, { models: [], totalCount: 0, page: 0, pageCount: 0 });
 }
 
+/** Spamhaus DROP is on by default; one row from an unused range, then the count line. */
+function handleSpamhaus(url, res) {
+  const cidr = url.pathname.endsWith('drop_v6.json') ? '2001:db8::/32' : '203.0.113.0/24';
+  res.writeHead(200, { 'content-type': 'application/json' });
+  res.end(`${JSON.stringify({ cidr, sblid: 'SBL1' })}\n${JSON.stringify({ type: 'metadata', records: 1 })}\n`);
+}
+
 /**
  * Starts the mock API. Resolves with `{ close, requests }` where `requests` accumulates
  * "host path" strings so callers can assert the extension actually reached the mock.
+ * `setDelay(ms)` holds answers back, so a recording can show the loading state.
  */
 export function startMockApi({ port = MOCK_PORT, verbose = false } = {}) {
   const credentials = ensureCertificate();
   const requests = [];
+  let delayMs = 0;
 
-  const server = createServer(credentials, (req, res) => {
+  const server = createServer(credentials, async (req, res) => {
     const host = String(req.headers.host ?? '').split(':')[0];
     const url = new URL(req.url ?? '/', `https://${host}`);
     requests.push(`${host}${url.pathname}`);
     if (verbose) console.log(`  mock ← ${req.method} ${host}${url.pathname}`);
 
+    if (delayMs) await new Promise((done) => setTimeout(done, delayMs));
+
     try {
       if (host === 'www.virustotal.com') return handleVirusTotal(url, res);
       if (host === 'api.abuseipdb.com') return handleAbuseIpdb(url, res);
       if (host === 'siberguvenlik.gov.tr') return handleUsom(url, res);
+      if (host === 'www.spamhaus.org') return handleSpamhaus(url, res);
       return json(res, { error: `unmapped host ${host}` }, 502);
     } catch (err) {
       return json(res, { error: String(err) }, 500);
@@ -132,6 +144,9 @@ export function startMockApi({ port = MOCK_PORT, verbose = false } = {}) {
     server.listen(port, '127.0.0.1', () => {
       resolve({
         requests,
+        setDelay: (ms) => {
+          delayMs = ms;
+        },
         close: () => new Promise((done) => server.close(done)),
       });
     });

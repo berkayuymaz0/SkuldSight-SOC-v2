@@ -2,8 +2,15 @@
 
 export type BasicThreatLevel = 'malicious' | 'suspicious' | 'clean';
 
-/** Abuse skoru ≥ bu eşik → dominant peer (open-policy / footer önceliği). */
+/** Abuse skoru ≥ bu eşik → dominant peer (open-policy / footer önceliği) ve şüpheli. */
 export const ABUSE_DOMINANT_PEER_SCORE = 25;
+/** Abuse skoru ≥ bu eşik → zararlı. */
+export const ABUSE_MALICIOUS_SCORE = 75;
+/**
+ * VT: this many engines flagging malicious → malicious. 1–2 engines are a
+ * common false-positive pattern and grade as suspicious.
+ */
+export const VT_MALICIOUS_MIN_ENGINES = 3;
 
 // İki tehdit seviyesini birleştirir; asla düşürmez (malicious > suspicious > clean).
 export function combineThreatLevels(
@@ -32,10 +39,10 @@ export function vtThreatFromStats(
 ): BasicThreatLevel | 'unknown' {
   const mal = Number(stats?.malicious) || 0;
   const susp = Number(stats?.suspicious) || 0;
-  if (mal > 0) {
+  if (mal >= VT_MALICIOUS_MIN_ENGINES) {
     return 'malicious';
   }
-  if (susp > 0) {
+  if (mal > 0 || susp > 0) {
     return 'suspicious';
   }
   return (Number(stats?.undetected) || 0) > 0 || (Number(stats?.harmless) || 0) > 0
@@ -48,10 +55,10 @@ export function abuseThreatFromScore(score: unknown): BasicThreatLevel | 'unknow
   if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 100) {
     return 'unknown';
   }
-  if (score >= 75) {
+  if (score >= ABUSE_MALICIOUS_SCORE) {
     return 'malicious';
   }
-  if (score >= 50) {
+  if (score >= ABUSE_DOMINANT_PEER_SCORE) {
     return 'suspicious';
   }
   return 'clean';

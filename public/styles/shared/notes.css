@@ -1,0 +1,217 @@
+/* Analyst note and tags — result card and Options. */
+
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  max-width: 100%;
+  padding: 0 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.note-tag--toggle,
+.note-tag--remove {
+  cursor: pointer;
+}
+
+.note-tag--toggle:hover,
+.note-tag--remove:hover {
+  border-color: var(--accent);
+}
+
+.note-tag--toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.note-text {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.note-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.note-tag-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.note-tag-row .note-tag-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.note-tag-row .btn {
+  flex: 0 0 auto;
+}
+
+.note-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.note-input {
+  resize: vertical;
+}
+
+.note-status {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--warn-text);
+}
+
+.note-status:empty {
+  display: none;
+}
+
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.note-counter {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-align: right;
+}
+
+.note-counter:empty {
+  display: none;
+}
+
+.note-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+
+/* The note of an indicator without a card goes away together with the message. */
+.error[hidden] ~ .note-slot {
+  display: none;
+}
+
+.note-slot .result-note {
+  padding-inline: 0;
+  border-top: 0;
+}
+
+/* Marker on list rows: this indicator has a note. */
+.note-mark {
+  flex: 0 1 auto;
+  max-width: 8rem;
+  overflow: hidden;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--accent-text);
+  font-family: var(--font-sans, inherit);
+  font-size: 0.7rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.5rem 0.9rem;
+  border-top: 1px solid var(--border);
+}
+
+.result-note[hidden],
+.result-note:empty {
+  display: none;
+}
+
+.note-edit {
+  align-self: flex-start;
+}
+
+/* —— Options: list of notes —— */
+
+.notes-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.notes-search {
+  flex: 1 1 16rem;
+}
+
+.notes-list {
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.notes-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.notes-value {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.notes-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.notes-actions {
+  margin-top: 1rem;
+}

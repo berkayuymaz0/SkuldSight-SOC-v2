@@ -83,6 +83,7 @@ describe('ExportMenu helpers', () => {
     expect(csv.split('\n')[0]).toContain('ioc');
     expect(csv).toContain('evil.com');
     expect(csv).toContain('malicious');
+    expect(csv.split('\n')[1]).toMatch(/,2026-08-03T12:00:00\.000Z$/);
   });
 
   it('guards CSV formula injection on IoC values', () => {
@@ -144,7 +145,11 @@ describe('ExportMenu helpers', () => {
     const summary = buildSocSummary(selectors, t);
     expect(summary).toContain('optDashExportSummaryTitle');
     expect(summary).toContain('optDashExportTopScanned');
-    expect(summary).toContain('evil.com');
+    expect(summary).toContain('evil[.]com');
+    expect(summary).not.toContain('evil.com');
+    expect(summary).toContain('9[.]9[.]9[.]9');
+    expect(buildSocSummary(selectors, t, false)).toContain('evil.com');
+    expect(summary).toContain('optDashTimeRange: optDashRange7d');
     expect(summary).toContain('×3');
     expect(summary).toContain('optDashTopDomains');
     expect(summary).toContain('optDashTopRiskyIps');

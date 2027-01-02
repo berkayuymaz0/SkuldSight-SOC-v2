@@ -17,7 +17,7 @@ describe('api key TTL helpers', () => {
   });
 
   it('exposes fixed day choices and 14-day default', () => {
-    expect(API_KEY_TTL_DAY_CHOICES).toEqual([7, 14, 30, 60, 90]);
+    expect(API_KEY_TTL_DAY_CHOICES).toEqual([7, 14, 30, 60, 90, 180, 360]);
     expect(DEFAULT_API_KEY_TTL_DAYS).toBe(14);
     expect(API_KEY_TTL_MS).toBe(apiKeyTtlMs(14));
   });
@@ -26,6 +26,8 @@ describe('api key TTL helpers', () => {
     expect(normalizeApiKeyTtlDays(7)).toBe(7);
     expect(normalizeApiKeyTtlDays('30')).toBe(30);
     expect(normalizeApiKeyTtlDays(90)).toBe(90);
+    expect(normalizeApiKeyTtlDays(180)).toBe(180);
+    expect(normalizeApiKeyTtlDays(360)).toBe(360);
     expect(normalizeApiKeyTtlDays(15)).toBe(14);
     expect(normalizeApiKeyTtlDays(undefined)).toBe(14);
     expect(normalizeApiKeyTtlDays('nope')).toBe(14);

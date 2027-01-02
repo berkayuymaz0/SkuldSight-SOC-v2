@@ -1,9 +1,11 @@
 // runtime.onMessage üzerinden gelen tüm isteklerin merkezi kayıt noktası.
 
-import { getTotalQueueDepth, scanQueueDepth } from '@/services/rate-limiter';
+import { waitingScanCount } from '@/services/rate-limiter';
 import { getContentSettings, storageSet } from '@/services/storage';
+import { siteRuleFor, withSiteExcluded } from '@/shared/page-ioc';
 import { CONTENT_PANEL_SCALE_KEY } from '@/shared/storage-keys';
 
+import { registerAnnotationMessageHandlers } from './annotation-message-handlers';
 import { registerFeedMessageHandlers } from './feed-message-handlers';
 import { registerHistoryMessageHandlers } from './history-message-handlers';
 import { registerMessageHandler } from './message-handler-registry';
@@ -16,7 +18,7 @@ export function registerMessageHandlers(): void {
   });
 
   registerMessageHandler('GET_QUEUE', async () => ({
-    pending: scanQueueDepth() + getTotalQueueDepth(),
+    pending: waitingScanCount(),
   }));
 
   registerMessageHandler('SET_CONTENT_PANEL_SCALE', async (data) => {
@@ -24,6 +26,19 @@ export function registerMessageHandlers(): void {
     return { ok: true };
   });
 
+  registerMessageHandler('EXCLUDE_THIS_SITE', async (_data, sender) => {
+    const host = siteRuleFor(String(sender.url ?? ''));
+    const settings = await getContentSettings();
+    // On an allowlist the site was named on purpose; that is changed in the settings.
+    if (!host || settings.vtContentIocListMode === 'whitelist') {
+      return { ok: false };
+    }
+    const next = withSiteExcluded(settings.vtDomainBadgeBlacklist, host, true);
+    await storageSet({ vtDomainBadgeBlacklist: next });
+    return { ok: true };
+  });
+
+  registerAnnotationMessageHandlers(registerMessageHandler);
   registerFeedMessageHandlers(registerMessageHandler);
   registerHistoryMessageHandlers(registerMessageHandler);
   registerScanMessageHandlers(registerMessageHandler);

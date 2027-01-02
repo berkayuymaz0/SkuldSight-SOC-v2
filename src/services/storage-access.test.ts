@@ -28,6 +28,16 @@ describe('vault storage access readiness', () => {
     expect(area.get).toHaveBeenCalled(); expect(area.set).toHaveBeenCalled();
   });
 
+  it('retries the access restriction after a failed attempt instead of caching the rejection', async () => {
+    const restrict = vi.fn().mockRejectedValueOnce(new Error('transient')).mockResolvedValue(undefined);
+    const area = local(restrict);
+    const vault = await import('./storage');
+    await expect(vault.getStoredApiKeyState('vt')).rejects.toThrow('transient');
+    expect(area.get).not.toHaveBeenCalled();
+    await expect(vault.getStoredApiKeyState('vt')).resolves.toEqual({ key: '', expired: false });
+    expect(restrict).toHaveBeenCalledTimes(2);
+  });
+
   it('fails closed when Chrome rejects the access restriction', async () => {
     const area = local(vi.fn().mockRejectedValue(new Error('access denied')));
     const vault = await import('./storage');

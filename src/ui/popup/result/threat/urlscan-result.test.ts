@@ -20,4 +20,24 @@ describe('submitted URLScan result merge', () => {
     } }, { ok: true, found: true, classification: 'unknown' });
     expect(updated.threatLevel).toBe('unknown');
   });
+  it('does not state clean from a submitted scan while coverage is incomplete', () => {
+    const base = { ok: true, ioc: 'https://x.example/', iocKind: 'url' } as const;
+    const vtFailed = mergeSubmittedUrlscanResult({ ...base, peerSlots: {
+      vt: { status: 'error', signals: {} },
+      urlscan: { status: 'ok', signals: { threatLevel: 'unknown' } },
+    } }, { ok: true, found: true, classification: 'legitimate' });
+    expect(vtFailed.threatLevel).toBe('unknown');
+    expect(vtFailed.presentation?.aggregateThreat).toBe('unknown');
+
+    const pending = mergeSubmittedUrlscanResult({ ...base, peerSlots: {
+      vt: { status: 'ok', signals: { threatLevel: 'unknown' } },
+      abuse: { status: 'pending', signals: {} },
+    } }, { ok: true, found: true, classification: 'legitimate' });
+    expect(pending.threatLevel).toBe('unknown');
+
+    const complete = mergeSubmittedUrlscanResult({ ...base, peerSlots: {
+      vt: { status: 'ok', signals: { threatLevel: 'unknown' } },
+    } }, { ok: true, found: true, classification: 'legitimate' });
+    expect(complete.threatLevel).toBe('clean');
+  });
 });

@@ -19,7 +19,8 @@ vi.mock('./presets-runtime', () => ({
   loadScanPresetProfile: vi.fn(async () => 'quick'),
 }));
 
-import { runPeerLookups, runPeerLookupsStreaming } from './fan-out';
+import { applyRateLimitConfig, getRateLimitConfig, resetRateLimiterForTests } from '@/services/rate-limiter/registry';
+import { runPeerLookups, runPeerLookupsStreaming, runPluginLookup } from './fan-out';
 
 function makePlugin(
   partial: Pick<IntegrationPlugin, 'id' | 'capabilities'> & {
@@ -516,6 +517,9 @@ describe('runPeerLookupsStreaming', () => {
       expect(result.byIntegration.hangPeer?.status).toBe('error');
       expect(result.byIntegration.hangPeer?.errorKey).toBe('errorPeerTimeout');
       expect(result.byIntegration.okPeer?.status).toBe('ok');
+      // The bulkhead also covers local queueing/back-off — not an outage signal.
+      const { isProviderDegraded } = await import('@/services/integrations/provider-health');
+      expect(isProviderDegraded('hangPeer')).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -574,7 +578,23 @@ describe('runPeerLookupsStreaming', () => {
     }
   });
 
-  it('uses 45s hang budget for VT when skipPolling is true', async () => {
+  it('gives a batch line its whole VirusTotal interval on top of the hang budget', async () => {
+    applyRateLimitConfig({ vt: { enabled: true, intervalMs: 60_000, intervalCap: 1 } });
+    vi.useFakeTimers();
+    try {
+      const pending = runPluginLookup(
+        { id: 'vt', lookup: () => new Promise((resolve) => setTimeout(() => resolve({ integrationId: 'vt', status: 'ok' }), 70_000)) },
+        { detected: { kind: 'ip', value: '1.1.1.1' }, vt: { skipExtras: true, skipPolling: true }, settings: {} },
+      );
+      await vi.advanceTimersByTimeAsync(71_000);
+      expect((await pending).status).toBe('ok');
+    } finally {
+      vi.useRealTimers();
+      resetRateLimiterForTests();
+    }
+  });
+
+  it('still ends a batch line that hangs beyond the budget and its interval', async () => {
     vi.useFakeTimers();
     try {
       registerPlugin(
@@ -610,12 +630,110 @@ describe('runPeerLookupsStreaming', () => {
           enabledMap: { vt: true },
         },
       );
-      await vi.advanceTimersByTimeAsync(45_000);
+      await vi.advanceTimersByTimeAsync(45_000 + getRateLimitConfig().vt!.intervalMs);
       const result = await pending;
       expect(result.byIntegration.vt?.status).toBe('error');
       expect(result.byIntegration.vt?.errorKey).toBe('errorPeerTimeout');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('skips degraded providers on the next scan within TTL', async () => {
+    const {
+      clearProviderHealthForTests,
+      markProviderDegraded,
+    } = await import('@/services/integrations/provider-health');
+    clearProviderHealthForTests();
+    markProviderDegraded('degradedPeer', 'timeout');
+
+    const lookup = vi.fn(async () => ({
+      integrationId: 'degradedPeer',
+      status: 'ok' as const,
+      data: peerData({ ok: true }, { threatLevel: 'clean' }),
+    }));
+    const healthyLookup = vi.fn(async () => ({
+      integrationId: 'healthyPeer',
+      status: 'ok' as const,
+      data: peerData({ ok: true }, { threatLevel: 'clean' }),
+    }));
+
+    registerPlugin(
+      makePlugin({
+        id: 'degradedPeer',
+        capabilities: {
+          iocKinds: ['domain'],
+          requiresApiKey: false,
+          timing: 'sync',
+        },
+        lookup,
+      }),
+    );
+    registerPlugin(
+      makePlugin({
+        id: 'healthyPeer',
+        capabilities: {
+          iocKinds: ['domain'],
+          requiresApiKey: false,
+          timing: 'sync',
+        },
+        lookup: healthyLookup,
+      }),
+    );
+
+    const result = await runPeerLookups(
+      { kind: 'domain', value: 'example.com' },
+      {
+        phase: 'sync',
+        enabledMap: { degradedPeer: true, healthyPeer: true },
+      },
+    );
+
+    expect(lookup).not.toHaveBeenCalled();
+    expect(healthyLookup).toHaveBeenCalledTimes(1);
+    expect(result.byIntegration.degradedPeer?.status).toBe('error');
+    expect(result.byIntegration.degradedPeer?.errorKey).toBe('errorProviderDegraded');
+    expect(result.byIntegration.healthyPeer?.status).toBe('ok');
+
+    clearProviderHealthForTests();
+  });
+
+  it('runs degraded peers when ignoreProviderHealth is set', async () => {
+    const {
+      clearProviderHealthForTests,
+      markProviderDegraded,
+    } = await import('@/services/integrations/provider-health');
+    clearProviderHealthForTests();
+    markProviderDegraded('degradedPeer', 'timeout');
+
+    const lookup = vi.fn(async () => ({
+      integrationId: 'degradedPeer',
+      status: 'ok' as const,
+      data: peerData({ ok: true }, { threatLevel: 'clean' }),
+    }));
+    registerPlugin(
+      makePlugin({
+        id: 'degradedPeer',
+        capabilities: {
+          iocKinds: ['domain'],
+          requiresApiKey: false,
+          timing: 'sync',
+        },
+        lookup,
+      }),
+    );
+
+    const result = await runPeerLookups(
+      { kind: 'domain', value: 'example.com' },
+      {
+        phase: 'sync',
+        enabledMap: { degradedPeer: true },
+        ignoreProviderHealth: true,
+      },
+    );
+
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(result.byIntegration.degradedPeer?.status).toBe('ok');
+    clearProviderHealthForTests();
   });
 });

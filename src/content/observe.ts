@@ -1,24 +1,21 @@
-// DOM observer that scans dynamic page content and registers CSS Highlight marks.
+// DOM observer lifecycle — MutationObserver, settings restart, scroll (Wave 5).
+// Scan-pass (viewport IoC walk + marks) lives in observe-scan.ts.
 
 import {
-  DOMAIN_SCAN_DEBOUNCE_MS,
+  DOMAIN_SCAN_IDLE_TIMEOUT_SLACK_MS,
   MAX_MUTATION_ROOTS_PER_FLUSH,
   MAX_PENDING_MUTATION_ROOTS,
-  MAX_TEXT_NODES_PER_FLUSH,
   SCROLL_SCAN_DEBOUNCE_MS,
   cs,
 } from '@/content/state';
-import { isTextNodeInViewport, estimateVisibleCharWindow, isDomRangeInViewport } from '@/content/badge-visibility';
-import { textMayContainIoc } from '@/shared/page-ioc';
-import { inlineCacheKey, shouldBlockOnPageIoc } from '@/content/page-ioc';
-import { isContentIocKindEnabled } from '@/shared/page-ioc/prefs';
+import { nearestText, textsTouch } from '@/content/text-runs';
+import { domainScanDebounceMs } from '@/content/observe-debounce';
+import { shouldBlockOnPageIoc } from '@/content/page-ioc';
 import {
   clearDomainDecorations,
   hideDomainPanel,
-  inlineScanCacheGet,
   scheduleRepositionOpenPanelOnScroll,
 } from '@/content/panel/index';
-import { collectIocRanges, shouldSkipTextNode } from '@/content/content-scan';
 import { isInsideOwnVtDecoration } from '@/content/own-ui';
 import {
   filterConnectedRoots,
@@ -26,56 +23,22 @@ import {
   shouldRescheduleAfterCapacityBail,
 } from '@/content/observe-queue';
 import {
-  addMark,
   canAcceptMoreMarksNow,
   reclaimMarkBudget,
-  clearAllMarks,
   ensureHighlights,
   hasAnyMarkForTextNode,
-  hasMarkForRange,
-  pruneDetachedMarks,
   registerHoverChipListeners,
   removeMarksForTextNode,
-  removeStaleMarksForTextNode,
   supportsHighlightApi,
   hideHoverChip,
 } from '@/content/highlight';
-import { payloadToBadgeRisk } from '@/content/content-utils';
-import type { IocRange } from '@/content/state';
-
-type ScanPassResult = {
-  /** Hit text-node or mark budget before finishing the root. */
-  incomplete: boolean;
-  /** At least one text node was considered under this root. */
-  scannedAny: boolean;
-};
-
-function textNodeSnapshot(textNode: Text): string {
-  return String(textNode.nodeValue || '');
-}
-
-function resolveMarkState(
-  kind: IocRange['kind'],
-  value: string,
-): 'pending' | 'clean' | 'suspicious' | 'malicious' | 'unknown' {
-  const cached = inlineScanCacheGet(inlineCacheKey(kind, value));
-  if (!cached?.ok) {
-    return 'pending';
-  }
-  return payloadToBadgeRisk(cached);
-}
-
-/** True when this IoC range currently intersects the viewport. */
-function isIocRangeInViewport(textNode: Text, r: IocRange): boolean {
-  const range = document.createRange();
-  try {
-    range.setStart(textNode, r.start);
-    range.setEnd(textNode, r.end);
-  } catch {
-    return false;
-  }
-  return isDomRangeInViewport(range, 40);
-}
+import {
+  bumpScanEpoch,
+  forgetScannedText,
+  processVisibleTextIocs,
+  pruneMarksInSubtree,
+  type ScanPassResult,
+} from '@/content/observe-scan';
 
 /** Restart-worthy settings (kinds / lists / enable). Density/chip/theme are partial. */
 function pipelineRestartSignature(): string {
@@ -95,13 +58,39 @@ let lastPipelineSignature = '';
 /** Next flush should also run a full viewport (docRoot) pass — set by scroll. */
 let pendingViewportPass = false;
 /** Open shadow roots already attached to the shared MutationObserver. */
-const observedShadowRoots = new WeakSet<ShadowRoot>();
+let observedShadowRoots = new WeakSet<ShadowRoot>();
+
+/**
+ * Attributes that commonly reveal hidden text without inserting nodes (accordions,
+ * tabs, "show more", <details open>). data-* and our own attributes are not listed.
+ */
+export const REVEAL_ATTRIBUTES = ['class', 'style', 'hidden', 'open', 'aria-expanded'] as const;
 
 const OBSERVE_OPTS: MutationObserverInit = {
   childList: true,
   subtree: true,
   characterData: true,
+  attributes: true,
+  attributeFilter: [...REVEAL_ATTRIBUTES],
 };
+
+/**
+ * Upper bound on how long continuous mutations (e.g. a rAF-driven style animation)
+ * may keep postponing a scheduled scan.
+ */
+export const DOMAIN_SCAN_MAX_WAIT_MS = 1_000;
+let scanFirstScheduledAt: number | null = null;
+
+/**
+ * A viewport pass that stopped at the text-node limit resumes on the next flush:
+ * nodes scanned in this epoch are skipped, so each pass makes progress.
+ */
+function continueViewportPassIfNeeded(pass: ScanPassResult): void {
+  if (pass.hitNodeLimit && canAcceptMoreMarksNow()) {
+    pendingViewportPass = true;
+    scheduleDomainScan();
+  }
+}
 
 /** Sync density / chip / theme without tearing down marks. */
 function applyPartialAppearancePrefs(): void {
@@ -153,174 +142,7 @@ function attachShadowObservers(scope: Node): void {
   }
 }
 
-/** Record IoCs for one text node as CSS highlight marks (non-destructive). */
-function recordIocsForTextNode(textNode: Text): boolean {
-  if (!supportsHighlightApi) {
-    return false;
-  }
-  if (shouldSkipTextNode(textNode)) {
-    return false;
-  }
-  const snapshot = textNodeSnapshot(textNode);
-  // Always drop stale ranges first — even when at capacity — so edits do not linger.
-  removeStaleMarksForTextNode(textNode, snapshot);
-  // Length-only here — flush callers reclaim once; addMark uses ensureMarkBudget.
-  if (!canAcceptMoreMarksNow()) {
-    return false;
-  }
-
-  // Giant single text nodes (raw CSV / pre): extract only within the viewport's line
-  // window instead of scanning the full snapshot (line-bounded, so no mid-token cuts).
-  // For smaller nodes, still use the line window when available so IoC-dense <pre>
-  // blocks avoid per-range getClientRects layout cost.
-  const GIANT_TEXT_NODE_CHARS = 8_192;
-  const isGiant = snapshot.length > GIANT_TEXT_NODE_CHARS;
-  const visibleWindow = estimateVisibleCharWindow(textNode, snapshot);
-  const scanText =
-    isGiant && visibleWindow ? snapshot.slice(visibleWindow.lo, visibleWindow.hi) : snapshot;
-  const offset = isGiant && visibleWindow ? visibleWindow.lo : 0;
-  const rawRanges = collectIocRanges(scanText);
-  if (!rawRanges.length) {
-    return false;
-  }
-  const ranges = offset > 0
-    ? rawRanges.map((r) => ({ ...r, start: r.start + offset, end: r.end + offset }))
-    : rawRanges;
-
-  let created = false;
-  for (let i = 0; i < ranges.length; i++) {
-    if (!canAcceptMoreMarksNow()) {
-      break;
-    }
-    const r = ranges[i]!;
-    if (!isContentIocKindEnabled(cs.contentIocKinds, r.kind)) {
-      continue;
-    }
-    if (hasMarkForRange(textNode, r.start, r.end, snapshot)) {
-      continue;
-    }
-    // Cheap overlap when line→rect window mapped; otherwise per-range viewport check.
-    if (visibleWindow) {
-      if (r.end <= visibleWindow.lo || r.start >= visibleWindow.hi) {
-        continue;
-      }
-    } else if (!isIocRangeInViewport(textNode, r)) {
-      continue;
-    }
-    const mark = addMark({
-      textNode,
-      start: r.start,
-      end: r.end,
-      kind: r.kind,
-      value: r.value,
-      snapshot,
-      state: resolveMarkState(r.kind, r.value),
-    });
-    if (mark) {
-      created = true;
-    }
-  }
-  return created;
-}
-
-/**
- * Collect visible text nodes under `root`, including open shadow roots.
- * Closed shadows are inaccessible by design.
- */
-function collectVisibleTextNodes(root: Node, limit: number): { nodes: Text[]; hitLimit: boolean } {
-  const nodes: Text[] = [];
-  let hitLimit = false;
-
-  const visit = (scope: Node | ShadowRoot): void => {
-    if (nodes.length >= limit) {
-      hitLimit = true;
-      return;
-    }
-    if (scope instanceof Element && isInsideOwnVtDecoration(scope)) {
-      return;
-    }
-    if (scope instanceof ShadowRoot) {
-      observeShadowRoot(scope);
-    }
-    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-    while (walker.nextNode()) {
-      if (nodes.length >= limit) {
-        hitLimit = true;
-        return;
-      }
-      const cur = walker.currentNode;
-      if (cur instanceof Element) {
-        if (isInsideOwnVtDecoration(cur)) {
-          continue;
-        }
-        const shadow = cur.shadowRoot;
-        if (shadow) {
-          visit(shadow);
-        }
-        continue;
-      }
-      if (!(cur instanceof Text) || shouldSkipTextNode(cur)) {
-        continue;
-      }
-      if (!textMayContainIoc(cur.nodeValue || '')) {
-        continue;
-      }
-      // Always prefer on-screen text so mutation inserts cannot fill MAX_MARKS offscreen.
-      if (!isTextNodeInViewport(cur)) {
-        continue;
-      }
-      nodes.push(cur);
-    }
-  };
-
-  visit(root);
-  return { nodes, hitLimit };
-}
-
-/** Scan visible text nodes under root and add highlight marks. */
-function processVisibleTextIocs(root: Node | null): ScanPassResult {
-  if (!supportsHighlightApi) {
-    return { incomplete: false, scannedAny: false };
-  }
-  pruneDetachedMarks();
-  const base =
-    root && (root.nodeType === Node.ELEMENT_NODE || root.nodeType === Node.DOCUMENT_FRAGMENT_NODE)
-      ? root
-      : document.body || document.documentElement;
-  if (!base) {
-    return { incomplete: false, scannedAny: false };
-  }
-  reclaimMarkBudget();
-  const { nodes, hitLimit } = collectVisibleTextNodes(base, MAX_TEXT_NODES_PER_FLUSH);
-  let incomplete = hitLimit;
-  let scannedAny = nodes.length > 0;
-  for (let i = 0; i < nodes.length; i++) {
-    if (!canAcceptMoreMarksNow()) {
-      incomplete = true;
-      break;
-    }
-    recordIocsForTextNode(nodes[i]!);
-  }
-  return { incomplete, scannedAny };
-}
-
-function pruneMarksInSubtree(node: Node): void {
-  if (node.nodeType === Node.TEXT_NODE) {
-    removeMarksForTextNode(node as Text);
-    return;
-  }
-  if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      if (walker.currentNode instanceof Text) {
-        removeMarksForTextNode(walker.currentNode);
-      }
-    }
-    if (node instanceof Element && node.shadowRoot) {
-      pruneMarksInSubtree(node.shadowRoot);
-    }
-  }
-}
+const scanHooks = { onShadowRoot: observeShadowRoot };
 
 function tearDownOnPageIocIfGated(): boolean {
   if (cs.contentIocBadgesEnabled && !shouldBlockOnPageIoc()) {
@@ -357,8 +179,11 @@ function flushPendingDomainScan(): void {
   const wantViewport = pendingViewportPass || cs.pendingMutationRoots.size === 0;
   pendingViewportPass = false;
 
-  if (cs.pendingMutationRoots.size === 0) {
-    processVisibleTextIocs(docRoot);
+  // Viewport pass already walks all on-screen text under docRoot — skip per-root
+  // scans that would double-walk the same visible nodes.
+  if (wantViewport) {
+    cs.pendingMutationRoots.clear();
+    continueViewportPassIfNeeded(processVisibleTextIocs(docRoot, scanHooks));
     return;
   }
 
@@ -379,7 +204,7 @@ function flushPendingDomainScan(): void {
     if (!el || !el.isConnected) {
       continue;
     }
-    const pass = processVisibleTextIocs(el);
+    const pass = processVisibleTextIocs(el, scanHooks);
     if (pass.scannedAny) {
       scannedAny = true;
     }
@@ -387,9 +212,6 @@ function flushPendingDomainScan(): void {
       // Re-queue this root and everything after it.
       if (requeueUnprocessedRoots(cs.pendingMutationRoots, roots, i) > 0) {
         scheduleDomainScan();
-      }
-      if (wantViewport) {
-        processVisibleTextIocs(docRoot);
       }
       return;
     }
@@ -406,15 +228,11 @@ function flushPendingDomainScan(): void {
       scheduleDomainScan();
     }
   }
-
-  // Scroll (or empty-pending) must still refresh viewport IoCs even with a backlog.
-  if (wantViewport) {
-    processVisibleTextIocs(docRoot);
-  }
 }
 
 /** Cancel scheduled debounce and idle-callback scans. */
 export function cancelScheduledDomainScan(): void {
+  scanFirstScheduledAt = null;
   if (cs.domainScanDebounceTimer !== null) {
     window.clearTimeout(cs.domainScanDebounceTimer);
     cs.domainScanDebounceTimer = null;
@@ -435,8 +253,11 @@ function scheduleScrollDomainScan(): void {
   }
   cs.scrollScanDebounceTimer = window.setTimeout(() => {
     cs.scrollScanDebounceTimer = null;
+    // New visible window: nodes scanned at the previous position are eligible again.
+    bumpScanEpoch();
     pendingViewportPass = true;
-    scheduleDomainScan();
+    // Scrolling already waited for the page to settle.
+    scheduleDomainScan(0);
   }, SCROLL_SCAN_DEBOUNCE_MS);
 }
 
@@ -448,23 +269,41 @@ function cancelScrollScanDebounce(): void {
 }
 
 /** Defer IoC scanning after DOM changes via idle callback or timeout. */
-function scheduleDomainScan(): void {
+function scheduleDomainScan(delayMs?: number): void {
   if (tearDownOnPageIocIfGated()) {
     return;
   }
+  const now = Date.now();
+  if (
+    scanFirstScheduledAt !== null &&
+    (cs.domainScanDebounceTimer !== null || cs.domainScanIdleId !== null) &&
+    now - scanFirstScheduledAt >= DOMAIN_SCAN_MAX_WAIT_MS
+  ) {
+    // Continuous mutations: let the pending scan fire instead of postponing it forever.
+    return;
+  }
+  const firstAt = scanFirstScheduledAt ?? now;
   cancelScheduledDomainScan();
+  scanFirstScheduledAt = firstAt;
+  const delay =
+    delayMs ?? domainScanDebounceMs(cs.pendingMutationRoots.size, pendingViewportPass);
   const run = () => {
     cs.domainScanDebounceTimer = null;
     cs.domainScanIdleId = null;
+    scanFirstScheduledAt = null;
     flushPendingDomainScan();
   };
-  if (typeof requestIdleCallback === 'function') {
-    cs.domainScanIdleId = window.requestIdleCallback(run, {
-      timeout: DOMAIN_SCAN_DEBOUNCE_MS + 50,
-    });
-    return;
-  }
-  cs.domainScanDebounceTimer = window.setTimeout(run, DOMAIN_SCAN_DEBOUNCE_MS);
+  // Always honor minimum debounce; optionally flush during idle after delay.
+  cs.domainScanDebounceTimer = window.setTimeout(() => {
+    cs.domainScanDebounceTimer = null;
+    if (typeof requestIdleCallback === 'function') {
+      cs.domainScanIdleId = window.requestIdleCallback(run, {
+        timeout: DOMAIN_SCAN_IDLE_TIMEOUT_SLACK_MS,
+      });
+      return;
+    }
+    run();
+  }, delay);
 }
 
 function queueMutationRoot(el: Element): void {
@@ -484,12 +323,63 @@ function queueMutationRoot(el: Element): void {
   }
 }
 
+function lastDescendant(node: Node): Node {
+  let n = node;
+  while (n.lastChild) {
+    n = n.lastChild;
+  }
+  return n;
+}
+
+/**
+ * Text on both sides of a change can now form a different IoC with what lies between
+ * (`example.org` after `evil[.]` was inserted before it), so it is scanned again.
+ */
+function queueTextNeighbours(m: MutationRecord): boolean {
+  if (!m.target.isConnected) {
+    return false;
+  }
+  let before: Text | null;
+  let after: Text | null;
+  if (m.type === 'characterData') {
+    before = nearestText(m.target, true);
+    after = nearestText(m.target, false);
+  } else {
+    const previous = m.previousSibling?.isConnected ? lastDescendant(m.previousSibling) : null;
+    const next = m.nextSibling?.isConnected ? m.nextSibling : null;
+    before = previous instanceof Text ? previous : nearestText(previous ?? m.target, true);
+    after = next instanceof Text ? next : nearestText(next ?? lastDescendant(m.target), false);
+  }
+  let queued = false;
+  for (const [node, touches] of [
+    [before, before && textsTouch(before.data, '')],
+    [after, after && textsTouch('', after.data)],
+  ] as const) {
+    if (node && touches && node.parentElement && !isInsideOwnVtDecoration(node)) {
+      forgetScannedText(node);
+      queueMutationRoot(node.parentElement);
+      queued = true;
+    }
+  }
+  return queued;
+}
+
 /** MutationObserver callback: queue changed subtrees and schedule scans. */
 function onMutationForDomains(mutations: MutationRecord[]): void {
+  // Navigation API is the primary SPA signal; this catches browsers/frames without it.
+  checkPageUrlChanged();
   let dirty = false;
   for (let i = 0; i < mutations.length; i++) {
     const m = mutations[i]!;
     if (isInsideOwnVtDecoration(m.target)) {
+      continue;
+    }
+    if (m.type === 'attributes') {
+      // Class/style/hidden/open toggles can reveal text without inserting nodes.
+      if (m.target instanceof Element) {
+        queueMutationRoot(m.target);
+        dirty = true;
+      }
       continue;
     }
     if (m.type === 'characterData') {
@@ -499,11 +389,14 @@ function onMutationForDomains(mutations: MutationRecord[]): void {
         if (hadMarks) {
           removeMarksForTextNode(textNode);
         }
+        // The text may be back to what was scanned before; its marks are gone all the same.
+        forgetScannedText(textNode);
         const parent = textNode.parentElement;
         if (parent && !isInsideOwnVtDecoration(parent)) {
           queueMutationRoot(parent);
           dirty = true;
         }
+        dirty = queueTextNeighbours(m) || dirty;
       }
       continue;
     }
@@ -513,6 +406,7 @@ function onMutationForDomains(mutations: MutationRecord[]): void {
           pruneMarksInSubtree(m.removedNodes[j]!);
         }
       }
+      dirty = queueTextNeighbours(m) || dirty;
       if (!m.addedNodes || m.addedNodes.length === 0) {
         continue;
       }
@@ -552,6 +446,7 @@ export function stopDomainObserver(): void {
   }
   cs.observer.disconnect();
   cs.observer = null;
+  observedShadowRoots = new WeakSet();
 }
 
 /** Scan current page text and start observing DOM changes. */
@@ -567,8 +462,10 @@ export function startDomainObserver(): void {
   pendingViewportPass = false;
   cancelScheduledDomainScan();
   ensureHighlights();
+  bumpScanEpoch();
+  lastSeenHref = String(location.href || '');
   const docRoot = document.body || document.documentElement;
-  processVisibleTextIocs(docRoot);
+  const firstPass = processVisibleTextIocs(docRoot, scanHooks);
   cs.observer = new MutationObserver(onMutationForDomains);
   const observeTarget = document.documentElement || document.body;
   if (observeTarget) {
@@ -578,6 +475,7 @@ export function startDomainObserver(): void {
     attachShadowObservers(docRoot);
   }
   lastPipelineSignature = pipelineRestartSignature();
+  continueViewportPassIfNeeded(firstPass);
 }
 
 /** Start or stop observer based on settings; avoid full restart for density/chip/theme. */
@@ -603,39 +501,52 @@ export function applyContentIocSettings(): void {
   }
 
   stopDomainObserver();
-  clearAllMarks();
-  hideHoverChip();
+  // Full decoration clear (marks + panel + port) so restart does not orphan a live scan UI.
+  clearDomainDecorations();
   applyPartialAppearancePrefs();
   startDomainObserver();
 }
 
-/** Re-evaluate gate after in-page (SPA) URL changes. */
-function onPageUrlMaybeChanged(): void {
-  // Force restart signature mismatch so list gate re-evaluates for new URL.
-  lastPipelineSignature = '';
+let lastSeenHref = '';
+
+/**
+ * Re-evaluate the URL list gate after in-page (SPA) navigation. Only acts when the
+ * href really changed (replaceState with the same URL is common), and lets
+ * applyContentIocSettings decide: blocked → tear down, newly allowed → start,
+ * still allowed → keep existing marks (new content arrives via mutations).
+ */
+function checkPageUrlChanged(): void {
+  const href = String(location.href || '');
+  if (href === lastSeenHref) {
+    return;
+  }
+  lastSeenHref = href;
   applyContentIocSettings();
 }
 
 let historyHooksBound = false;
 let uiListenersBound = false;
 
-function patchHistoryNavigationHooks(): void {
+type NavigationLike = EventTarget & { currentEntry?: unknown };
+
+/**
+ * Content scripts run in an isolated world: wrapping history.pushState here never
+ * sees the page's own calls. The Navigation API's `currententrychange` is a DOM
+ * event, so it reaches isolated-world listeners for pushState/replaceState/traversal.
+ */
+function bindPageNavigationListeners(): void {
   if (historyHooksBound) {
     return;
   }
   historyHooksBound = true;
-  const wrap = (method: 'pushState' | 'replaceState') => {
-    const original = history[method].bind(history);
-    history[method] = ((...args: Parameters<History['pushState']>) => {
-      const result = original(...args);
-      onPageUrlMaybeChanged();
-      return result;
-    }) as History['pushState'];
-  };
-  wrap('pushState');
-  wrap('replaceState');
-  window.addEventListener('popstate', onPageUrlMaybeChanged);
-  window.addEventListener('hashchange', onPageUrlMaybeChanged);
+  lastSeenHref = String(location.href || '');
+  const nav = (window as Window & { navigation?: NavigationLike }).navigation;
+  if (nav && typeof nav.addEventListener === 'function') {
+    nav.addEventListener('currententrychange', checkPageUrlChanged);
+    return;
+  }
+  window.addEventListener('popstate', checkPageUrlChanged);
+  window.addEventListener('hashchange', checkPageUrlChanged);
 }
 
 /** Register global listeners for panel close, hover chip, and scroll rescan. */
@@ -645,7 +556,7 @@ export function registerContentUiListeners(): void {
   }
   uiListenersBound = true;
   registerHoverChipListeners();
-  patchHistoryNavigationHooks();
+  bindPageNavigationListeners();
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') {
@@ -663,6 +574,8 @@ export function registerContentUiListeners(): void {
   });
 
   window.addEventListener('resize', scheduleRepositionOpenPanelOnScroll);
+  // A resize changes the visible window just like a scroll does.
+  window.addEventListener('resize', scheduleScrollDomainScan, { passive: true });
   const vv = window.visualViewport;
   if (vv) {
     vv.addEventListener('resize', scheduleRepositionOpenPanelOnScroll);

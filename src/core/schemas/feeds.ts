@@ -2,10 +2,11 @@
 
 import { z } from 'zod';
 
-import { NEWS_SOURCE_CATEGORIES } from '@/shared/news-sources';
-
 /** Kart özeti için düz metin üst sınırı (parse + Zod ortak). */
 export const NEWS_SUMMARY_MAX_CHARS = 280;
+
+/** Keep in sync with `@/shared/news-sources` NEWS_SOURCE_CATEGORIES (core must not import shared). */
+export const FEED_SOURCE_CATEGORIES = ['general', 'vendor', 'research', 'government'] as const;
 
 export const feedItemSchema = z.object({
   title: z.string().trim().min(1),
@@ -13,7 +14,7 @@ export const feedItemSchema = z.object({
   pubDate: z.string().default(''),
   source: z.string().default(''),
   summary: z.string().max(NEWS_SUMMARY_MAX_CHARS).optional(),
-  category: z.enum(NEWS_SOURCE_CATEGORIES).optional(),
+  category: z.enum(FEED_SOURCE_CATEGORIES).optional(),
 });
 
 export const newsFeedResponseSchema = z.object({
@@ -23,6 +24,8 @@ export const newsFeedResponseSchema = z.object({
   cached: z.boolean(),
   stale: z.boolean().optional(),
   warning: z.string().optional(),
+  /** Names of the sources whose refresh failed; `warning` keeps the technical reason. */
+  failedSources: z.array(z.string()).optional(),
 });
 
 export type FeedItem = z.infer<typeof feedItemSchema>;
@@ -51,5 +54,8 @@ export function toNewsFeedResponse(raw: unknown): NewsFeedResponse {
     cached: src.cached === true,
     ...(src.stale === true ? { stale: true } : {}),
     ...(typeof src.warning === 'string' && src.warning ? { warning: src.warning } : {}),
+    ...(Array.isArray(src.failedSources)
+      ? { failedSources: src.failedSources.filter((n): n is string => typeof n === 'string') }
+      : {}),
   };
 }

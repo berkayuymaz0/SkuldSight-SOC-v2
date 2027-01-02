@@ -6,7 +6,6 @@ export {
   CONTENT_SCAN_WINDOW_MS,
   MAX_BATCH_LINE_LEN,
   MAX_BATCH_LINES,
-  MAX_MESSAGE_TYPE_LEN,
   MAX_SCAN_PAYLOAD_LEN,
   MESSAGE_CONTEXT_MATRIX,
   canConnectPort,
@@ -34,7 +33,6 @@ export {
   batchDoneMessageSchema,
   batchErrorMessageSchema,
   batchLineMessageSchema,
-  portResponseSchemas,
   resolveBatchSkipIntegrationIds,
   safeParseScanBatchRequest,
   safeParseScanResultMessage,
@@ -44,6 +42,12 @@ export {
   scanResultMessageSchema,
   scanSingleRequestSchema,
 } from '@/messaging/port-protocol';
+export {
+  encodeBatchDone,
+  encodeBatchError,
+  encodeBatchLine,
+  encodeScanResult,
+} from '@/messaging/port-encode';
 export type {
   BatchDoneMessage,
   BatchErrorMessage,

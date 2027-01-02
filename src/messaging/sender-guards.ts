@@ -13,7 +13,6 @@ import {
 export {
   MAX_BATCH_LINE_LEN,
   MAX_BATCH_LINES,
-  MAX_MESSAGE_TYPE_LEN,
   MAX_SCAN_PAYLOAD_LEN,
 } from '@/messaging/port-protocol';
 
@@ -52,7 +51,19 @@ export const MESSAGE_CONTEXT_MATRIX: Record<string, SenderContext[]> = {
   APPLY_UI_MODE: ['popup', 'options'],
   SET_CONTENT_PANEL_SCALE: ['content'],
   CLEAR_SCAN_CACHE: ['options'],
-  OPEN_UI: ['content'],
+  RUN_CONNECTION_CHECK: ['options'],
+  SET_INTEGRATION_SETTINGS: ['options'],
+  OPEN_UI: ['content', 'options'],
+  EXCLUDE_THIS_SITE: ['content'],
+  // A page's content script may ask about one indicator, never for the list.
+  GET_ANNOTATION: ['content', 'popup'],
+  SAVE_ANNOTATION: ['popup', 'options'],
+  GET_NOTE_MARKS: ['popup'],
+  GET_NOTE_TAGS: ['popup'],
+  DELETE_ANNOTATION: ['popup', 'options'],
+  LIST_ANNOTATIONS: ['options'],
+  CLEAR_ANNOTATIONS: ['options'],
+  IMPORT_ANNOTATIONS: ['options'],
 };
 
 /** Gönderen URL'sinin kendi eklenti origin'i + beklenen pathname ile eşleşmesini doğrular. */
@@ -83,7 +94,9 @@ export function getSenderContext(sender: Runtime.MessageSender | undefined): Sen
   if (isOwnExtensionPageUrl(url, OPTIONS_PATH)) {
     return 'options';
   }
-  if (sender.tab?.url && /^https:\/\//i.test(String(sender.tab.url))) {
+  // Content script: the sending frame's own URL (always present, and right for
+  // an https iframe inside an http page); tab URL only as a fallback.
+  if (sender.tab && /^https:\/\//i.test(String(sender.url || sender.tab.url || ''))) {
     return 'content';
   }
   if (!sender.tab) {

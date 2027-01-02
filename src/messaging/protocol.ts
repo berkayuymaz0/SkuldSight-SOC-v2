@@ -1,6 +1,7 @@
 // Extension bileşenleri arası mesaj tiplerini, Zod şemalarını ve sendMessage/onMessage API'sini tanımlar.
 // Background handler'ların beklediği payload ve response sözleşmesi burada merkezileştirilir.
 
+import type { ConnectionProbe, NetworkStats } from '@/shared/integrations/network-outcome';
 import { defineExtensionMessaging } from '@webext-core/messaging';
 import { z } from 'zod';
 
@@ -10,7 +11,9 @@ import {
   getVtQuotasResponseSchema,
   newsFeedResponseSchema,
 } from '@/core/schemas';
+import { annotationTargetSchema } from '@/core/schemas/annotation';
 import { scanPortResultBodySchema } from '@/core/schemas/scan-port-wire';
+import { MAX_IMPORT_ROWS, type Annotation, type AnnotationImportSummary } from '@/shared/annotations';
 import {
   CONTENT_PANEL_SCALE_MAX,
   CONTENT_PANEL_SCALE_MIN,
@@ -54,13 +57,16 @@ export const vtReanalyzePayloadSchema = z.object({
   waitForCompletion: z.boolean().optional(),
 });
 
-export const apiKeyPayloadSchema = z.object({
-  apiKey: z.string().optional(),
-});
+/** Optional override key — nullish so GET_VT_QUOTAS may omit data entirely. */
+export const apiKeyPayloadSchema = z
+  .object({
+    apiKey: z.string().max(512).optional(),
+  })
+  .nullish();
 
 export const testIntegrationConnectionPayloadSchema = z.object({
   integrationId: z.string().min(1),
-  apiKey: z.string().optional(),
+  apiKey: z.string().max(512).optional(),
 });
 
 export const saveApiKeyPayloadSchema = z.object({
@@ -108,7 +114,56 @@ export const setContentPanelScalePayloadSchema = z.object({
 });
 
 export const clearScanCachePayloadSchema = z.undefined().optional();
-export const openUiPayloadSchema = z.undefined().optional();
+export const runConnectionCheckPayloadSchema = z.undefined().optional();
+/** The indicator on the page panel, so the same result opens; absent when only opening. */
+/** `rescan` is honoured for the options page only. */
+export const openUiPayloadSchema = annotationTargetSchema.extend({ rescan: z.boolean().optional() }).optional();
+
+/** Carries no host: the page's own address is read from the sender. */
+export const excludeThisSitePayloadSchema = z.undefined().optional();
+
+export const saveAnnotationPayloadSchema = annotationTargetSchema.extend({
+  tags: z.array(z.string().max(200)).max(50),
+  note: z.string().max(10_000),
+  /** `updatedAt` of the note the user started from (0: none). A newer one is not overwritten. */
+  base: z.number().int().nonnegative().optional(),
+});
+export const MAX_NOTE_MARK_TARGETS = 2_000;
+export const getNoteMarksPayloadSchema = z.object({
+  targets: z.array(annotationTargetSchema).max(MAX_NOTE_MARK_TARGETS),
+});
+export const getNoteTagsPayloadSchema = z.undefined().optional();
+export const listAnnotationsPayloadSchema = z.undefined().optional();
+export const clearAnnotationsPayloadSchema = z.undefined().optional();
+export const importAnnotationsPayloadSchema = z.object({
+  /** Checked one by one, so a broken row does not reject the file. */
+  rows: z.array(z.unknown()).max(MAX_IMPORT_ROWS),
+  dryRun: z.boolean(),
+});
+
+/** Allowlisted extras for SET_INTEGRATION_SETTINGS (vault / INTEGRATION_* forbidden). */
+const INTEGRATION_SETTINGS_EXTRAS_KEYS = ['vtScanFullUrls', 'vtBatchUseAbuse', 'vtUsername'] as const;
+
+export const setIntegrationSettingsPayloadSchema = z.object({
+  integrationId: z.enum(INTEGRATION_IDS),
+  rateLimit: z
+    .object({
+      enabled: z.boolean(),
+      intervalMs: z.number().finite().positive(),
+      intervalCap: z.number().finite().positive(),
+    })
+    .optional(),
+  enabled: z.boolean().optional(),
+  extras: z
+    .record(z.string(), z.unknown())
+    .refine(
+      (obj) => Object.keys(obj).every((k) =>
+        (INTEGRATION_SETTINGS_EXTRAS_KEYS as readonly string[]).includes(k),
+      ),
+      { message: 'extras keys must be allowlisted' },
+    )
+    .optional(),
+});
 
 // ── Response schemas ─────────────────────────────────────────────────────────
 
@@ -162,7 +217,7 @@ export const historyEntrySchema = z
           .array(
             z
               .object({
-                id: z.string().optional(),
+                id: z.string(),
                 status: z.string().optional(),
               })
               .passthrough(),
@@ -205,8 +260,12 @@ export const vtReanalyzeResponseSchema = z.object({
 export const testConnectionResponseSchema = z.object({
   ok: z.boolean(),
   username: z.string().optional(),
+  /** VirusTotal: the key works, but the user name from Options was not confirmed as its owner. */
+  usernameUnverified: z.boolean().optional(),
   error: z.string().optional(),
   detail: z.string().optional(),
+  /** Prefer over detail-as-MessageKey for Options i18n lookup. */
+  errorKey: z.string().optional(),
 });
 
 export const hasApiKeyResponseSchema = z.object({
@@ -214,6 +273,8 @@ export const hasApiKeyResponseSchema = z.object({
   hasKey: z.boolean(),
   /** TTL wipe olduysa true (ADR: key wipe olduğunda UI "expired" gösterebilir). */
   expired: z.boolean().optional(),
+  /** When a saved key will be deleted (ms). Never the key itself. */
+  expiresAt: z.number().optional(),
 });
 
 export const runIntegrationLookupResponseSchema = z.object({
@@ -313,6 +374,7 @@ export type GetQueueResponse = z.infer<typeof getQueueResponseSchema>;
 export type NewsFeedResponse = z.infer<typeof newsFeedResponseSchema>;
 export type HistoryResponse = z.infer<typeof historyResponseSchema>;
 export type OkResponse = z.infer<typeof okResponseSchema>;
+export type SetIntegrationSettingsPayload = z.infer<typeof setIntegrationSettingsPayloadSchema>;
 export type GetVtQuotasResponse = z.infer<typeof getVtQuotasResponseSchema>;
 export type VtReanalyzeResponse = z.infer<typeof vtReanalyzeResponseSchema>;
 export type TestConnectionResponse = z.infer<typeof testConnectionResponseSchema>;
@@ -324,6 +386,24 @@ export type GetUrlscanScanResultResponse = z.infer<typeof getUrlscanScanResultRe
 export type ApplyUiModeResponse = z.infer<typeof applyUiModeResponseSchema>;
 export type OpenUiResponse = z.infer<typeof openUiResponseSchema>;
 export type UnauthorizedResponse = z.infer<typeof unauthorizedResponseSchema>;
+
+export type OpenUiPayload = z.infer<typeof openUiPayloadSchema>;
+export type AnnotationTargetPayload = z.infer<typeof annotationTargetSchema>;
+export type GetNoteMarksPayload = z.infer<typeof getNoteMarksPayloadSchema>;
+export type SaveAnnotationPayload = z.infer<typeof saveAnnotationPayloadSchema>;
+export type ImportAnnotationsPayload = z.infer<typeof importAnnotationsPayloadSchema>;
+export type GetAnnotationResponse = { ok: true; annotation: Annotation | null };
+export type SaveAnnotationResponse =
+  | GetAnnotationResponse
+  | { ok: false; errorKey: 'errorNotesFull' }
+  /** Changed elsewhere since `base`; `annotation` is the note as it is now. */
+  | { ok: false; errorKey: 'errorNoteChanged'; annotation: Annotation };
+/** Per target, in order: null without a note, else its first tag ('' when it has none). */
+export type GetNoteMarksResponse = { ok: true; marks: Array<string | null> };
+export type GetNoteTagsResponse = { ok: true; tags: string[] };
+export type ListAnnotationsResponse = { ok: true; annotations: Annotation[] };
+export type RunConnectionCheckResponse = { ok: true; probes: ConnectionProbe[]; stats: NetworkStats };
+export type ImportAnnotationsResponse = { ok: true; summary: AnnotationImportSummary };
 
 /** MESSAGE_CONTEXT_MATRIX ile korunan tüm background mesaj tipleri. */
 export type BackgroundMessageType = keyof ProtocolMap;
@@ -352,7 +432,18 @@ export interface ProtocolMap {
   APPLY_UI_MODE(data: ApplyUiModePayload): ApplyUiModeResponse;
   SET_CONTENT_PANEL_SCALE(data: SetContentPanelScalePayload): OkResponse;
   CLEAR_SCAN_CACHE(): OkResponse;
-  OPEN_UI(): OpenUiResponse;
+  RUN_CONNECTION_CHECK(): RunConnectionCheckResponse;
+  SET_INTEGRATION_SETTINGS(data: SetIntegrationSettingsPayload): OkResponse;
+  OPEN_UI(data?: OpenUiPayload): OpenUiResponse;
+  EXCLUDE_THIS_SITE(): { ok: boolean };
+  GET_ANNOTATION(data: AnnotationTargetPayload): GetAnnotationResponse;
+  SAVE_ANNOTATION(data: SaveAnnotationPayload): SaveAnnotationResponse;
+  GET_NOTE_MARKS(data: GetNoteMarksPayload): GetNoteMarksResponse;
+  GET_NOTE_TAGS(): GetNoteTagsResponse;
+  DELETE_ANNOTATION(data: AnnotationTargetPayload): OkResponse;
+  LIST_ANNOTATIONS(): ListAnnotationsResponse;
+  CLEAR_ANNOTATIONS(): OkResponse;
+  IMPORT_ANNOTATIONS(data: ImportAnnotationsPayload): ImportAnnotationsResponse;
 }
 
 export const { sendMessage, onMessage } = defineExtensionMessaging<ProtocolMap>();
@@ -380,7 +471,18 @@ export const payloadSchemas = {
   APPLY_UI_MODE: applyUiModePayloadSchema,
   SET_CONTENT_PANEL_SCALE: setContentPanelScalePayloadSchema,
   CLEAR_SCAN_CACHE: clearScanCachePayloadSchema,
+  RUN_CONNECTION_CHECK: runConnectionCheckPayloadSchema,
+  SET_INTEGRATION_SETTINGS: setIntegrationSettingsPayloadSchema,
   OPEN_UI: openUiPayloadSchema,
+  EXCLUDE_THIS_SITE: excludeThisSitePayloadSchema,
+  GET_ANNOTATION: annotationTargetSchema,
+  SAVE_ANNOTATION: saveAnnotationPayloadSchema,
+  GET_NOTE_MARKS: getNoteMarksPayloadSchema,
+  GET_NOTE_TAGS: getNoteTagsPayloadSchema,
+  DELETE_ANNOTATION: annotationTargetSchema,
+  LIST_ANNOTATIONS: listAnnotationsPayloadSchema,
+  CLEAR_ANNOTATIONS: clearAnnotationsPayloadSchema,
+  IMPORT_ANNOTATIONS: importAnnotationsPayloadSchema,
 } as const satisfies Record<BackgroundMessageType, z.ZodTypeAny>;
 
 /** Gelen mesaj verisini ilgili payload şemasıyla doğrular; uyuşmazlıkta hata fırlatır. */

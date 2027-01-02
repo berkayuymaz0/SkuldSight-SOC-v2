@@ -1,14 +1,17 @@
 // VT tehdit paneli — grafik, özel karar ve dashboard orchestration.
 
-import { t } from '@/i18n';
+import { lang, t } from '@/i18n';
 
 import { vtThreatFromStats } from '@/shared/threat-level';
+import { cleanVerdictBlocker } from '@/shared/scan/aggregate-threat';
 import {
   getPeerSlot,
+  isVtUnavailable,
   resolveVtStats,
   resolveVtUiField,
 } from '@/shared/scan/peer-slot-read';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
+import { localizedIocKind } from '@/shared/summary/fields';
 
 import { dom } from '@/ui/popup/state';
 import type { ScanResultPayload } from '@/ui/popup/state';
@@ -28,17 +31,23 @@ import {
   normalizeUiThreatLevel,
   threatLabelFromLevel,
 } from './render-context-shared';
+import { scanIocKey } from './peer-open-policy';
 import {
   applyDominantPeerOpenPolicy,
   getMountedPeerIds,
   mountPeerSlots,
 } from './peer-shell';
 import {
+  renderCoverageLine,
   renderL0Freshness,
   renderProvenanceRail,
   renderTrustHint,
 } from './provenance-rail';
 export { threatLabelFromLevel } from './render-context-shared';
+
+export function peerBodiesForStream(streamPartial?: boolean): 'all' | 'selected' {
+  return streamPartial ? 'selected' : 'all';
+}
 export {
   canVtReanalyze,
   clearVtReanalyzeStatus,
@@ -47,6 +56,7 @@ export {
 } from './render-vt-reanalyze';
 export { renderEngineThreatBlock, renderHeroFromPayload } from './render-hero-engine';
 import { syncVtReanalyzeButton } from './render-vt-reanalyze';
+import { syncPeerRetryButtons } from './peer-retry';
 
 function updateHybridVerdict(payload: ScanResultPayload): void {
   if (!dom.resultVerdict) {
@@ -54,7 +64,23 @@ function updateHybridVerdict(payload: ScanResultPayload): void {
   }
   const combined = normalizeUiThreatLevel(payload.threatLevel);
   dom.resultVerdict.className = `result-verdict is-${combined}`;
-  dom.resultVerdict.textContent = threatLabelFromLevel(combined);
+  dom.resultVerdict.textContent = combined === 'neutral'
+    ? neutralVerdictLabel(payload)
+    : threatLabelFromLevel(combined);
+}
+
+/**
+ * No hostile signal yet: say why there is no "clean" either — still scanning,
+ * or a source that matters gave no answer — instead of a bare "neutral".
+ */
+function neutralVerdictLabel(payload: ScanResultPayload): string {
+  if (Array.isArray(payload.pendingPeers) && payload.pendingPeers.length > 0) {
+    return t('threatScanning');
+  }
+  const blocker = cleanVerdictBlocker(payload.presentation?.cards ?? []);
+  if (blocker === 'pending') return t('threatScanning');
+  if (blocker) return t('threatIncomplete');
+  return threatLabelFromLevel('neutral');
 }
 
 function renderAnalysisFreshness(payload: ScanResultPayload): void {
@@ -85,7 +111,7 @@ function vtEmptyOrErrorMessage(payload: ScanResultPayload): string {
     const kind =
       resolveVtUiField<string>(payload, 'vtNotFoundKind') ||
       String(payload.iocKind || '').trim();
-    return t('resultVtNotFound', { kind });
+    return t('resultVtNotFound', { kind: localizedIocKind(kind, t) });
   }
   const slot = getPeerSlot(payload, 'vt');
   const errorKey = slot?.errorKey;
@@ -116,7 +142,7 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   if (!dom.resultVtInlineSummary) {
     return;
   }
-  if (payload.vtUnavailable) {
+  if (isVtUnavailable(payload)) {
     dom.resultVtInlineSummary.textContent = t('vtNotConfiguredShort');
     return;
   }
@@ -127,8 +153,7 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   }
   const pending =
     vtStatus === 'pending' ||
-    isPeerPending(payload, 'vt') ||
-    (Array.isArray(payload.pendingPeers) && payload.pendingPeers.includes('vt'));
+    isPeerPending(payload, 'vt');
   if (pending) {
     dom.resultVtInlineSummary.textContent = '…';
     return;
@@ -148,6 +173,38 @@ function updateVtInlineSummary(payload: ScanResultPayload): void {
   dom.resultVtInlineSummary.textContent = `${t('chartRatioLine', { d: totals.detected, sum: totals.sum })} · ${threatLabelFromLevel(vtLevel)}`;
 }
 
+let lastVtChartSig = '';
+
+/** Drop VT chart skip-cache on IoC / lang remount. */
+export function clearVtChartSignature(): void {
+  lastVtChartSig = '';
+}
+
+function vtChartSignature(
+  stats: Record<string, number | undefined> | undefined,
+  payload: ScanResultPayload,
+): string {
+  const totals = engineTotals(stats);
+  const fresh = resolveVtUiField<{ stale?: boolean; days?: number }>(
+    payload,
+    'analysisFreshness',
+  );
+  return [
+    lang(),
+    String(payload.iocKind || ''),
+    String(payload.ioc || ''),
+    peerSlotStatus(payload, 'vt') ?? '',
+    totals.sum,
+    totals.mal,
+    totals.susp,
+    totals.und,
+    totals.other,
+    resolveVtUiField(payload, 'vtNotFound') === true ? '1' : '0',
+    fresh?.stale === true ? '1' : '0',
+    String(fresh?.days ?? ''),
+  ].join('|');
+}
+
 function renderResultChart(
   stats: Record<string, number | undefined> | undefined,
   payload: ScanResultPayload,
@@ -156,6 +213,11 @@ function renderResultChart(
   if (!dom.resultChart || !dom.resultChartBar) {
     return false;
   }
+  const chartSig = vtChartSignature(stats, payload);
+  if (chartSig === lastVtChartSig && totals.sum > 0 && !dom.resultChart.hidden) {
+    return true;
+  }
+  lastVtChartSig = chartSig;
   if (totals.sum <= 0) {
     dom.resultChart.hidden = true;
     clearElement(dom.resultChartBar);
@@ -247,20 +309,39 @@ function renderResultChart(
   return true;
 }
 
+let lastDashboardIocKey = '';
+
 /** VT grafiği, peer kartları (catalog sırası) ve özel kararı birleştiren ana tehdit paneli. */
-export function renderThreatDashboard(payload: ScanResultPayload): void {
+export function renderThreatDashboard(
+  payload: ScanResultPayload,
+  opts: { streamPartial?: boolean } = {},
+): void {
   ensurePeerCardRenderersRegistered();
+  const iocKey = scanIocKey(payload);
+  if (iocKey !== lastDashboardIocKey) {
+    lastDashboardIocKey = iocKey;
+    clearVtChartSignature();
+  }
   const caption = dom.resultPeerSlots?.querySelector('.result-chart-caption');
   if (caption) caption.textContent = t('resultVtEnginesCaption');
+  if (dom.btnVtReanalyze) {
+    dom.btnVtReanalyze.title = t('vtReanalyzeTitle');
+    dom.btnVtReanalyze.setAttribute('aria-label', t('vtReanalyzeTitle'));
+  }
   const showUsom = shouldShowUsomCard(payload);
+  // Body sig cache cleared sync inside mountPeerSlots on IoC change.
   mountPeerSlots(payload);
-  renderPeerThreatCards(payload);
+  renderPeerThreatCards(payload, {
+    bodies: peerBodiesForStream(opts.streamPartial),
+  });
+  syncPeerRetryButtons(payload);
   syncVtReanalyzeButton(payload);
   const hasVt = renderResultChart(resolveVtStats(payload), payload);
-  const hasVtPanel = hasVt || !!payload.vtUnavailable;
+  const hasVtPanel = hasVt || isVtUnavailable(payload);
   const hasAbuseData = shouldShowAbuseCard(payload);
   const hasUsomPanel = showUsom;
   renderProvenanceRail(payload);
+  renderCoverageLine(payload);
   renderTrustHint(payload);
   renderL0Freshness(payload);
   applyDominantPeerOpenPolicy(payload);

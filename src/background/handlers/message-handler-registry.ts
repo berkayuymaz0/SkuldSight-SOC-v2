@@ -46,7 +46,8 @@ export function registerMessageHandler<T extends BackgroundMessageType>(
     }
     try {
       const data = parseMessagePayload(type, message.data);
-      return handler(data as GetDataType<ProtocolMap[T]>, message.sender as Runtime.MessageSender);
+      // Awaited so a ZodError thrown asynchronously inside the handler is mapped too.
+      return await handler(data as GetDataType<ProtocolMap[T]>, message.sender as Runtime.MessageSender);
     } catch (err) {
       if (
         err instanceof Error &&

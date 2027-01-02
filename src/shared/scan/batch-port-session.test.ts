@@ -59,7 +59,7 @@ describe('createBatchScanPortSession', () => {
     installPort();
     const onMessage = vi.fn();
     createBatchScanPortSession({ onMessage });
-    port.onMessage._emit({ type: 'BATCH_LINE', index: 0, ok: true });
+    port.onMessage._emit({ type: 'BATCH_LINE', index: 0, result: { ok: true } });
     port.onMessage._emit({ type: 'BATCH_DONE' });
     port.onMessage._emit({ type: 'BATCH_ERROR', error: 'x' });
     expect(onMessage).toHaveBeenCalledTimes(3);

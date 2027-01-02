@@ -1,28 +1,35 @@
 // Tüm peer entegrasyon plugin (+ summary) kit kayıtları.
+// Summary list SoT: `@/shared/summary/contributors/all` (ALL_SUMMARY).
 
-import { abuseSummaryContributor } from '@/shared/summary/contributors/abuse';
-import { usomSummaryContributor } from '@/shared/summary/contributors/usom';
-import { vtSummaryContributor } from '@/shared/summary/contributors/vt';
-import { urlscanSummaryContributor } from '@/shared/summary/contributors/urlscan';
+import { ALL_SUMMARY } from '@/shared/summary/contributors/all';
 
 import { abusePlugin } from './abuse/plugin';
 import { abusechPlugins } from './abusech/plugin';
-import { abusechSummaryContributors } from '@/shared/summary/contributors/abusech';
 import { usomPlugin } from './usom/plugin';
 import { vtPlugin } from './vt/plugin';
 import { urlscanPlugin } from './urlscan/plugin';
+import { keylessPlugins } from './keyless/plugin';
 import { otxPlugin } from './otx/plugin';
-import { otxSummaryContributor } from '@/shared/summary/contributors/otx';
 import { getPlugins } from './registry';
 import { registerIntegrationKit } from './register-kit';
 
+const summaryById = new Map(ALL_SUMMARY.map((contributor) => [contributor.id, contributor]));
+
+function summaryFor(id: string) {
+  const summary = summaryById.get(id);
+  if (!summary) {
+    throw new Error(`ALL_SUMMARY missing contributor for plugin ${id}`);
+  }
+  return summary;
+}
+
 const ALL_KITS = [
-  { plugin: otxPlugin, summary: otxSummaryContributor },
-  { plugin: vtPlugin, summary: vtSummaryContributor },
-  { plugin: abusePlugin, summary: abuseSummaryContributor },
-  { plugin: urlscanPlugin, summary: urlscanSummaryContributor },
-  { plugin: usomPlugin, summary: usomSummaryContributor },
-  ...abusechPlugins.map(plugin => ({ plugin, summary: abusechSummaryContributors.find(summary => summary.id === plugin.id)! })),
+  { plugin: otxPlugin, summary: summaryFor('otx') },
+  { plugin: vtPlugin, summary: summaryFor('vt') },
+  { plugin: abusePlugin, summary: summaryFor('abuse') },
+  { plugin: urlscanPlugin, summary: summaryFor('urlscan') },
+  { plugin: usomPlugin, summary: summaryFor('usom') },
+  ...[...abusechPlugins, ...keylessPlugins].map((plugin) => ({ plugin, summary: summaryFor(plugin.id) })),
 ] as const;
 
 let registered = false;
@@ -43,5 +50,5 @@ export function resetPluginRegistrationFlagForTests(): void {
   registered = false;
 }
 
-// Boot: SW / services entry loads this module once.
-ensurePluginsRegistered();
+// Boot: call `ensurePluginsRegistered()` explicitly from background/init (and tests).
+// Side-effect auto-register removed (Wave 10 / A11-F2).

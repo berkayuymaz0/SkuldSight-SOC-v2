@@ -1,4 +1,4 @@
-import { sanitizeOtxReportUrl } from '@/shared/integrations/otx';
+import { otxPulseCountText, sanitizeOtxReportUrl } from '@/shared/integrations/otx';
 import { resolvePeerDetail } from '@/shared/scan/peer-slot-read';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import type { SummaryContributor } from './registry';
@@ -15,20 +15,22 @@ export const otxSummaryContributor: SummaryContributor = {
     if (status === 'error' || detail?.ok === false) return { status: 'error' };
     return detail ? { status: 'ok', data: detail } : { status: 'pending' };
   },
-  renderSection: (_section, slice, t) => {
+  renderSection: (_section, slice, t, _payload, ctx) => {
     if (slice.status !== 'ok' || !slice.data) return [];
     const data = slice.data;
-    const count = typeof data.pulseCount === 'number' ? data.pulseCount : 0;
-    const lines = [`AlienVault OTX: ${data.found === true ? t('otxPulseCount', { count }) : t('otxNoDataShort')}`, t('otxContextHint')];
+    const detail = data.found === true ? t('otxPulseCount', { count: otxPulseCountText(data) }) : t('otxNoDataShort');
+    const lines = [t('otxSummaryHeader', { detail })];
+    if (ctx.profile === 'triage') return lines;
+    if (data.found === true) lines.push(t('otxContextHint'));
     if (Array.isArray(data.pulses)) for (const raw of data.pulses.slice(0, 3)) {
       if (!raw || typeof raw !== 'object') continue;
       const pulse = raw as Record<string, unknown>;
-      if (typeof pulse.name === 'string') lines.push(`OTX — ${pulse.name.slice(0, 200)}`);
+      if (typeof pulse.name === 'string') lines.push(t('otxSummaryPulse', { name: pulse.name.slice(0, 200) }));
       const link = sanitizeOtxReportUrl(pulse.reportUrl);
-      if (link) lines.push(t('summaryReportLink', { label: 'OTX', link }));
+      if (link) lines.push(t('summaryReportLink', { label: t('otxPulse'), link }));
     }
     const link = sanitizeOtxReportUrl(data.reportUrl);
-    if (link) lines.push(t('summaryReportLink', { label: 'AlienVault OTX', link }));
+    if (link) lines.push(t('summaryReportLink', { label: t('optTabOtx'), link }));
     return lines;
   },
 };

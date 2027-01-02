@@ -3,10 +3,12 @@
   "data": [
     {
       "type": "resolution",
-      "id": "8.8.8.8",
+      "id": "8.8.8.8dns.google",
       "attributes": {
         "host_name": "dns.google",
-        "last_analysis_stats": { "malicious": 0, "suspicious": 1 }
+        "host_name_last_analysis_stats": { "malicious": 0, "suspicious": 0 },
+        "ip_address": "8.8.8.8",
+        "ip_address_last_analysis_stats": { "malicious": 0, "suspicious": 1 }
       }
     },
     {

@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
-import { getApiKeys, getContentSettings, localStorage, storageSet } from '@/services/storage';
+import { getContentSettings, getStoredApiKeyState, localStorage, saveStoredApiKey, storageSet } from '@/services/storage';
 import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import { API_KEY_TTL_MS, apiKeyTtlMs } from '@/shared/core';
 import {
@@ -23,7 +23,12 @@ describe('storage (fake-browser)', () => {
     const { saveStoredApiKey, getStoredApiKeyState, hasStoredApiKey } = await import('@/services/storage');
     await saveStoredApiKey('vt', 'vt-test');
     await saveStoredApiKey('otx', 'otx-test');
-    expect(await hasStoredApiKey('otx')).toEqual({ hasKey: true, expired: false });
+    const saved = await hasStoredApiKey('otx');
+    expect(saved).toMatchObject({ hasKey: true, expired: false });
+    expect(Math.abs(saved.expiresAt! - Date.now() - API_KEY_TTL_MS)).toBeLessThan(5_000);
+    await storageSet({ vtApiKeyTtlDays: 7 });
+    expect((await hasStoredApiKey('otx')).expiresAt).toBeLessThan(saved.expiresAt!);
+    await storageSet({ vtApiKeyTtlDays: 14 });
     await storageSet({ otxApiKeySavedAt: Date.now() - API_KEY_TTL_MS - 1 });
     expect(await getStoredApiKeyState('otx')).toEqual({ key: '', expired: true });
     expect(await getStoredApiKeyState('vt')).toEqual({ key: 'vt-test', expired: false });
@@ -131,11 +136,9 @@ describe('storage (fake-browser)', () => {
       [ABUSE_API_KEY_SAVED_AT]: now - API_KEY_TTL_MS - 1,
     });
 
-    const keys = await getApiKeys();
-
-    expect(keys.vt).toEqual({ key: 'vt-active', expired: false });
-    expect(keys.abuse).toEqual({ key: '', expired: true });
-    expect(keys.urlscan).toEqual({ key: '', expired: false });
+    expect(await getStoredApiKeyState('vt')).toEqual({ key: 'vt-active', expired: false });
+    expect(await getStoredApiKeyState('abuse')).toEqual({ key: '', expired: true });
+    expect(await getStoredApiKeyState('urlscan')).toEqual({ key: '', expired: false });
 
     const stored = await fakeBrowser.storage.local.get([ABUSE_API_KEY, ABUSE_API_KEY_SAVED_AT]);
     expect(stored[ABUSE_API_KEY]).toBe('');
@@ -149,8 +152,7 @@ describe('storage (fake-browser)', () => {
       [URLSCAN_API_KEY]: 'urlscan-active',
       [URLSCAN_API_KEY_SAVED_AT]: now,
     });
-    const keys = await getApiKeys();
-    expect(keys.urlscan).toEqual({ key: 'urlscan-active', expired: false });
+    expect(await getStoredApiKeyState('urlscan')).toEqual({ key: 'urlscan-active', expired: false });
   });
 
   it('keeps expired=true on repeated HAS_API_KEY-style reads after wipe', async () => {
@@ -160,41 +162,52 @@ describe('storage (fake-browser)', () => {
       [VT_API_KEY_SAVED_AT]: now - API_KEY_TTL_MS - 1,
     });
 
-    const first = await getApiKeys();
-    expect(first.vt).toEqual({ key: '', expired: true });
-
-    const second = await getApiKeys();
-    expect(second.vt).toEqual({ key: '', expired: true });
+    expect(await getStoredApiKeyState('vt')).toEqual({ key: '', expired: true });
+    expect(await getStoredApiKeyState('vt')).toEqual({ key: '', expired: true });
   });
 
-  it('does not wipe a freshly saved key when TTL wipe races SAVE_API_KEY', async () => {
-    const { getStoredApiKeyState, saveStoredApiKey } = await import('@/services/storage');
-    const expiredAt = Date.now() - API_KEY_TTL_MS - 1;
-    await storageSet({
-      [VT_API_KEY]: 'vt-expired',
-      [VT_API_KEY_SAVED_AT]: expiredAt,
-    });
+  it.each(['read', 'wipe'] as const)(
+    'does not wipe a freshly saved key when SAVE_API_KEY lands during the TTL %s',
+    async (window) => {
+      const expiredAt = Date.now() - API_KEY_TTL_MS - 1;
+      await storageSet({ [VT_API_KEY]: 'vt-expired', [VT_API_KEY_SAVED_AT]: expiredAt });
 
-    // Simulate concurrent save between expired read and wipe by writing mid-flight.
-    const originalGet = fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local);
-    let reads = 0;
-    fakeBrowser.storage.local.get = (async (keys: string | string[]) => {
-      reads += 1;
-      const data = await originalGet(keys);
-      if (reads === 1) {
-        await saveStoredApiKey('vt', 'vt-fresh');
+      const area = fakeBrowser.storage.local;
+      const originalGet = area.get.bind(area);
+      const originalSet = area.set.bind(area);
+      let save: Promise<void> | undefined;
+      const fireSave = async () => {
+        if (save) return;
+        save = saveStoredApiKey('vt', 'vt-fresh');
+        // Give an unserialized save time to finish before the TTL path continues.
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      };
+      if (window === 'read') {
+        area.get = (async (keys: string | string[]) => {
+          const data = await originalGet(keys);
+          await fireSave();
+          return data;
+        }) as typeof area.get;
+      } else {
+        area.set = (async (items: Record<string, unknown>) => {
+          if (items[VT_API_KEY] === '') await fireSave();
+          return originalSet(items);
+        }) as typeof area.set;
       }
-      return data;
-    }) as typeof fakeBrowser.storage.local.get;
 
-    const state = await getStoredApiKeyState('vt');
-    expect(state).toEqual({ key: 'vt-fresh', expired: false });
-    const stored = await fakeBrowser.storage.local.get([VT_API_KEY, VT_API_KEY_SAVED_AT]);
-    expect(stored[VT_API_KEY]).toBe('vt-fresh');
-    expect(Number(stored[VT_API_KEY_SAVED_AT])).toBeGreaterThan(expiredAt);
-  });
+      const state = await getStoredApiKeyState('vt');
+      await save;
+      area.get = originalGet;
+      area.set = originalSet;
+      expect(state).toEqual({ key: '', expired: true });
+      const stored = await area.get([VT_API_KEY, VT_API_KEY_SAVED_AT]);
+      expect(stored[VT_API_KEY]).toBe('vt-fresh');
+      expect(Number(stored[VT_API_KEY_SAVED_AT])).toBeGreaterThan(expiredAt);
+      expect(await getStoredApiKeyState('vt')).toEqual({ key: 'vt-fresh', expired: false });
+    },
+  );
 
-  it('clears expired VT key and user handle via getApiKeys', async () => {
+  it('clears expired VT key and user handle', async () => {
     const now = Date.now();
     await storageSet({
       [VT_API_KEY]: 'vt-expired',
@@ -202,9 +215,7 @@ describe('storage (fake-browser)', () => {
       vtUserHandle: 'cached-handle',
     });
 
-    const keys = await getApiKeys();
-
-    expect(keys.vt).toEqual({ key: '', expired: true });
+    expect(await getStoredApiKeyState('vt')).toEqual({ key: '', expired: true });
     const stored = await fakeBrowser.storage.local.get([
       VT_API_KEY,
       VT_API_KEY_SAVED_AT,
@@ -224,8 +235,7 @@ describe('storage (fake-browser)', () => {
       [VT_API_KEY_SAVED_AT]: now - ageMs,
     });
 
-    const keys = await getApiKeys();
-    expect(keys.vt).toEqual({ key: '', expired: true });
+    expect(await getStoredApiKeyState('vt')).toEqual({ key: '', expired: true });
   });
 
   it('keeps key alive when user TTL is longer than age', async () => {
@@ -237,8 +247,7 @@ describe('storage (fake-browser)', () => {
       [VT_API_KEY_SAVED_AT]: now - apiKeyTtlMs(20),
     });
 
-    const keys = await getApiKeys();
-    expect(keys.vt).toEqual({ key: 'vt-kept', expired: false });
+    expect(await getStoredApiKeyState('vt')).toEqual({ key: 'vt-kept', expired: false });
   });
 
   it('falls back to 14-day TTL when vtApiKeyTtlDays is invalid', async () => {
@@ -249,8 +258,7 @@ describe('storage (fake-browser)', () => {
       [VT_API_KEY_SAVED_AT]: now - API_KEY_TTL_MS - 1,
     });
 
-    const keys = await getApiKeys();
-    expect(keys.vt).toEqual({ key: '', expired: true });
+    expect(await getStoredApiKeyState('vt')).toEqual({ key: '', expired: true });
   });
 
   it('persists integration rate limits via defineExtensionStorage', async () => {

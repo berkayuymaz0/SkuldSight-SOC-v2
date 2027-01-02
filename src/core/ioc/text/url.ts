@@ -5,12 +5,38 @@ import { isRegistrableDomain } from '@/core/ioc/validate/domain';
 import { isIpToken, isPublicRoutableIp } from '@/core/ioc/validate/ip';
 
 import type { TextRange } from './hash';
-import { overlapsAny } from './ranges';
+import { insertOccupiedSorted, overlapsAny } from './ranges';
 
-const URL_TEXT_RE = /\b(?:https?:\/\/|hxxps?:\/\/|hxxp:\/\/)[^\s<>"')\]]+/gi;
+// A comma or semicolon followed by a new scheme starts the next URL (`https://a/x,https://b/y`).
+// `)` is allowed inside (Wikipedia `Foo_(bar)`); an unbalanced trailing `)` is trimmed below.
+const URL_TEXT_RE = /\b(?:https?:\/\/|hxxps?:\/\/|hxxp:\/\/)(?:(?![,;]h(?:tt|xx)ps?:\/\/)[^\s<>"'\]])+/gi;
 
+function countChar(s: string, ch: string): number {
+  let n = 0;
+  for (const c of s) {
+    if (c === ch) n++;
+  }
+  return n;
+}
+
+/**
+ * Strip sentence punctuation after a URL. A closing `)` is kept when it
+ * balances an opening `(` inside the URL — `(see https://x/a)` loses it,
+ * `https://x/Foo_(bar)` keeps it.
+ */
 function trimUrlTrailingPunct(s: unknown): string {
-  return String(s ?? '').replace(/[.,;:!?)\]}>]+$/, '');
+  let out = String(s ?? '');
+  for (;;) {
+    const next = out.replace(/[.,;:!?\]}>]+$/, '');
+    if (next.endsWith(')') && countChar(next, ')') > countChar(next, '(')) {
+      out = next.slice(0, -1);
+      continue;
+    }
+    if (next === out) {
+      return out;
+    }
+    out = next;
+  }
 }
 
 /** Strip URL userinfo so credentials never become scannable IoC values. */
@@ -35,6 +61,26 @@ export function normalizeUrlCandidate(raw: unknown): string {
   let s = applyPasteDefang(String(raw ?? '').trim());
   s = trimUrlTrailingPunct(s);
   return stripUrlUserinfo(s);
+}
+
+/**
+ * URL parsers treat leading-zero / hex IPv4 octets as octal/hex (`010.0.0.1` → `8.0.0.1`).
+ * Reject those literals as misleading before trusting the decimalized hostname.
+ */
+function hasNonDecimalIpv4HostLiteral(host: string): boolean {
+  const h = host.replace(/^\[|\]$/g, '');
+  const parts = h.split('.');
+  if (parts.length !== 4) {
+    return false;
+  }
+  return parts.every((p) => /^[0-9a-fxX]+$/.test(p)) &&
+    parts.some((p) => /^0x/i.test(p) || /^0\d/.test(p));
+}
+
+/** Raw authority host from an http(s) URL string (before URL decimalization). */
+function extractRawHttpUrlHost(href: string): string | null {
+  const m = /^https?:\/\/(?:[^/?#]*@)?(\[[^\]]+\]|[^:/?#]+)/i.exec(href);
+  return m?.[1] ?? null;
 }
 
 /**
@@ -67,6 +113,10 @@ export function isLikelyHttpUrl(
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return false;
     }
+    const rawHost = extractRawHttpUrlHost(u);
+    if (rawHost && hasNonDecimalIpv4HostLiteral(rawHost)) {
+      return false;
+    }
     return isScannableHttpUrlHost(parsed.hostname);
   } catch {
     return false;
@@ -97,7 +147,7 @@ export function findUrlsInText(text: unknown): TextRange[] {
     if (overlapsAny(range, occupied)) {
       continue;
     }
-    occupied.push(range);
+    insertOccupiedSorted(occupied, range);
     out.push(range);
   }
   return out;

@@ -33,7 +33,6 @@ export {
   type ScanResultMessage,
 };
 
-export const MAX_MESSAGE_TYPE_LEN = 64;
 export const MAX_SCAN_PAYLOAD_LEN = 4096;
 export const MAX_BATCH_LINES = 250;
 export const MAX_BATCH_LINE_LEN = 4096;
@@ -68,10 +67,14 @@ export const scanBatchRequestSchema = z.object({
           message: `line exceeds ${MAX_BATCH_LINE_LEN}`,
         }),
     )
+    .min(1)
     .max(MAX_BATCH_LINES),
   stripNoise: z.boolean().optional(),
   /** Preferred: BG resolves abuse skip from this preference. */
   batchUseAbuse: z.boolean().optional(),
+  /** Run id + file name: let the background save a run whose popup went away. */
+  batchId: z.string().max(120).optional(),
+  fileName: z.string().max(400).optional(),
   /** Legacy compat — must be known catalog ids when present. */
   skipIntegrationIds: z.array(integrationIdSchema).optional(),
 });
@@ -88,13 +91,6 @@ export interface PortProtocolMap {
   BATCH_DONE: BatchDoneMessage;
   BATCH_ERROR: BatchErrorMessage;
 }
-
-export const portResponseSchemas = {
-  SCAN_RESULT: scanResultMessageSchema,
-  BATCH_LINE: batchLineMessageSchema,
-  BATCH_DONE: batchDoneMessageSchema,
-  BATCH_ERROR: batchErrorMessageSchema,
-} as const;
 
 export function safeParseScanSingleRequest(raw: unknown) {
   return scanSingleRequestSchema.safeParse(raw);

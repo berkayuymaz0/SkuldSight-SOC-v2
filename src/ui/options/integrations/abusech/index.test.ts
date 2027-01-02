@@ -1,6 +1,7 @@
 /** @vitest-environment happy-dom */
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '@/i18n';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 
 const { sendMessage, formSubmit } = vi.hoisted(() => ({ sendMessage: vi.fn(), formSubmit: vi.fn() }));
@@ -11,9 +12,10 @@ vi.mock('../../form-dirty', () => ({
 }));
 vi.mock('../../settings/shared', () => ({ t: (key: string) => key, showToast: vi.fn(), setButtonBusy: vi.fn() }));
 
+const { confirmKeyRemoval } = vi.hoisted(() => ({ confirmKeyRemoval: vi.fn(async () => true) }));
+vi.mock('@/ui/options/confirm-dialog', () => ({ confirmKeyRemoval }));
+
 import { bindAbusechOptions, loadAbusechApiKeys } from './index';
-import { INTEGRATION_ENABLED_KEY } from '@/shared/integrations/catalog';
-import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import { parseOptionsHash } from '../../tabs';
 import { optionsIntegrationTabIds } from '../enabled';
 
@@ -38,7 +40,7 @@ describe('abuse.ch Options forms', () => {
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(sendMessage).toHaveBeenCalledWith('HAS_API_KEY', { integrationId: 'threatfox' });
     expect(document.querySelector<HTMLInputElement>('#abusech-api-key')?.value).toBe('');
-    expect(document.querySelector<HTMLInputElement>('#abusech-api-key')?.placeholder).toBe('optApiKeySavedPlaceholder');
+    expect(document.querySelector<HTMLInputElement>('#abusech-api-key')?.placeholder).toBe(t('optApiKeySavedPlaceholder'));
     expect(document.querySelectorAll('input[type="password"]')).toHaveLength(1);
     expect(sendMessage).not.toHaveBeenCalledWith('TEST_INTEGRATION_CONNECTION', expect.anything());
   });
@@ -65,6 +67,26 @@ describe('abuse.ch Options forms', () => {
     expect(sendMessage.mock.calls.filter(([type]) => type === 'TEST_INTEGRATION_CONNECTION')).toHaveLength(3);
   });
 
+  it('says in the summary that a saved key is configured', async () => {
+    await loadAbusechApiKeys();
+    expect(document.querySelector('#abusech-integration-status')!.textContent).toBe('optStatusConfiguredTestOnDemand');
+  });
+
+  it('names the shared cause when every source fails and marks a typed key as unsaved', async () => {
+    const field = document.querySelector<HTMLInputElement>('#abusech-api-key')!;
+    const hub = () => document.querySelector('#abusech-integration-status')!.textContent;
+    const click = () => document.querySelector<HTMLButtonElement>('#btn-test-abusech-api')!.click();
+    sendMessage.mockResolvedValue({ ok: false, error: 'unauthorized' });
+    click();
+    await vi.waitFor(() => expect(hub()).toBe('errorAbusechUnauthorized'));
+    field.value = 'draft-key';
+    sendMessage.mockResolvedValue({ ok: true, hasKey: true });
+    click();
+    await vi.waitFor(() => expect(hub()).toBe('optStatusDraftOk'));
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(hub()).toBe('optStatusConfiguredTestOnDemand'));
+  });
+
   it('clears the shared credential with a single vault message', async () => {
     document.querySelector<HTMLButtonElement>('#btn-clear-abusech-key')!.click();
     await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith('CLEAR_API_KEY', { integrationId: 'threatfox' }));
@@ -78,16 +100,28 @@ describe('abuse.ch Options forms', () => {
     }
   });
 
-  it('persists enable and rate settings without overwriting other providers', async () => {
-    await chrome.storage.local.set({ [INTEGRATION_ENABLED_KEY]: { vt: false }, [INTEGRATION_RATE_LIMITS_KEY]: { vt: { enabled: true, intervalMs: 16_000, intervalCap: 1 } } });
+  it('persists enable and rate settings via SET_INTEGRATION_SETTINGS (SW RMW)', async () => {
     document.querySelector<HTMLInputElement>('#integration-enabled-urlhaus')!.checked = false;
     document.querySelector<HTMLInputElement>('#rate-urlhaus-enabled')!.checked = true;
     document.querySelector<HTMLInputElement>('#rate-urlhaus-interval')!.value = '7';
     document.querySelector('#urlhaus-integration-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    await vi.waitFor(async () => {
-      const stored = await chrome.storage.local.get([INTEGRATION_ENABLED_KEY, INTEGRATION_RATE_LIMITS_KEY]);
-      expect(stored[INTEGRATION_ENABLED_KEY]).toMatchObject({ vt: false, urlhaus: false });
-      expect(stored[INTEGRATION_RATE_LIMITS_KEY]).toMatchObject({ vt: { intervalMs: 16_000 }, urlhaus: { enabled: true, intervalMs: 7_000 } });
+    await vi.waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith(
+        'SET_INTEGRATION_SETTINGS',
+        expect.objectContaining({
+          integrationId: 'urlhaus',
+          enabled: false,
+          rateLimit: expect.objectContaining({ enabled: true, intervalMs: 7_000 }),
+        }),
+      );
     });
+  });
+
+  it('keeps the key when the confirmation is declined', async () => {
+    confirmKeyRemoval.mockResolvedValueOnce(false);
+    document.querySelector<HTMLButtonElement>('#btn-clear-abusech-key')!.click();
+    await vi.waitFor(() => expect(confirmKeyRemoval).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(sendMessage.mock.calls.some(([type]) => type === 'CLEAR_API_KEY')).toBe(false);
   });
 });

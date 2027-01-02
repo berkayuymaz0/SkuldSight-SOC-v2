@@ -3,4 +3,6 @@
 
 import { mountOptions } from '@/ui/options/mount';
 
-void mountOptions();
+void mountOptions().catch((err) => {
+  console.error('[SkuldSight:options:boot]', err);
+});

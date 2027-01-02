@@ -15,6 +15,11 @@ export function ensureTrustedStorageAccess(): Promise<void> {
         throw new Error('Trusted storage access is unavailable');
       }
     })();
+    // Still fail closed for every caller of this attempt, but let the next vault call retry
+    // instead of caching one transient rejection until the service worker restarts.
+    accessReady.catch(() => {
+      accessReady = undefined;
+    });
   }
   return accessReady;
 }

@@ -5,9 +5,11 @@ import type {
   BatchDoneMessage,
   BatchErrorMessage,
   BatchLineMessage,
+  BatchWaitMessage,
 } from '@/core/schemas/scan-port-wire';
+import { logBackgroundError } from '@/shared/log-background-error';
 
-export type BatchPortMessage = BatchLineMessage | BatchDoneMessage | BatchErrorMessage;
+export type BatchPortMessage = BatchLineMessage | BatchWaitMessage | BatchDoneMessage | BatchErrorMessage;
 
 export type CreateBatchScanPortSessionOptions = {
   isStale?: () => boolean;
@@ -23,6 +25,8 @@ export type BatchScanPortSession = {
     lines: string[];
     stripNoise?: boolean;
     batchUseAbuse?: boolean;
+    batchId?: string;
+    fileName?: string;
   }) => void;
   finish: () => void;
 };
@@ -65,6 +69,7 @@ export function createBatchScanPortSession(
       return;
     }
     opts.onDisconnect?.();
+    finished = true;
   });
 
   return {
@@ -76,9 +81,11 @@ export function createBatchScanPortSession(
           lines: msg.lines,
           stripNoise: msg.stripNoise,
           batchUseAbuse: msg.batchUseAbuse,
+          batchId: msg.batchId,
+          fileName: msg.fileName?.slice(0, 220),
         });
       } catch (err) {
-        console.error('[SkuldSight:ports:vt-batch:postBatch]', err);
+        logBackgroundError('ports:vt-batch:postBatch', err);
         if (finished || opts.isStale?.()) {
           return;
         }

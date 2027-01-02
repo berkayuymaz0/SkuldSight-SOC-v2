@@ -1,6 +1,6 @@
 // Sayfa metninden IoC aralıklarını extractor registry ile çakışmasız toplar.
 
-import { overlapsAny } from '@/core/ioc/text';
+import { insertOccupiedSorted, overlapsAny } from '@/core/ioc/text';
 import { refangTextWithMap } from '@/core/ioc/normalize';
 import { DEFAULT_EXTRACTORS } from './registry';
 import type {
@@ -48,7 +48,10 @@ export function collectIocRanges(
       if (overlapsAny(candidate, ctx.occupied)) {
         continue;
       }
-      ctx.occupied.push({ start: candidate.start, end: candidate.end });
+      insertOccupiedSorted(ctx.occupied, {
+        start: candidate.start,
+        end: candidate.end,
+      });
       if (extractor.scannable) {
         out.push({
           start: candidate.start,

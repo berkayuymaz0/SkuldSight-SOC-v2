@@ -1,57 +1,66 @@
+/* Options — confirm dialog, unsaved changes bar, toast. */
+
 .options-confirm-dialog {
-  border: none;
+  max-width: min(92vw, 440px);
   padding: 0;
+  border: 0;
   background: transparent;
-  max-width: min(92vw, 420px);
+  color: var(--text);
 }
 
 .options-confirm-dialog::backdrop {
-  background: rgba(2, 6, 23, 0.62);
-  backdrop-filter: blur(4px);
+  background: rgba(5, 10, 20, 0.6);
 }
 
 .options-confirm-panel {
-  padding: 1.1rem 1.15rem 1rem;
+  padding: 1.35rem 1.4rem 1.2rem;
+  border: 1px solid var(--border-strong);
   border-radius: 14px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  background: linear-gradient(165deg, rgba(15, 23, 42, 0.98), rgba(11, 18, 32, 0.98));
-  box-shadow: 0 18px 48px -16px rgba(2, 6, 23, 0.75);
+  background: var(--panel);
+  box-shadow: var(--shadow-pop);
 }
 
 .options-confirm-title {
-  margin: 0 0 0.45rem;
-  font-size: 0.98rem;
-  font-weight: 700;
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+  font-weight: 650;
 }
 
 .options-confirm-body {
-  margin: 0 0 1rem;
-  font-size: 0.82rem;
+  margin: 0 0 1.25rem;
+  font-size: 0.9rem;
   color: var(--muted);
-  line-height: 1.45;
 }
 
-.options-confirm-actions {
+.options-confirm-actions,
+.unsaved-bar-actions {
   display: flex;
+  flex: 0 0 auto;
   justify-content: flex-end;
   gap: 0.5rem;
 }
 
 .unsaved-bar {
   position: fixed;
-  left: 50%;
   bottom: 1rem;
-  transform: translateX(-50%);
+  left: 50%;
   z-index: 40;
   display: flex;
   align-items: center;
-  gap: 0.85rem;
-  width: min(100% - 2rem, 560px);
-  padding: 0.65rem 0.75rem 0.65rem 1rem;
-  border-radius: 14px;
-  border: 1px solid rgba(52, 211, 153, 0.22);
-  background: linear-gradient(165deg, rgba(15, 23, 42, 0.96), rgba(11, 18, 32, 0.94));
-  box-shadow: 0 14px 36px -12px rgba(2, 6, 23, 0.7);
+  justify-content: space-between;
+  gap: 1rem;
+  width: min(100% - 1.6rem, 560px);
+  padding: 0.65rem 0.7rem 0.65rem 1.1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow-pop);
+  transform: translateX(-50%);
+}
+
+/* The message must not cover the bar's Save button. */
+.unsaved-bar:not([hidden]) ~ .toast {
+  bottom: 5.5rem;
 }
 
 .unsaved-bar[hidden] {
@@ -59,28 +68,32 @@
 }
 
 .unsaved-bar-text {
-  flex: 1 1 auto;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 550;
 }
 
-.unsaved-bar-actions {
-  display: flex;
-  gap: 0.45rem;
-  flex: 0 0 auto;
+/* Centre on the content column, not on the sidebar. */
+@media (min-width: 1200px) {
+  .unsaved-bar {
+    left: calc(50% + var(--shell-w) / 2);
+    width: min(100% - var(--shell-w) - 4rem, 560px);
+  }
 }
 
-html[data-theme="light"] .options-confirm-panel {
-  background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.1);
-  color: #0f172a;
-  box-shadow: 0 18px 48px -16px rgba(15, 23, 42, 0.18);
+.toast {
+  border-color: var(--accent);
+  background: var(--panel);
+  box-shadow: var(--shadow-pop);
+  font-size: 0.875rem;
+  color: var(--accent-text);
 }
 
-html[data-theme="light"] .unsaved-bar {
-  background: rgba(255, 255, 255, 0.98);
-  border-color: rgba(15, 23, 42, 0.1);
-  color: #0f172a;
-  box-shadow: 0 -8px 24px -12px rgba(15, 23, 42, 0.12);
+.toast.toast--error {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+
+.toast.toast--warn {
+  border-color: var(--warn);
+  color: var(--warn-text);
 }

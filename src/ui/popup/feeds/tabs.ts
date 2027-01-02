@@ -1,14 +1,26 @@
-// Haber/tarama sekmeleri arasında geçiş.
+// Tarama, sayfa ve haber sekmeleri arasında geçiş.
 
 import { storageSet } from '@/shared/storage-gateway';
 
 import { dom, POPUP_ACTIVE_TAB_KEY, popupState } from '@/ui/popup/state';
 
-import { loadNews } from './news';
+import { endNewsVisit, loadNews, loadNewsSourceFilterPrefs } from './news';
 import { syncNewsSearchExpanded } from './news-search-ui';
 
-/** Kayıtlı sekme değerini scan|news'e indirger (eski usom → news). */
-export function normalizePopupActiveTab(raw: unknown): 'scan' | 'news' {
+type PopupTab = typeof popupState.activeTab;
+
+let onPageTabOpen: () => void = () => {};
+
+/** Registered by the scan module, which already imports this one. */
+export function setPageTabHandler(handler: () => void): void {
+  onPageTabOpen = handler;
+}
+
+/** Kayıtlı sekme değerini scan|page|news'e indirger (eski usom → news). */
+export function normalizePopupActiveTab(raw: unknown): PopupTab {
+  if (raw === 'page') {
+    return 'page';
+  }
   if (raw === 'news' || raw === 'usom') {
     return 'news';
   }
@@ -37,7 +49,7 @@ export function setActiveTab(nextTab: string, persist = true): void {
     if (reduceMotion) {
       dom.characterSprite.classList.add('face-down');
     } else {
-      const tabOrder = { scan: 0, news: 1 };
+      const tabOrder = { scan: 0, page: 1, news: 2 };
       let turnFace = 'face-down';
       if (tabOrder[next] > tabOrder[prevTab]) {
         turnFace = 'face-right';
@@ -60,23 +72,33 @@ export function setActiveTab(nextTab: string, persist = true): void {
       }, 110);
     }
   }
-  if (dom.tabScan) {
-    dom.tabScan.classList.toggle('is-active', popupState.activeTab === 'scan');
-    dom.tabScan.setAttribute('aria-pressed', popupState.activeTab === 'scan' ? 'true' : 'false');
-  }
-  if (dom.tabNews) {
-    dom.tabNews.classList.toggle('is-active', popupState.activeTab === 'news');
-    dom.tabNews.setAttribute('aria-pressed', popupState.activeTab === 'news' ? 'true' : 'false');
+  for (const [tab, id] of [
+    [dom.tabScan, 'scan'],
+    [dom.tabPage, 'page'],
+    [dom.tabNews, 'news'],
+  ] as const) {
+    const active = next === id;
+    tab?.classList.toggle('is-active', active);
+    tab?.setAttribute('aria-selected', active ? 'true' : 'false');
+    tab?.setAttribute('tabindex', active ? '0' : '-1');
   }
   if (dom.panelScan) {
     dom.panelScan.hidden = popupState.activeTab !== 'scan';
+  }
+  if (dom.panelPage) {
+    dom.panelPage.hidden = popupState.activeTab !== 'page';
   }
   if (dom.panelNews) {
     dom.panelNews.hidden = popupState.activeTab !== 'news';
   }
   if (popupState.activeTab === 'news') {
     syncNewsSearchExpanded();
-    void loadNews(false);
+    void loadNewsSourceFilterPrefs().then(() => loadNews(false));
+  } else {
+    endNewsVisit();
+  }
+  if (popupState.activeTab === 'page') {
+    onPageTabOpen();
   }
   if (persist) {
     void storageSet({ [POPUP_ACTIVE_TAB_KEY]: popupState.activeTab });

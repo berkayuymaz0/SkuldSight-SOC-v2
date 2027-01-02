@@ -2,6 +2,7 @@
 
 import { finalizePendingOnUserCancel } from '@/shared/scan/finalize-pending-payload';
 import { hasAnyPendingPeer } from '@/shared/scan/peer-status';
+import { bumpSessionAndDisconnect } from '@/shared/scan/port-session-cancel';
 import { setLoading } from '@/ui/popup/helpers';
 import { renderResult } from '@/ui/popup/result';
 import { dom, popupState, type ScanResultPayload } from '@/ui/popup/state';
@@ -69,6 +70,9 @@ export function setSingleStopRunning(running: boolean): void {
   const stopHadFocus = document.activeElement === dom.btnSingleStop;
   dom.btnSingleStop.hidden = !running;
   dom.btnSingleStop.disabled = !running;
+  if (dom.btnCompactStop) {
+    dom.btnCompactStop.hidden = !running;
+  }
   dom.btnSingleStop.classList.remove('is-slot-reserved');
   dom.btnSingleStop.setAttribute('aria-hidden', running ? 'false' : 'true');
   if (dom.btnScan) {
@@ -92,9 +96,18 @@ export function cancelInFlightScans(): void {
   const last = popupState.lastResultPayload;
   const needsSoftFinalize = !!(last && hasAnyPendingPeer(last));
 
-  popupState.scanSessionId += 1;
   popupState.singleUserCancelled = true;
-  disconnectActiveSingleScanPort();
+  // bump session ⇒ disconnect both ports (shared cancel façade).
+  bumpSessionAndDisconnect({
+    bumpSession: () => {
+      popupState.scanSessionId += 1;
+    },
+    takePort: () => {
+      const single = popupState.singleScanPort;
+      clearSingleScanPort();
+      return single;
+    },
+  });
   disconnectActiveBatchPort(() => {
     syncBatchStopButtonHidden();
   });
@@ -110,7 +123,7 @@ export function cancelInFlightScans(): void {
   if (needsSoftFinalize && last) {
     const finalized = finalizePendingOnUserCancel(last) as ScanResultPayload;
     popupState.lastResultPayload = finalized;
-    renderResult(finalized);
+    renderResult(finalized, { preserveScroll: true });
   }
 
   popupState.singleUserCancelled = false;

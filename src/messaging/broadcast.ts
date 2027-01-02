@@ -1,4 +1,4 @@
-// Content script ayarları değiştiğinde tüm HTTPS sekmelerine güncel ayarları yayınlar.
+// Content script ayarları değiştiğinde açık sekmelere güncel ayarları yayınlar.
 
 import {
   CONTENT_SETTINGS_UPDATED_TYPE,
@@ -15,11 +15,28 @@ export const SCAN_CACHE_CLEARED = 'SCAN_CACHE_CLEARED' as const;
 export { contentSettingsUpdatedMessageSchema };
 export type { ContentSettingsUpdatedMessage };
 
-function queryHttpsTabs(): Promise<chrome.tabs.Tab[]> {
-  return chrome.tabs.query({ url: ['https://*/*'] }).then((tabs) => (Array.isArray(tabs) ? tabs : []));
+/**
+ * Sends to every tab that may hold the content script. A `url` filter must not be used here:
+ * without the "tabs" permission it matches only our API hosts, so ordinary pages would never
+ * hear about a change. Tabs whose address is visible and not HTTPS are skipped.
+ */
+async function sendToContentTabs(message: object, logTag: string): Promise<void> {
+  try {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) {
+      if (tab.id === undefined || (tab.url && !tab.url.startsWith('https://'))) {
+        continue;
+      }
+      void chrome.tabs.sendMessage(tab.id, message).catch(() => {
+        // Tab has no content script.
+      });
+    }
+  } catch (err) {
+    logBackgroundError(logTag, err);
+  }
 }
 
-/** İzlenen storage anahtarları değiştiyse güncel ayarları tüm HTTPS sekmelerine iletir. */
+/** İzlenen storage anahtarları değiştiyse güncel ayarları açık sekmelere iletir. */
 export function broadcastContentSettings(changes: Record<string, chrome.storage.StorageChange>): void {
   if (!changes || typeof changes !== 'object') {
     return;
@@ -31,44 +48,18 @@ export function broadcastContentSettings(changes: Record<string, chrome.storage.
     return;
   }
   void storageGet([...CONTENT_SETTINGS_KEYS])
-    .then((data) => {
-      void queryHttpsTabs()
-        .then((tabs) => {
-          for (const tab of tabs) {
-            if (!tab?.id) {
-              continue;
-            }
-            try {
-              void chrome.tabs.sendMessage(tab.id, {
-                type: CONTENT_SETTINGS_UPDATED,
-                settings: data ?? {},
-              } satisfies ContentSettingsUpdatedMessage);
-            } catch {
-              // Tab may not have a content script yet.
-            }
-          }
-        })
-        .catch((err) => logBackgroundError('broadcast:tabs.query', err));
-    })
+    .then((data) =>
+      sendToContentTabs(
+        { type: CONTENT_SETTINGS_UPDATED, settings: data ?? {} } satisfies ContentSettingsUpdatedMessage,
+        'broadcast:contentSettings',
+      ),
+    )
     .catch((err) => logBackgroundError('broadcast:storageGet', err));
 }
 
 /** SW scan cache temizlendiğinde content inline cache'i de geçersiz kılar. */
 export function broadcastScanCacheCleared(): void {
-  void queryHttpsTabs()
-    .then((tabs) => {
-      for (const tab of tabs) {
-        if (!tab?.id) {
-          continue;
-        }
-        try {
-          void chrome.tabs.sendMessage(tab.id, { type: SCAN_CACHE_CLEARED });
-        } catch {
-          // Tab may not have a content script yet.
-        }
-      }
-    })
-    .catch((err) => logBackgroundError('broadcast:scanCacheCleared', err));
+  void sendToContentTabs({ type: SCAN_CACHE_CLEARED }, 'broadcast:scanCacheCleared');
 }
 
 /** Local storage değişikliklerini dinleyerek content ayar güncellemelerini yayınlar. */

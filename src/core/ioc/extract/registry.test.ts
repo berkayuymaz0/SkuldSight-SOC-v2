@@ -23,6 +23,11 @@ describe('textMayContainIoc', () => {
     expect(textMayContainIoc('user@example.com')).toBe(true);
   });
 
+  it('detects defanged domains so collectIocRanges can run', () => {
+    expect(textMayContainIoc('evil[.]com')).toBe(true);
+    expect(textMayContainIoc('visit evil(.)com today')).toBe(true);
+  });
+
   it('rejects plain text without IoC signals', () => {
     expect(textMayContainIoc('hello world')).toBe(false);
   });

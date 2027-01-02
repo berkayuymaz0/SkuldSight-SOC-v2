@@ -8,6 +8,7 @@ import { STORAGE_KEYS } from '@/shared/core';
 export async function clearNewsCache(): Promise<void> {
   await localStorage.setItem(STORAGE_KEYS.newsCache, []);
   await localStorage.setItem(STORAGE_KEYS.newsFetchedAt, 0);
+  await localStorage.setItem(STORAGE_KEYS.newsFailedSources, []);
 }
 
 /** Ham storage değerini `feedItemSchema` ile doğrular; boş title/link ve geçersiz öğeleri atar. */

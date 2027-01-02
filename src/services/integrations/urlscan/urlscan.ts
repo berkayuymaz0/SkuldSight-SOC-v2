@@ -1,23 +1,33 @@
 import { assertPublicRoutableIp } from '@/core/ioc/detect';
-import { makeProviderError } from '@/core/integrations/provider-error';
+import { isLookupTimeoutError, isNetworkError, makeProviderError } from '@/core/integrations/provider-error';
 import type { TestConnectionResponse } from '@/messaging/protocol';
 import {
   integrationRequest,
   type IntegrationRequestResult,
 } from '@/services/integrations/http';
 import { getStoredApiKeyState } from '@/services/storage';
-import type { IocKindId } from '@/shared/integrations/catalog';
+import { getCatalogEntry, type IocKindId } from '@/shared/integrations/catalog';
 
 import {
   emptyUrlscanResult,
   parseUrlscanResultVerdict,
   parseUrlscanSearchResponse,
+  scopeUrlscanVerdictToTarget,
+  searchHitHasEngineVerdict,
   withUrlscanVerdict,
   type UrlscanSearchResult,
 } from './parse';
 
 const URLSCAN_SEARCH_ENDPOINT = 'https://urlscan.io/api/v1/search';
 const URLSCAN_RESULT_LIMIT = 10;
+
+function urlscanHttpTimeoutMs(): number {
+  const fromCatalog = getCatalogEntry('urlscan')?.httpTimeoutMs;
+  if (typeof fromCatalog === 'number' && fromCatalog > 0) {
+    return fromCatalog;
+  }
+  return 12_000;
+}
 
 export class UrlscanHttpError extends Error {
   readonly status: number;
@@ -119,10 +129,13 @@ async function fetchUrlscanVerdict(
       headers: { Accept: 'application/json' },
       authHeader: { name: 'API-Key', value: apiKey },
       signal,
-      timeoutMs: 12_000,
+      timeoutMs: urlscanHttpTimeoutMs(),
     });
   } catch (error) {
-    if (signal?.aborted || (error as Error | undefined)?.name === 'AbortError') throw error;
+    if (signal?.aborted || isNetworkError(error) || (error as Error | undefined)?.name === 'AbortError') throw error;
+    if (isLookupTimeoutError(error)) {
+      throw makeProviderError('URLScan.io request timed out', 'errorPeerTimeout');
+    }
     throw makeProviderError(
       'URLScan.io is temporarily unavailable',
       'errorUrlscanUnavailable',
@@ -154,7 +167,13 @@ export async function searchUrlscan(
   ioc: string,
   kind: IocKindId,
   apiKey: string,
-  opts?: { signal?: AbortSignal; useThrottle?: boolean; size?: number },
+  opts?: {
+    signal?: AbortSignal;
+    useThrottle?: boolean;
+    size?: number;
+    /** false skips the Result API verdict request (connection test). */
+    enrichVerdict?: boolean;
+  },
 ): Promise<UrlscanSearchResult> {
   const key = apiKey.trim();
   if (!key) {
@@ -181,12 +200,15 @@ export async function searchUrlscan(
       headers: { Accept: 'application/json' },
       authHeader: { name: 'API-Key', value: key },
       signal: opts?.signal,
-      timeoutMs: 12_000,
+      timeoutMs: urlscanHttpTimeoutMs(),
       useThrottle: opts?.useThrottle,
     });
   } catch (error) {
-    if (opts?.signal?.aborted || (error as Error | undefined)?.name === 'AbortError') {
+    if (opts?.signal?.aborted || isNetworkError(error) || (error as Error | undefined)?.name === 'AbortError') {
       throw error;
+    }
+    if (isLookupTimeoutError(error)) {
+      throw makeProviderError('URLScan.io request timed out', 'errorPeerTimeout');
     }
     throw makeProviderError(
       'URLScan.io is temporarily unavailable',
@@ -216,11 +238,22 @@ export async function searchUrlscan(
   } catch {
     throw makeProviderError('URLScan.io returned an unexpected response', 'errorUrlscanMalformed');
   }
-  if (result.classification === 'unknown' && result.latest?.uuid) {
-    const verdict = await fetchUrlscanVerdict(result.latest.uuid, key, opts?.signal);
-    return verdict ? withUrlscanVerdict(result, verdict) : result;
+  if (
+    opts?.enrichVerdict !== false &&
+    result.classification === 'unknown' &&
+    result.latest?.uuid &&
+    !searchHitHasEngineVerdict(response.data)
+  ) {
+    try {
+      const verdict = await fetchUrlscanVerdict(result.latest.uuid, key, opts?.signal);
+      if (verdict) result = withUrlscanVerdict(result, verdict);
+    } catch (error) {
+      if (opts?.signal?.aborted || (error as Error | undefined)?.name === 'AbortError') throw error;
+      // The scan itself was found; only the verdict is missing. Show the hit as unclassified.
+      result = { ...result, classification: 'unknown', verdictUnavailable: true };
+    }
   }
-  return result;
+  return scopeUrlscanVerdictToTarget(result, { kind, value: ioc });
 }
 
 export async function testUrlscanConnection(apiKey?: string): Promise<TestConnectionResponse> {
@@ -234,6 +267,7 @@ export async function testUrlscanConnection(apiKey?: string): Promise<TestConnec
     await searchUrlscan('example.com', 'domain', key, {
       useThrottle: false,
       size: 1,
+      enrichVerdict: false,
     });
     return { ok: true };
   } catch (error) {
@@ -242,6 +276,7 @@ export async function testUrlscanConnection(apiKey?: string): Promise<TestConnec
     return {
       ok: false,
       error: unauthorized ? 'unauthorized' : 'request_failed',
+      errorKey: row.errorKey ?? 'errorUrlscanGeneric',
       detail: String(row.message || 'URLScan.io connection test failed').slice(0, 180),
     };
   }

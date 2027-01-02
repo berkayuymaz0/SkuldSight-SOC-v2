@@ -1,17 +1,15 @@
 // Options ayar formları — catalog tabanlı entegrasyon rate limit ayarları.
 
+import { pluralKey } from '@/i18n';
 import { getCatalogEntry, INTEGRATION_CATALOG } from '@/shared/integrations/catalog';
 import {
   clampIntervalMs,
   DEFAULT_RATE_LIMITS,
-  INTEGRATION_RATE_LIMITS_KEY,
   INTERVAL_MS_MAX,
   INTERVAL_MS_MIN,
   type IntegrationRateLimitConfig,
 } from '@/shared/rate-limits';
 import type { IntegrationId, IntegrationRateLimits } from '@/shared/rate-limits';
-import { storageSet } from '@/shared/storage-gateway';
-
 import { t } from './shared';
 
 function rateLimitedCatalogIds(): string[] {
@@ -65,7 +63,7 @@ export function updateRateLimitLabel(integration: IntegrationId): void {
   const def = defaultFor(integration);
   const v = clampIntervalSec(interval?.value, def.intervalMs);
   if (label) {
-    label.textContent = t('optRateSeconds', { n: v });
+    label.textContent = t(pluralKey('optRateSeconds', v), { n: v });
   }
 }
 
@@ -98,20 +96,11 @@ export function readRateLimitsForIntegration(id: IntegrationId): IntegrationRate
   const els = rateEls(id);
   const sec = clampIntervalSec(els.interval?.value, def.intervalMs);
   return {
-    enabled: !!els.enabled?.checked,
+    // Some forms have no rate controls; saving them must not switch the limit off.
+    enabled: els.enabled ? els.enabled.checked : def.enabled,
     intervalMs: clampIntervalMs(sec * 1000),
     intervalCap: def.intervalCap,
   };
-}
-
-/** @deprecated Prefer readRateLimitsForIntegration('vt') */
-export function readVtRateLimitsFromForm(): IntegrationRateLimitConfig {
-  return readRateLimitsForIntegration('vt');
-}
-
-/** @deprecated Prefer readRateLimitsForIntegration('abuse') */
-export function readAbuseRateLimitsFromForm(): IntegrationRateLimitConfig {
-  return readRateLimitsForIntegration('abuse');
 }
 
 /** Catalog'daki rate-limit formlarından yapılandırmayı okur. */
@@ -132,36 +121,3 @@ export function mergeIntegrationRateLimits(
   return { ...current, [id]: cfg };
 }
 
-/** @deprecated Prefer mergeIntegrationRateLimits(current, 'vt', cfg) */
-export function mergeVtRateLimits(
-  current: IntegrationRateLimits,
-  vt: IntegrationRateLimits['vt'],
-): IntegrationRateLimits {
-  return mergeIntegrationRateLimits(current, 'vt', vt ?? defaultFor('vt'));
-}
-
-/** @deprecated Prefer mergeIntegrationRateLimits(current, 'abuse', cfg) */
-export function mergeAbuseRateLimits(
-  current: IntegrationRateLimits,
-  abuse: IntegrationRateLimits['abuse'],
-): IntegrationRateLimits {
-  return mergeIntegrationRateLimits(current, 'abuse', abuse ?? defaultFor('abuse'));
-}
-
-/** @deprecated Prefer mergeIntegrationRateLimits(current, 'usom', cfg) */
-export function mergeUsomRateLimits(
-  current: IntegrationRateLimits,
-  usom: IntegrationRateLimits['usom'],
-): IntegrationRateLimits {
-  return mergeIntegrationRateLimits(current, 'usom', usom ?? defaultFor('usom'));
-}
-
-/** @deprecated Prefer readRateLimitsForIntegration('usom') */
-export function readUsomRateLimitsFromForm(): IntegrationRateLimitConfig {
-  return readRateLimitsForIntegration('usom');
-}
-
-/** Rate limit yapılandırmasını storage'a yazar. */
-export async function saveIntegrationRateLimits(limits: IntegrationRateLimits): Promise<void> {
-  await storageSet({ [INTEGRATION_RATE_LIMITS_KEY]: limits });
-}

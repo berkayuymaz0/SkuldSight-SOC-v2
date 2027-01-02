@@ -1,6 +1,11 @@
 // Chrome-free IoC metin yardımcıları (extract / validate).
 
-export { rangesOverlap, overlapsAny } from './ranges';
+export {
+  rangesOverlap,
+  overlapsAny,
+  insertOccupiedSorted,
+  type TextInterval,
+} from './ranges';
 export {
   isFileHashToken,
   findFileHashesInText,

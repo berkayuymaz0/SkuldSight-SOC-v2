@@ -1,7 +1,8 @@
 // Scan istatistikleri, recent/batch geçmişi ve tek yazım kuyruğu ile storage günceller.
 
 import { buildRecentHistoryItem } from '@/shared/scan/history-trim';
-import type { ScanPayload } from '@/shared/scan/legacy-payload';
+import type { RecentHistoryItem, ScanPayload } from '@/shared/scan/legacy-payload';
+import { refreshRecentItem } from '@/shared/scan/refresh-stored-result';
 import { resolveAbuseDetail } from '@/shared/scan/peer-slot-read';
 import {
   BATCH_HISTORY_KEY,
@@ -14,6 +15,7 @@ import {
   dayKeyFromTs,
   STORAGE_KEYS,
 } from '@/shared/core';
+import { gzipToBase64, truncateCsvAtRowBoundary } from '@/shared/csv-pack';
 import { logBackgroundError } from '@/shared/log-background-error';
 import {
   DEFAULT_ANALYTICS_DAYS_KEEP,
@@ -26,8 +28,8 @@ import {
 
 export const MAX_RECENT_ENTRIES = 100;
 export const MAX_BATCH_HISTORY_ENTRIES = 10;
-/** Batch history CSV body cap (chars) — keeps vtBatchHistory under storage.local quota. */
-const MAX_BATCH_HISTORY_CSV_CHARS = 100_000;
+/** Batch history CSV body cap (chars, plain or gzip+base64) — keeps vtBatchHistory under quota. */
+export const MAX_BATCH_HISTORY_CSV_CHARS = 100_000;
 
 export const ANALYTICS_KEY = STORAGE_KEYS.analytics;
 export const ANALYTICS_DAYS_KEEP = DEFAULT_ANALYTICS_DAYS_KEEP;
@@ -67,10 +69,15 @@ export interface BatchSummary {
   ts: number;
   fileName: string;
   total: number;
+  /** Present only for a run that stopped early: how many lines were requested. */
+  planned?: number;
   counts: BatchSummaryCounts;
   byKind: BatchSummaryByKind;
   topRiskItems: BatchTopRiskItem[];
+  /** Plain CSV, used only when the packed form does not fit (row-boundary truncated). */
   csv: string;
+  /** gzip+base64 CSV (full export); preferred over `csv` when present. */
+  csvGz?: string;
   csvTruncated?: boolean;
   csvFileName: string;
 }
@@ -87,13 +94,13 @@ export interface BatchRecentSummaryItem {
 let localDataWriteChain: Promise<void> = Promise.resolve();
 
 // Storage yazımlarını sıraya alarak eşzamanlı güncellemelerde veri kaybını önler.
+// Hata çağırana döner ve tam o anda bir kez loglanır (bir sonraki yazımı beklemez).
 export function enqueueLocalDataWrite(run: () => Promise<void>): Promise<void> {
-  localDataWriteChain = localDataWriteChain
-    .catch((err) => {
-      logBackgroundError('analytics:writeChain', err);
-    })
-    .then(run);
-  return localDataWriteChain;
+  const result = localDataWriteChain.then(run);
+  localDataWriteChain = result.catch((err) => {
+    logBackgroundError('analytics:writeChain', err);
+  });
+  return result;
 }
 
 // Ham batch özet verisini güvenli sınırlar ve varsayılanlarla normalize eder.
@@ -112,6 +119,7 @@ export function normalizeBatchSummary(raw: unknown): BatchSummary {
     ts: Number(src.ts) || Date.now(),
     fileName: src.fileName ? String(src.fileName).slice(0, 220) : '',
     total: Math.max(0, Number(src.total) || 0),
+    ...(Number(src.planned) > (Number(src.total) || 0) ? { planned: Number(src.planned) } : {}),
     counts: {
       malicious: Math.max(0, Number(counts.malicious) || 0),
       suspicious: Math.max(0, Number(counts.suspicious) || 0),
@@ -147,21 +155,32 @@ export function normalizeBatchSummary(raw: unknown): BatchSummary {
           })
           .filter((x): x is BatchTopRiskItem => x !== null)
       : [],
-    csv: (() => {
-      const rawCsv = src.csv ? String(src.csv) : '';
-      return rawCsv.slice(0, MAX_BATCH_HISTORY_CSV_CHARS);
+    ...(() => {
+      const cut = truncateCsvAtRowBoundary(src.csv ? String(src.csv) : '', MAX_BATCH_HISTORY_CSV_CHARS);
+      return { csv: cut.csv, csvTruncated: src.csvTruncated === true || cut.truncated };
     })(),
-    csvTruncated:
-      src.csvTruncated === true ||
-      (typeof src.csv === 'string' && String(src.csv).length > MAX_BATCH_HISTORY_CSV_CHARS),
     csvFileName: src.csvFileName ? String(src.csvFileName).slice(0, 240) : '',
   };
 }
 
 // Batch tarama özetini geçmiş listelerine ekler ve recent geçmişe özet satırı yazar.
 export async function appendBatchHistoryAndRecent(summaryRaw: unknown): Promise<void> {
+  const summary = normalizeBatchSummary(summaryRaw);
+  // Compress outside the write chain; the full CSV usually fits once packed (~10× smaller).
+  const rawCsv = (summaryRaw as { csv?: unknown } | null)?.csv;
+  if (typeof rawCsv === 'string' && rawCsv && summaryRaw && (summaryRaw as { csvTruncated?: unknown }).csvTruncated !== true) {
+    try {
+      const packed = await gzipToBase64(rawCsv);
+      if (packed.length <= MAX_BATCH_HISTORY_CSV_CHARS) {
+        summary.csvGz = packed;
+        summary.csv = '';
+        summary.csvTruncated = false;
+      }
+    } catch (err) {
+      logBackgroundError('analytics:batchCsvPack', err);
+    }
+  }
   return enqueueLocalDataWrite(async () => {
-    const summary = normalizeBatchSummary(summaryRaw);
     const data = await storageGet([BATCH_HISTORY_KEY, RECENT_HISTORY_KEY]);
     const batchList = Array.isArray(data[BATCH_HISTORY_KEY]) ? data[BATCH_HISTORY_KEY] : [];
     const recentList = Array.isArray(data[RECENT_HISTORY_KEY]) ? data[RECENT_HISTORY_KEY] : [];
@@ -315,6 +334,25 @@ export async function persistSingleScanSuccess(payload: ScanPayload): Promise<vo
       [RECENT_HISTORY_KEY]: nextList,
       [ANALYTICS_KEY]: current,
     });
+  });
+}
+
+/** Updates an existing recent row in place after a partial refresh; never adds or reorders rows. */
+export async function refreshRecentHistoryEntry(
+  ioc: string,
+  iocKind: string,
+  result: ScanPayload,
+): Promise<void> {
+  return enqueueLocalDataWrite(async () => {
+    const data = await storageGet([RECENT_HISTORY_KEY]);
+    const list = Array.isArray(data[RECENT_HISTORY_KEY])
+      ? (data[RECENT_HISTORY_KEY] as RecentHistoryItem[])
+      : [];
+    const index = list.findIndex((row) => row?.ioc === ioc && row.kind === iocKind);
+    const row = list[index];
+    const updated = row ? refreshRecentItem(row, result) : null;
+    if (!updated) return;
+    await storageSet({ [RECENT_HISTORY_KEY]: list.map((entry, i) => (i === index ? updated : entry)) });
   });
 }
 

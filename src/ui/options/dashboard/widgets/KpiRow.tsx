@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 
 import { Sparkline, type SparklineTone } from '../charts/Sparkline';
@@ -10,18 +10,16 @@ import { cn } from '../lib/utils';
 /** Whether a rising value is bad news (threat counters) or just activity. */
 type DeltaTone = 'threat' | 'neutral';
 
-function formatDelta(pct: number | null): string {
-  if (pct == null) return '—';
-  const sign = pct > 0 ? '+' : '';
-  return `${sign}${pct.toFixed(0)}%`;
-}
+const formatPercent = (n: number): string => `${n > 0 ? '+' : ''}${n.toFixed(0)}%`;
 
 function DeltaChip({
   delta,
   tone,
+  format,
 }: {
   delta: number | null;
   tone: DeltaTone;
+  format: (n: number) => string;
 }): ReactElement {
   const up = delta != null && delta > 0;
   const down = delta != null && delta < 0;
@@ -45,7 +43,7 @@ function DeltaChip({
       ) : (
         <Minus className="dash-kpi-delta-icon" aria-hidden="true" />
       )}
-      {formatDelta(delta)}
+      {delta == null ? '—' : format(delta)}
     </span>
   );
 }
@@ -55,34 +53,31 @@ function KpiCard({
   value,
   delta,
   sparkline,
-  accent,
   spark,
   tone,
   format = (n) => String(Math.round(n)),
+  formatDelta = formatPercent,
 }: {
   label: string;
   value: number;
   delta: number | null;
   sparkline: number[];
-  accent?: string;
   spark: SparklineTone;
   tone: DeltaTone;
   format?: (n: number) => string;
+  formatDelta?: (n: number) => string;
 }): ReactElement {
   return (
-    <Card
-      className="dash-card-kpi tw:min-w-0"
-      style={{ '--dash-accent': accent } as CSSProperties}
-    >
+    <Card className="tw:min-w-0">
       <CardContent className="tw:flex tw:flex-col tw:gap-1.5">
-        <span className="tw:truncate tw:text-[0.68rem] tw:font-semibold tw:uppercase tw:tracking-wide tw:text-muted">
+        <span className="dash-kpi-label tw:truncate">
           {label}
         </span>
         <div className="tw:flex tw:items-end tw:justify-between tw:gap-2">
           <strong className="tw:text-2xl tw:leading-none tw:font-semibold tw:tracking-tighter tw:tabular-nums tw:text-text">
             {format(value)}
           </strong>
-          <DeltaChip delta={delta} tone={tone} />
+          <DeltaChip delta={delta} tone={tone} format={formatDelta} />
         </div>
         <Sparkline values={sparkline} tone={spark} />
       </CardContent>
@@ -92,12 +87,16 @@ function KpiCard({
 
 export function KpiRow({
   kpi,
+  note,
   t,
 }: {
   kpi: KpiView;
+  /** What the changes are measured against. */
+  note: string;
   t: TranslateFn;
 }): ReactElement {
   return (
+    <div>
     <div className="tw:grid tw:grid-cols-2 tw:gap-4 tw:sm:grid-cols-3 tw:lg:grid-cols-5">
       <KpiCard
         label={t('optDashKpiTotal')}
@@ -112,7 +111,6 @@ export function KpiRow({
         value={kpi.malicious.value}
         delta={kpi.malicious.pct}
         sparkline={kpi.malicious.sparkline}
-        accent="var(--danger)"
         spark="danger"
         tone="threat"
       />
@@ -121,7 +119,6 @@ export function KpiRow({
         value={kpi.suspicious.value}
         delta={kpi.suspicious.pct}
         sparkline={kpi.suspicious.sparkline}
-        accent="var(--warn)"
         spark="warn"
         tone="threat"
       />
@@ -130,20 +127,21 @@ export function KpiRow({
         value={kpi.errorRate.value}
         delta={kpi.errorRate.pct}
         sparkline={kpi.errorRate.sparkline}
-        accent="var(--muted)"
         spark="muted"
         tone="threat"
         format={(n) => `${n.toFixed(0)}%`}
+        formatDelta={(n) => t('optDashKpiPoints', { n: `${n > 0 ? '+' : ''}${n.toFixed(0)}` })}
       />
       <KpiCard
         label={t('optDashKpiAbuse')}
         value={kpi.abuseLookups.value}
         delta={kpi.abuseLookups.pct}
         sparkline={kpi.abuseLookups.sparkline}
-        accent="var(--info, var(--accent))"
         spark="info"
         tone="neutral"
       />
+    </div>
+    {note ? <p className="dash-sub tw:mt-2">{note}</p> : null}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 // Feed sekmeleri için ortak tarih biçimleme ve durum satırı yardımcıları.
 
+import { uiLocale } from '@/i18n';
 import { dom } from '@/ui/popup/state';
 
 /** Ham tarih değerini epoch ms, saniye veya ISO metnine göre Date'e çevirir. */
@@ -37,7 +38,7 @@ export function formatNewsDate(raw: unknown): string {
   if (!d) {
     return raw == null || raw === '' ? '' : String(raw);
   }
-  return d.toLocaleString();
+  return d.toLocaleString(uiLocale());
 }
 
 /** Kart üst satırı için YYYY-MM-DD kısa tarih. */
@@ -51,6 +52,22 @@ export function formatNewsDateShort(raw: unknown): string {
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
+
+/** "5 minutes ago" within the last 24 hours, else ''. A date without a time says nothing about hours. */
+export function formatNewsDateRelative(raw: unknown, now = Date.now()): string {
+  const text = String(raw ?? '').trim();
+  const d = parseNewsDate(raw);
+  if (!d || !/\d:\d{2}|^\d+$/.test(text)) {
+    return '';
+  }
+  const minutes = Math.floor((now - d.getTime()) / 60_000);
+  if (minutes < 0 || minutes >= 24 * 60) {
+    return '';
+  }
+  const format = new Intl.RelativeTimeFormat(uiLocale(), { numeric: 'auto' });
+  return minutes < 60 ? format.format(-minutes, 'minute') : format.format(-Math.floor(minutes / 60), 'hour');
+}
+
 /** Haber veya USOM durum satırını gösterir veya gizler. */
 export function setStatusMessage(node: HTMLElement | null, message: string, isError: boolean): void {
   if (!node) {

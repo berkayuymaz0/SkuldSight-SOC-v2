@@ -5,9 +5,15 @@ import { ensureTrustedStorageAccess } from './storage-access';
 
 import { INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import type { IntegrationRateLimits } from '@/shared/rate-limits';
-import { STORAGE_KEYS, apiKeyTtlMs, isApiKeyExpired, normalizeApiKeyTtlDays } from '@/shared/core';
+import {
+  STORAGE_KEYS,
+  apiKeyTtlMs,
+  isApiKeyExpired,
+  normalizeApiKeyTtlDays,
+  type ApiKeyTtlDays,
+} from '@/shared/core';
 import type { Analytics } from '@/shared/analytics';
-import type { ScanEvent } from '@/shared/scan-events';
+import type { ScanEvent, ScanEventLogMeta } from '@/shared/scan-events';
 import { CONTENT_SETTINGS_KEYS, type ContentSettingsKey } from '@/shared/storage-keys';
 import {
   isVaultIntegrationId,
@@ -32,6 +38,8 @@ import {
   OTX_API_KEY,
   OTX_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
+import type { Annotation } from '@/shared/annotations';
+import type { SiemPlatform, SiemTemplateOverrides } from '@/shared/siem';
 import type { FeedItem } from '@/core/schemas/feeds';
 import type { NewsSourcePrefs } from '@/shared/news-sources';
 import {
@@ -67,6 +75,8 @@ export interface ContextScanResult {
   ioc: string;
   ts: number;
   payload: ContextScanPayload;
+  /** Yalnız kısmi yenileme yazdı — açık yüzeyler bu satırı yeniden yüklemez. */
+  refreshed?: boolean;
 }
 
 export interface UsomItem {
@@ -83,12 +93,6 @@ export interface UsomItem {
 export interface ApiKeyState {
   key: string;
   expired: boolean;
-}
-
-export interface ApiKeys {
-  vt: ApiKeyState;
-  abuse: ApiKeyState;
-  urlscan: ApiKeyState;
 }
 
 export interface ContentSettings {
@@ -126,21 +130,36 @@ export interface StorageSchema {
   [STORAGE_KEYS.copySummaryFields]: unknown;
   [STORAGE_KEYS.copySummaryConfig]: unknown;
   [STORAGE_KEYS.newsReadMap]: Record<string, boolean>;
+  [STORAGE_KEYS.newsSeenKeys]: string[];
   [STORAGE_KEYS.newsCache]: FeedItem[];
   [STORAGE_KEYS.newsFetchedAt]: number;
+  [STORAGE_KEYS.newsFailedSources]: string[];
   [STORAGE_KEYS.newsSourcePrefs]: NewsSourcePrefs;
+  [STORAGE_KEYS.newsLastNotifyAt]: number;
   [STORAGE_KEYS.popupActiveTab]: string;
   [STORAGE_KEYS.analytics]: Analytics;
-  [STORAGE_KEYS.scanEvents]: ScanEvent[];
+  /** Chunked log index (ScanEventLogMeta); legacy installs may still hold ScanEvent[]. */
+  [STORAGE_KEYS.scanEvents]: ScanEventLogMeta | ScanEvent[];
+  [STORAGE_KEYS.annotations]: Record<string, Annotation>;
+  [STORAGE_KEYS.referenceDropV4]: { fetchedAt: number; rows: [string, string][] };
+  [STORAGE_KEYS.referenceDropV6]: { fetchedAt: number; rows: [string, string][] };
+  [STORAGE_KEYS.referenceKev]: { fetchedAt: number; rows: string[] };
+  [STORAGE_KEYS.siemTemplates]: SiemTemplateOverrides;
+  [STORAGE_KEYS.siemPlatform]: SiemPlatform;
+  [STORAGE_KEYS.siemDays]: number;
   [STORAGE_KEYS.uiMode]: 'popup' | 'sidepanel';
-  [STORAGE_KEYS.apiKeyTtlDays]: number;
+  [STORAGE_KEYS.apiKeyTtlDays]: ApiKeyTtlDays;
   [STORAGE_KEYS.scanFullUrls]: boolean;
+  [STORAGE_KEYS.vtUsername]: string;
   [STORAGE_KEYS.heimdallEnabled]: boolean;
   [STORAGE_KEYS.batchUseAbuse]: boolean;
   [STORAGE_KEYS.optionsActiveTab]: string;
   [STORAGE_KEYS.optionsIntegrationTab]: string;
   [STORAGE_KEYS.optionsSetupDismissed]: boolean;
   [INTEGRATION_RATE_LIMITS_KEY]: IntegrationRateLimits;
+  [STORAGE_KEYS.integrationEnabled]: Record<string, boolean>;
+  [STORAGE_KEYS.vaultEpoch]: number;
+  [STORAGE_KEYS.optionsSetupPresetsVisited]: boolean;
   [VT_API_KEY]: string;
   [VT_API_KEY_SAVED_AT]: number;
   [VT_USER_HANDLE]: string;
@@ -211,10 +230,14 @@ async function readStoredKey(
 
 /**
  * API anahtarını ve kayıt zamanını storage'dan temizler (TTL veya kullanıcı silme).
- * Tek yazıcı: UI TTL wipe yapmaz; yalnızca bu helper / `getApiKeys` temizler.
+ * Tek yazıcı: UI TTL wipe yapmaz; yalnızca bu helper / `getStoredApiKeyState` temizler.
  */
 export async function clearStoredKey(keyName: string, savedAtName: string): Promise<void> {
   await ensureTrustedStorageAccess();
+  return withVault(() => clearStoredKeyUnlocked(keyName, savedAtName));
+}
+
+async function clearStoredKeyUnlocked(keyName: string, savedAtName: string): Promise<void> {
   const patch: Record<string, string | number> = { [keyName]: '', [savedAtName]: 0 };
   if (keyName === VT_API_KEY) {
     patch[VT_USER_HANDLE] = '';
@@ -242,11 +265,13 @@ const LEGACY_ABUSECH_KEYS = [
 ];
 const LEGACY_ABUSECH_STORAGE_KEYS = LEGACY_ABUSECH_KEYS.flatMap(({ key, savedAt }) => [key, savedAt]);
 
-// Serialize shared reads/migration/save/clear so parallel peer lookups cannot restore an old key.
-let abusechVaultQueue: Promise<void> = Promise.resolve();
-function withAbusechVault<T>(run: () => Promise<T>): Promise<T> {
-  const result = abusechVaultQueue.then(run, run);
-  abusechVaultQueue = result.then(() => undefined, () => undefined);
+// Every vault read/migration/save/clear runs on one SW queue (the only writer of key
+// material): a TTL wipe cannot interleave with SAVE_API_KEY and delete the new key,
+// and parallel abuse.ch lookups cannot restore an old shared key.
+let vaultQueue: Promise<void> = Promise.resolve();
+function withVault<T>(run: () => Promise<T>): Promise<T> {
+  const result = vaultQueue.then(run, run);
+  vaultQueue = result.then(() => undefined, () => undefined);
   return result;
 }
 
@@ -289,50 +314,55 @@ export async function saveStoredApiKey(
 ): Promise<void> {
   await ensureTrustedStorageAccess();
   const id = resolveVaultId(integrationId);
-  if (isAbusechSourceId(id)) {
-    return withAbusechVault(async () => {
+  return withVault(async () => {
+    if (isAbusechSourceId(id)) {
       const value = String(apiKey || '').trim();
       await storageSet({ [ABUSECH_API_KEY]: value, [ABUSECH_API_KEY_SAVED_AT]: value ? Date.now() : 0 });
       await storageRemove(LEGACY_ABUSECH_STORAGE_KEYS);
-    });
-  }
-  const { key, savedAt } = API_KEY_STORAGE[id];
-  const trimmed = String(apiKey || '').trim();
-  if (!trimmed) {
-    await clearStoredKey(key, savedAt);
-    return;
-  }
-  const patch: Record<string, string | number> = {
-    [key]: trimmed,
-    [savedAt]: Date.now(),
-  };
-  if (id === 'vt') {
-    patch[VT_USER_HANDLE] = '';
-  }
-  await storageSet(patch);
+      return;
+    }
+    const { key, savedAt } = API_KEY_STORAGE[id];
+    const trimmed = String(apiKey || '').trim();
+    if (!trimmed) {
+      await clearStoredKeyUnlocked(key, savedAt);
+      return;
+    }
+    const patch: Record<string, string | number> = {
+      [key]: trimmed,
+      [savedAt]: Date.now(),
+    };
+    if (id === 'vt') {
+      patch[VT_USER_HANDLE] = '';
+    }
+    await storageSet(patch);
+  });
 }
 
 /** SW-only: presence check without returning material (HAS_API_KEY). */
 export async function hasStoredApiKey(
   integrationId: string,
-): Promise<{ hasKey: boolean; expired: boolean }> {
+): Promise<{ hasKey: boolean; expired: boolean; expiresAt?: number }> {
   const state = await getStoredApiKeyState(integrationId);
-  return { hasKey: !!state.key, expired: state.expired };
+  if (!state.key) {
+    return { hasKey: false, expired: state.expired };
+  }
+  const { key, savedAt } = API_KEY_STORAGE[resolveVaultId(integrationId)];
+  const { savedAtMs, ttlMs } = await readStoredKey(key, savedAt);
+  return { hasKey: true, expired: state.expired, expiresAt: savedAtMs + ttlMs };
 }
 
-/** Single-integration key read (1× storageGet) — prefer over getApiKeys on hot paths. */
+/** Single-integration key read; TTL-expired keys are wiped here (inside the vault queue). */
 export async function getStoredApiKeyState(
   integrationId: string,
 ): Promise<ApiKeyState> {
   await ensureTrustedStorageAccess();
   const id = resolveVaultId(integrationId);
-  if (isAbusechSourceId(id)) {
-    return withAbusechVault(async () => {
+  return withVault(async () => {
+    if (isAbusechSourceId(id)) {
       await migrateAbusechKey();
-      return readVaultKeyState(id);
-    });
-  }
-  return readVaultKeyState(id);
+    }
+    return readVaultKeyState(id);
+  });
 }
 
 async function readVaultKeyState(id: VaultStorageId): Promise<ApiKeyState> {
@@ -340,18 +370,14 @@ async function readVaultKeyState(id: VaultStorageId): Promise<ApiKeyState> {
   const state = await readStoredKey(key, savedAt);
   if (state.expired) {
     if (state.key) {
-      // Re-read before wipe so a concurrent SAVE_API_KEY is not deleted (TOCTOU).
-      const latest = await readStoredKey(key, savedAt, state.ttlMs);
-      if (!latest.expired || latest.savedAtMs !== state.savedAtMs) {
-        return latest.expired
-          ? { key: '', expired: true }
-          : { key: latest.key, expired: false };
-      }
+      // Runs inside withVault, so no SAVE_API_KEY can land between this read and the wipe.
       // Wipe secrets but keep savedAt so parallel HAS_API_KEY callers still see expired.
-      const patch: Record<string, string> = { [key]: '' };
+      const patch: Record<string, string | number> = { [key]: '' };
       if (id === 'vt') {
         patch[VT_USER_HANDLE] = '';
       }
+      // Signal UI without shipping secret newValue (ADR-012).
+      patch[STORAGE_KEYS.vaultEpoch] = Date.now();
       await storageSet(patch);
     }
     return { key: '', expired: true };
@@ -375,14 +401,4 @@ export async function getContentSettings(): Promise<ContentSettings> {
     }
   }
   return settings;
-}
-
-// Provider API anahtarlarını okur; süresi dolanları storage'dan temizleyip expired bayrağı döner.
-export async function getApiKeys(): Promise<ApiKeys> {
-  const [vt, abuse, urlscan] = await Promise.all([
-    getStoredApiKeyState('vt'),
-    getStoredApiKeyState('abuse'),
-    getStoredApiKeyState('urlscan'),
-  ]);
-  return { vt, abuse, urlscan };
 }

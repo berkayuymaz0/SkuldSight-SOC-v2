@@ -2,6 +2,7 @@
 
 import { assertPublicRoutableIp, detectIoc, isIpv6 } from '@/core/ioc/detect';
 import { z } from 'zod';
+import { parseRetryAfterSec } from '@/services/http-client';
 import { integrationRequest } from '@/services/integrations/http';
 import { isLookupTimeoutError, toLookupError } from '@/core/integrations/provider-error';
 import { getStoredApiKeyState } from '@/services/storage';
@@ -19,12 +20,17 @@ import {
 export class AbuseHttpError extends Error {
   abuseStatus?: number;
   errorKey?: string;
+  retryAfterSec?: number;
 
-  constructor(message: string, opts?: { abuseStatus?: number; errorKey?: string }) {
+  constructor(
+    message: string,
+    opts?: { abuseStatus?: number; errorKey?: string; retryAfterSec?: number },
+  ) {
     super(message);
     this.name = 'AbuseHttpError';
     this.abuseStatus = opts?.abuseStatus;
     this.errorKey = opts?.errorKey;
+    this.retryAfterSec = opts?.retryAfterSec;
   }
 }
 
@@ -80,10 +86,10 @@ async function fetchAbuseJson(
   url: URL,
   apiKey: string,
   signal?: AbortSignal,
-  opts?: { useThrottle?: boolean },
+  opts?: { useThrottle?: boolean; trackHealth?: boolean },
 ): Promise<AbuseApiPayload> {
   const key = String(apiKey || '').trim();
-  const { ok, status, text, data } = await integrationRequest<AbuseApiPayload>({
+  const { ok, status, text, data, response } = await integrationRequest<AbuseApiPayload>({
     id: 'abuse',
     url: url.toString(),
     method: 'GET',
@@ -91,9 +97,11 @@ async function fetchAbuseJson(
     signal,
     authHeader: key ? { name: 'Key', value: key } : undefined,
     useThrottle: opts?.useThrottle,
+    trackHealth: opts?.trackHealth,
   });
 
-  if (text && data == null) {
+  // Error status first: a non-JSON 401/429 body must keep its status-specific error.
+  if (ok && text && data == null) {
     throw new AbuseHttpError(`JSON parse error. HTTP ${status}`, {
       abuseStatus: status,
       errorKey: 'errorAbuseGeneric',
@@ -108,10 +116,61 @@ async function fetchAbuseJson(
     throw new AbuseHttpError(detail, {
       abuseStatus: status,
       errorKey: classifyAbuseHttpError(status),
+      retryAfterSec: parseRetryAfterSec(response?.headers.get('Retry-After')),
     });
   }
 
   return data ?? {};
+}
+
+const REPORTS_COOLDOWN_DEFAULT_MS = 60_000;
+/** /reports has its own daily quota (free plan: 100, vs 1,000 for /check). */
+let reportsCooldown: { apiKey: string; until: number } | null = null;
+
+export function resetAbuseReportsCooldownForTests(): void {
+  reportsCooldown = null;
+}
+
+type AbuseReportsPart = Pick<
+  AbuseLookupSuccess,
+  'categoryBreakdown' | 'windowReportTotal' | 'fetchedReports' | 'lastReportedAt'
+>;
+
+/**
+ * Optional category breakdown. Returns null when it cannot be fetched: the score
+ * from /check stands on its own, so a /reports failure never fails the lookup and
+ * never marks AbuseIPDB degraded.
+ */
+async function fetchAbuseReports(
+  ip: string,
+  apiKey: string,
+  maxAgeInDays: number,
+  signal?: AbortSignal,
+): Promise<AbuseReportsPart | null> {
+  if (reportsCooldown?.apiKey === apiKey && Date.now() < reportsCooldown.until) return null;
+  const url = new URL('https://api.abuseipdb.com/api/v2/reports');
+  url.searchParams.set('ipAddress', ip);
+  url.searchParams.set('maxAgeInDays', String(maxAgeInDays));
+  url.searchParams.set('perPage', '100');
+  url.searchParams.set('page', '1');
+  try {
+    const { data } = await fetchAbuseJson(url, apiKey, signal, { trackHealth: false });
+    // A malformed envelope is "unknown", not "0 reports".
+    if (!Array.isArray(data?.results)) return null;
+    const total = Number(data.total);
+    return {
+      ...buildAbuseCategorySummary(data.results, ABUSE_CATEGORIES),
+      windowReportTotal: Number.isFinite(total) && data.total != null ? total : undefined,
+      fetchedReports: data.results.length,
+    };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (error instanceof AbuseHttpError && error.abuseStatus === 429) {
+      const waitMs = error.retryAfterSec ? error.retryAfterSec * 1_000 : REPORTS_COOLDOWN_DEFAULT_MS;
+      reportsCooldown = { apiKey, until: Date.now() + waitMs };
+    }
+    return null;
+  }
 }
 
 // AbuseIPDB check (+ isteğe bağlı reports) uç noktalarından IP zenginleştirme sonucu üretir.
@@ -131,33 +190,17 @@ export async function runAbuseLookup(
   const checkPayload = await fetchAbuseJson(checkUrl, apiKey, signal);
   const checkData = validateCheckData(checkPayload, ip);
 
-  let categoryBreakdown: AbuseLookupSuccess['categoryBreakdown'] = [];
-  let windowReportTotal = 0;
-  let fetchedReports = 0;
-  let lastReportedAt =
+  const checkLastReportedAt =
     typeof checkData.lastReportedAt === 'string' ? checkData.lastReportedAt : null;
 
-  if (includeReports) {
-    if (signal?.aborted) {
-      const err = new Error('Scan aborted');
-      err.name = 'AbortError';
-      throw err;
-    }
-    const perPage = 100;
-    const reportsUrl = new URL('https://api.abuseipdb.com/api/v2/reports');
-    reportsUrl.searchParams.set('ipAddress', ip);
-    reportsUrl.searchParams.set('maxAgeInDays', String(maxAgeInDays));
-    reportsUrl.searchParams.set('perPage', String(perPage));
-    reportsUrl.searchParams.set('page', '1');
-    const reportsPayload = await fetchAbuseJson(reportsUrl, apiKey, signal);
-    const reportsData = reportsPayload.data ?? {};
-    const pageResults = Array.isArray(reportsData.results) ? reportsData.results : [];
-    const summary = buildAbuseCategorySummary(pageResults, ABUSE_CATEGORIES);
-    categoryBreakdown = summary.categoryBreakdown;
-    windowReportTotal = Number(reportsData.total ?? 0);
-    fetchedReports = pageResults.length;
-    lastReportedAt = summary.lastReportedAt ?? lastReportedAt;
+  if (includeReports && signal?.aborted) {
+    const err = new Error('Scan aborted');
+    err.name = 'AbortError';
+    throw err;
   }
+  const reports = includeReports
+    ? await fetchAbuseReports(ip, apiKey, maxAgeInDays, signal)
+    : null;
 
   const score = checkData.abuseConfidenceScore;
   return {
@@ -167,14 +210,15 @@ export async function runAbuseLookup(
     windowDays: Number(maxAgeInDays),
     overallDays: Number(overallDays),
     includeReports: includeReports === true,
-    windowReportTotal,
-    fetchedReports,
-    lastReportedAt,
+    ...(includeReports && !reports ? { reportsUnavailable: true as const } : {}),
+    windowReportTotal: reports?.windowReportTotal,
+    fetchedReports: reports?.fetchedReports,
+    lastReportedAt: reports?.lastReportedAt ?? checkLastReportedAt,
     countryCode: typeof checkData.countryCode === 'string' ? checkData.countryCode : null,
     countryName: typeof checkData.countryName === 'string' ? checkData.countryName : null,
     isp: typeof checkData.isp === 'string' ? checkData.isp : null,
     domain: typeof checkData.domain === 'string' ? checkData.domain : null,
-    categoryBreakdown,
+    categoryBreakdown: reports?.categoryBreakdown ?? [],
     abuseLink: `https://www.abuseipdb.com/check/${encodeURIComponent(ip)}`,
   };
 }
@@ -252,6 +296,7 @@ export async function enrichAbuseForIp(
 export interface AbuseConnectionTestResult {
   ok: boolean;
   error?: string;
+  errorKey?: string;
   detail?: string;
 }
 
@@ -278,7 +323,9 @@ export async function testAbuseApiConnection(
     const err = e as Error;
     return {
       ok: false,
-      error: 'request_failed',
+      error:
+        (e as AbuseHttpError)?.errorKey === 'errorAbuseUnauthorized' ? 'unauthorized' : 'request_failed',
+      errorKey: (e as AbuseHttpError)?.errorKey ?? 'errorAbuseGeneric',
       detail: err?.message ? String(err.message) : 'Request failed',
     };
   }

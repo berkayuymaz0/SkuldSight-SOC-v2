@@ -26,6 +26,6 @@ describe('notify-hook', () => {
     const fn = vi.fn();
     registerQueueNotifyHandler(fn);
     maybeNotifyQueueDepth('abuse', 4);
-    expect(fn).toHaveBeenCalledWith('abuse', 4);
+    expect(fn).toHaveBeenCalledWith('abuse', 4, 0);
   });
 });

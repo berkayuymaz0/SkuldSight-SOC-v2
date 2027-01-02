@@ -19,7 +19,13 @@ function sanitizeVtPermalink(raw: unknown): string {
   if (!href) return '';
   try {
     const u = new URL(href);
-    if (u.protocol !== 'https:' || u.hostname !== 'www.virustotal.com') {
+    if (
+      u.protocol !== 'https:' ||
+      u.hostname !== 'www.virustotal.com' ||
+      u.username ||
+      u.password ||
+      u.port
+    ) {
       return '';
     }
     return u.href;
@@ -33,7 +39,15 @@ function sanitizeAbuseUrl(raw: unknown): string {
   if (!href) return '';
   try {
     const u = new URL(href);
-    if (u.protocol !== 'https:' || u.hostname !== 'www.abuseipdb.com') return '';
+    if (
+      u.protocol !== 'https:' ||
+      u.hostname !== 'www.abuseipdb.com' ||
+      u.username ||
+      u.password ||
+      u.port
+    ) {
+      return '';
+    }
     if (!u.pathname.startsWith('/check/')) return '';
     return u.href;
   } catch {
@@ -93,6 +107,7 @@ function extractCore(payload: SummaryPayloadLike): CoreFactBag {
     iocKind: (kind as IocKindId) || kind,
     threatLevel: payload.threatLevel ? String(payload.threatLevel).trim() : '',
     scannedAt,
+    completedAt: Number(payload.savedAt) || Number(payload.ts) || null,
     analysisDays:
       days != null && Number.isFinite(Number(days)) ? Number(days) : null,
     peerLevels,

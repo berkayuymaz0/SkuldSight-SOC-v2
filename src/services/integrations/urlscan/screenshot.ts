@@ -132,6 +132,12 @@ export async function fetchUrlscanScreenshot(uuidInput: string): Promise<Urlscan
       if (response.status === 404 || response.status === 410) {
         return { ok: false, errorKey: 'errorUrlscanScreenshotUnavailable' };
       }
+      if (response.status === 407) {
+        return { ok: false, errorKey: 'errorNetworkProxyAuth' };
+      }
+      if (response.status === 403 && /^text\/html\b/i.test(response.headers.get('Content-Type') ?? '')) {
+        return { ok: false, errorKey: 'errorNetworkPage' };
+      }
       if (response.status === 401 || response.status === 403) {
         return { ok: false, errorKey: 'errorUrlscanUnauthorized' };
       }

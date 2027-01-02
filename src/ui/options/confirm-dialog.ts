@@ -17,6 +17,16 @@ function dialogEl(): HTMLDialogElement | null {
   return document.getElementById('options-confirm-dialog') as HTMLDialogElement | null;
 }
 
+/** API anahtarı geçmişten zor geri gelir; silmeden önce sağlayıcı adıyla sorar. */
+export function confirmKeyRemoval(provider: string): Promise<boolean> {
+  return showConfirm({
+    title: t('optConfirmClearKeyTitle', { provider }),
+    body: t('optConfirmClearKey'),
+    confirmLabel: t('optConfirmClearKeyAction'),
+    danger: true,
+  });
+}
+
 /** Onay diyalogunu gösterir; kullanıcı seçimini Promise olarak döndürür. */
 export function showConfirm(opts: ConfirmOptions): Promise<boolean> {
   const dlg = dialogEl();

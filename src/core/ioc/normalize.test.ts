@@ -15,6 +15,17 @@ describe('refangText', () => {
     expect(refangText('user(at)example.com')).toBe('user@example.com');
   });
 
+  it('converts [dot], (dot), {.} and [:] defangs', () => {
+    expect(refangText('evil[dot]com')).toBe('evil.com');
+    expect(refangText('evil(DOT)com')).toBe('evil.com');
+    expect(refangText('evil{.}com')).toBe('evil.com');
+    expect(refangText('hxxp[:]//evil[.]com')).toBe('hxxp://evil.com');
+  });
+
+  it('leaves a bare [] untouched (not a defang)', () => {
+    expect(refangText('items[] = []')).toBe('items[] = []');
+  });
+
   it('preserves equal-length hxxp substitutions', () => {
     const input = 'hxxps://evil.com/x';
     expect(refangText(input).length).toBe(input.length);

@@ -17,7 +17,11 @@ export function registerScanCacheInvalidation(): void {
     if (plugin.storage?.apiKeySavedAt) keys.add(plugin.storage.apiKeySavedAt);
   }
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !Object.keys(changes).some(key => keys.has(key))) return;
+    // The first scan after an install writes empty abuse.ch fields: nothing changed, and
+    // clearing would close the page panel that asked for that scan.
+    const changed = Object.entries(changes).some(([key, change]) =>
+      keys.has(key) && (change.oldValue || change.newValue));
+    if (area !== 'local' || !changed) return;
     clearScanCache();
     broadcastScanCacheCleared();
   });

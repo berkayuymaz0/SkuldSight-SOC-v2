@@ -23,7 +23,7 @@ export async function bootstrapInstalledDefaults(): Promise<void> {
 
 // Context menüsü, rate limiter yapılandırması ve feed alarmlarını her başlangıçta hazırlar.
 export async function onExtensionReady(): Promise<void> {
-  ensureContextMenu();
+  void ensureContextMenu();
   await applyStorageConfig();
   await ensureNewsAutoRefreshAlarm();
 }

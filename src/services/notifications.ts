@@ -7,19 +7,52 @@ export const NOTIFY_MESSAGE_MAX = 250;
 
 export type NotificationKind = 'queue' | 'news' | 'context';
 
+const CONTEXT_ID_PREFIX = 'skuldsight-context-';
+
+/** The window id is kept in the notification id: it survives a worker restart. */
+export function contextNotificationId(windowId?: number): string {
+  return `${CONTEXT_ID_PREFIX}${String(windowId ?? 0)}-${String(Date.now())}`;
+}
+
+/** Window of a context-scan notification (0 = unknown), or null for other kinds. */
+export function contextNotificationWindowId(id: string): number | null {
+  if (!id.startsWith(CONTEXT_ID_PREFIX)) {
+    return null;
+  }
+  return Number.parseInt(id.slice(CONTEXT_ID_PREFIX.length), 10) || 0;
+}
+
+const NEWS_ID_PREFIX = 'skuldsight-news-';
+
+/** Holds the window in use, where a click opens the news. */
+export async function newsNotificationId(): Promise<string> {
+  const windowId = await chrome.windows.getLastFocused().then(({ id }) => id, () => undefined);
+  return `${NEWS_ID_PREFIX}${String(windowId ?? 0)}-${String(Date.now())}`;
+}
+
+/** Window of a news notification (0 = unknown), or null for other kinds. */
+export function newsNotificationWindowId(id: string): number | null {
+  return id.startsWith(NEWS_ID_PREFIX) ? Number.parseInt(id.slice(NEWS_ID_PREFIX.length), 10) || 0 : null;
+}
+
 // Aynı türdeki bildirimlerin üst üste binmemesi için benzersiz kimlik üretir.
 function uniqueNotificationId(kind: NotificationKind): string {
   return `skuldsight-${kind}-${String(Date.now())}`;
 }
 
 // chrome.notifications.create ile kısa başlık ve mesajlı sistem bildirimi gösterir.
-export function showNotification(kind: NotificationKind, title: string, message: string): void {
+export function showNotification(
+  kind: NotificationKind,
+  title: string,
+  message: string,
+  options: { replaceId?: string } = {},
+): void {
   try {
     let msg = String(message || '');
     if (msg.length > NOTIFY_MESSAGE_MAX) {
       msg = `${msg.slice(0, NOTIFY_MESSAGE_MAX - 3)}...`;
     }
-    const created = chrome.notifications.create(uniqueNotificationId(kind), {
+    const created = chrome.notifications.create(options.replaceId ?? uniqueNotificationId(kind), {
       type: 'basic',
       iconUrl: chrome.runtime.getURL('icons/icon48.png'),
       title: String(title || APP_NAME),

@@ -1,11 +1,12 @@
-// Places the raw captures onto branded Chrome Web Store canvases and writes the final assets.
+// Places the raw captures onto branded Chrome Web Store canvases and writes the final assets,
+// plus the plain images used by the README (docs/images/).
 //
 // Geometry is computed here rather than left to CSS so every canvas lands on the exact pixel
 // dimensions the store validates. Raw shots are 2x, so they are always downsampled into place.
 //
 //   node store-assets/compose.mjs
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,6 +17,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(HERE, '..');
 const RAW_DIR = join(HERE, 'raw');
 const OUT_DIR = join(HERE, 'out');
+const README_DIR = join(REPO_ROOT, 'docs', 'images');
 const TEMPLATE_DIR = join(HERE, 'templates');
 const RENDER_DIR = join(HERE, '.cache', 'render');
 
@@ -36,7 +38,7 @@ const BRAND_HEIGHT = 44;
 const SPLIT_GAP_TOP = 24;
 const SIDE_MEDIA_WIDTH = 500;
 
-const DEMO_PAGE_URL = 'https://ir.example.com/queue/network/SOC-4821';
+const DEMO_PAGE_URL = 'https://ir.example.net/queue/network/SOC-4821';
 
 const SCREENSHOTS = [
   {
@@ -87,6 +89,14 @@ const SCREENSHOTS = [
       'Same scan tools in the side panel',
     ],
   },
+];
+
+/** README images: the bare surface with rounded, transparent corners; `width` is in image pixels. */
+const README_IMAGES = [
+  { raw: 'popup-result', file: 'result-card.png', width: 864 },
+  { raw: 'popup-page', file: 'page-tab.png', width: 864 },
+  { raw: 'popup-batch', file: 'bulk-scan.png', width: 864 },
+  { raw: 'options-analytics', file: 'dashboard.png', width: 1600 },
 ];
 
 const TILE_TAGLINE = 'Indicator triage inside your browser';
@@ -182,6 +192,13 @@ async function render(page, html, name, size) {
 
 /* ---------------------------------------------------------------------- pipeline */
 
+// Checked first: a failed capture must not cost the finished images.
+const missing = [...SCREENSHOTS, ...README_IMAGES].filter(({ raw }) => !existsSync(join(RAW_DIR, `${raw}.png`)));
+if (missing.length) {
+  console.error(`Missing captures: ${missing.map(({ raw }) => raw).join(', ')}. Run npm run store:capture first.`);
+  process.exit(1);
+}
+
 rmSync(OUT_DIR, { recursive: true, force: true });
 mkdirSync(OUT_DIR, { recursive: true });
 mkdirSync(RENDER_DIR, { recursive: true });
@@ -273,6 +290,24 @@ try {
     'tile-marquee-1400x560.png',
     TILE_MARQUEE,
   );
+
+  mkdirSync(README_DIR, { recursive: true });
+  copyFileSync(join(OUT_DIR, 'tile-marquee-1400x560.png'), join(README_DIR, 'hero.png'));
+  for (const { raw, file, width } of README_IMAGES) {
+    const source = logicalSize(raw);
+    const size = { width, height: Math.round((source.height * width) / source.width) };
+    const radius = Math.round((14 * width) / source.width);
+    // A page of its own: a shot taken right after a resize can repeat part of the old frame.
+    const single = await browser.newPage({ viewport: size, deviceScaleFactor: 1 });
+    await single.setContent(
+      `<body style="margin:0;background:transparent"><img style="display:block;width:${size.width}px;height:${size.height}px;border-radius:${radius}px" src="${dataUri(join(RAW_DIR, `${raw}.png`))}"></body>`,
+      { waitUntil: 'load' },
+    );
+    await single.waitForTimeout(220);
+    await single.screenshot({ path: join(README_DIR, file), omitBackground: true });
+    await single.close();
+    console.log(`  docs/images/${file}  ${size.width}x${size.height}`);
+  }
 } finally {
   await browser.close();
 }

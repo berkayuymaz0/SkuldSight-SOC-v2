@@ -12,6 +12,8 @@ const send = vi.hoisted(() => vi.fn());
 vi.mock('@/ui/popup/helpers', async importOriginal => ({
   ...await importOriginal<typeof import('@/ui/popup/helpers')>(), sendToBackground: send,
 }));
+// Has its own test, and would take the answers queued for the URLScan requests.
+vi.mock('./note-block', () => ({ syncNoteBlock: vi.fn() }));
 const html = readFileSync('src/entrypoints/popup/index.html', 'utf8')
   .match(/<body[^>]*>([\s\S]*?)<\/body>/)![1]!
   .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
@@ -97,6 +99,20 @@ describe('result UI consistency', () => {
     expect(document.activeElement).toBe(cell('vt'));
     expect(dom.resultWrap?.hidden).toBe(false);
   });
+  it('says why there is no verdict instead of "neutral" (scanning / VT failed)', () => {
+    const scanning = payload([vt()], 'unknown');
+    scanning.pendingPeers = ['abuse'];
+    render(scanning);
+    expect(dom.resultVerdict?.textContent).toBe(t('threatScanning'));
+
+    render(payload([{ id: 'vt', status: 'error', error: '429', detail: null },
+      { id: 'usom', status: 'ok', signals: { threatLevel: 'unknown', listed: false }, detail: null }], 'unknown'));
+    expect(dom.resultVerdict?.textContent).toBe(t('threatIncomplete'));
+
+    render(payload([vt('unknown')], 'unknown'));
+    expect(dom.resultVerdict?.textContent).toBe(t('threatNeutral'));
+  });
+
   it('clears hostile tones when a subsequent result is clean, including zero-count badges', () => {
     render(payload([vt('malicious')], 'malicious'));
     expect(cell('vt').classList.contains('is-sev-malicious')).toBe(true);
@@ -108,8 +124,8 @@ describe('result UI consistency', () => {
     expect(dom.resultChartRatio?.querySelector('.is-mal, .is-susp')).toBeNull();
   });
 
-  it.each([25, 49, 50, 74, 75, 100])('uses the same Abuse verdict and meter tone for score %i', score => {
-    const level = score >= 75 ? 'malicious' : score >= 50 ? 'suspicious' : 'clean';
+  it.each([24, 25, 49, 50, 74, 75, 100])('uses the same Abuse verdict and meter tone for score %i', score => {
+    const level = score >= 75 ? 'malicious' : score >= 25 ? 'suspicious' : 'clean';
     const p = payload([vt(), { id: 'abuse', status: 'ok', signals: { score, threatLevel: level },
       detail: { abuseipdb: { ok: true, score } } }], level);
     p.iocKind = p.presentation!.iocKind = 'ip';
@@ -146,6 +162,13 @@ describe('result UI consistency', () => {
     expect(dom.resultRelError?.hidden).toBe(true);
     expect(dom.resultRelError?.textContent).toBe('');
     expect(dom.resultRelList?.textContent).toContain('abc');
+  });
+
+  it.each([
+    ['SEVERITY_NONE', 0], ['NONE', 0], ['SEVERITY_UNKNOWN', 0], ['SEVERITY_LOW', 1], ['SEVERITY_HIGH', 1],
+  ])('shows the severity chip only when it adds information: %s', (level, count) => {
+    render(payload([vt('clean', { hero: { chips: [{ type: 'severity', level, value: level }] } })]));
+    expect(document.querySelectorAll('.result-hero-chip.is-severity')).toHaveLength(count);
   });
 
   it('preserves the threat family when the hero omits label chips', () => {
@@ -200,5 +223,88 @@ describe('result UI consistency', () => {
     expect(popupState.lastResultPayload?.threatLevel).toBe('malicious');
     expect(cell('vt').dataset.sev).toBe('clean');
     expect(dom.resultFootLinks?.querySelector(`a[href="${resultUrl}"]`)).not.toBeNull();
+  });
+
+  it('leaves the in-progress URLScan card when a submitted scan completes as unknown', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    const uuid = '0196d976-07f6-7aae-8a57-aa019145f31d';
+    send
+      .mockResolvedValueOnce({
+        ok: true,
+        uuid,
+        resultUrl: `https://urlscan.io/result/${uuid}/`,
+        visibility: 'unlisted',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 'complete',
+        result: {
+          ok: true,
+          found: true,
+          classification: 'unknown',
+          total: 1,
+          latest: { uuid, score: 12, domain: 'example.com' },
+        },
+      });
+    render(
+      payload([
+        vt(),
+        {
+          id: 'urlscan',
+          status: 'ok',
+          signals: { threatLevel: 'unknown' },
+          detail: { urlscan: { ok: true, found: false } },
+        },
+      ]),
+    );
+    (dom.resultUrlscanBlock?.querySelector('.result-urlscan-submit-button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(dom.resultUrlscanBlock?.querySelector('.is-progress')).not.toBeNull();
+    // Same threatLevel + nested-only field changes used to skip the body paint.
+    render(
+      payload([
+        vt(),
+        {
+          id: 'urlscan',
+          status: 'ok',
+          signals: { threatLevel: 'unknown' },
+          detail: { urlscan: { ok: true, found: false } },
+        },
+      ]),
+    );
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(dom.resultUrlscanBlock?.querySelector('.is-progress')).toBeNull();
+    expect(dom.resultUrlscanBlock?.textContent).toContain('12');
+    expect(cell('urlscan').textContent).toMatch(/12/);
+  });
+
+  it('finishes a submitted URLScan after another indicator was scanned in between', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    const uuid = '0196d976-07f6-7aae-8a57-aa019145f31e';
+    send.mockResolvedValueOnce({ ok: true, uuid, resultUrl: `https://urlscan.io/result/${uuid}/`, visibility: 'unlisted' })
+      .mockResolvedValueOnce({ ok: true, status: 'complete', result: {
+        ok: true, found: true, classification: 'malicious', total: 1, latest: { uuid, score: 95 },
+      } });
+    const first = () => payload([vt(), { id: 'urlscan', status: 'ok', signals: { threatLevel: 'unknown' },
+      detail: { urlscan: { ok: true, found: false } } }]);
+    render(first());
+    (dom.resultUrlscanBlock?.querySelector('.result-urlscan-submit-button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    popupState.scanSessionId++;
+    render({ ...payload([vt()]), ioc: 'other.example' });
+    popupState.scanSessionId++;
+    render(first());
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(dom.resultUrlscanBlock?.querySelector('.is-progress')).toBeNull();
+    expect(dom.resultCard?.dataset.level).toBe('malicious');
+  });
+
+  it('offers a new scan for a saved or incomplete result only', () => {
+    render(payload([vt()]));
+    expect(dom.btnRescan?.hidden).toBe(true);
+    render({ ...payload([vt()]), savedAt: Date.now() - 60_000 });
+    expect(dom.btnRescan?.hidden).toBe(false);
+    render(payload([vt(), { id: 'urlscan', status: 'error', errorKey: 'errorUrlscanUnavailable', detail: {} }]));
+    expect(dom.btnRescan?.hidden).toBe(false);
   });
 });

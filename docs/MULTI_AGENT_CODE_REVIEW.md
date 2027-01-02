@@ -4,21 +4,15 @@ Bu doküman, SkuldSight SOC için **16 uzman agent** ile eşzamanlı kod incelem
 
 ## Kolay çağrı (önerilen)
 
-Cursor Agent’ta skill adıyla veya şu tetikleyici cümlelerle:
+Agent’a şunu yazın: *“`docs/MULTI_AGENT_CODE_REVIEW.md` prompt’unu uncommitted diff için çalıştır”*
 
-- *“SkuldSight multi-agent review çalıştır”*
-- *“16 agent code review”*
-- *“Inspect-then-Plan QA”*
-- *“`skuldsight-multi-agent-review` skill’ini kullan”*
-
-Skill yolu: [`.cursor/skills/skuldsight-multi-agent-review/SKILL.md`](../.cursor/skills/skuldsight-multi-agent-review/SKILL.md)  
 Varsayılan kapsam: **uncommitted diff**.
 
 **İlgili:** [KATKI.md](./KATKI.md), [MIMARI.md](./MIMARI.md), [GUVENLIK.md](./GUVENLIK.md), [MODUL_SINIRLARI.md](./MODUL_SINIRLARI.md)
 
 ---
 
-## Prompt (kopyala-yapıştır / skill kaynağı)
+## Prompt (kopyala-yapıştır)
 
 ```text
 # SkuldSight Multi-Agent Code Review Orkestrasyonu
@@ -35,7 +29,7 @@ Görevin: **SkuldSight** (Chrome/MV3 + WXT + TypeScript IoC tarama eklentisi) ko
 - Entegrasyonlar: katalog + plugin registry (VT, AbuseIPDB, USOM); rate-limit = `p-queue` + `throttle` + AbortSignal
 - Güvenlik yüzeyi: XSS-safe DOM (`textContent`), URL allowlist, sender-guards, content rate-limit, SW-only API key vault (ADR-012)
 - Chrome-free `src/core` + Vitest; i18n `en.ts`/`tr.ts` anahtarları senkron olmalı
-- Dokümanlar: `docs/MIMARI.md`, `docs/MESAJLASMA.md`, `docs/GUVENLIK.md`, `docs/MODUL_SINIRLARI.md`, `docs/ENTEGRASYONLAR.md`
+- Dokümanlar: `docs/GIRIS.md`, `docs/KATKI.md`, `docs/MIMARI.md`, `docs/MESAJLASMA.md`, `docs/GUVENLIK.md`, `docs/MODUL_SINIRLARI.md`, `docs/ENTEGRASYONLAR.md`
 
 ## Kapsam seçimi
 Varsayılan: **CURRENT UNCOMMITTED CHANGES** (`git status` + `git diff` + untracked).
@@ -177,9 +171,9 @@ Odak: `src/core/schemas/**`, presentation/legacy payload, Protocol tipleri
 
 ## [Agent 16: Dokümantasyon & Regresyon Bekçisi]
 Odak: `docs/**` + davranış değişimi
-- MIMARI / MESAJLASMA / GUVENLIK / ENTEGRASYONLAR / MODUL_SINIRLARI güncel mi?
+- GIRIS / KATKI / MIMARI / MESAJLASMA / GUVENLIK / ENTEGRASYONLAR / MODUL_SINIRLARI / DEPOLAMA güncel mi?
 - Breaking davranış (timeout, pending, prune) dokümanda yoksa flag’le
-- Public API / protocol değişikliklerinde test+doc eksikliği
+- Public API / protocol / wire `errorKey` değişikliklerinde test+doc + `error-keys.ts` eksikliği
 - “Bilinçli olarak flaglenmedi” notları (SRP split vb.) — yanlış pozitif azalt
 
 ---
@@ -217,7 +211,6 @@ Sorun varsa her madde:
 
 ## Kısa kullanım notları
 
-1. **Skill (önerilen):** Agent’ta *“multi-agent review çalıştır”* veya *“skuldsight-multi-agent-review”* — bkz. `.cursor/skills/skuldsight-multi-agent-review/`
-2. Elle: *“`docs/MULTI_AGENT_CODE_REVIEW.md` prompt’unu uncommitted diff için çalıştır”*
-3. Düzeltme istenirse ayrı mesaj: *“P0–P1 bulguları uygula”* (review turu commit etmez)
-4. Agent sayısı sabit 16; kapsam daraltmak için *“yalnız Agent 3,7,8”* diyebilirsin
+1. Çalıştırma: *“`docs/MULTI_AGENT_CODE_REVIEW.md` prompt’unu uncommitted diff için çalıştır”*
+2. Düzeltme istenirse ayrı mesaj: *“P0–P1 bulguları uygula”* (review turu commit etmez)
+3. Agent sayısı sabit 16; kapsam daraltmak için *“yalnız Agent 3,7,8”* diyebilirsin

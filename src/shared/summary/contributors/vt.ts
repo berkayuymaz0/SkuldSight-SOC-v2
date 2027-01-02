@@ -11,6 +11,7 @@ import {
   formatReputationSummary,
   type TranslateFn,
 } from '../fields';
+import { localizedIocKind } from '../fields';
 import type { CopySummaryProfileId } from '../types';
 import type { PeerFactSlice, SummaryPayloadLike, SummarySectionDef } from '../types';
 import type { SummaryContributor } from './registry';
@@ -220,7 +221,7 @@ function renderSection(
   slice: PeerFactSlice,
   t: TranslateFn,
   payload: SummaryPayloadLike,
-  _ctx: { profile: CopySummaryProfileId },
+  ctx: { profile: CopySummaryProfileId },
 ): string[] {
   if (slice.status === 'disabled' || slice.status === 'skipped' || slice.status === 'error') {
     return [];
@@ -234,18 +235,22 @@ function renderSection(
 
   if (sectionId === 'vt.detections') {
     if (d.notFound) {
-      lines.push(t('resultVtNotFound', { kind: String(d.kind || payload.iocKind || '') }));
+      lines.push(t('resultVtNotFound', { kind: localizedIocKind(String(d.kind || payload.iocKind || ''), t) }));
       return lines;
     }
     if (Number(d.sum) > 0 || Number(d.mal) > 0 || Number(d.susp) > 0) {
-      lines.push(
-        t('summaryVtDetections', {
-          mal: Number(d.mal) || 0,
-          susp: Number(d.susp) || 0,
-          und: Number(d.und) || 0,
-          harm: Number(d.harm) || 0,
-        }),
-      );
+      const detections = t('summaryVtDetections', {
+        mal: Number(d.mal) || 0,
+        susp: Number(d.susp) || 0,
+        und: Number(d.und) || 0,
+        harm: Number(d.harm) || 0,
+      });
+      if (ctx.profile === 'triage') {
+        // A ticket note gets one line per source; the counts already hold the ratio.
+        const family = String(d.suggestedLabel || '');
+        return [family ? `${detections} · ${t('summarySuggestedThreat', { label: family })}` : detections];
+      }
+      lines.push(detections);
       if (d.ratio) {
         lines.push(t('summaryDetectionRatio', { ratio: String(d.ratio) }));
       }
@@ -263,7 +268,7 @@ function renderSection(
 
   if (sectionId === 'vt.context') {
     const suggested = String(d.suggestedLabel || '');
-    if (suggested) {
+    if (suggested && ctx.profile !== 'triage') {
       lines.push(t('summarySuggestedThreat', { label: suggested }));
     }
     const tags = Array.isArray(d.tags) ? (d.tags as string[]) : [];

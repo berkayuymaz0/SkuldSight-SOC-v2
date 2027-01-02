@@ -11,6 +11,7 @@ const policyToOptions = vi.fn();
 const resolveLiveScanPolicy = vi.fn();
 const recordScanStatsMany = vi.fn();
 const analyticsEntryFromPayload = vi.fn();
+const appendBatchHistoryAndRecent = vi.fn();
 
 vi.mock('@/services/scan', () => ({
   handleScanInputStreaming: (...args: unknown[]) => handleScanInputStreaming(...args),
@@ -25,19 +26,32 @@ vi.mock('@/services/scan', () => ({
 }));
 
 vi.mock('@/services/analytics', () => ({
+  appendBatchHistoryAndRecent: (...args: unknown[]) => appendBatchHistoryAndRecent(...args),
   recordScanStatsMany: (...args: unknown[]) => recordScanStatsMany(...args),
   analyticsEntryFromPayload: (...args: unknown[]) => analyticsEntryFromPayload(...args),
+}));
+
+const { appendScanEvents } = vi.hoisted(() => ({ appendScanEvents: vi.fn(async (_events: Array<{ ioc: string }>) => {}) }));
+vi.mock('@/services/scan-events', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  appendScanEvents,
 }));
 
 vi.mock('@/shared/log-background-error', () => ({
   logBackgroundError: vi.fn(),
 }));
 
+const fetchVtQuotas = vi.fn();
+vi.mock('@/services/integrations/vt', () => ({ fetchVtQuotas: () => fetchVtQuotas() }));
+
+import { clearProviderHealthForTests, markProviderDegraded } from '@/services/integrations/provider-health';
+import { BATCH_HEARTBEAT_MS } from '@/shared/scan/timeouts';
 import {
   CONTENT_SCAN_RATE_LIMIT,
   checkContentScanRateLimit,
   clearContentScanRateLimit,
 } from '@/messaging/sender-guards';
+import { logBackgroundError } from '@/shared/log-background-error';
 import { registerPortHandlers } from './ports';
 
 type FakePort = {
@@ -252,6 +266,47 @@ describe('registerPortHandlers', () => {
       );
     });
 
+    it('posts errorNoResponse and disconnects when SCAN_RESULT encode returns null', async () => {
+      handleScanInputStreaming.mockImplementation(
+        async (
+          _input: string,
+          _source: string,
+          _opts: unknown,
+          onProgress?: (progress: {
+            result: { ok: boolean; ioc?: string };
+            phase: string;
+            pendingPeers: unknown[];
+          }) => void | Promise<void>,
+        ) => {
+          const result = { ok: true as const, ioc: '1.1.1.1' };
+          // Empty peer id fails Zod → encodeScanResult null → postEncodedOrAbort fallback.
+          if (onProgress) {
+            await onProgress({ result, phase: 'final', pendingPeers: [''] });
+          }
+          return result;
+        },
+      );
+
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const port = connect('vt-single', popupSender);
+      port.onMessage._emit({ type: 'SCAN_SINGLE', payload: '1.1.1.1' });
+      await flushAsync();
+      errSpy.mockRestore();
+
+      expect(logBackgroundError).toHaveBeenCalledWith(
+        'ports:encodeFail',
+        expect.any(Error),
+      );
+      expect(port.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'SCAN_RESULT',
+          phase: 'final',
+          result: expect.objectContaining({ ok: false, errorKey: 'errorNoResponse' }),
+        }),
+      );
+      expect(port.disconnect).toHaveBeenCalled();
+    });
+
     it('strips SW-internal scanResult (byIntegration) from the wire payload', async () => {
       handleScanInputStreaming.mockImplementation(
         async (
@@ -459,6 +514,49 @@ describe('registerPortHandlers', () => {
       expect(batchLines.length).toBeLessThan(2);
     });
 
+    it('saves the finished lines when the popup goes away mid-batch', async () => {
+      appendBatchHistoryAndRecent.mockClear();
+      handleScanInputStreaming.mockImplementation(async (ioc: string, _s, opts: { signal?: AbortSignal }) => {
+        if (ioc === '9.9.9.9') {
+          await new Promise<void>((resolve) => opts.signal?.addEventListener('abort', () => resolve()));
+        }
+        return { ok: true as const, ioc, iocKind: 'ip', threatLevel: 'malicious' };
+      });
+      const port = connect('vt-batch', popupSender);
+      port.onMessage._emit({
+        type: 'SCAN_BATCH', lines: ['1.1.1.1', '9.9.9.9', '8.8.8.8'], batchId: 'batch-x', fileName: 'iocs.txt',
+      });
+      await flushAsync();
+      expect(appendBatchHistoryAndRecent).not.toHaveBeenCalled();
+      port.onDisconnect._emit();
+      await flushAsync();
+      await vi.waitFor(() => expect(appendBatchHistoryAndRecent).toHaveBeenCalledTimes(1));
+      const saved = appendBatchHistoryAndRecent.mock.calls[0]![0];
+      expect(saved).toMatchObject({
+        id: 'batch-x', fileName: 'iocs.txt', total: 1, planned: 3, counts: { malicious: 1 },
+      });
+      expect(saved.csv.split('\r\n')).toHaveLength(2);
+    });
+
+    it('leaves a run that completed to the popup', async () => {
+      appendBatchHistoryAndRecent.mockClear();
+      const port = connect('vt-batch', popupSender);
+      port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1', '8.8.8.8'], batchId: 'batch-y' });
+      await flushAsync();
+      port.onDisconnect._emit();
+      await flushAsync();
+      expect(appendBatchHistoryAndRecent).not.toHaveBeenCalled();
+    });
+
+    it('logs batch events newest first', async () => {
+      handleScanInputStreaming.mockImplementation(async (ioc: string) => ({ ok: true as const, ioc, iocKind: 'ip' }));
+      appendScanEvents.mockClear();
+      const port = connect('vt-batch', popupSender);
+      port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1', '8.8.8.8'] });
+      await flushAsync();
+      expect(appendScanEvents.mock.calls[0]?.[0].map((e) => e.ioc)).toEqual(['8.8.8.8', '1.1.1.1']);
+    });
+
     it('deduplicates identical lines within one batch', async () => {
       const port = connect('vt-batch', popupSender);
       port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1', '1.1.1.1'] });
@@ -477,10 +575,20 @@ describe('registerPortHandlers', () => {
         .filter((msg) => msg.type === 'BATCH_LINE');
       expect(batchLines).toHaveLength(2);
       expect(batchLines[0]).toEqual(
-        expect.objectContaining({ index: 0, total: 2, line: '1.1.1.1', ok: true, ioc: '1.1.1.1' }),
+        expect.objectContaining({
+          index: 0,
+          total: 2,
+          line: '1.1.1.1',
+          result: expect.objectContaining({ ok: true, ioc: '1.1.1.1' }),
+        }),
       );
       expect(batchLines[1]).toEqual(
-        expect.objectContaining({ index: 1, total: 2, line: '1.1.1.1', ok: true, ioc: '1.1.1.1' }),
+        expect.objectContaining({
+          index: 1,
+          total: 2,
+          line: '1.1.1.1',
+          result: expect.objectContaining({ ok: true, ioc: '1.1.1.1' }),
+        }),
       );
       expect(port.postMessage).toHaveBeenCalledWith({ type: 'BATCH_DONE' });
       expect(recordScanStatsMany).toHaveBeenCalledTimes(1);
@@ -500,8 +608,83 @@ describe('registerPortHandlers', () => {
       const batchLine = port.postMessage.mock.calls
         .map(([msg]) => msg)
         .find((msg) => msg.type === 'BATCH_LINE');
-      expect(batchLine).not.toHaveProperty('scanResult');
-      expect(batchLine).toEqual(expect.objectContaining({ ok: true, ioc: '1.1.1.1' }));
+      expect(batchLine?.result).not.toHaveProperty('scanResult');
+      expect(batchLine).toEqual(
+        expect.objectContaining({
+          result: expect.objectContaining({ ok: true, ioc: '1.1.1.1' }),
+        }),
+      );
+    });
+
+    describe('VirusTotal request limit', () => {
+      const vt = (status: string, errorKey?: string) => ({
+        ok: true as const, ioc: '1.1.1.1', iocKind: 'ip',
+        presentation: { cards: [{ id: 'vt', status, ...(errorKey ? { errorKey } : {}) }] },
+      });
+      const sent = (port: FakePort, type: string) =>
+        port.postMessage.mock.calls.map(([msg]) => msg).filter((msg) => msg.type === type);
+      beforeEach(() => {
+        vi.useFakeTimers();
+        handleScanInputStreaming.mockReset();
+        fetchVtQuotas.mockReset();
+        fetchVtQuotas.mockResolvedValue({ ok: true, daily: { used: 10, allowed: 500, remaining: 490 } });
+      });
+      afterEach(() => {
+        clearProviderHealthForTests();
+        vi.useRealTimers();
+      });
+
+      it('waits the limit out and asks the same line again', async () => {
+        handleScanInputStreaming
+          .mockImplementationOnce(async () => {
+            markProviderDegraded('vt', 'http-429', 30_000);
+            return vt('error', 'errorVtRateLimit');
+          })
+          .mockResolvedValue(vt('ok'));
+        const port = connect('vt-batch', popupSender);
+        port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1'] });
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(sent(port, 'BATCH_LINE')).toEqual([]);
+        expect(sent(port, 'BATCH_WAIT')[0]!.resumeAt).toBeGreaterThan(Date.now());
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(handleScanInputStreaming).toHaveBeenCalledTimes(2);
+        expect(sent(port, 'BATCH_LINE')).toHaveLength(1);
+        expect(sent(port, 'BATCH_LINE')[0]!.result.presentation.cards[0].status).toBe('ok');
+        expect(port.postMessage).toHaveBeenLastCalledWith({ type: 'BATCH_DONE' });
+      });
+
+      it('stops instead of spending the list once the quota is used up', async () => {
+        fetchVtQuotas.mockResolvedValue({ ok: true, daily: { used: 500, allowed: 500, remaining: 0 } });
+        handleScanInputStreaming.mockResolvedValueOnce(vt('ok')).mockResolvedValue(vt('error', 'errorVtRateLimit'));
+        const port = connect('vt-batch', popupSender);
+        port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1', '8.8.8.8', '9.9.9.9'] });
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(handleScanInputStreaming).toHaveBeenCalledTimes(2);
+        expect(sent(port, 'BATCH_LINE')).toHaveLength(1);
+        expect(port.postMessage).toHaveBeenLastCalledWith({ type: 'BATCH_DONE', stopped: 'vtQuota' });
+      });
+
+      it('leaves a wait at once when the popup goes away', async () => {
+        handleScanInputStreaming.mockResolvedValue(vt('error', 'errorVtRateLimit'));
+        const port = connect('vt-batch', popupSender);
+        port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1', '8.8.8.8'] });
+        await vi.advanceTimersByTimeAsync(1_000);
+        port.onDisconnect._emit();
+        const posts = port.postMessage.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(handleScanInputStreaming).toHaveBeenCalledTimes(1);
+        expect(port.postMessage).toHaveBeenCalledTimes(posts);
+      });
+
+      it('says that it is alive while one line takes long', async () => {
+        handleScanInputStreaming.mockImplementation(
+          () => new Promise((resolve) => setTimeout(() => resolve(vt('ok')), BATCH_HEARTBEAT_MS * 2.5)),
+        );
+        const port = connect('vt-batch', popupSender);
+        port.onMessage._emit({ type: 'SCAN_BATCH', lines: ['1.1.1.1'] });
+        await vi.advanceTimersByTimeAsync(BATCH_HEARTBEAT_MS * 10);
+        expect(sent(port, 'BATCH_WAIT')).toEqual([{ type: 'BATCH_WAIT' }, { type: 'BATCH_WAIT' }]);
+      });
     });
 
     it('marks empty and whitespace lines without scanning', async () => {
@@ -521,7 +704,12 @@ describe('registerPortHandlers', () => {
         expect.objectContaining({ index: 1, total: 3, status: 'empty', raw: '   ' }),
       );
       expect(batchLines[2]).toEqual(
-        expect.objectContaining({ index: 2, total: 3, line: '1.1.1.1', ok: true }),
+        expect.objectContaining({
+          index: 2,
+          total: 3,
+          line: '1.1.1.1',
+          result: expect.objectContaining({ ok: true }),
+        }),
       );
     });
 

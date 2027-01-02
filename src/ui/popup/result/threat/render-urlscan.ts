@@ -1,161 +1,68 @@
-// URLScan.io tehdit paneli — bölümülü özet + isteğe bağlı screenshot.
+// URLScan.io tehdit paneli — bölümülü özet + isteğe bağlı screenshot (DOM/view).
 
-import { t } from '@/i18n';
-import type {
-  GetUrlscanScanResultResponse,
-  GetUrlscanScreenshotResponse,
-  SubmitUrlscanScanResponse,
-} from '@/messaging/protocol';
+import { formatWhen } from '@/ui/popup/result/format-when';
+import { pluralKey, t } from '@/i18n';
+import type { GetUrlscanScreenshotResponse } from '@/messaging/protocol';
 import { sanitizeUrlscanResultUrl } from '@/shared/integrations/urlscan';
 import { getPeerSlot, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
 import { shouldShowPeerCard } from '@/shared/scan/presentation';
+import { resolvePeerSummaryKindForPeer } from '@/shared/scan/peer-summary';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { applySafeExternalLink, clearElement, sendToBackground } from '@/ui/popup/helpers';
+import { logPopupError } from '@/ui/popup/helpers/safe-log';
 import { dom, popupState, type ScanResultPayload } from '@/ui/popup/state';
 
 import { peerErrorMessage } from './peer-error-message';
-import { selectPeerSlot } from './peer-shell';
+import {
+  bindUrlscanSubmissionRenderer,
+  consumeCompletedResultHandler,
+  deleteSubmissionState,
+  getActiveSubmissionKey,
+  getSubmissionState,
+  retryUrlscanSubmissionCheck,
+  setActiveSubmissionKey,
+  startUrlscanSubmission,
+  submissionKey,
+  type UrlscanSubmissionUiState,
+} from './urlscan-submission';
+
+export {
+  resetUrlscanSubmissionUiForTests,
+  setUrlscanCompletedResultHandler,
+} from './urlscan-submission';
 
 const URLSCAN_KINDS = new Set(['ip', 'domain', 'url']);
 const SCREENSHOT_UI_CACHE_MAX = 3;
 const DEFAULT_SEARCH_WINDOW_DAYS = 365;
-const URLSCAN_INITIAL_POLL_MS = 30_000;
-const URLSCAN_POLL_INTERVAL_MS = 10_000;
-const URLSCAN_MAX_POLL_ATTEMPTS = 6;
-const URLSCAN_SUBMISSION_STATE_MAX = 10;
 const screenshotUiCache = new Map<string, string>();
-
-type UrlscanSubmissionPhase =
-  | 'submitting'
-  | 'pending'
-  | 'checking'
-  | 'slow'
-  | 'error'
-  | 'complete';
-
-type UrlscanSubmissionUiState = {
-  phase: UrlscanSubmissionPhase;
-  uuid?: string;
-  resultUrl?: string;
-  visibility?: 'public' | 'unlisted' | 'private';
-  reused?: boolean;
-  attempts: number;
-  timer?: number;
-  errorKey?: string;
-  errorVars?: Record<string, string | number>;
-  result?: Record<string, unknown>;
-  sessionId?: number;
-};
-
-const submissionUiState = new Map<string, UrlscanSubmissionUiState>();
-let activeSubmissionKey = '';
-let completedResultHandler: ((result: Record<string, unknown>) => void) | undefined;
-
-export function setUrlscanCompletedResultHandler(handler: (result: Record<string, unknown>) => void): void {
-  completedResultHandler = handler;
-}
 
 type DetailRowOptions = {
   isUrl?: boolean;
   emphasis?: boolean;
 };
 
-function submissionKey(payload: ScanResultPayload): string {
-  const kind = String(payload.iocKind || '');
-  const ioc = String(payload.ioc || '').trim();
-  return (kind === 'domain' || kind === 'url') && ioc ? `${kind}:${ioc}` : '';
-}
-
-function putSubmissionState(key: string, value: UrlscanSubmissionUiState): void {
-  submissionUiState.delete(key);
-  submissionUiState.set(key, value);
-  while (submissionUiState.size > URLSCAN_SUBMISSION_STATE_MAX) {
-    const oldest = submissionUiState.keys().next().value as string | undefined;
-    if (!oldest) break;
-    const removed = submissionUiState.get(oldest);
-    if (removed?.timer != null) window.clearTimeout(removed.timer);
-    submissionUiState.delete(oldest);
-  }
-}
-
 function renderActiveSubmission(key: string, payload: ScanResultPayload): void {
-  if (activeSubmissionKey === key && dom.resultUrlscanBlock) {
-    const state = submissionUiState.get(key);
-    if (state?.sessionId !== undefined && state.sessionId !== popupState.scanSessionId) return;
-    const current = popupState.lastResultPayload;
-    if (current && submissionKey(current) !== key) return;
-    if (state?.phase === 'complete' && state.result && completedResultHandler && current) {
-      completedResultHandler(state.result);
-      return;
-    }
-    renderUrlscanBlock(current || payload);
+  // Submission key is authoritative once a scan is in flight; activeSubmissionKey
+  // can lag when selectPeerSlot opens the panel asynchronously.
+  if (!dom.resultUrlscanBlock) return;
+  const active = getActiveSubmissionKey();
+  if (active && active !== key) return;
+  const state = getSubmissionState(key);
+  // The key is the indicator itself: a submission made before another scan still belongs here.
+  const current = popupState.lastResultPayload;
+  if (current && submissionKey(current) !== key) return;
+  if (state?.phase === 'complete' && state.result && current) {
+    // renderResult → cards may skip the body when the peerBodySignature misses
+    // nested urlscan fields; always paint after merge so the card leaves
+    // the in-progress state.
+    consumeCompletedResultHandler(state.result);
+    renderUrlscanBlock(popupState.lastResultPayload || current);
+    return;
   }
+  renderUrlscanBlock(current || payload);
 }
 
-function scheduleSubmittedScanPoll(
-  key: string,
-  payload: ScanResultPayload,
-  delayMs: number,
-): void {
-  const current = submissionUiState.get(key);
-  if (!current?.uuid || current.timer != null || current.phase === 'complete') return;
-  current.timer = window.setTimeout(() => {
-    const state = submissionUiState.get(key);
-    if (!state?.uuid) return;
-    state.timer = undefined;
-    state.phase = 'checking';
-    putSubmissionState(key, state);
-    renderActiveSubmission(key, payload);
-
-    void sendToBackground<GetUrlscanScanResultResponse>('GET_URLSCAN_SCAN_RESULT', {
-      uuid: state.uuid,
-    })
-      .then((response) => {
-        const latest = submissionUiState.get(key);
-        if (latest !== state) return;
-        if (!response.ok) {
-          putSubmissionState(key, {
-            ...latest,
-            phase: 'error',
-            errorKey: response.errorKey,
-            errorVars: response.errorVars,
-          });
-          renderActiveSubmission(key, payload);
-          return;
-        }
-        if (response.status === 'complete') {
-          putSubmissionState(key, {
-            ...latest,
-            phase: 'complete',
-            result: response.result,
-          });
-          renderActiveSubmission(key, payload);
-          return;
-        }
-
-        const attempts = latest.attempts + 1;
-        const slow = attempts >= URLSCAN_MAX_POLL_ATTEMPTS;
-        putSubmissionState(key, {
-          ...latest,
-          attempts,
-          phase: slow ? 'slow' : 'pending',
-        });
-        renderActiveSubmission(key, payload);
-        if (!slow) scheduleSubmittedScanPoll(key, payload, URLSCAN_POLL_INTERVAL_MS);
-      })
-      .catch(() => {
-        const latest = submissionUiState.get(key);
-        if (latest !== state) return;
-        putSubmissionState(key, {
-          ...latest,
-          phase: 'error',
-          errorKey: 'errorUrlscanUnavailable',
-        });
-        renderActiveSubmission(key, payload);
-      });
-  }, delayMs);
-  putSubmissionState(key, current);
-}
+bindUrlscanSubmissionRenderer(renderActiveSubmission);
 
 export function shouldShowUrlscanCard(payload: ScanResultPayload | null): boolean {
   if (!payload || !URLSCAN_KINDS.has(String(payload.iocKind || ''))) return false;
@@ -189,17 +96,18 @@ function firstBrand(latest: Record<string, unknown> | undefined): string {
 
 /** Grid chip text for URLScan peer (pending/error/empty/hit). */
 export function urlscanChipSummary(payload: ScanResultPayload): string {
+  const kind = resolvePeerSummaryKindForPeer(payload, 'urlscan');
+  if (kind === 'pending') return '…';
   const status = peerSlotStatus(payload, 'urlscan');
-  if (status === 'pending' || isPeerPending(payload, 'urlscan')) return '…';
   const detail = resolvePeerDetail(payload, 'urlscan');
-  if (!detail) return '—';
-  if (detail.ok !== true || status === 'error') {
+  if (!detail) return kind === 'error' ? t('resultProvStatusError') : '—';
+  if (kind === 'error' || detail.ok !== true || status === 'error') {
     const slot = getPeerSlot(payload, 'urlscan');
     const errorKey =
       (typeof detail.errorKey === 'string' ? detail.errorKey : undefined) || slot?.errorKey;
     return errorKey && t(errorKey) !== errorKey ? t(errorKey, slot?.errorVars) : t('resultProvStatusError');
   }
-  if (detail.found !== true) return t('urlscanNoDataShort');
+  if (kind === 'empty' || detail.found !== true) return t('urlscanNoDataShort');
 
   const classification = String(detail.classification || 'unknown');
   const label = classificationLabel(classification);
@@ -276,9 +184,6 @@ function stringList(value: unknown): string {
     : '';
 }
 
-function formatIsoShort(value: unknown): string {
-  return String(value || '').slice(0, 16).replace('T', ' ');
-}
 
 function appendSection(
   host: HTMLElement,
@@ -373,7 +278,8 @@ function appendScreenshotControl(
         cacheScreenshot(uuid, response.dataUrl);
         renderScreenshotImage(container, response.dataUrl, String(latest?.domain || ''));
       })
-      .catch(() => {
+      .catch((err) => {
+        logPopupError('popup:urlscan:screenshot', err);
         if (container.isConnected) status.textContent = t('errorUrlscanUnavailable');
       })
       .finally(() => {
@@ -466,54 +372,8 @@ function appendSubmissionControl(
   actions.className = 'result-urlscan-submit-actions';
 
   const startScan = (): void => {
-    const existing = submissionUiState.get(key);
-    if (existing && ['submitting', 'pending', 'checking'].includes(existing.phase)) return;
     if (!window.confirm(t('urlscanScanConfirm', { target: ioc }))) return;
-    selectPeerSlot('urlscan');
-    const next: UrlscanSubmissionUiState = { phase: 'submitting', attempts: 0, sessionId: popupState.scanSessionId };
-    putSubmissionState(key, next);
-    renderActiveSubmission(key, payload);
-
-    void sendToBackground<SubmitUrlscanScanResponse>('SUBMIT_URLSCAN_SCAN', {
-      ioc,
-      iocKind: kind,
-    })
-      .then((response) => {
-        if (submissionUiState.get(key) !== next) return;
-        if (!response.ok) {
-          putSubmissionState(key, {
-            sessionId: next.sessionId,
-            phase: 'error',
-            attempts: 0,
-            errorKey: response.errorKey,
-            errorVars: response.errorVars,
-          });
-          renderActiveSubmission(key, payload);
-          return;
-        }
-        const pending: UrlscanSubmissionUiState = {
-          sessionId: next.sessionId,
-          phase: 'pending',
-          attempts: 0,
-          uuid: response.uuid,
-          resultUrl: response.resultUrl,
-          visibility: response.visibility,
-          reused: response.reused,
-        };
-        putSubmissionState(key, pending);
-        renderActiveSubmission(key, payload);
-        scheduleSubmittedScanPoll(key, payload, URLSCAN_INITIAL_POLL_MS);
-      })
-      .catch(() => {
-        if (submissionUiState.get(key) !== next) return;
-        putSubmissionState(key, {
-          sessionId: next.sessionId,
-          phase: 'error',
-          attempts: 0,
-          errorKey: 'errorUrlscanUnavailable',
-        });
-        renderActiveSubmission(key, payload);
-      });
+    startUrlscanSubmission(key, payload, ioc, kind);
   };
 
   if (!state || state.phase === 'error') {
@@ -531,13 +391,7 @@ function appendSubmissionControl(
     checkButton.className = 'btn btn-secondary result-urlscan-submit-button';
     checkButton.textContent = t('urlscanScanCheckAgain');
     checkButton.addEventListener('click', () => {
-      const latest = submissionUiState.get(key);
-      if (!latest) return;
-      latest.phase = 'pending';
-      latest.attempts = 0;
-      putSubmissionState(key, latest);
-      scheduleSubmittedScanPoll(key, payload, 0);
-      renderActiveSubmission(key, payload);
+      retryUrlscanSubmissionCheck(key, payload);
     });
     actions.appendChild(checkButton);
   }
@@ -560,7 +414,7 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
   const host = dom.resultUrlscanBlock;
   if (!host) return;
   const currentSubmissionKey = submissionKey(payload);
-  activeSubmissionKey = currentSubmissionKey;
+  setActiveSubmissionKey(currentSubmissionKey);
   clearElement(host);
   if (!shouldShowUrlscanCard(payload)) {
     syncUrlscanCardVisibility(payload);
@@ -583,13 +437,12 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
 
   const baseDetail = resolvePeerDetail(payload, 'urlscan');
   let submission = currentSubmissionKey
-    ? submissionUiState.get(currentSubmissionKey)
+    ? getSubmissionState(currentSubmissionKey)
     : undefined;
   // Search may expose a UUID before the Result API has finished. It must not cancel polling.
   const baseUuid = (baseDetail?.latest as { uuid?: unknown } | undefined)?.uuid;
   if (submission?.phase === 'complete' && baseDetail?.found === true && baseUuid === submission.uuid) {
-    if (submission.timer != null) window.clearTimeout(submission.timer);
-    submissionUiState.delete(currentSubmissionKey);
+    deleteSubmissionState(currentSubmissionKey);
     submission = undefined;
   }
   const detail =
@@ -626,6 +479,12 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
   if (classification === 'legitimate') status.classList.add('is-clean');
   status.textContent = classificationLabel(classification);
   host.appendChild(status);
+  if (detail.verdictUnavailable === true) {
+    const note = document.createElement('p');
+    note.className = 'result-usom-note';
+    note.textContent = t('urlscanVerdictUnavailable');
+    host.appendChild(note);
+  }
 
   const latest =
     detail.latest && typeof detail.latest === 'object'
@@ -639,11 +498,11 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
     appendDetailRow(grid, t('urlscanFieldTotal'), String(detail.total ?? 0));
     appendDetailRow(grid, t('urlscanFieldCategories'), stringList(latest?.categories));
     appendDetailRow(grid, t('urlscanFieldBrands'), stringList(latest?.brands));
-    appendDetailRow(grid, t('urlscanFieldScannedAt'), formatIsoShort(latest?.scannedAt));
+    appendDetailRow(grid, t('urlscanFieldScannedAt'), formatWhen(latest?.scannedAt));
     appendDetailRow(
       grid,
       t('urlscanFieldSearchWindow'),
-      t('urlscanDaysValue', { days: urlscanSearchWindowDays(detail) }),
+      t(pluralKey('urlscanDaysValue', urlscanSearchWindowDays(detail)), { days: urlscanSearchWindowDays(detail) }),
     );
   });
 
@@ -683,7 +542,7 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
       appendDetailRow(
         grid,
         t('urlscanFieldDomainAge'),
-        t('urlscanDaysValue', { days: latest.domainAgeDays }),
+        t(pluralKey('urlscanDaysValue', latest.domainAgeDays), { days: latest.domainAgeDays }),
       );
     }
     if (typeof latest?.requestCount === 'number') {
@@ -699,19 +558,19 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
 
   appendSection(host, 'urlscanSectionTls', (grid) => {
     appendDetailRow(grid, t('urlscanFieldTlsIssuer'), String(latest?.tlsIssuer || ''));
-    appendDetailRow(grid, t('urlscanFieldTlsValidFrom'), formatIsoShort(latest?.tlsValidFrom));
+    appendDetailRow(grid, t('urlscanFieldTlsValidFrom'), formatWhen(latest?.tlsValidFrom));
     if (typeof latest?.tlsValidDays === 'number') {
       appendDetailRow(
         grid,
         t('urlscanFieldTlsValidity'),
-        t('urlscanDaysValue', { days: latest.tlsValidDays }),
+        t(pluralKey('urlscanDaysValue', latest.tlsValidDays), { days: latest.tlsValidDays }),
       );
     }
     if (typeof latest?.tlsAgeDays === 'number') {
       appendDetailRow(
         grid,
         t('urlscanFieldTlsAge'),
-        t('urlscanDaysValue', { days: latest.tlsAgeDays }),
+        t(pluralKey('urlscanDaysValue', latest.tlsAgeDays), { days: latest.tlsAgeDays }),
       );
     }
   });
@@ -745,12 +604,4 @@ export function renderUrlscanBlock(payload: ScanResultPayload): void {
       host.appendChild(actions);
     }
   }
-}
-
-export function resetUrlscanSubmissionUiForTests(): void {
-  for (const state of submissionUiState.values()) {
-    if (state.timer != null) window.clearTimeout(state.timer);
-  }
-  submissionUiState.clear();
-  activeSubmissionKey = '';
 }

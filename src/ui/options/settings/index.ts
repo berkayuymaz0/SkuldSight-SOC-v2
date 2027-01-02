@@ -25,25 +25,22 @@ export {
   renderPresetMatrix,
   renderVtPresetMatrix,
   renderAbusePresetMatrix,
-  resetScanPresetsToDefaults,
+  revertPresetInputs,
   resetVtScanPresetsToDefaults,
   resetAbuseScanPresetsToDefaults,
 } from './presets';
 export {
   readIntegrationRateLimitsFromForm,
   readRateLimitsForIntegration,
-  readVtRateLimitsFromForm,
-  readAbuseRateLimitsFromForm,
-  mergeVtRateLimits,
-  mergeAbuseRateLimits,
-  mergeUsomRateLimits,
   mergeIntegrationRateLimits,
-  saveIntegrationRateLimits,
   setIntegrationRateLimitsToForm,
   updateAllRateLimitLabels,
   updateRateLimitLabel,
-  readUsomRateLimitsFromForm,
 } from './rate-limits';
+export {
+  saveIntegrationForm,
+  type SaveIntegrationFormOptions,
+} from './integration-form-save';
 export {
   applyOptionsLang,
   applyOptionsTheme,
@@ -57,6 +54,7 @@ export { bindUiModePicker, syncUiModeInputs } from './ui-mode';
 export {
   initPageIocListsUi,
   setPageIocListsFromStorage,
+  commitPendingPageRule,
   getPageIocListPayload,
   refreshPageIocListsI18n,
 } from './page-ioc-lists';

@@ -7,6 +7,8 @@ import type { ScanOptions } from './orchestrator';
 import type { ScanResult } from './result';
 
 const SCAN_CACHE_TTL_MS = 5 * 60 * 1000;
+/** A failed source is asked again soon, but not on every hover. */
+const SCAN_CACHE_ERROR_TTL_MS = 30 * 1000;
 const SCAN_CACHE_MAX = 200;
 
 interface ScanCacheEntry {
@@ -88,20 +90,46 @@ export function getCachedScanResult(key: string): ScanResult | null {
   return entry.result;
 }
 
+function hasProviderDegradedStamp(result: ScanResult): boolean {
+  const by = result.byIntegration;
+  if (!by) return false;
+  for (const entry of Object.values(by)) {
+    if (entry && entry.errorKey === 'errorProviderDegraded') return true;
+  }
+  return false;
+}
+
+function hasProviderError(result: ScanResult): boolean {
+  return Object.values(result.byIntegration ?? {}).some((entry) => entry?.status === 'error');
+}
+
 export function setCachedScanResult(key: string, result: ScanResult): void {
   if (!result.ok || !key.startsWith(`${cacheGeneration}|`)) {
+    return;
+  }
+  // Health TTL is shorter than scan-cache TTL — don't persist degrade stamps.
+  if (hasProviderDegradedStamp(result)) {
     return;
   }
   if (scanCache.has(key)) {
     scanCache.delete(key);
   }
-  scanCache.set(key, { result, expiresAt: Date.now() + SCAN_CACHE_TTL_MS });
+  const ttl = hasProviderError(result) ? SCAN_CACHE_ERROR_TTL_MS : SCAN_CACHE_TTL_MS;
+  scanCache.set(key, { result, expiresAt: Date.now() + ttl });
   while (scanCache.size > SCAN_CACHE_MAX) {
     const oldest = scanCache.keys().next().value;
     if (oldest === undefined) {
       break;
     }
     scanCache.delete(oldest);
+  }
+}
+
+/** Kısmi yenilemeden sonra bu IOC'nin eski sonuçlarını düşürür; diğer IOC'ler kalır. */
+export function invalidateScanCacheFor(kind: string, value: string): void {
+  const prefix = `${cacheGeneration}|${kind}|${value}|`;
+  for (const key of scanCache.keys()) {
+    if (key.startsWith(prefix)) scanCache.delete(key);
   }
 }
 

@@ -6,27 +6,42 @@ import { bindCopySummaryForm, bindUiModePicker, mountCopySummarySections } from 
 import { buildOptionsTemplates } from './templates';
 import { bindAllOptionsListeners } from './mount-bindings';
 import { loadInitialSettings } from './mount-load-settings';
-import { bindOptionsTabs, restoreOptionsTabs, trySetActiveOptionsTab } from './tabs';
+import {
+  bindOptionsTabs,
+  getActiveOptionsTab,
+  onOptionsTabChange,
+  restoreOptionsTabs,
+  trySetActiveOptionsTab,
+} from './tabs';
 import { bindConfirmDialog } from './confirm-dialog';
 import { bindUnsavedBar, initFormDirtyTracking } from './form-dirty';
 import { bindSetupChecklist } from './onboarding';
 import { bindDataPanel } from './data-panel';
+import { bindConnectionCheck } from './connection-check';
+import { bindNotesPanel } from './notes-panel';
+import { bindSiemForm, loadSiemForm } from './siem/form';
 import { bindOptionsThemeToggle } from './theme-toggle';
 import { bindApiKeyVisibilityToggles } from './key-visibility';
-import { mountDashboard } from './dashboard';
 
-function bindGeneralAnchorNav(): void {
-  document.querySelectorAll<HTMLAnchorElement>('.general-anchor-link').forEach((link) => {
-    link.addEventListener('click', (e) => {
-      e.preventDefault();
-      const target = link.getAttribute('href');
-      void trySetActiveOptionsTab('general').then(() => {
-        if (target) {
-          document.querySelector(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
+let dashboardMountPromise: Promise<void> | null = null;
+let optionsListenersBound = false;
+
+/** Lazy-load React analytics dashboard only when the analytics tab is active. */
+function ensureDashboardMounted(): Promise<void> {
+  if (getActiveOptionsTab() !== 'analytics') {
+    return Promise.resolve();
+  }
+  if (!dashboardMountPromise) {
+    dashboardMountPromise = import('./dashboard')
+      .then(({ mountDashboard }) => {
+        mountDashboard(document.getElementById('dashboard-root'));
+      })
+      .catch((err) => {
+        dashboardMountPromise = null;
+        console.error('[SkuldSight:options:dashboard:boot]', err);
       });
-    });
-  });
+  }
+  return dashboardMountPromise;
 }
 
 /** Options sayfasının tam bootstrap'i: şablon, dinleyiciler ve ilk hydrate. */
@@ -35,26 +50,37 @@ export async function mountOptions(): Promise<void> {
   mountCopySummarySections();
   refreshDynamicDomRefs();
 
-  bindConfirmDialog();
-  bindOptionsTabs();
-  bindGeneralAnchorNav();
-  initFormDirtyTracking();
-  bindUnsavedBar();
-  bindApiKeyVisibilityToggles();
-  bindSetupChecklist();
-  bindDataPanel();
-  bindOptionsThemeToggle();
-  bindAllOptionsListeners();
-  bindUiModePicker();
-  bindCopySummaryForm();
-  bindNewsSourcesForm();
+  if (!optionsListenersBound) {
+    optionsListenersBound = true;
+    bindConfirmDialog();
+    bindOptionsTabs();
+    onOptionsTabChange((tab) => {
+      if (tab === 'analytics') {
+        void ensureDashboardMounted();
+      }
+    });
+    initFormDirtyTracking();
+    bindUnsavedBar();
+    bindApiKeyVisibilityToggles();
+    bindSetupChecklist();
+    bindDataPanel();
+    bindNotesPanel();
+    bindConnectionCheck();
+    bindOptionsThemeToggle();
+    bindAllOptionsListeners();
+    bindUiModePicker();
+    bindCopySummaryForm();
+    bindNewsSourcesForm();
+    bindSiemForm();
+  }
 
   try {
     await loadInitialSettings();
+    await loadSiemForm();
     await restoreOptionsTabs();
-  } catch {
-    // storage unavailable
+  } catch (err) {
+    console.error('[SkuldSight:options:storage]', err);
   }
 
-  mountDashboard(document.getElementById('dashboard-root'));
+  await ensureDashboardMounted();
 }

@@ -1,8 +1,9 @@
 // Section catalog merge + built-in profile flags.
+// Does not import register-all — callers that need peer sections must
+// `ensureSummaryContributorsRegistered()` first (render/facts/options).
 
 import type { IocKindId } from '@/shared/integrations/catalog';
 import { CORE_SUMMARY_SECTIONS } from './sections-core';
-import { ensureSummaryContributorsRegistered } from './contributors/register-all';
 import { getRegisteredSummaryContributors } from './contributors/registry';
 import type {
   CopySummaryConfig,
@@ -11,7 +12,6 @@ import type {
 } from './types';
 
 export function listAllSummarySections(): SummarySectionDef[] {
-  ensureSummaryContributorsRegistered();
   const out: SummarySectionDef[] = [...CORE_SUMMARY_SECTIONS];
   for (const c of getRegisteredSummaryContributors()) {
     out.push(...c.sections);

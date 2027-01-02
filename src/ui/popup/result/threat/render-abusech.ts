@@ -1,6 +1,8 @@
+import { formatWhen } from '@/ui/popup/result/format-when';
 import { t } from '@/i18n';
 import { ABUSECH_SOURCES, sanitizeAbusechReportUrl, type AbusechSourceId } from '@/shared/integrations/abusech';
 import { peerHasRenderableData, peerSignals, resolvePeerDetail } from '@/shared/scan/peer-slot-read';
+import { resolvePeerSummaryKindForPeer } from '@/shared/scan/peer-summary';
 import { isPeerPending, peerSlotStatus } from '@/shared/scan/peer-status';
 import { shouldShowPeerCard } from '@/shared/scan/presentation';
 import { applySafeExternalLink } from '@/ui/popup/helpers';
@@ -31,15 +33,18 @@ export function renderAbusechBlock(payload: ScanResultPayload, id: AbusechSource
   const detail = resolvePeerDetail(payload, id);
   const note = document.createElement('p');
   note.className = 'result-threat-empty';
-  if (isPeerPending(payload, id)) {
+  const pending = isPeerPending(payload, id);
+  const error = peerSlotStatus(payload, id) === 'error' || detail?.ok === false;
+  if (pending) {
     note.textContent = t('resultProvStatusPending');
-  } else if (peerSlotStatus(payload, id) === 'error' || detail?.ok === false) {
+  } else if (error) {
     note.textContent = peerErrorMessage(detail, { fallbackKey: 'errorAbusechUnavailable' });
   } else {
     note.textContent = t(detail?.found === true ? 'abusechMatch' : 'abusechNoData');
   }
   host.appendChild(note);
-  if (detail?.ok !== true || !Array.isArray(detail.matches)) return;
+  // Pending/error must not paint stale matches from a prior ok detail (OTX parity).
+  if (pending || error || detail?.ok !== true || !Array.isArray(detail.matches)) return;
   for (const value of detail.matches.slice(0, 10)) {
     if (!value || typeof value !== 'object') continue;
     const match = value as Record<string, unknown>;
@@ -49,7 +54,7 @@ export function renderAbusechBlock(payload: ScanResultPayload, id: AbusechSource
       ['indicator', 'abusechIndicator'], ['malware', 'abusechMalware'], ['threatType', 'abusechThreatType'],
       ['confidence', 'abusechConfidence'], ['firstSeen', 'abusechFirstSeen'], ['lastSeen', 'abusechLastSeen'],
       ['status', 'abusechUrlStatus'], ['fileName', 'abusechFileName'], ['fileType', 'abusechFileType'], ['reporter', 'abusechReporter'],
-    ]) field(section, label!, match[key!]);
+    ]) field(section, label!, key === 'firstSeen' || key === 'lastSeen' ? formatWhen(match[key]) : match[key!]);
     if (Array.isArray(match.tags)) field(section, 'abusechTags', match.tags.filter(v => typeof v === 'string').join(', '));
     const href = sanitizeAbusechReportUrl(match.reportUrl, id);
     if (href) {
@@ -67,9 +72,19 @@ export const abusechCardRenderers: PeerCardRenderer[] = ABUSECH_SOURCES.map(({ i
   id, order, shortId: name, displayTitle: () => name,
   applies: payload => shouldShowAbusechCard(payload, id),
   hasData: payload => peerHasRenderableData(payload, id),
-  chipSummary: payload => t(resolvePeerDetail(payload, id)?.found === true ? 'abusechMatchShort' : 'abusechNoDataShort'),
+  chipSummary: payload => {
+    const kind = resolvePeerSummaryKindForPeer(payload, id);
+    if (kind === 'pending') return '…';
+    if (kind === 'error') return t('resultProvStatusError');
+    return t(kind === 'ok' || resolvePeerDetail(payload, id)?.found === true
+      ? 'abusechMatchShort'
+      : 'abusechNoDataShort');
+  },
   chipLevel: payload => peerSlotStatus(payload, id) === 'ok' ? peerSignals(payload, id)?.threatLevel || 'neutral' : 'neutral',
-  isHostile: payload => peerSlotStatus(payload, id) === 'ok' && peerSignals(payload, id)?.listed === true,
+  isHostile: payload => {
+    const level = peerSignals(payload, id)?.threatLevel;
+    return peerSlotStatus(payload, id) === 'ok' && (level === 'malicious' || level === 'suspicious');
+  },
   dominanceScore: payload => peerSignals(payload, id)?.listed === true ? 260 : null,
   buildBody: body => {
     const root = document.createElement('div');

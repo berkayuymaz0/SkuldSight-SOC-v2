@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  */
-// Escape / collapse must cancel an active batch (Stop visible) before dismissing UI.
+// Escape and the compact bar never stop a running batch; only the Stop button does.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,20 +17,25 @@ vi.mock('./port-client', async () => {
 });
 
 vi.mock('@/ui/popup/result', () => ({
+  closeResult: vi.fn(),
+  forgetPinnedResult: vi.fn(),
+  renderResult: vi.fn(),
   dismissScanResultView: vi.fn(),
   stopQueuePoll: vi.fn(),
 }));
 
 vi.mock('./file-input', () => ({
   setFileActionMode: vi.fn(),
+  syncBatchDownloadButton: vi.fn(),
   validateBatchLines: vi.fn(() => ({ ok: true })),
 }));
 
 const isScanBusy = vi.fn(() => false);
 
 vi.mock('@/ui/popup/helpers', () => ({
+  syncScanResultOpenClass: vi.fn(),
   setScanInputExpanded: vi.fn(),
-  showError: vi.fn(),
+  showInputError: vi.fn(),
   isScanBusy: () => isScanBusy(),
 }));
 
@@ -46,7 +51,9 @@ import { dom, popupState } from '@/ui/popup/state';
 import { dismissScanResultView } from '@/ui/popup/result';
 import { runBatchScan, runSingleScan, stopBatchScan, stopSingleScan } from './port-client';
 import { cancelInFlightScans, setSingleStopRunning } from './scan-lifecycle';
-import { expandScanInput, runScan } from './single-scan';
+import { forgetPinnedResult } from '@/ui/popup/result';
+import { showInputError } from '@/ui/popup/helpers';
+import { closeResultAndCancel, expandScanInput, handleEscape, runScan } from './single-scan';
 
 describe('expandScanInput', () => {
   beforeEach(() => {
@@ -73,14 +80,12 @@ describe('expandScanInput', () => {
     dom.btnBatchDownload.hidden = true;
   });
 
-  it('calls stopBatchScan when batch Stop is visible', () => {
+  it('only unfolds the input while a batch is running', () => {
     dom.btnBatchStop!.hidden = false;
     expandScanInput();
-    expect(stopBatchScan).toHaveBeenCalledTimes(1);
-    expect(stopSingleScan).not.toHaveBeenCalled();
-    expect(cancelInFlightScans).not.toHaveBeenCalled();
-    expect(dismissScanResultView).toHaveBeenCalled();
-    expect(dom.btnBatchStop?.hidden).toBe(true);
+    expect(stopBatchScan).not.toHaveBeenCalled();
+    expect(dismissScanResultView).not.toHaveBeenCalled();
+    expect(dom.batchWrap?.hidden).toBe(false);
   });
 
   it('calls stopSingleScan when single Stop is visible', () => {
@@ -132,5 +137,66 @@ describe('runScan', () => {
   it('starts a single scan when idle', () => {
     runScan();
     expect(runSingleScan).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the input open and names the value when it is not an IoC', () => {
+    dom.input!.value = 'not-an-ioc';
+    runScan();
+    expect(runSingleScan).not.toHaveBeenCalled();
+    const source = vi.mocked(showInputError).mock.calls[0]![0] as () => string;
+    expect(source()).toContain('not-an-ioc');
+  });
+
+  it('refuses a private IP before scanning', () => {
+    dom.input!.value = '10.0.0.1';
+    runScan();
+    expect(runSingleScan).not.toHaveBeenCalled();
+    expect(showInputError).toHaveBeenCalledTimes(1);
+  });
+
+  it('splits a one-line list and scans repeats once', () => {
+    dom.input!.value = '8.8.8.8, 1.1.1.1; 8.8.8.8';
+    runScan();
+    expect(runBatchScan).toHaveBeenCalledWith(['8.8.8.8', '1.1.1.1'], expect.any(Number));
+    expect(popupState.batchDuplicates).toBe(1);
+  });
+});
+
+describe('Escape and close', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    isScanBusy.mockReturnValue(false);
+    dom.resultWrap = document.createElement('section');
+    dom.btnBatchStop!.hidden = true;
+    setSingleStopRunning(false);
+    popupState.activeTab = 'scan';
+    popupState.batchDetailOpen = false;
+  });
+
+  it('closes a finished result and forgets the pinned copy', () => {
+    expect(handleEscape()).toBe(true);
+    expect(forgetPinnedResult).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing on the News tab or while a scan runs', () => {
+    popupState.activeTab = 'news';
+    expect(handleEscape()).toBe(false);
+    popupState.activeTab = 'scan';
+    dom.btnBatchStop!.hidden = false;
+    expect(handleEscape()).toBe(false);
+    dom.btnBatchStop!.hidden = true;
+    setSingleStopRunning(true);
+    expect(handleEscape()).toBe(false);
+    expect(dismissScanResultView).not.toHaveBeenCalled();
+  });
+
+  it('X on a batch line detail goes back to the list instead of cancelling', () => {
+    popupState.batchDetailOpen = true;
+    dom.batchWrap!.hidden = true;
+    closeResultAndCancel();
+    expect(dom.batchWrap?.hidden).toBe(false);
+    expect(popupState.batchDetailOpen).toBe(false);
+    expect(cancelInFlightScans).not.toHaveBeenCalled();
+    expect(forgetPinnedResult).not.toHaveBeenCalled();
   });
 });

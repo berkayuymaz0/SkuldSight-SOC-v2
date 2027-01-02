@@ -2,17 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { feedItemSchema } from '@/core/schemas/feeds';
+import { parseFeedItem } from '@/shared/feeds/parse-feed-item';
 import { BATCH_HISTORY_KEY } from '@/shared/storage-keys';
 import { storageGet } from '@/shared/storage-gateway';
 import { normalizeExternalHttpUrl } from '@/shared/safe-external-url';
-import { SCAN_EVENTS_KEY } from '@/shared/scan-events';
+import { readScanEventLog, SCAN_EVENTS_KEY } from '@/shared/scan-events';
 import { STORAGE_KEYS } from '@/shared/core';
+import { getActiveOptionsTab, onOptionsTabChange } from '../../tabs';
+import { shouldHandleDashboardStorage } from './dashboard-storage-gate';
 import { buildDashboardSelectors, type DashboardSelectors } from './selectors';
 import { resolveTimeRange, type TimeRangeId } from './time-range';
 
 const DASHBOARD_KEYS = [
-  SCAN_EVENTS_KEY,
   STORAGE_KEYS.analytics,
   BATCH_HISTORY_KEY,
   STORAGE_KEYS.newsCache,
@@ -49,20 +50,20 @@ function parseNews(raw: unknown): Array<{ title: string; link: string; pubDate: 
   if (!Array.isArray(raw)) return [];
   return raw
     .flatMap((item) => {
-      const parsed = feedItemSchema.safeParse(item);
-      if (!parsed.success) {
+      const parsed = parseFeedItem(item);
+      if (!parsed) {
         return [];
       }
-      const link = normalizeExternalHttpUrl(parsed.data.link);
+      const link = normalizeExternalHttpUrl(parsed.link);
       if (!link || link === '#') {
         return [];
       }
       return [
         {
-          title: parsed.data.title,
+          title: parsed.title,
           link,
-          pubDate: parsed.data.pubDate,
-          source: parsed.data.source,
+          pubDate: parsed.pubDate,
+          source: parsed.source,
         },
       ];
     })
@@ -70,9 +71,12 @@ function parseNews(raw: unknown): Array<{ title: string; link: string; pubDate: 
 }
 
 async function fetchDashboardSnapshot(): Promise<RawSnapshot> {
-  const data = await storageGet([...DASHBOARD_KEYS]);
+  const [data, events] = await Promise.all([
+    storageGet([...DASHBOARD_KEYS]),
+    readScanEventLog(storageGet),
+  ]);
   return {
-    eventsRaw: data[SCAN_EVENTS_KEY],
+    eventsRaw: events,
     analyticsRaw: data[STORAGE_KEYS.analytics],
     batchesRaw: data[BATCH_HISTORY_KEY],
     newsRaw: data[STORAGE_KEYS.newsCache],
@@ -118,7 +122,10 @@ export function useDashboardData(): DashboardDataState {
           console.error('[SkuldSight:dashboard:load]', err);
         })
         .finally(() => {
-          if (!cancelled && id === requestId && opts?.showLoading) {
+          // Always clear loading when this request is still current — a later
+          // background refresh bumps requestId and must not leave the initial
+          // showLoading:true paint stuck (opts?.showLoading would skip forever).
+          if (!cancelled && id === requestId) {
             setLoading(false);
             setHasLoaded(true);
           }
@@ -132,6 +139,8 @@ export function useDashboardData(): DashboardDataState {
       area: string,
     ) => {
       if (area !== 'local') return;
+      // Pause storage churn while Analytics tab is hidden.
+      if (!shouldHandleDashboardStorage(getActiveOptionsTab())) return;
       if (
         changes[SCAN_EVENTS_KEY] ||
         changes[STORAGE_KEYS.analytics] ||
@@ -145,14 +154,18 @@ export function useDashboardData(): DashboardDataState {
       }
     };
     chrome.storage.onChanged.addListener(onChanged);
+    const offTab = onOptionsTabChange((tab) => {
+      if (!cancelled && tab === 'analytics') {
+        load();
+      }
+    });
     return () => {
       cancelled = true;
       if (debounceTimer) clearTimeout(debounceTimer);
       chrome.storage.onChanged.removeListener(onChanged);
+      offTab();
     };
   }, []);
-
-  const range = useMemo(() => resolveTimeRange(rangeId), [rangeId]);
 
   const selectors = useMemo(
     () =>
@@ -160,9 +173,10 @@ export function useDashboardData(): DashboardDataState {
         eventsRaw: snapshot.eventsRaw,
         analyticsRaw: snapshot.analyticsRaw,
         batchesRaw: snapshot.batchesRaw,
-        range,
+        // Resolved per snapshot: a window fixed at page open would keep growing.
+        range: resolveTimeRange(rangeId),
       }),
-    [snapshot, range],
+    [snapshot, rangeId],
   );
 
   const news = useMemo(() => parseNews(snapshot.newsRaw), [snapshot.newsRaw]);

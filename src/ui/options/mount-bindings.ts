@@ -1,56 +1,56 @@
 // Options sayfası — form olayları, storage dinleyicisi ve preset canlı güncelleme.
 
+import { resolveUiLang } from '@/i18n';
 import { sendMessage } from '@/messaging/protocol';
-import { bindAbusechOptions, areAbusechFormsClean } from './integrations/abusech';
-import { bindOtxOptions } from './integrations/otx';
+import { bindAbusechOptions, areAbusechFormsClean, loadAbusechApiKeys } from './integrations/abusech';
+import { areKeylessFormsClean, bindKeylessOptions, resetKeylessFormsIfClean } from './integrations/keyless';
+import { bindOtxOptions, loadOtxApiKey } from './integrations/otx';
 import {
   INTEGRATION_CATALOG,
   INTEGRATION_ENABLED_KEY,
-  INTEGRATION_ENABLED_KEY_LEGACY,
   normalizeIntegrationEnabledMap,
 } from '@/shared/integrations/catalog';
 import { DEFAULT_RATE_LIMITS, INTEGRATION_RATE_LIMITS_KEY } from '@/shared/rate-limits';
 import {
-  ABUSE_API_KEY,
   ABUSE_API_KEY_SAVED_AT,
   API_KEY_TTL_DAYS_KEY,
   NOTIFY_CONTEXT_KEY,
   NOTIFY_NEWS_KEY,
   NOTIFY_QUEUED_KEY,
-  VT_API_KEY,
+  STORAGE_KEYS,
   VT_API_KEY_SAVED_AT,
-  URLSCAN_API_KEY,
   URLSCAN_API_KEY_SAVED_AT,
 } from '@/shared/storage-keys';
 import {
-  normalizeScanPresetsMap,
   storagePayloadFromPresets,
 } from '@/shared/presets';
 import { resolveCopySummaryConfigFromStorage } from '@/shared/summary';
-import { STORAGE_KEYS, normalizeApiKeyTtlDays } from '@/shared/core';
+import { normalizeApiKeyTtlDays } from '@/shared/core';
+import { isVtUsername } from '@/shared/vt-username';
 
-import { showConfirm } from './confirm-dialog';
+import { confirmKeyRemoval, showConfirm } from './confirm-dialog';
 import { refreshDataPanelCounts } from './data-panel';
 import {
+  FORM_REVERTED_EVENT,
   isFormDirty,
   notifyFormSaveFailed,
   resetFormDirtyState,
   resetFormDirtyStateIfClean,
   withFormSubmit,
 } from './form-dirty';
-import { enqueueOptionsWrite } from './storage-write-queue';
+import type { PresetScope } from './settings/presets';
 import { storageRemove } from '@/shared/storage-gateway';
 import {
-  refreshAbuseIntegrationStatus,
-  refreshUrlscanIntegrationStatus,
+  forgetDraftTestResult,
+  refreshAllIntegrationStatuses,
   refreshVtIntegrationStatus,
+  repaintIntegrationStatuses,
 } from './integration-status';
 import {
-  readEnabledFromForm,
   setIntegrationEnabledToForm,
-  withUpdatedEnabledFlag,
 } from './integrations';
 import { notifySetupChecklistRefresh } from './onboarding';
+import { keysLostBy, paintKeyExpiries, paintSourceStates } from './source-state';
 import { applyNewsSourcePrefsFromStorage } from './news-sources';
 import {
   COPY_SUMMARY_CONFIG_KEY,
@@ -69,6 +69,8 @@ import {
   readPresetInputs,
   refreshCopySummaryPreview,
   renderPresetInputs,
+  revertPresetInputs,
+  updateAllRateLimitLabels,
   renderPresetMatrix,
   resetAbuseScanPresetsToDefaults,
   resetActiveCopySummaryProfile,
@@ -90,8 +92,8 @@ import {
   clearApiKeyViaSw,
   loadStoredApiKeys,
   updateRateLimitLabel,
-  mergeIntegrationRateLimits,
-  readRateLimitsForIntegration,
+  saveIntegrationForm,
+  commitPendingPageRule,
   getPageIocListPayload,
   setPageIocListsFromStorage,
   refreshPageIocListsI18n,
@@ -103,7 +105,7 @@ import {
 } from './settings';
 
 function refreshPresetMatrixFromForm(name: PresetName): void {
-  const map = normalizeScanPresetsMap(readPresetInputs());
+  const map = readPresetInputs();
   renderPresetMatrix(name, map[name]);
 }
 
@@ -152,6 +154,22 @@ function wirePresetRelDependencies(): void {
   });
 }
 
+function bindFormReverted(): void {
+  document.addEventListener(FORM_REVERTED_EVENT, (e) => {
+    const id = (e.target as HTMLElement | null)?.id;
+    if (id === 'vt-presets-form' || id === 'abuse-presets-form') {
+      revertPresetInputs(id === 'vt-presets-form' ? 'vt' : 'abuse');
+    }
+    if (id === 'page-badges-form') {
+      syncPageIocControlsEnabled(!!dom.contentIocBadges?.checked);
+    }
+    if (id === 'key-form') forgetDraftTestResult('vt');
+    if (id === 'abuse-key-form') forgetDraftTestResult('abuse');
+    if (id === 'urlscan-key-form') forgetDraftTestResult('urlscan');
+    updateAllRateLimitLabels();
+  });
+}
+
 function bindRateLimitSliders(): void {
   for (const entry of INTEGRATION_CATALOG) {
     if (!entry.rateLimit) {
@@ -162,36 +180,48 @@ function bindRateLimitSliders(): void {
   }
 }
 
+const refreshKeyExpiries = (): Promise<void> =>
+  paintKeyExpiries().catch((err) =>
+    console.error('[SkuldSight:options:keyExpiry]', err instanceof Error ? err.name : 'Error'));
+
+let vaultRefreshTimer: number | undefined;
+
+/** One key save raises several storage events; one refresh (and one VirusTotal test) is enough. */
+function scheduleVaultRefresh(): void {
+  window.clearTimeout(vaultRefreshTimer);
+  vaultRefreshTimer = window.setTimeout(() => {
+    void loadStoredApiKeys({ preserveDraft: true }).catch((err) =>
+      console.error('[SkuldSight:options:keyPresence]', err instanceof Error ? err.name : 'Error'),
+    );
+    void refreshAllIntegrationStatuses();
+    void refreshKeyExpiries();
+    notifySetupChecklistRefresh();
+  }, 120);
+}
+
 function bindStorageListener(): void {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') {
       return;
     }
     if (changes.vtUiLang) {
-      const nextLang = changes.vtUiLang.newValue === 'tr' ? 'tr' : 'en';
+      const nextLang = resolveUiLang(changes.vtUiLang.newValue);
       setLang(nextLang);
       if (dom.uiLang) {
         dom.uiLang.value = nextLang;
       }
       applyOptionsLang();
+      repaintIntegrationStatuses();
       refreshPageIocListsI18n();
     }
-    // Presence/TTL markers only — do not read raw API key newValue (ADR-012).
+    // Presence/TTL/epoch only — never read raw API key newValue (ADR-012).
     if (
       changes[VT_API_KEY_SAVED_AT] ||
       changes[ABUSE_API_KEY_SAVED_AT] ||
-      changes[URLSCAN_API_KEY_SAVED_AT]
+      changes[URLSCAN_API_KEY_SAVED_AT] ||
+      changes[STORAGE_KEYS.vaultEpoch]
     ) {
-      void loadStoredApiKeys({ preserveDraft: true });
-      void refreshVtIntegrationStatus();
-      void refreshAbuseIntegrationStatus();
-      void refreshUrlscanIntegrationStatus();
-      notifySetupChecklistRefresh();
-    } else if (changes[VT_API_KEY] || changes[ABUSE_API_KEY] || changes[URLSCAN_API_KEY]) {
-      void refreshVtIntegrationStatus();
-      void refreshAbuseIntegrationStatus();
-      void refreshUrlscanIntegrationStatus();
-      notifySetupChecklistRefresh();
+      scheduleVaultRefresh();
     }
     if (changes.vtPopupTheme) {
       applyOptionsTheme(changes.vtPopupTheme.newValue === 'light' ? 'light' : 'dark');
@@ -205,7 +235,7 @@ function bindStorageListener(): void {
         | undefined;
       if (
         raw &&
-        areAbusechFormsClean() && !isFormDirty('vt-integration-form') &&
+        areAbusechFormsClean() && areKeylessFormsClean() && !isFormDirty('vt-integration-form') &&
         !isFormDirty('abuse-integration-form') &&
         !isFormDirty('urlscan-integration-form') && !isFormDirty('otx-integration-form') &&
         !isFormDirty('usom-integration-form')
@@ -214,8 +244,10 @@ function bindStorageListener(): void {
       }
     }
     if (changes[INTEGRATION_ENABLED_KEY] || changes.vtIntegrationEnabled) {
+      void paintSourceStates();
+      notifySetupChecklistRefresh();
       if (
-        areAbusechFormsClean() && !isFormDirty('vt-integration-form') &&
+        areAbusechFormsClean() && areKeylessFormsClean() && !isFormDirty('vt-integration-form') &&
         !isFormDirty('abuse-integration-form') &&
         !isFormDirty('urlscan-integration-form') && !isFormDirty('otx-integration-form') &&
         !isFormDirty('usom-integration-form')
@@ -229,6 +261,7 @@ function bindStorageListener(): void {
       resetFormDirtyStateIfClean('urlscan-integration-form');
       resetFormDirtyStateIfClean('otx-integration-form');
       resetFormDirtyStateIfClean('usom-integration-form');
+      resetKeylessFormsIfClean();
     }
     if (changes[NOTIFY_QUEUED_KEY] && dom.notifyQueued) {
       dom.notifyQueued.checked = changes[NOTIFY_QUEUED_KEY].newValue !== false;
@@ -246,10 +279,13 @@ function bindStorageListener(): void {
       dom.apiKeyTtlDays.value = String(
         normalizeApiKeyTtlDays(changes[API_KEY_TTL_DAYS_KEY].newValue),
       );
+      void loadOtxApiKey(true);
+      void loadAbusechApiKeys(true);
+      void refreshKeyExpiries();
     }
     if (changes.vtContentIocBadges && dom.contentIocBadges) {
       if (!isFormDirty('page-badges-form')) {
-        dom.contentIocBadges.checked = changes.vtContentIocBadges.newValue !== false;
+        dom.contentIocBadges.checked = changes.vtContentIocBadges.newValue === true;
         syncPageIocControlsEnabled(dom.contentIocBadges.checked);
       }
       resetFormDirtyStateIfClean('page-badges-form');
@@ -257,6 +293,14 @@ function bindStorageListener(): void {
     const scanFullUrlsChange = changes[STORAGE_KEYS.scanFullUrls];
     if (scanFullUrlsChange && dom.scanFullUrls && !isFormDirty('vt-integration-form')) {
       dom.scanFullUrls.checked = scanFullUrlsChange.newValue === true;
+    }
+    const vtUsernameChange = changes[STORAGE_KEYS.vtUsername];
+    if (vtUsernameChange) {
+      if (dom.vtUsername && !isFormDirty('vt-integration-form')) {
+        dom.vtUsername.value = String(vtUsernameChange.newValue ?? '');
+        resetFormDirtyStateIfClean('vt-integration-form');
+      }
+      void refreshVtIntegrationStatus();
     }
     if (
       changes.vtContentIocKinds ||
@@ -313,7 +357,16 @@ function bindStorageListener(): void {
       resetFormDirtyStateIfClean('copy-summary-form');
     }
     if (changes[SCAN_PRESETS_KEY]) {
-      renderPresetInputs(normalizeScanPresetsStorage(changes[SCAN_PRESETS_KEY].newValue));
+      const editing: PresetScope[] = [];
+      if (isFormDirty('vt-presets-form')) {
+        editing.push('vt');
+      }
+      if (isFormDirty('abuse-presets-form')) {
+        editing.push('abuse');
+      }
+      renderPresetInputs(normalizeScanPresetsStorage(changes[SCAN_PRESETS_KEY].newValue), editing);
+      resetFormDirtyStateIfClean('vt-presets-form');
+      resetFormDirtyStateIfClean('abuse-presets-form');
     }
     const newsSourcePrefsChange = changes[STORAGE_KEYS.newsSourcePrefs];
     if (newsSourcePrefsChange && !isFormDirty('news-sources-form')) {
@@ -329,12 +382,13 @@ function bindForms(): void {
       .then(() => {
         setLang(nextLang);
         applyOptionsLang();
+        repaintIntegrationStatuses();
         refreshPageIocListsI18n();
         showToast(t('toastSaved'));
       })
       .catch((err) => {
         console.error('[SkuldSight:options:languageSave]', err);
-        showToast(chromeErrorMessage(t('toastErrLanguageSave')));
+        showToast(chromeErrorMessage(t('toastErrLanguageSave')), 'error');
       });
   });
 
@@ -355,8 +409,6 @@ function bindForms(): void {
         if (dom.apiKey) {
           dom.apiKey.value = '';
         }
-        void refreshVtIntegrationStatus(key || undefined);
-        notifySetupChecklistRefresh();
         await loadStoredApiKeys();
       },
       {
@@ -383,8 +435,6 @@ function bindForms(): void {
         if (dom.abuseApiKey) {
           dom.abuseApiKey.value = '';
         }
-        void refreshAbuseIntegrationStatus(key || undefined);
-        notifySetupChecklistRefresh();
         await loadStoredApiKeys();
       },
       {
@@ -414,7 +464,6 @@ function bindForms(): void {
           result === 'noop' ? 'warn' : undefined,
         );
         if (dom.urlscanApiKey) dom.urlscanApiKey.value = '';
-        void refreshUrlscanIntegrationStatus(key || undefined);
         await loadStoredApiKeys();
       },
       {
@@ -428,11 +477,16 @@ function bindForms(): void {
     void testUrlscanConnection(String(dom.urlscanApiKey?.value || '').trim());
   });
 
+  dom.apiKey?.addEventListener('input', () => forgetDraftTestResult('vt'));
+  dom.abuseApiKey?.addEventListener('input', () => forgetDraftTestResult('abuse'));
+  dom.urlscanApiKey?.addEventListener('input', () => forgetDraftTestResult('urlscan'));
+
   dom.btnTestApi?.addEventListener('click', () => {
     void testVtConnection((dom.apiKey?.value || '').trim());
   });
 
-  dom.btnClearVtKey?.addEventListener('click', () => {
+  dom.btnClearVtKey?.addEventListener('click', async () => {
+    if (!(await confirmKeyRemoval('VirusTotal'))) return;
     setButtonBusy(dom.btnClearVtKey, true);
     void clearApiKeyViaSw('vt')
       .then(() => {
@@ -440,19 +494,19 @@ function bindForms(): void {
           dom.apiKey.value = '';
         }
         resetFormDirtyState('key-form');
+        forgetDraftTestResult('vt');
         showToast(t('toastApiKeyCleared'));
-        void refreshVtIntegrationStatus();
-        notifySetupChecklistRefresh();
         return loadStoredApiKeys();
       })
       .catch((err) => {
         console.error('[SkuldSight:options:apiKeyClear]', err);
-        showToast(chromeErrorMessage(t('toastErrApiKeySave')));
+        showToast(chromeErrorMessage(t('toastErrApiKeySave')), 'error');
       })
       .finally(() => setButtonBusy(dom.btnClearVtKey, false));
   });
 
-  dom.btnClearAbuseKey?.addEventListener('click', () => {
+  dom.btnClearAbuseKey?.addEventListener('click', async () => {
+    if (!(await confirmKeyRemoval('AbuseIPDB'))) return;
     setButtonBusy(dom.btnClearAbuseKey, true);
     void clearApiKeyViaSw('abuse')
       .then(() => {
@@ -460,64 +514,63 @@ function bindForms(): void {
           dom.abuseApiKey.value = '';
         }
         resetFormDirtyState('abuse-key-form');
+        forgetDraftTestResult('abuse');
         showToast(t('toastAbuseApiKeyCleared'));
-        void refreshAbuseIntegrationStatus();
-        notifySetupChecklistRefresh();
         return loadStoredApiKeys();
       })
       .catch((err) => {
         console.error('[SkuldSight:options:abuseApiKeyClear]', err);
-        showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave')));
+        showToast(chromeErrorMessage(t('toastErrAbuseApiKeySave')), 'error');
       })
       .finally(() => setButtonBusy(dom.btnClearAbuseKey, false));
   });
 
-  dom.btnClearUrlscanKey?.addEventListener('click', () => {
+  dom.btnClearUrlscanKey?.addEventListener('click', async () => {
+    if (!(await confirmKeyRemoval('URLScan.io'))) return;
     setButtonBusy(dom.btnClearUrlscanKey, true);
     void clearApiKeyViaSw('urlscan')
       .then(() => {
         if (dom.urlscanApiKey) dom.urlscanApiKey.value = '';
         resetFormDirtyState('urlscan-key-form');
+        forgetDraftTestResult('urlscan');
         showToast(t('toastUrlscanApiKeyCleared'));
-        void refreshUrlscanIntegrationStatus();
         return loadStoredApiKeys();
       })
       .catch((error) => {
         console.error('[SkuldSight:options:urlscanApiKeyClear]', error);
-        showToast(chromeErrorMessage(t('toastErrUrlscanApiKeySave')));
+        showToast(chromeErrorMessage(t('toastErrUrlscanApiKeySave')), 'error');
       })
       .finally(() => setButtonBusy(dom.btnClearUrlscanKey, false));
   });
 
+  dom.vtUsername?.addEventListener('input', () => dom.vtUsername?.removeAttribute('aria-invalid'));
+
   dom.vtIntegrationForm?.addEventListener('submit', (e) => {
     e.preventDefault();
+    const vtUsername = (dom.vtUsername?.value ?? '').trim();
+    if (vtUsername && !isVtUsername(vtUsername)) {
+      dom.vtUsername?.setAttribute('aria-invalid', 'true');
+      dom.vtUsername?.focus();
+      notifyFormSaveFailed('vt-integration-form');
+      showToast(t('toastErrVtUsername'), 'error');
+      return;
+    }
+    if (dom.vtUsername) dom.vtUsername.value = vtUsername;
     const submitBtn = dom.vtIntegrationForm?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
     withFormSubmit(
       'vt-integration-form',
       submitBtn,
       async () => {
-        await enqueueOptionsWrite(async () => {
-          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
-          const current =
-            (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
-            DEFAULT_RATE_LIMITS;
-          const limits = mergeIntegrationRateLimits(
-            current,
-            'vt',
-            readRateLimitsForIntegration('vt'),
-          );
-          const enabledMap = await withUpdatedEnabledFlag('vt', readEnabledFromForm('vt'));
-          await storageSet({
-            [INTEGRATION_RATE_LIMITS_KEY]: limits,
-            [INTEGRATION_ENABLED_KEY]: enabledMap,
+        await saveIntegrationForm('vt', {
+          extra: {
             [STORAGE_KEYS.scanFullUrls]: dom.scanFullUrls ? dom.scanFullUrls.checked : false,
-          });
-          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
+            [STORAGE_KEYS.vtUsername]: vtUsername,
+          },
         });
       },
       {
         successToastKey: 'toastVtSettingsSaved',
-        errToastKey: 'toastErrBehaviorSave',
+        errToastKey: 'toastErrSettingsSave',
         logTag: 'vtIntegrationSave',
       },
     );
@@ -530,28 +583,15 @@ function bindForms(): void {
       'abuse-integration-form',
       submitBtn,
       async () => {
-        await enqueueOptionsWrite(async () => {
-          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
-          const current =
-            (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
-            DEFAULT_RATE_LIMITS;
-          const limits = mergeIntegrationRateLimits(
-            current,
-            'abuse',
-            readRateLimitsForIntegration('abuse'),
-          );
-          const enabledMap = await withUpdatedEnabledFlag('abuse', readEnabledFromForm('abuse'));
-          await storageSet({
-            [INTEGRATION_RATE_LIMITS_KEY]: limits,
-            [INTEGRATION_ENABLED_KEY]: enabledMap,
+        await saveIntegrationForm('abuse', {
+          extra: {
             vtBatchUseAbuse: dom.batchUseAbuse ? dom.batchUseAbuse.checked : true,
-          });
-          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
+          },
         });
       },
       {
         successToastKey: 'toastAbuseSettingsSaved',
-        errToastKey: 'toastErrBehaviorSave',
+        errToastKey: 'toastErrSettingsSave',
         logTag: 'abuseIntegrationSave',
       },
     );
@@ -566,30 +606,11 @@ function bindForms(): void {
       'urlscan-integration-form',
       submitBtn,
       async () => {
-        await enqueueOptionsWrite(async () => {
-          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
-          const current =
-            (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
-            DEFAULT_RATE_LIMITS;
-          const limits = mergeIntegrationRateLimits(
-            current,
-            'urlscan',
-            readRateLimitsForIntegration('urlscan'),
-          );
-          const enabledMap = await withUpdatedEnabledFlag(
-            'urlscan',
-            readEnabledFromForm('urlscan'),
-          );
-          await storageSet({
-            [INTEGRATION_RATE_LIMITS_KEY]: limits,
-            [INTEGRATION_ENABLED_KEY]: enabledMap,
-          });
-          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
-        });
+        await saveIntegrationForm('urlscan');
       },
       {
         successToastKey: 'toastUrlscanSettingsSaved',
-        errToastKey: 'toastErrBehaviorSave',
+        errToastKey: 'toastErrSettingsSave',
         logTag: 'urlscanIntegrationSave',
       },
     );
@@ -604,28 +625,15 @@ function bindForms(): void {
       'usom-integration-form',
       submitBtn,
       async () => {
-        await enqueueOptionsWrite(async () => {
-          const data = await storageGet([INTEGRATION_RATE_LIMITS_KEY]);
-          const current =
-            (data[INTEGRATION_RATE_LIMITS_KEY] as typeof DEFAULT_RATE_LIMITS | undefined) ??
-            DEFAULT_RATE_LIMITS;
-          const limits = mergeIntegrationRateLimits(
-            current,
-            'usom',
-            readRateLimitsForIntegration('usom'),
-          );
-          const enabledMap = await withUpdatedEnabledFlag('usom', readEnabledFromForm('usom'));
-          await storageSet({
-            [INTEGRATION_RATE_LIMITS_KEY]: limits,
-            [INTEGRATION_ENABLED_KEY]: enabledMap,
-          });
-          await storageRemove(INTEGRATION_ENABLED_KEY_LEGACY);
-          notifySetupChecklistRefresh();
+        await saveIntegrationForm('usom', {
+          afterWrite: () => {
+            notifySetupChecklistRefresh();
+          },
         });
       },
       {
         successToastKey: 'toastUsomSettingsSaved',
-        errToastKey: 'toastErrBehaviorSave',
+        errToastKey: 'toastErrSettingsSave',
         logTag: 'usomIntegrationSave',
       },
     );
@@ -638,17 +646,28 @@ function bindForms(): void {
       'general-form',
       submitBtn,
       async () => {
+        const saved = await storageGet([API_KEY_TTL_DAYS_KEY]);
+        const oldDays = normalizeApiKeyTtlDays(saved[API_KEY_TTL_DAYS_KEY]);
+        const newDays = normalizeApiKeyTtlDays(dom.apiKeyTtlDays?.value);
+        const lost = await keysLostBy(newDays, oldDays);
+        if (lost.length && !(await showConfirm({
+          title: t('optConfirmTtlTitle'),
+          body: t('optConfirmTtlBody', { days: newDays, keys: lost.join(', ') }),
+          confirmLabel: t('optConfirmTtlAction'),
+          danger: true,
+        }))) {
+          // The other settings of the form are still saved.
+          if (dom.apiKeyTtlDays) dom.apiKeyTtlDays.value = String(oldDays);
+        }
         await storageSet({
           [NOTIFY_QUEUED_KEY]: !!dom.notifyQueued?.checked,
           [NOTIFY_NEWS_KEY]: !!dom.notifyNews?.checked,
           [NOTIFY_CONTEXT_KEY]: !!dom.notifyContext?.checked,
           [API_KEY_TTL_DAYS_KEY]: normalizeApiKeyTtlDays(dom.apiKeyTtlDays?.value),
         });
-        await Promise.all([
-          refreshVtIntegrationStatus(),
-          refreshAbuseIntegrationStatus(),
-          refreshUrlscanIntegrationStatus(),
-        ]);
+        await refreshAllIntegrationStatuses();
+        await loadOtxApiKey(true);
+        await loadAbusechApiKeys(true);
       },
       {
         successToastKey: 'toastBehaviorSaved',
@@ -662,6 +681,10 @@ function bindForms(): void {
     e.preventDefault();
     if (!hasAnyPageIocKindEnabled()) {
       showToast(t('toastPageIocKindsEmpty'), 'warn');
+      notifyFormSaveFailed('page-badges-form');
+      return;
+    }
+    if (!commitPendingPageRule()) {
       notifyFormSaveFailed('page-badges-form');
       return;
     }
@@ -680,7 +703,7 @@ function bindForms(): void {
       submitBtn,
       async () => {
         await storageSet({
-          vtContentIocBadges: dom.contentIocBadges ? dom.contentIocBadges.checked : true,
+          vtContentIocBadges: !!dom.contentIocBadges?.checked,
           ...listPayload,
           ...getPageIocAppearancePayload(),
         });
@@ -696,7 +719,7 @@ function bindForms(): void {
   dom.contentIocBadges?.addEventListener('change', () => {
     syncPageIocControlsEnabled(!!dom.contentIocBadges?.checked);
   });
-  syncPageIocControlsEnabled(dom.contentIocBadges ? dom.contentIocBadges.checked : true);
+  syncPageIocControlsEnabled(!!dom.contentIocBadges?.checked);
   syncPageIocRequirementCallout();
 
   dom.copySummaryForm?.addEventListener('submit', (e) => {
@@ -739,10 +762,15 @@ function bindForms(): void {
     resetAbuseScanPresetsToDefaults();
   });
 
-  const savePresets = (form: HTMLFormElement | null, toastKey: string): void => {
+  const savePresets = (
+    form: HTMLFormElement | null,
+    scope: PresetScope,
+    toastKey: string,
+  ): void => {
     form?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const map = normalizeScanPresetsMap(readPresetInputs());
+      // Only this form's edits: the other one may hold changes the user has not saved.
+      const map = readPresetInputs([scope]);
       const submitBtn = form.querySelector('button[type="submit"]') as HTMLButtonElement | null;
       withFormSubmit(form.id, submitBtn, async () => {
         await storageSet({ [SCAN_PRESETS_KEY]: storagePayloadFromPresets(map) });
@@ -754,8 +782,8 @@ function bindForms(): void {
     });
   };
 
-  savePresets(dom.vtPresetsForm, 'toastVtPresetsSaved');
-  savePresets(dom.abusePresetsForm, 'toastAbusePresetsSaved');
+  savePresets(dom.vtPresetsForm, 'vt', 'toastVtPresetsSaved');
+  savePresets(dom.abusePresetsForm, 'abuse', 'toastAbusePresetsSaved');
 
   dom.btnClearHistory?.addEventListener('click', () => {
     void showConfirm({
@@ -775,7 +803,7 @@ function bindForms(): void {
         })
         .catch((err) => {
           console.error('[SkuldSight:options:clearHistory]', err);
-          showToast(chromeErrorMessage(t('toastErrHistoryClear')));
+          showToast(chromeErrorMessage(t('toastErrHistoryClear')), 'error');
         })
         .finally(() => setButtonBusy(dom.btnClearHistory, false));
     });
@@ -799,7 +827,7 @@ function bindForms(): void {
         })
         .catch((err) => {
           console.error('[SkuldSight:options:clearHistory]', err);
-          showToast(chromeErrorMessage(t('toastErrBatchClear')));
+          showToast(chromeErrorMessage(t('toastErrBatchClear')), 'error');
         })
         .finally(() => setButtonBusy(dom.btnClearBatch, false));
     });
@@ -810,7 +838,9 @@ function bindForms(): void {
 export function bindAllOptionsListeners(): void {
   bindAbusechOptions();
   bindOtxOptions();
+  bindKeylessOptions(notifySetupChecklistRefresh);
   bindRateLimitSliders();
+  bindFormReverted();
   bindPresetMatrixLiveUpdate();
   bindAbusePresetListeners();
   wirePresetRelDependencies();

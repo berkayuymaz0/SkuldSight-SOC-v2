@@ -15,6 +15,7 @@ export type ScanPresentationCardStatus =
 
 export interface ScanPresentationCardView {
   id: string;
+  /** Prefer ScanPresentationCardStatus; string kept for hydrate/merge wire. */
   status: ScanPresentationCardStatus | string;
   signals?: PeerSignals;
   detail: unknown;
@@ -37,7 +38,7 @@ export interface ScanPresentationView {
 
 /** Peer kart görünürlüğü — disabled/skipped gizle; veri / pending / ok|error göster. */
 export function shouldShowPeerCard(opts: {
-  status?: string;
+  status?: ScanPresentationCardStatus | string;
   hasData?: boolean;
   /** @deprecated Prefer isPendingPeer — global flag only for legacy USOM-only callers. */
   asyncPeersPending?: boolean;
@@ -59,8 +60,52 @@ export function shouldShowPeerCard(opts: {
   return false;
 }
 
-/** presentation.cards → peerSlots (+ meta). Flat peer bags are not written here — UI reads via peer-slot-read. */
-export function applyPresentationToFlatPayload(
+function usomCardNeedsSignalRepair(card: ScanPresentationCardView): boolean {
+  if (card.id !== 'usom' || card.status !== 'ok') return false;
+  const usom = resolveUsomDetail({ presentation: { cards: [card] } });
+  if (usom?.ok !== true || typeof usom.listed !== 'boolean') return false;
+  return card.signals?.threatLevel !== usomThreatFromLookup(usom);
+}
+
+/**
+ * True when presentation.cards exist but runtime peerSlots / flat bags are missing or stale.
+ * Live SW payloads with matching peerSlots skip sync; history reopen still syncs explicitly.
+ */
+export function needsPresentationSync(payload: Record<string, unknown>): boolean {
+  const presentation = payload.presentation as ScanPresentationView | null | undefined;
+  if (!presentation?.cards?.length) {
+    return false;
+  }
+  if (
+    payload.abuseipdb != null ||
+    payload.usom != null ||
+    payload.vtUnavailable != null ||
+    payload.threatLevelAbuse != null ||
+    payload.threatLevelUsom != null ||
+    payload.threatLevelVt != null
+  ) {
+    return true;
+  }
+  if (presentation.cards.some(usomCardNeedsSignalRepair)) {
+    return true;
+  }
+  const slots = payload.peerSlots;
+  if (!slots || typeof slots !== 'object') {
+    return true;
+  }
+  const slotKeys = Object.keys(slots as Record<string, unknown>);
+  if (slotKeys.length !== presentation.cards.length) {
+    return true;
+  }
+  const slotSet = new Set(slotKeys);
+  return presentation.cards.some((card) => !slotSet.has(card.id));
+}
+
+/**
+ * presentation.cards → peerSlots (+ meta). Flat peer bags are not written —
+ * UI reads via peer-slot-read. Prefer this name over the legacy alias.
+ */
+export function syncPresentationToRuntimePayload(
   payload: Record<string, unknown>,
   presentation: ScanPresentationView | null | undefined,
 ): void {
@@ -101,10 +146,13 @@ export function applyPresentationToFlatPayload(
     payload.errorVars = presentation.errorVars;
   }
 
-  // Drop stale flat peer bags so pending cards cannot resolve to a prior timeout/error.
+  // Drop stale flat peer bags / threat levels so pending cards cannot resolve to a prior timeout/error.
   delete payload.abuseipdb;
   delete payload.usom;
   delete payload.vtUnavailable;
+  delete payload.threatLevelAbuse;
+  delete payload.threatLevelUsom;
+  delete payload.threatLevelVt;
 
   // Rebuild slots from cards only — do not merge leftover statuses from a previous render.
   const peerSlots: Record<string, unknown> = {};
@@ -122,3 +170,6 @@ export function applyPresentationToFlatPayload(
 
   payload.peerSlots = peerSlots;
 }
+
+/** @deprecated Prefer syncPresentationToRuntimePayload — name kept for history/compat call sites. */
+export const applyPresentationToFlatPayload = syncPresentationToRuntimePayload;

@@ -103,6 +103,16 @@ describe('port-protocol', () => {
         }).success,
       ).toBe(false);
     });
+
+    it('rejects empty lines array', () => {
+      expect(
+        safeParseScanBatchRequest({
+          type: 'SCAN_BATCH',
+          lines: [],
+        }).success,
+      ).toBe(false);
+      expect(isValidBatchScanMessage({ type: 'SCAN_BATCH', lines: [] })).toBe(false);
+    });
   });
 
   describe('SCAN_RESULT phase', () => {
@@ -140,9 +150,13 @@ describe('port-protocol', () => {
 
   describe('BATCH_* responses', () => {
     it('validates BATCH_LINE / BATCH_DONE / BATCH_ERROR shapes', () => {
-      expect(batchLineMessageSchema.safeParse({ type: 'BATCH_LINE', index: 0, ok: true }).success).toBe(
-        true,
-      );
+      expect(
+        batchLineMessageSchema.safeParse({
+          type: 'BATCH_LINE',
+          index: 0,
+          result: { ok: true },
+        }).success,
+      ).toBe(true);
       expect(batchDoneMessageSchema.safeParse({ type: 'BATCH_DONE' }).success).toBe(true);
       expect(
         batchErrorMessageSchema.safeParse({ type: 'BATCH_ERROR', error: 'boom' }).success,

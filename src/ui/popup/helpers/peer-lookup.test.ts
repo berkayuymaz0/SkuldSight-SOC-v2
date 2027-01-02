@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyPresentationToFlatPayload } from '@/shared/scan/presentation';
 import { resolveAbuseDetail, resolveUsomDetail } from '@/shared/scan/peer-slot-read';
 import { applyPeerLookupResponse } from './peer-lookup';
 
@@ -14,23 +13,19 @@ describe('applyPeerLookupResponse', () => {
         ] },
     };
   }
-  function hydrate(payload: Record<string, unknown>): void {
-    applyPresentationToFlatPayload(payload, payload.presentation as Parameters<typeof applyPresentationToFlatPayload>[1]);
-  }
 
   it('updates the aggregate verdict when a fresh Abuse result changes a clean history entry', () => {
     const payload = canonicalPayload('clean');
     applyPeerLookupResponse(payload, { ok: true, integrationId: 'abuse', status: 'ok',
       data: { detail: { abuseipdb: { ok: true, score: 90 } }, signals: { score: 90, threatLevel: 'malicious' } } });
-    hydrate(payload);
     expect(payload.threatLevel).toBe('malicious');
     expect((payload.presentation as { aggregateThreat: string }).aggregateThreat).toBe('malicious');
+    expect(payload.abuseipdb).toBeUndefined();
   });
   it('allows a refreshed provider verdict to decrease without preserving its stale aggregate', () => {
     const payload = canonicalPayload('malicious', 'malicious');
     applyPeerLookupResponse(payload, { ok: true, integrationId: 'abuse', status: 'ok',
       data: { detail: { abuseipdb: { ok: true, score: 0 } }, signals: { score: 0, threatLevel: 'clean' } } });
-    hydrate(payload);
     expect(payload.threatLevel).toBe('clean');
   });
   it('retains an independent malicious provider while refreshing Abuse to clean', () => {
@@ -39,7 +34,6 @@ describe('applyPeerLookupResponse', () => {
       signals: { threatLevel: 'malicious', listed: true }, detail: { ok: true, found: true } });
     applyPeerLookupResponse(payload, { ok: true, integrationId: 'abuse', status: 'ok',
       data: { detail: { abuseipdb: { ok: true, score: 0 } }, signals: { score: 0, threatLevel: 'clean' } } });
-    hydrate(payload);
     expect(payload.threatLevel).toBe('malicious');
   });
   it('does not retain an old malicious verdict or invent clean when the only peer fails', () => {
@@ -47,7 +41,6 @@ describe('applyPeerLookupResponse', () => {
     (payload.presentation as { cards: Array<{ id: string }> }).cards =
       (payload.presentation as { cards: Array<{ id: string }> }).cards.filter(card => card.id === 'abuse');
     applyPeerLookupResponse(payload, { ok: false, integrationId: 'abuse', status: 'error', errorKey: 'errorPeerTimeout' });
-    hydrate(payload);
     expect(payload.threatLevel).toBe('unknown');
   });
   it('preserves actual VT evidence in a legacy history entry without a presentation', () => {
@@ -55,7 +48,6 @@ describe('applyPeerLookupResponse', () => {
       stats: { malicious: 5 }, threatLevel: 'malicious', threatLevelVt: 'malicious' };
     applyPeerLookupResponse(payload, { ok: true, integrationId: 'abuse', status: 'ok',
       data: { detail: { abuseipdb: { ok: true, score: 0 } }, signals: { score: 0, threatLevel: 'clean' } } });
-    hydrate(payload);
     expect(payload.threatLevel).toBe('malicious');
   });
   it('replaces a previous error card after a successful retry', () => {
@@ -65,8 +57,8 @@ describe('applyPeerLookupResponse', () => {
       ok: true, integrationId: 'abuse', status: 'ok',
       data: { detail: { abuseipdb: { ok: true, score: 0 } } },
     });
-    applyPresentationToFlatPayload(payload, payload.presentation as Parameters<typeof applyPresentationToFlatPayload>[1]);
     expect(resolveAbuseDetail(payload)).toEqual({ ok: true, score: 0 });
+    expect(payload.abuseipdb).toBeUndefined();
   });
 
   it('does not reuse a previous positive USOM match when the next lookup fails', () => {
@@ -76,11 +68,11 @@ describe('applyPeerLookupResponse', () => {
       data: { detail: { usom: { ok: true, listed: true } } },
     });
     applyPeerLookupResponse(payload, { ok: false, integrationId: 'usom', status: 'error', errorKey: 'errorPeerTimeout' });
-    applyPresentationToFlatPayload(payload, payload.presentation as Parameters<typeof applyPresentationToFlatPayload>[1]);
     expect(resolveUsomDetail(payload)).toMatchObject({ ok: false, listed: false, errorKey: 'errorPeerTimeout' });
+    expect(payload.usom).toBeUndefined();
   });
 
-  it('keeps Abuse detail after presentation hydrate deletes flat bags', () => {
+  it('keeps Abuse detail on peerSlots without writing flat bags', () => {
     const payload: Record<string, unknown> = {
       ok: true,
       ioc: '8.8.8.8',
@@ -104,16 +96,12 @@ describe('applyPeerLookupResponse', () => {
       },
     });
 
-    applyPresentationToFlatPayload(
-      payload,
-      payload.presentation as Parameters<typeof applyPresentationToFlatPayload>[1],
-    );
-
     expect(resolveAbuseDetail(payload)).toMatchObject({ ok: true, score: 12 });
     expect((payload.peerSlots as Record<string, { status?: string }>).abuse?.status).toBe('ok');
+    expect(payload.abuseipdb).toBeUndefined();
   });
 
-  it('forwards USOM errorKey onto flat + presentation', () => {
+  it('forwards USOM errorKey onto presentation/peerSlots (not flat)', () => {
     const payload: Record<string, unknown> = {
       ok: true,
       ioc: 'evil.com',
@@ -126,12 +114,23 @@ describe('applyPeerLookupResponse', () => {
       error: 'timeout',
       errorKey: 'errorPeerTimeout',
     });
-    expect(payload.usom).toMatchObject({
-      ok: false,
-      errorKey: 'errorPeerTimeout',
-    });
+    expect(payload.usom).toBeUndefined();
     const cards = (payload.presentation as { cards: Array<{ id: string; errorKey?: string }> })
       .cards;
     expect(cards.find((c) => c.id === 'usom')?.errorKey).toBe('errorPeerTimeout');
+    expect(
+      (payload.peerSlots as Record<string, { errorKey?: string }>).usom?.errorKey,
+    ).toBe('errorPeerTimeout');
+    expect(resolveUsomDetail(payload)).toMatchObject({ ok: false, errorKey: 'errorPeerTimeout' });
+  });
+  it('clears the scan-level failure once a retried peer answers', () => {
+    const payload: Record<string, unknown> = { ok: false, ioc: '8.8.8.8', iocKind: 'ip', error: 'x', errorKey: 'errorPeerTimeout',
+      presentation: { ioc: '8.8.8.8', iocKind: 'ip', ok: false, errorKey: 'errorPeerTimeout',
+        cards: [{ id: 'vt', status: 'error', detail: null }, { id: 'abuse', status: 'error', detail: null }] } };
+    applyPeerLookupResponse(payload, { ok: true, integrationId: 'vt', status: 'ok',
+      data: { detail: {}, signals: { threatLevel: 'clean' } } });
+    expect(payload).toMatchObject({ ok: true, threatLevel: 'clean', presentation: { ok: true } });
+    expect(payload.errorKey).toBeUndefined();
+    expect((payload.presentation as { errorKey?: string }).errorKey).toBeUndefined();
   });
 });

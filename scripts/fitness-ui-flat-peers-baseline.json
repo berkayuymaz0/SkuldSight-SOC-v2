@@ -1,6 +1,6 @@
 {
-  "maxCount": 17,
+  "maxCount": 13,
   "pattern": "\\b(abuseipdb|\\.usom\\b|payload\\.stats|e\\.stats)\\b",
   "root": "src/ui",
-  "note": "Ratchet: fail if count rises. Excludes *.test.ts. Lower maxCount as dual-truth strangler progresses."
+  "note": "Ratchet: fail if count rises. Excludes *.test.ts. Lower maxCount as dual-truth strangler progresses. Wave 6: dropped peer-lookup flat writes (17→13)."
 }

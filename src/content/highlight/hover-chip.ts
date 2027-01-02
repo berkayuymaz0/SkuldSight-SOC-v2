@@ -1,5 +1,6 @@
 // Single demand-driven hover chip for IoC marks (VT-style affordance).
 
+import { mountIsolated, unmountIsolated } from '@/content/ui-root';
 import { markAtPoint } from '@/content/highlight/hit-test';
 import { showCachedOrScanPanel } from '@/content/inline-scan';
 import { resetHoverChip } from '@/content/highlight/chip-reset';
@@ -51,7 +52,7 @@ export function ensureHoverChip(): HTMLButtonElement {
   btn.className = 'vt-ioc-chip';
   btn.hidden = true;
   btn.setAttribute('data-vt-theme', cs.contentTheme);
-  btn.setAttribute('aria-label', 'Scan indicator');
+  btn.setAttribute('aria-label', t('scanIndicatorAriaLabel'));
   btn.addEventListener(
     'click',
     (ev) => {
@@ -74,8 +75,8 @@ export function ensureHoverChip(): HTMLButtonElement {
   btn.addEventListener('pointerleave', () => {
     scheduleHideChip();
   });
-  // Light DOM mount keeps hover chip positioning and event targeting reliable.
-  document.documentElement.appendChild(btn);
+  // Closed shadow host: the page cannot read, restyle or rewrite the chip.
+  mountIsolated(btn, HOVER_CHIP_ATTR);
   cs.hoverChip = btn;
   return btn;
 }
@@ -123,8 +124,10 @@ export function isPointerOverChipAffordance(x: number, y: number): boolean {
 }
 
 function paintChip(mark: IocMark, pointer?: { x: number; y: number }): void {
-  // Keep the chip suppressed while the detail panel is open.
-  if (cs.domainPanel && !cs.domainPanel.hidden) {
+  // The open panel already answers for its own IoC; any other one may be asked for.
+  const shown = cs.domainPanel && !cs.domainPanel.hidden ? cs.panelAnchorMark : null;
+  if (shown && shown.kind === mark.kind && shown.value === mark.value) {
+    hideHoverChip();
     return;
   }
   const chip = ensureHoverChip();
@@ -168,6 +171,21 @@ function pickAnchorRect(
   return best;
 }
 
+const CHIP_SIZE_PX = 22;
+
+/** Above the end of the IoC (below it at the top edge), so text after it stays clickable. */
+export function chipPosition(
+  rect: Pick<DOMRect, 'top' | 'right' | 'bottom'>,
+  viewportWidth: number,
+): { left: number; top: number } {
+  const pad = 4;
+  const above = rect.top - CHIP_SIZE_PX;
+  return {
+    left: Math.max(pad, Math.min(rect.right, viewportWidth - pad) - CHIP_SIZE_PX),
+    top: above >= pad ? above : rect.bottom,
+  };
+}
+
 /** Place chip near the mark rect closest to the pointer. */
 function positionChipNearMark(mark: IocMark, pointer?: { x: number; y: number }): void {
   const chip = ensureHoverChip();
@@ -182,20 +200,7 @@ function positionChipNearMark(mark: IocMark, pointer?: { x: number; y: number })
     hideHoverChip();
     return;
   }
-  const pad = 4;
-  const chipW = 22;
-  const chipH = 22;
-  let left = rect.right + 2;
-  let top = rect.top - 1;
-  if (left + chipW > window.innerWidth - pad) {
-    left = Math.max(pad, rect.left - chipW - 2);
-  }
-  if (top + chipH > window.innerHeight - pad) {
-    top = Math.max(pad, rect.bottom - chipH);
-  }
-  if (top < pad) {
-    top = pad;
-  }
+  const { left, top } = chipPosition(rect, window.innerWidth);
   chip.style.left = `${left}px`;
   chip.style.top = `${top}px`;
 }
@@ -235,6 +240,11 @@ function onPointerMove(ev: MouseEvent): void {
     cancelHideChip();
     return;
   }
+  // Marks under the panel are not what the pointer is on.
+  if (target instanceof Element && target.closest('[data-vt-domain-panel]')) {
+    if (cs.hoverChipMark) scheduleHideChip();
+    return;
+  }
   cs.hoverChipPendingPointer = { x: ev.clientX, y: ev.clientY };
   if (cs.hoverChipRafId !== null) {
     return;
@@ -263,7 +273,7 @@ export function registerHoverChipListeners(): void {
 export function disposeHoverChip(): void {
   resetHoverChip();
   if (cs.hoverChip) {
-    cs.hoverChip.remove();
+    unmountIsolated(cs.hoverChip);
     cs.hoverChip = null;
   }
 }

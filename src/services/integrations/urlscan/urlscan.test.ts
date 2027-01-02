@@ -8,6 +8,7 @@ import {
   buildUrlscanQuery,
   classifyUrlscanHttpError,
   searchUrlscan,
+  testUrlscanConnection,
 } from './urlscan';
 
 const UUID = '0196d976-07f6-7aae-8a57-aa019145f31c';
@@ -158,14 +159,99 @@ describe('URLScan.io Search API', () => {
     );
   });
 
-  it('preserves Result API rate-limit errors', async () => {
+  it.each([
+    ['rate limit', () => Promise.resolve(integrationResponse(429, { message: 'quota exceeded' }))],
+    ['server error', () => Promise.resolve(integrationResponse(503, {}))],
+    ['network failure', () => Promise.reject(new Error('Provider request failed'))],
+  ])('keeps the Search API hit unclassified when the Result API verdict fails (%s)', async (_label, second) => {
     vi.mocked(integrationRequest)
       .mockResolvedValueOnce(integrationResponse(200, searchPayload({})))
-      .mockResolvedValueOnce(integrationResponse(429, { message: 'quota exceeded' }));
+      .mockImplementationOnce(second);
 
-    await expect(searchUrlscan('example.com', 'domain', 'secret')).rejects.toMatchObject({
-      status: 429,
-      errorKey: 'errorUrlscanRateLimit',
+    const result = await searchUrlscan('example.com', 'domain', 'secret');
+    expect(result).toMatchObject({
+      found: true,
+      classification: 'unknown',
+      verdictUnavailable: true,
+      latest: { uuid: UUID, title: 'Example Login' },
+    });
+  });
+
+  it('still propagates an abort during the Result API verdict request', async () => {
+    const controller = new AbortController();
+    vi.mocked(integrationRequest)
+      .mockResolvedValueOnce(integrationResponse(200, searchPayload({})))
+      .mockImplementationOnce(async () => {
+        controller.abort();
+        const error = new Error('Provider request aborted');
+        error.name = 'AbortError';
+        throw error;
+      });
+    await expect(
+      searchUrlscan('example.com', 'domain', 'secret', { signal: controller.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('skips the Result API when the Search API hit already has the engine verdict', async () => {
+    mockResponse(200, searchPayload({ urlscan: { malicious: false, score: 0 } }));
+    const result = await searchUrlscan('example.com', 'domain', 'secret');
+    expect(result.classification).toBe('unknown');
+    expect(result.verdictUnavailable).toBeUndefined();
+    expect(integrationRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('connection test sends only the Search API request', async () => {
+    // A verdict-less hit would otherwise trigger the Result API.
+    mockResponse(200, searchPayload({}));
+    await expect(testUrlscanConnection('secret')).resolves.toEqual({ ok: true });
+    expect(integrationRequest).toHaveBeenCalledTimes(1);
+    expect(integrationRequest).toHaveBeenCalledWith(expect.objectContaining({ useThrottle: false }));
+  });
+
+  function redirectedPayload(pageUrl: string, pageDomain: string, urlscanVerdict: Record<string, unknown>) {
+    const payload = searchPayload({ urlscan: urlscanVerdict });
+    const row = (payload.results as Array<Record<string, Record<string, unknown>>>)[0]!;
+    row.page = { ...row.page, url: pageUrl, domain: pageDomain };
+    return payload;
+  }
+
+  it('does not let a redirect to another site vouch for the queried target', async () => {
+    mockResponse(200, redirectedPayload('https://www.google.com/', 'www.google.com', { malicious: false, score: -50 }));
+    await expect(searchUrlscan('example.com', 'domain', 'secret')).resolves.toMatchObject({
+      found: true,
+      classification: 'unknown',
+      latest: { domain: 'www.google.com' },
+    });
+    await expect(
+      searchUrlscan('https://example.com/login', 'url', 'secret'),
+    ).resolves.toMatchObject({ classification: 'unknown' });
+  });
+
+  it('keeps legitimate verdicts on the same site and malicious verdicts after redirects', async () => {
+    mockResponse(200, redirectedPayload('https://www.example.com/home', 'www.example.com', { malicious: false, score: -50 }));
+    await expect(searchUrlscan('example.com', 'domain', 'secret')).resolves.toMatchObject({
+      classification: 'legitimate',
+    });
+    mockResponse(200, redirectedPayload('https://phish.example.net/', 'phish.example.net', { malicious: true, score: 100 }));
+    await expect(searchUrlscan('example.com', 'domain', 'secret')).resolves.toMatchObject({
+      classification: 'malicious',
+    });
+  });
+
+  it('treats different private-suffix sites as different targets', async () => {
+    mockResponse(200, redirectedPayload('https://other.blogspot.com/', 'other.blogspot.com', { malicious: false, score: -10 }));
+    await expect(searchUrlscan('evil.blogspot.com', 'domain', 'secret')).resolves.toMatchObject({
+      classification: 'unknown',
+    });
+  });
+
+  it('scopes IP verdicts to the queried address', async () => {
+    mockResponse(200, searchPayload({ urlscan: { malicious: false, score: -50 } }));
+    await expect(searchUrlscan('93.184.216.34', 'ip', 'secret')).resolves.toMatchObject({
+      classification: 'legitimate',
+    });
+    await expect(searchUrlscan('8.8.8.8', 'ip', 'secret')).resolves.toMatchObject({
+      classification: 'unknown',
     });
   });
 
@@ -216,6 +302,15 @@ describe('URLScan.io Search API', () => {
     const promise = searchUrlscan('example.com', 'domain', 'super-secret');
     await expect(promise).rejects.toMatchObject({ errorKey: 'errorUrlscanUnavailable' });
     await expect(promise).rejects.not.toThrow(/super-secret/);
+  });
+
+  it('maps search TimeoutError to errorPeerTimeout', async () => {
+    const timeout = new Error('URLScan.io request timed out');
+    timeout.name = 'TimeoutError';
+    vi.mocked(integrationRequest).mockRejectedValue(timeout);
+    await expect(searchUrlscan('example.com', 'domain', 'secret')).rejects.toMatchObject({
+      errorKey: 'errorPeerTimeout',
+    });
   });
 
   it('escapes query-string syntax in URL indicators', () => {

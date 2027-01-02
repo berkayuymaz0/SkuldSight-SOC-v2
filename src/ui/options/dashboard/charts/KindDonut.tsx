@@ -10,12 +10,14 @@ export function KindDonut({
   emptyLabel,
   labels,
   totalLabel,
+  title,
 }: {
   slices: KindDonutSlice[];
   emptyLabel: string;
   labels: Record<string, string>;
   /** Center subtitle under the total count (e.g. optDashKpiTotal). */
   totalLabel: string;
+  title: string;
 }): ReactElement {
   const colors = useThemeColors();
   const hasData = slices.some((s) => s.value > 0);
@@ -85,6 +87,7 @@ export function KindDonut({
   return (
     <ChartFrame
       option={option}
+      text={`${title}: ${slices.map((s) => `${labels[s.kind] ?? s.kind} ${s.value}`).join(', ')}`}
       deps={[slices, labels, totalLabel]}
       empty={emptyLabel}
       className="dash-chart-h"

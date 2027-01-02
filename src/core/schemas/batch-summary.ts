@@ -24,6 +24,7 @@ export const batchSummarySchema = z
     ts: z.number(),
     fileName: z.string().optional(),
     total: z.number().optional(),
+    planned: z.number().optional(),
     counts: batchSummaryCountsSchema.optional(),
     byKind: batchSummaryByKindSchema.optional(),
   })

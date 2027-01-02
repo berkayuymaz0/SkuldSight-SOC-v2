@@ -18,11 +18,13 @@ export function ThreatTrend({
   points,
   emptyLabel,
   labels,
+  title,
   rangeId = '7d',
 }: {
   points: ThreatTrendPoint[];
   emptyLabel: string;
   labels: VerdictLabels;
+  title: string;
   /** 24h renders stacked columns; longer ranges keep the area line. */
   rangeId?: TimeRangeId;
 }): ReactElement {
@@ -112,7 +114,8 @@ export function ThreatTrend({
                 areaStyle: { opacity: s.area },
                 smooth: true,
                 showSymbol: false,
-                lineStyle: { width: index >= 3 ? 1.25 : 1.5 },
+                // A stacked all-zero series would trace the total in its own colour.
+                lineStyle: { width: s.data.every((n) => n === 0) ? 0 : index >= 3 ? 1.25 : 1.5 },
                 data: s.data,
               },
         ),
@@ -122,6 +125,7 @@ export function ThreatTrend({
   return (
     <ChartFrame
       option={option}
+      text={`${title}: ${seriesBase.map((s) => `${s.name} ${s.data.reduce((a, b) => a + b, 0)}`).join(', ')}`}
       deps={[points, labels, rangeId]}
       empty={emptyLabel}
       className="dash-chart-h"

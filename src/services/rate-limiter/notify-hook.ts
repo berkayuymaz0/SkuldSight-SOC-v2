@@ -2,7 +2,8 @@
 
 import type { IntegrationId } from './types';
 
-export type QueueNotifyFn = (id: IntegrationId, waitingCount: number) => void;
+/** `priority`: the waiting request's throttle priority (interactive > batch). */
+export type QueueNotifyFn = (id: IntegrationId, waitingCount: number, priority: number) => void;
 
 let queueNotifyHandler: QueueNotifyFn | null = null;
 
@@ -17,9 +18,9 @@ export function resetQueueNotifyHandlerForTests(): void {
 }
 
 // Kuyrukta bekleyen iş varsa kayıtlı handler'a bildirim gönderir.
-export function maybeNotifyQueueDepth(id: IntegrationId, waitingCount: number): void {
+export function maybeNotifyQueueDepth(id: IntegrationId, waitingCount: number, priority = 0): void {
   if (waitingCount <= 0 || !queueNotifyHandler) {
     return;
   }
-  queueNotifyHandler(id, waitingCount);
+  queueNotifyHandler(id, waitingCount, priority);
 }

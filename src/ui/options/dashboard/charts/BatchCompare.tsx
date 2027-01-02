@@ -109,6 +109,7 @@ export function BatchCompare({
     <ChartFrame
       option={option}
       deps={[batches, labels]}
+      text={ordered.map((b) => `${b.fileName || b.id}: ${b.total}, ${labels.malicious} ${b.counts.malicious}, ${labels.suspicious} ${b.counts.suspicious}, ${labels.error} ${b.counts.error}`).join('; ')}
       empty={emptyLabel}
       className="dash-chart-h"
     />

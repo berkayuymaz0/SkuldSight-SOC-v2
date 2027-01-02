@@ -119,14 +119,15 @@ function abuseFieldHtml(
   );
 }
 
-function presetCardHeaderHtml(cfg: (typeof PRESET_CARDS)[number]): string {
+/** Açıklama satırları VT zenginleştirmesini anlatır; AbuseIPDB kartında gösterilmez. */
+function presetCardHeaderHtml(cfg: (typeof PRESET_CARDS)[number], peer: 'vt' | 'abuse'): string {
   const n = cfg.name;
   return (
     '<header class="preset-card-header">' +
     `<span class="preset-card-tier preset-card-tier--${n}" aria-hidden="true">${cfg.tier}</span>` +
     '<div class="preset-card-intro">' +
-    `<h3 class="preset-card-title" id="preset-card-title-${n}" data-i18n="${cfg.titleKey}">${cfg.titleText}</h3>` +
-    `<p class="preset-card-lead" data-i18n="${cfg.leadKey}">${cfg.leadText}</p>` +
+    `<h3 class="preset-card-title" id="preset-card-title-${peer}-${n}" data-i18n="${cfg.titleKey}">${cfg.titleText}</h3>` +
+    (peer === 'vt' ? `<p class="preset-card-lead" data-i18n="${cfg.leadKey}">${cfg.leadText}</p>` : '') +
     '</div>' +
     '</header>'
   );
@@ -140,8 +141,8 @@ function presetCardVtHtml(cfg: (typeof PRESET_CARDS)[number]): string {
     lines += presetLineHtml(n, line);
   });
   return (
-    `<article class="preset-card preset-card--${n}" aria-labelledby="preset-card-title-${n}">` +
-    presetCardHeaderHtml(cfg) +
+    `<article class="preset-card preset-card--${n}" aria-labelledby="preset-card-title-vt-${n}">` +
+    presetCardHeaderHtml(cfg, 'vt') +
     '<div class="preset-card-body">' +
     `<div class="preset-ioc-matrix preset-ioc-matrix--vt" data-preset="${n}" data-matrix="vt" role="table" aria-label="${cfg.matrixLabel}"></div>` +
     '<p class="preset-override-note" data-i18n="optPresetOverrideNote">Checkboxes below apply the same profile to all IoC types when saved.</p>' +
@@ -159,8 +160,8 @@ function presetCardAbuseHtml(cfg: (typeof PRESET_CARDS)[number]): string {
     abuseFields += abuseFieldHtml(n, field);
   });
   return (
-    `<article class="preset-card preset-card--${n}" aria-labelledby="preset-card-title-${n}">` +
-    presetCardHeaderHtml(cfg) +
+    `<article class="preset-card preset-card--${n}" aria-labelledby="preset-card-title-abuse-${n}">` +
+    presetCardHeaderHtml(cfg, 'abuse') +
     '<div class="preset-card-body">' +
     `<div class="preset-ioc-matrix preset-ioc-matrix--abuse" data-preset="${n}" data-matrix="abuse" role="table" aria-label="${cfg.matrixLabel}"></div>` +
     '<div class="preset-abuse-block">' +

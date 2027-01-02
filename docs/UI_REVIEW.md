@@ -67,3 +67,91 @@ bulguları, eski analiz uyarısı ve olumsuz itibar gibi bağımsız sinyaller
   Typecheck, JS/CSS lint, fitness ve production Chrome MV3 build başarılı.
 - Chrome smoke scripti provider kapatma/Escape odağı ve options dialog padding/
   backdrop davranışlarını da kontrol edecek şekilde genişletildi.
+
+## Options yeniden tasarımı — 2026-12-22
+
+- İki yapışkan çubuk yerine 1200 px ve üstünde sol menü, altında tek üst çubuk. Genel
+  sekmesindeki çapa menüsü kaldırıldı.
+- İç içe kutular ince ayraçlı satırlara indirildi; form sütunu en fazla 920 px. Metin
+  boyutları yaklaşık 10–12 px'ten 12–14 px'e çıktı.
+- Renk yalnız durum taşır. Sağlayıcı sekmelerindeki nokta, sağlayıcının kendi panelindeki
+  bağlantı durumunu tekrarlar.
+- `options/theme-overrides.css` kaldırıldı; iki tema `shared/theme.css` tokenlarından gelir.
+- Sekmeler: ok, Home ve End tuşları; Tab sırasında yalnız seçili sekme. Kaydedilmemiş
+  değişiklik uyarısı iptal edilirse odak seçili sekmede kalır.
+- Düzeltilen hatalar: güneş ve ay ikonu birlikte görünüyordu; açık temada hata bildirimi
+  okunmuyordu; haber anahtarları `aria-hidden` içindeydi; preset başlık id'leri tekrarlıydı;
+  AbuseIPDB presetleri VT açıklaması gösteriyordu; boş "Hata" serisi trend toplamını kırmızı
+  çiziyordu; haber tarihleri ham ISO'ydu; Türkçe uyarıda "İptal" ve "Vazgeç" yan yanaydı.
+- `ui-runtime-smoke.mjs` temiz örneği AbuseIPDB skoru 10 kullanır (25+ artık şüpheli).
+- Betik, kapalı shadow root içindeki düğme ve paneli `scripts/lib/closed-ui.mjs` ile okur.
+
+## Pop-up ve yan panel yeniden tasarımı — 2026-12-22
+
+- Options ile aynı palet ve düğmeler: `shared/theme.css`. `popup/theme-overrides.css`
+  kaldırıldı.
+- Başlık ve sekmeler tek ince barda; son aramalar pop-up'ın ilk ekranına giriyor.
+- Sonuç kartı hükümle başlar, sonra IoC ve kaynaklar gelir. "Özeti kopyala" uzun kartta
+  altta sabit kalır.
+- Sekme başına tek kaydırma alanı var (`.tab-panel`); iç içe kaydırma kalktı.
+- Son aramalar ve haberler kutu yerine ince ayraçlı satırdır. Renkli kaynak noktaları
+  yerine kaynak adları yazılır; haber kaynağı rozet renkleri (`news-tag-hue`) kaldırıldı.
+- En küçük metin 12 px.
+- Düzeltilen hatalar: giriş daraltılmışken hata ve "anahtar yok" iletisi görünmüyordu; açık
+  temada durum renkleri düşük kontrastlıydı ve "Temizle" kırmızıydı.
+
+## İkinci arayüz denetimi — 2026-12-22
+
+- **Yarım kalan toplu tarama:** Pop-up kapanır ya da tarama kesilirse biten satırları arka plan
+  `batchId` ile kaydeder (`shared/scan/batch-export.ts` iki tarafta aynı kaydı üretir). Pop-up'ın
+  kendi kaydı aynı id'yi kullandığı için kayıt çiftlenmez. `planned`, istenen satır sayısıdır.
+- **Escape** yalnız Tarama sekmesindeki bitmiş sonucu kapatır; süren taramayı yalnız durdur düğmesi keser.
+- Çarpı, saklanan son sonucu da siler. API anahtarı silmek onay ister.
+- **Giriş:** virgül, noktalı virgül ve boşlukla ayrılmış listeler, yalnız her parça geçerliyse bölünür;
+  tekrarlar bir kez taranır; hatalı girişte alan açık ve odakta kalır; taslak oturum belleğinde tutulur.
+- Toplu tarama satırı eldeki sonucu kartta açar (`batch-line-detail.ts`); kartta IoC'nin
+  yanında olduğu gibi ve tıklanamaz (`[.]`) kopyalama simgeleri var.
+- Tarama ve Haberler gerçek sekmedir. Kısayol: Alt+Shift+S (`_execute_action`).
+- Dil değişince bağlantı durumu ve kota, yeni istek yapılmadan yeni dilde yazılır. Haber hatası
+  kaynak adlarıyla gösterilir (`failedSources`).
+
+## Maskot — 2026-12-22
+
+- Hazır `DemoRpgCharacter` görseli yerine projeye özgü Skuld (`public/pixel/skuld.png`): 512×128,
+  32 px kare; satırlar aşağı, sağ, yukarı, sol. 16 karede dört adım turu ve bir göz kırpma var.
+- Eklenti ikonu aynı karakterden: kalkan biçimli kukuleta, 16×16 ızgarada çizildi. 16, 32 ve 48 px
+  tam kat büyütmedir; 128 px, Web Store için 16 px saydam kenarlıklı 96 px çizimdir.
+
+## Son taramalar listesi — 2026-12-22
+
+- Her kayıt tek satır: IoC, karar, zaman. Tür, etiket, kaynaklar ve tam tarih ipucu metninde.
+- İlk 5 kayıt görünür; kalanı "Tümünü göster" açar. Seçim, panel açık kaldığı sürece korunur.
+
+## Sayfa paneli, ayar formları, haberler ve dil — 2026-12-22
+
+- **Sayfa paneli** pop-up kartının düzenini kullanır: karar ve oran, IoC ile iki kopyalama düğmesi,
+  tek satır bilgi, kaynak satırları, iki işlem. En küçük metin 12 px. Panel `role="dialog"` taşır,
+  karar kalıcı bir `role="status"` satırından duyurulur. Dil değişince açık panel yeniden çizilir.
+- **Açık sekmeler** ayar değişikliğini artık alır; önce sayfa yenilenene kadar hiçbiri ulaşmıyordu.
+- **Sayfa kuralları:** eşleşemeyecek kural eklenmez, kayıtlı olanı uyarı rengiyle gösterilir. Çok satırlı
+  yapıştırma bölünür; yazılıp eklenmemiş kural kayda girer.
+- Kayıt sürerken yapılan değişiklik kaydedilmemiş sayılır. Başarısız işlemler hata renginde bildirilir.
+- **Haberler:** "Yeni" rozeti son ziyaretten sonra gelenleri gösterir. Okundu kayıtları yüzeyler arasında birleşir.
+- **Dil:** ilk açılış tarayıcı diline uyar; tarihler arayüz dilinde yazılır; hata, toplu tarama satırları
+  ve maskot balonu dil değişince yenilenir.
+
+## Sonuç kartı, entegrasyon sekmeleri ve geçmiş — 2026-12-23
+
+- **Geçmiş kaydı** saklandığı gibi, hiçbir sağlayıcıya sorgu göndermeden açılır. Kartta kayıt tarihi yazar;
+  VirusTotal rapor yaşı bugüne göre hesaplanır. Göreli zamanlar dakikada bir yenilenir.
+- **Kaynak gövdeleri** dil veya veri değişince yeniden çizilir. Dışarıdan gelen sonuç, yazılan metni silmez.
+- **Bağlantı durumu:** ayarlar açılınca yalnız VirusTotal canlı sınanır (kota için); diğerleri anahtarın
+  kayıtlı olduğunu yazar. Yazılıp kaydedilmemiş anahtarın testi "henüz kaydedilmedi" der ve sekme uyarısını değiştirmez.
+- **Kurulum listesi** yalnız VirusTotal anahtarı yoksa görünür.
+- **Yan panel** yalnız kullanıcı pop-up moduna geçince kapatılır, worker uyanınca değil.
+- Eklenti güncellenince açık sayfadaki panel sayfanın yenilenmesini ister.
+- **Kaynak tarihleri** okuyanın saat diliminde ve dilim adıyla yazılır (`result/format-when.ts`). USOM saat dilimi
+  bildirmediği için onun tarihi geldiği gibi kalır.
+- **Sonuç kartı başlığı:** karar, IoC ve kopyalama düğmeleri tek satırda akar; uzun değer sığmazsa alta kayar.
+- **Haber listesi** zaman çizgisine bağlı kartlardır. Kaynak etiketinin rengi yalnız kaynağı ayırt eder
+  (`shared/news-tag-hue.ts`), karar anlatmaz. Yeşil nokta ve "Yeni" etiketi son ziyaretten sonra geleni gösterir.

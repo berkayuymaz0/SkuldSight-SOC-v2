@@ -21,7 +21,11 @@ function runRg(args) {
 }
 
 try {
-  const hits = runRg(['-n', String.raw`chrome\.|browser\.|from ['"]chrome`, 'src/core']);
+  const hits = runRg([
+    '-n',
+    String.raw`chrome\.|browser\.|chrome\[|browser\[|globalThis\.chrome|globalThis\.browser|typeof\s+chrome|typeof\s+browser|from ['"]chrome`,
+    'src/core',
+  ]);
   if (hits.length > 0) {
     console.error('fitness:chrome-core FAILED — chrome/browser usage in src/core:\n');
     console.error(hits.join('\n'));

@@ -6,14 +6,16 @@
 //
 //   node store-assets/capture.mjs
 
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { DEMO_IOCS } from './fixtures/mock-responses.mjs';
+import { closedUi } from '../scripts/lib/closed-ui.mjs';
 import { launchDemoSession, STORE_ASSETS_DIR } from './lib/session.mjs';
 
 const RAW_DIR = join(STORE_ASSETS_DIR, 'raw');
-const DEMO_PAGE_URL = 'https://ir.example.com/queue/network/SOC-4821';
+// Not example.com: marks for the page's own site are drawn quietly.
+const DEMO_PAGE_URL = 'https://ir.example.net/queue/network/SOC-4821';
 
 const POPUP_SIZE = { width: 432, height: 560 };
 // A full-height panel capture would have to be scaled down so far in the store canvas that its
@@ -108,6 +110,8 @@ async function capturePopupResult(session) {
   await ensureScanReady(page);
   await runSingleScan(page, DEMO_IOCS.ipMalicious);
 
+  // Engine results tell a first-time visitor more than the last source that answered.
+  await page.click('.result-peer-cell--vt');
   // The card body scrolls independently of the hero; keep it at the top.
   await page.evaluate(() => document.getElementById('result-card-body')?.scrollTo(0, 0));
   await settle(page);
@@ -137,6 +141,11 @@ async function capturePopupBatch(session) {
   await page.waitForSelector('#batch-wrap:not([hidden])', { timeout: 30_000 });
   // Wait for the run to finish so the CSV export affordance is visible.
   await page.waitForSelector('#btn-batch-download:not([hidden])', { timeout: 120_000 });
+  // Show the list from its first line, without a hovered row.
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('*')) if (el.scrollTop) el.scrollTop = 0;
+  });
   await settle(page);
   await shot(page, 'popup-batch');
   await page.close();
@@ -166,9 +175,9 @@ async function captureOptionsAnalytics(session) {
   await page.goto(session.url('options.html'), { waitUntil: 'domcontentloaded' });
 
   await page.click('#tab-analytics');
-  // ECharts renders into canvases; wait until several are painted, then let animations finish.
+  // ECharts renders into canvases (trend and type mix); wait for both, then let animations finish.
   await page.waitForFunction(
-    () => document.querySelectorAll('#dashboard-root canvas').length >= 4,
+    () => document.querySelectorAll('#dashboard-root canvas').length >= 2,
     undefined,
     { timeout: 40_000 },
   );
@@ -208,19 +217,24 @@ async function captureOptionsIntegrations(session) {
 
 /* ------------------------------------------------------------------ 7. On-page IOCs */
 
-async function captureOnPageIocs(session) {
+async function openDemoPage(session) {
   const page = await session.context.newPage();
   await page.setViewportSize(PAGE_SIZE);
 
   const html = readFileSync(join(STORE_ASSETS_DIR, 'demo-page.html'), 'utf8');
   // Fulfilling an https:// URL keeps the content script's https://*/* match satisfied without
   // touching the network or a certificate.
-  await page.route('https://ir.example.com/**', (route) =>
+  await page.route('https://ir.example.net/**', (route) =>
     route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }),
   );
 
   await page.goto(DEMO_PAGE_URL, { waitUntil: 'load' });
   await settle(page, 1_500);
+  return page;
+}
+
+async function captureOnPageIocs(session) {
+  const page = await openDemoPage(session);
 
   // Resolve each indicator first so the highlight colours reflect real verdicts instead of
   // everything sitting in the pending state.
@@ -245,18 +259,104 @@ async function resolveIndicator(page, key) {
   const target = page.locator(`[data-ioc="${key}"]`).first();
   await target.scrollIntoViewIfNeeded();
   await target.hover();
-  await page.waitForSelector('.vt-ioc-chip', { state: 'visible', timeout: 15_000 });
-  await page.click('.vt-ioc-chip');
-  await page.waitForSelector('.vt-domain-panel', { state: 'visible', timeout: 15_000 });
-  await page.waitForFunction(
-    () => {
-      const panel = document.querySelector('.vt-domain-panel');
-      return panel && !panel.querySelector('.vt-panel-loading');
-    },
-    undefined,
-    { timeout: 30_000 },
-  );
+  const ui = await closedUi(page);
+  await ui.click('.vt-ioc-chip');
+  await ui.waitFor('.vt-panel-verdict:not(.is-partial)', () => true, 30_000);
   await page.waitForTimeout(400);
+}
+
+/* ------------------------------------------------------------------------ 8. Page tab */
+
+async function capturePageTab(session) {
+  const page = await openDemoPage(session);
+  const popup = await openPopupSurface(session, 'popup.html', POPUP_SIZE);
+  // The Page tab reads the active browser tab, so the demo page has to be in front of the popup.
+  await page.bringToFront();
+  await popup.click('#tab-page');
+  const boxes = popup.locator('.page-collect-row input[type=checkbox]');
+  await boxes.first().waitFor({ timeout: 15_000 });
+  await boxes.nth(0).click();
+  await boxes.nth(1).click();
+  await popup.mouse.move(0, 0);
+  await settle(popup);
+  await shot(popup, 'popup-page');
+  await popup.close();
+  await page.close();
+}
+
+/* -------------------------------------------------------------- 9. README animation */
+
+/**
+ * Hover a marked address, click the chip, read the verdict. Frames and their durations go to
+ * raw/demo/; gif.py turns them into the animation. Screenshots carry no mouse pointer, so one is
+ * drawn into the page.
+ */
+async function captureDemoFrames(session) {
+  const dir = join(RAW_DIR, 'demo');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const page = await openDemoPage(session);
+  const frames = [];
+  const frame = async (ms) => {
+    const file = `${String(frames.length).padStart(3, '0')}.png`;
+    await page.screenshot({ path: join(dir, file) });
+    frames.push({ file, ms });
+  };
+
+  // Starts where the way to the address crosses no other mark.
+  let at = { x: 1080, y: 150 };
+  await page.evaluate(({ x, y }) => {
+    const pointer = document.createElement('div');
+    pointer.id = 'demo-pointer';
+    pointer.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none';
+    pointer.style.transform = `translate(${x}px,${y}px)`;
+    pointer.innerHTML =
+      '<svg width="22" height="28" viewBox="0 0 22 28"><path d="M2 2v20l5.2-4.6 3.4 7.6 3.6-1.6-3.4-7.4H18z" fill="#111827" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+    document.documentElement.append(pointer);
+  }, at);
+  const moveTo = async (to, steps) => {
+    const from = at;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const eased = t * t * (3 - 2 * t);
+      at = { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased };
+      await page.mouse.move(at.x, at.y);
+      await page.evaluate(({ x, y }) => {
+        document.getElementById('demo-pointer').style.transform = `translate(${x}px,${y}px)`;
+      }, at);
+      await frame(60);
+    }
+  };
+
+  const ui = await closedUi(page);
+  await frame(1_100);
+  const box = await page.locator('[data-ioc="ip-malicious"]').first().boundingBox();
+  await moveTo({ x: box.x + box.width * 0.6, y: box.y + box.height * 0.6 }, 9);
+  const chip = await ui.waitFor('.vt-ioc-chip');
+  await settle(page, 300);
+  await frame(700);
+  await moveTo({ x: chip.x, y: chip.y }, 3);
+  await frame(350);
+  session.mock.setDelay(900);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(350);
+  await ui.waitFor('.vt-panel-verdict');
+  await frame(800);
+  await ui.waitFor('.vt-panel-verdict:not(.is-partial)', () => true, 30_000);
+  session.mock.setDelay(0);
+  const verdict = (await ui.find('.vt-panel-verdict')).text;
+  if (!/malicious/i.test(verdict)) throw new Error(`The demo scanned the wrong mark: ${verdict}`);
+  await settle(page, 1_200);
+  await frame(3_200);
+  await page.keyboard.press('Escape');
+  await settle(page, 400);
+  await frame(1_300);
+
+  writeFileSync(join(dir, 'frames.json'), JSON.stringify(frames));
+  captured.push('demo');
+  log(`  captured ${frames.length} animation frames`);
+  await page.close();
 }
 
 /* ------------------------------------------------------------------------ pipeline */
@@ -269,6 +369,8 @@ log(`\nCapturing into ${RAW_DIR}`);
 
 try {
   if (wanted('options-analytics')) await captureOptionsAnalytics(session);
+  // Before any other scan of the same address: a cached verdict would skip the loading state.
+  if (wanted('demo')) await captureDemoFrames(session);
   if (wanted('popup-news')) await captureNews(session, 'popup.html', POPUP_SIZE, 'popup-news');
   if (wanted('sidepanel-news')) {
     await captureNews(session, 'sidepanel.html', SIDEPANEL_SIZE, 'sidepanel-news');
@@ -278,6 +380,7 @@ try {
     await resultPage.close();
   }
   if (wanted('popup-batch')) await capturePopupBatch(session);
+  if (wanted('popup-page')) await capturePageTab(session);
   if (wanted('page-ioc')) await captureOnPageIocs(session);
   if (wanted('options-integrations')) await captureOptionsIntegrations(session);
 } finally {

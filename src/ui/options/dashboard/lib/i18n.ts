@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { lang, setLang, t as translate } from '@/i18n';
+import { lang, resolveUiLang, setLang, t as translate } from '@/i18n';
 
 export type TranslateFn = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -17,8 +17,8 @@ export function useT(): TranslateFn {
       if (area !== 'local') return;
       const langChange = changes.vtUiLang;
       if (!langChange) return;
-      const next = String(langChange.newValue ?? 'en');
-      setLang(next === 'tr' ? 'tr' : 'en');
+      const next = resolveUiLang(langChange.newValue);
+      setLang(next);
       setVersion((v) => v + 1);
     };
     chrome.storage.onChanged.addListener(onChanged);

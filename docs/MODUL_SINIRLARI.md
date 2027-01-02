@@ -12,9 +12,8 @@ flowchart TD
   ui --> messaging
   ui --> i18n
   ui --> shared
-  content --> sendToBackground
   content --> shared
-  sendToBackground[send-to-background.ts] --> background
+  content -.->|IPC sendToBackground| background
   background --> services
   background --> messaging
   services --> core
@@ -25,6 +24,8 @@ flowchart TD
   core -.->|yasak| ui
   core -.->|yasak| background
 ```
+
+> `content` → background is **IPC** via `sendToBackground()` (`src/content/send-to-background.ts`), not a module import. Dashed edge = runtime message, not a layer import.
 
 ## Import kuralları
 
@@ -49,11 +50,21 @@ Architectural fences run in CI via `npm run fitness`:
 | `fitness:layer-imports` | Yasak katman import’ları ([yukarıdaki tablo](#import-kuralları) ile hizalı alt küme + eslint); `rg` + `spawnSync` (shell yok); geçici allowlist: `scripts/fitness-layer-imports.allowlist` |
 | `fitness:ui-flat-peers` | UI flat peer alan kullanımı — baseline ratchet (`scripts/fitness-ui-flat-peers-baseline.json`) |
 | `fitness:catalog-drift` | Catalog ↔ registry ↔ PEER_TO_FLAT drift testi |
+| `fitness:shared-scan-barrel` | `src/shared/scan/index.ts` public barrel SoT (wire\|session export’ları) |
 
 ### Tercih edilen import stili
 
 - `@/shared/index` barrel yerine **doğrudan modül** import edin: `@/shared/core`, `@/shared/presets`
+- **İstisna — `shared/scan`:** UI/content `@/shared/scan` barrel’ını tercih etsin (`presentation` / `peer-slot-read` / `peer-status` / `timeouts` / port-session factories). eslint: UI/content `history-trim` deep import yasak.
 - Public API değişikliği yalnızca modülün `index.ts` veya ana export dosyası üzerinden
+
+### `shared/scan` sahipliği (wire \| session \| history)
+
+| Slice | Modüller | UI/content |
+|-------|----------|------------|
+| **wire** | `presentation`, `peer-slot-read`, `peer-status`, `timeouts` | Public — `@/shared/scan` |
+| **session** | `port-session`, `batch-port-session`, `port-session-cancel`, `port-terminal` | Public — `@/shared/scan` |
+| **history** | `history-trim`, `finalize-pending-payload`, `peer-to-flat` | Internal — barrel compat re-export; yeni deep UI import önerme |
 
 ## Modül sahipliği
 
@@ -65,7 +76,7 @@ Architectural fences run in CI via `npm run fitness`:
 | Integrations | `src/services/integrations/` | VT, Abuse, USOM address, yeni provider |
 | Rate limiter | `src/services/rate-limiter/` | Throttle, scan queue |
 | Background | `src/background/` | SW wiring, handlers, notifications |
-| Content script | `src/content/` | Highlight, hover chip, panel, sayfa IoC; BG iletişimi `send-to-background.ts` proxy üzerinden |
+| Content script | `src/content/` | Highlight, hover chip, panel, sayfa IoC; BG iletişimi `send-to-background.ts` proxy üzerinden ([ADR-014](./adr/014-content-send-to-background-proxy.md); port tarama `shared/scan/port-session*`) |
 | Popup / side panel | `src/ui/popup/` | Toolbar UI, scan, result (`scan/`, `state/`, `result/threat/`, …) |
 | Options | `src/ui/options/` | Sekmeli ayarlar, entegrasyon durumu, dashboard React island (`settings/`, `dashboard/`, `tabs.ts`, …); `services/scan-events` chronolojik event log |
 | i18n | `src/i18n/` | EN + TR string tabloları (`messages/en.ts`, `messages/tr.ts`) |
@@ -90,7 +101,7 @@ Architectural fences run in CI via `npm run fitness`:
 | Legacy flat payload (kanonik tip) | `src/shared/scan/legacy-payload.ts` → `LegacyScanPayload` / `ScanPayload` |
 | Legacy adapters | `src/services/scan/payload.ts` → `to/fromLegacyScanPayload` |
 | Peer → flat mapper | `src/shared/scan/peer-to-flat.ts` |
-| Scan presentation wire | `src/shared/scan/presentation.ts` (`ScanPresentationView`, hydrate) |
+| Scan presentation wire | `src/shared/scan` barrel → `presentation` (`ScanPresentationView`, helpers) |
 | Page IoC gate/prefs | `src/shared/page-ioc/` |
 | Integration catalog | `src/shared/integrations/catalog.ts` |
 | Integration registry | `src/services/integrations/registry.ts` |
@@ -99,8 +110,7 @@ Architectural fences run in CI via `npm run fitness`:
 | Scan result Zod şeması | `src/core/schemas/scan-result.ts` |
 | Port wire Zod (SCAN_RESULT / BATCH_*) | `src/core/schemas/scan-port-wire.ts` → messaging re-export |
 | Lookup / peer timeout hata tipi | `src/core/integrations/provider-error.ts` |
-| Batch port oturumu (popup vt-batch) | `src/shared/scan/batch-port-session.ts` |
-| Single port oturumu | `src/shared/scan/port-session.ts` |
+| Batch / single port oturumu | `src/shared/scan` barrel → `batch-port-session` / `port-session` |
 | VT parse (VT-özel) | `src/services/integrations/vt/parse/` |
 | VT threat level (provider) | `src/services/integrations/vt/parse/stats.ts` |
 | Abuse threat level (provider) | `src/services/integrations/abuse/abuse-parse.ts` |
@@ -115,7 +125,7 @@ Architectural fences run in CI via `npm run fitness`:
 | News fetch/parse/cache | `src/services/feeds/news/`, `src/services/feeds/rss.ts` |
 | USOM incident (News) | `src/services/feeds/news/usom-fetch.ts`, `usom-adapter.ts` |
 | USOM zararlı bağlantı (entegrasyon) | `src/services/integrations/usom/` |
-| News popup UI | `src/ui/popup/feeds/news.ts`, `news-search-ui.ts`, `news-tag-style.ts` |
+| News popup UI | `src/ui/popup/feeds/news.ts`, `news-search-ui.ts` |
 | News options UI | `src/ui/options/news-sources.ts` |
 | Storage (UI) | `src/shared/storage-gateway.ts` |
 | Storage (services) | `src/services/storage.ts` |
@@ -124,7 +134,7 @@ Architectural fences run in CI via `npm run fitness`:
 | Scan handler'ları | `src/background/handlers/scan-message-handlers.ts` |
 | History handler'ları | `src/background/handlers/history-message-handlers.ts` |
 | Handler registry | `src/background/handlers/message-handler-registry.ts` |
-| Content → BG proxy | `src/content/send-to-background.ts` → `sendToBackground()` |
+| Content → BG proxy | `src/content/send-to-background.ts` → `sendToBackground()` — ESLint `content → @/messaging` yasağı; onaylı port istisnası: `shared/scan` ([ADR-014](./adr/014-content-send-to-background-proxy.md)) |
 | Popup sonuç render | `src/ui/popup/result/` (`threat/render-context.ts`, …) |
 | Options mount | `src/ui/options/mount.ts` + `mount-bindings.ts` |
 | Options sekmeler / hash | `src/ui/options/tabs.ts` — `#integrations/vt`, `#copy-summary`, `#general`, `#news-sources`, … |

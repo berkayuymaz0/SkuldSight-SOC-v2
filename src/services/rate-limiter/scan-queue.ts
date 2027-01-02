@@ -53,6 +53,14 @@ export function queueDepth(lane?: ScanQueueLane): number {
   );
 }
 
+/**
+ * Popup badge: scans that have not started yet, across all lanes (content, ui,
+ * batch). Running scans and provider HTTP requests are not counted.
+ */
+export function waitingScanCount(): number {
+  return contentScanQueue.size + uiScanQueue.size + batchScanQueue.size;
+}
+
 // Test ortamında tüm kuyrukları temizler.
 export function resetScanQueueForTests(): void {
   contentScanQueue.clear();

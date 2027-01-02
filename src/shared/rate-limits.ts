@@ -1,6 +1,7 @@
 // Entegrasyon rate limit storage anahtarı, varsayılan yapılandırma ve aralık yardımcıları (Chrome-free).
 
 import { defaultRateLimitsFromCatalog } from '@/shared/integrations/catalog';
+import { STORAGE_KEYS } from '@/shared/storage-keys';
 
 /** Registry / catalog id — kapalı union yok (peer eklemeye açık). */
 export type IntegrationId = string;
@@ -13,7 +14,8 @@ export interface IntegrationRateLimitConfig {
 
 export type IntegrationRateLimits = Record<string, IntegrationRateLimitConfig>;
 
-export const INTEGRATION_RATE_LIMITS_KEY = 'integrationRateLimits';
+/** Rate-limits key — SoT: STORAGE_KEYS.integrationRateLimits. */
+export const INTEGRATION_RATE_LIMITS_KEY = STORAGE_KEYS.integrationRateLimits;
 
 export const DEFAULT_RATE_LIMITS: IntegrationRateLimits = defaultRateLimitsFromCatalog();
 

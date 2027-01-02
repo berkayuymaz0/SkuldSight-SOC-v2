@@ -4,7 +4,7 @@ import { t } from '@/i18n';
 import type { FeedItem, FeedPayload } from '@/core/schemas/feeds';
 import { localStorage, storageSet } from '@/services/storage';
 import { STORAGE_KEYS } from '@/shared/core';
-import { APP_NAME, showNotification } from '@/services/notifications';
+import { APP_NAME, newsNotificationId, showNotification } from '@/services/notifications';
 import { isNotifyNewsEnabled, ensureUiLangHydrated } from '@/services/settings/uimode';
 import { logBackgroundError } from '@/shared/log-background-error';
 import {
@@ -19,7 +19,7 @@ import { uniqueNewsKey } from '@/shared/news-key';
 
 import { buildSeenKeyMap } from './cache';
 import { fetchCatalogFeedText } from './news/fetch';
-import { NEWS_MAX_ITEMS_PER_FEED, parseFeedItems } from './news/parse';
+import { isCatalogFeedDocument, NEWS_MAX_ITEMS_PER_FEED, parseFeedItems } from './news/parse';
 import { getNewsSourcePrefs, resolveActiveNewsSources } from './news/preferences';
 import { readSanitizedNewsCache, sanitizeFeedItems } from './news/storage';
 import {
@@ -37,7 +37,7 @@ export {
   sanitizeNewsSourcePrefs,
 } from './news/preferences';
 export { NEWS_SOURCE_CATALOG, feedSourceNameFromUrl };
-export { parseFeedItems, normalizeFeedLink } from './news/parse';
+export { isCatalogFeedDocument, parseFeedItems, normalizeFeedLink } from './news/parse';
 export type { NewsSourceDefinition, NewsSourcePrefs, NewsSourceCategory };
 
 export const NEWS_CACHE_KEY = STORAGE_KEYS.newsCache;
@@ -114,15 +114,35 @@ async function fetchSourceFeedItems(source: NewsSourceDefinition): Promise<FeedI
   }
   const text = await fetchCatalogFeedText(source);
   // A 200 login/challenge/error page is a provider failure, not an empty feed.
-  const document = text.trim().replace(/^(?:<\?[\s\S]*?\?>\s*|<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)+/i, '');
-  const root = document.match(/^<(rss|feed|rdf:RDF)\b[^>]*>/i);
-  if (!root || (!root[0].endsWith('/>') && !new RegExp(`</${root[1]}>\\s*$`, 'i').test(document))) {
+  if (!isCatalogFeedDocument(text)) {
     throw new Error(`[${source.name}] invalid RSS/Atom response`);
   }
   return parseFeedItems(text, source.url).map((item) => ({
     ...item,
     category: source.category,
   }));
+}
+
+/** Sıra korunarak en fazla `limit` iş aynı anda; sonuçlar Promise.allSettled biçiminde. */
+export async function settleWithConcurrency<T, R>(
+  inputs: readonly T[],
+  limit: number,
+  run: (input: T) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(inputs.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < inputs.length) {
+      const index = next++;
+      try {
+        results[index] = { status: 'fulfilled', value: await run(inputs[index]!) };
+      } catch (reason) {
+        results[index] = { status: 'rejected', reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), inputs.length) }, worker));
+  return results;
 }
 
 function formatPartialFetchWarning(errors: string[]): string {
@@ -157,21 +177,20 @@ async function fetchNewsFeedNowUncoalesced(sources: NewsSourceDefinition[], gene
     }
   }
 
-  const settled: PromiseSettledResult<FeedItem[]>[] = [];
-  for (let offset = 0; offset < sources.length; offset += NEWS_FEED_FETCH_CONCURRENCY) {
-    const chunk = sources.slice(offset, offset + NEWS_FEED_FETCH_CONCURRENCY);
-    const part = await Promise.allSettled(chunk.map((source) => fetchSourceFeedItems(source)));
-    settled.push(...part);
-  }
+  // Havuz: bir kaynak bitince sıradaki başlar. Önceki 3'lü dalgalar en yavaş
+  // kaynağı (12 sn timeout) bekliyordu; tek yavaş host tüm dalgayı durduruyordu.
+  const settled = await settleWithConcurrency(sources, NEWS_FEED_FETCH_CONCURRENCY, fetchSourceFeedItems);
 
   const merged: FeedItem[] = [];
   const errors: string[] = [];
+  const failedSources: string[] = [];
   for (let i = 0; i < settled.length; i++) {
     const row = settled[i]!;
     const source = sources[i]!;
     if (row.status === 'fulfilled') {
       merged.push(...(row.value || []));
     } else {
+      failedSources.push(source.name);
       errors.push(
         row.reason && row.reason.message
           ? String(row.reason.message)
@@ -200,13 +219,18 @@ async function fetchNewsFeedNowUncoalesced(sources: NewsSourceDefinition[], gene
   if (!items.length && errors.length) {
     throw new Error(errors[0] || 'No news items parsed from feeds');
   }
-  await storageSet({ [NEWS_CACHE_KEY]: items, [NEWS_CACHE_AT_KEY]: fetchedAt });
+  await storageSet({
+    [NEWS_CACHE_KEY]: items,
+    [NEWS_CACHE_AT_KEY]: fetchedAt,
+    [STORAGE_KEYS.newsFailedSources]: failedSources,
+  });
   return {
     ok: true,
     items,
     fetchedAt,
     cached: false,
     warning,
+    ...(failedSources.length ? { failedSources } : {}),
   };
 }
 
@@ -232,7 +256,10 @@ export async function getNewsPayload(forceRefresh = false): Promise<FeedPayload>
   const isFresh =
     cache.length > 0 && fetchedAt > 0 && Date.now() - fetchedAt < NEWS_CACHE_TTL_MS;
   if (!forceRefresh && isFresh) {
-    return { ok: true, items: cache, fetchedAt, cached: true };
+    // The list is still incomplete while it comes from the cache.
+    const failed = await localStorage.getItem(STORAGE_KEYS.newsFailedSources);
+    const failedSources = (Array.isArray(failed) ? failed.map(String) : []).filter((name) => enabledNames.has(name));
+    return { ok: true, items: cache, fetchedAt, cached: true, ...(failedSources.length ? { failedSources } : {}) };
   }
   try {
     const fresh = await fetchNewsFeedNow();
@@ -270,41 +297,33 @@ export function countNewNewsItems(prevItems: FeedItem[], nextItems: FeedItem[]):
   return count;
 }
 
-// Yeni haber öğelerinin kaynak sitelerini benzersiz olarak toplar.
-export function collectNewNewsSources(prevItems: FeedItem[], nextItems: FeedItem[]): string[] {
+// Yeni haberlerin başlıkları, listedeki sırayla (en yeni önce).
+export function collectNewNewsTitles(prevItems: FeedItem[], nextItems: FeedItem[]): string[] {
   const seen = buildSeenKeyMap(prevItems, uniqueNewsKey);
-  const next = Array.isArray(nextItems) ? nextItems : [];
-  const sources: Record<string, boolean> = {};
-  for (let i = 0; i < next.length; i++) {
-    const item = next[i]!;
-    const key = uniqueNewsKey(item);
-    if (!key || seen[key]) {
-      continue;
-    }
-    const source = String(item.source || '').trim();
-    if (!source) {
-      continue;
-    }
-    sources[source] = true;
-  }
-  return Object.keys(sources).sort();
+  return nextItems
+    .filter((item) => {
+      const key = uniqueNewsKey(item);
+      return key && !seen[key];
+    })
+    .map((item) => item.title.trim())
+    .filter(Boolean);
 }
 
-// Yeni haber sayısı ve kaynakları hakkında kullanıcıya chrome bildirimi gösterir.
-export function notifyNewNewsItems(count: number, sourceNames: string[]): void {
+// Yeni haber sayısı ve ilk başlıklar hakkında kullanıcıya chrome bildirimi gösterir.
+export function notifyNewNewsItems(count: number, titles: string[]): void {
   if (!count || count < 1 || !isNotifyNewsEnabled()) {
     return;
   }
   void ensureUiLangHydrated()
     .then(() => {
-      let msg = t(count === 1 ? 'notifyNewsCountOne' : 'notifyNewsCount', { count });
-      const list = Array.isArray(sourceNames) ? sourceNames : [];
-      if (list.length > 0) {
-        const shown = list.slice(0, 3).join(', ');
-        const more = list.length > 3 ? ` +${String(list.length - 3)}` : '';
-        msg += ` ${t('notifyNewsSourcesSuffix', { list: `${shown}${more}` })}`;
+      // The preference may only be known after hydration on a cold worker.
+      if (!isNotifyNewsEnabled()) {
+        return;
       }
-      showNotification('news', `${APP_NAME} — ${t('tabNews')}`, msg);
+      const shown = titles.slice(0, 2).map((title) => (title.length > 90 ? `${title.slice(0, 89)}…` : title));
+      const heading = t(count === 1 ? 'notifyNewsCountOne' : 'notifyNewsCount', { count });
+      void newsNotificationId().then((id) =>
+        showNotification('news', `${APP_NAME} — ${heading}`, shown.join('\n') || t('tabNews'), { replaceId: id }));
     })
     .catch((err) => logBackgroundError('feeds:newsNotifyHydrate', err));
 }

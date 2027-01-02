@@ -16,10 +16,16 @@ export const abusechSummaryContributors: SummaryContributor[] = ABUSECH_SOURCES.
     if (status === 'error' || detail?.ok === false) return { status: 'error' };
     return detail ? { status: 'ok', data: detail } : { status: 'pending' };
   },
-  renderSection: (_section, slice, t) => {
+  renderSection: (_section, slice, t, _payload, ctx) => {
     if (slice.status !== 'ok' || !slice.data) return [];
     const data = slice.data;
     const lines = [t('summaryAbusechStatus', { source: source.name, status: t(data.found === true ? 'abusechMatch' : 'abusechNoDataShort') })];
+    if (ctx.profile === 'triage') {
+      const names = (Array.isArray(data.matches) ? data.matches : [])
+        .map((match: { malware?: unknown } | null) => match?.malware)
+        .filter((name): name is string => typeof name === 'string' && !!name);
+      return [[lines[0], [...new Set(names)].slice(0, 3).join(', ')].filter(Boolean).join(' · ')];
+    }
     if (data.found === true && Array.isArray(data.matches)) {
       for (const raw of data.matches.slice(0, 3)) {
         if (!raw || typeof raw !== 'object') continue;

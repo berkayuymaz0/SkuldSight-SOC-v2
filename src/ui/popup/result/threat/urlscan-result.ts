@@ -1,6 +1,6 @@
 import type { ScanResultPayload } from '@/ui/popup/state';
 import type { ScanPresentationCardView } from '@/shared/scan/presentation';
-import { combineThreatLevels } from '@/shared/threat-level';
+import { aggregateThreatFromPeers } from '@/shared/scan/aggregate-threat';
 import { peerSignals } from '@/shared/scan/peer-slot-read';
 
 /** Replace the submitted peer's result without reviving an older aggregate verdict. */
@@ -21,13 +21,8 @@ export function mergeSubmittedUrlscanResult(
   const index = cards.findIndex(c => c.id === card.id);
   if (index >= 0) cards[index] = card;
   else cards.push(card);
-  let aggregate = 'unknown';
-  for (const peer of cards) {
-    const threat = peer.status === 'ok' ? peer.signals?.threatLevel : undefined;
-    if (threat === 'clean' || threat === 'suspicious' || threat === 'malicious') {
-      aggregate = combineThreatLevels(aggregate, threat);
-    }
-  }
+  // Same policy as the SW: "clean" needs full coverage (no pending peer, VT answered).
+  const aggregate = aggregateThreatFromPeers(String(payload.iocKind || ''), cards) ?? 'unknown';
   return {
     ...payload,
     threatLevel: aggregate,

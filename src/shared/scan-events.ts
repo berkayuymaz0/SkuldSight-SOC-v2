@@ -190,3 +190,221 @@ export function createScanEventId(ts = Date.now()): string {
   eventSeq = (eventSeq + 1) % 1_000_000;
   return `evt-${ts}-${eventSeq.toString(36)}`;
 }
+
+// ── Chunked storage layout ──────────────────────────────────────────────────
+// `vtScanEvents` holds a small index; events live in `vtScanEvents.<id>` chunks
+// (newest chunk first, newest event first inside a chunk). A scan rewrites only
+// the head chunk + index instead of the whole 5k log (~2.5 MiB per scan before).
+
+export const SCAN_EVENT_CHUNK_SIZE = 250;
+/** Byte budget for the whole log (chrome.storage.local quota is shared with history). */
+export const SCAN_EVENTS_BYTE_BUDGET = 3 * 1024 * 1024;
+
+export interface ScanEventChunkRef {
+  id: number;
+  n: number;
+  bytes: number;
+  newestTs: number;
+}
+
+export interface ScanEventLogMeta {
+  v: 2;
+  nextId: number;
+  /** Newest chunk first. */
+  chunks: ScanEventChunkRef[];
+}
+
+export interface ScanEventLogPlan {
+  meta: ScanEventLogMeta;
+  /** Chunk key → events to store (newest first). */
+  writes: Record<string, ScanEvent[]>;
+  /** Chunk keys to delete after the writes. */
+  removes: string[];
+}
+
+export interface ScanEventLogLimits {
+  max?: number;
+  bytes?: number;
+  chunkSize?: number;
+  daysKeep?: number;
+  now?: number;
+}
+
+export function scanEventChunkKey(id: number): string {
+  return `${SCAN_EVENTS_KEY}.${id}`;
+}
+
+export function emptyScanEventLogMeta(): ScanEventLogMeta {
+  return { v: 2, nextId: 1, chunks: [] };
+}
+
+const MAX_CHUNK_REFS = 256;
+
+/** Index from storage; null when absent, legacy (array) or corrupt. */
+export function parseScanEventLogMeta(raw: unknown): ScanEventLogMeta | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const src = raw as Record<string, unknown>;
+  if (src.v !== 2 || !Array.isArray(src.chunks)) return null;
+  const seen = new Set<number>();
+  const chunks: ScanEventChunkRef[] = [];
+  for (const item of src.chunks.slice(0, MAX_CHUNK_REFS)) {
+    if (!item || typeof item !== 'object') continue;
+    const ref = item as Record<string, unknown>;
+    const id = Number(ref.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) continue;
+    seen.add(id);
+    chunks.push({
+      id,
+      n: Math.max(0, Number(ref.n) || 0),
+      bytes: Math.max(0, Number(ref.bytes) || 0),
+      newestTs: Number(ref.newestTs) || 0,
+    });
+  }
+  const maxId = chunks.reduce((m, c) => Math.max(m, c.id), 0);
+  const nextId = Number(src.nextId);
+  return { v: 2, nextId: Number.isSafeInteger(nextId) && nextId > maxId ? nextId : maxId + 1, chunks };
+}
+
+/** Normalizes one stored chunk without age/count pruning (the index decides). */
+export function normalizeScanEventChunk(raw: unknown): ScanEvent[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ScanEvent[] = [];
+  for (const item of raw) {
+    const e = normalizeScanEvent(item);
+    if (e) out.push(e);
+  }
+  return out;
+}
+
+const utf8 = new TextEncoder();
+
+function describeChunk(ref: ScanEventChunkRef, list: ScanEvent[]): void {
+  ref.n = list.length;
+  ref.bytes = utf8.encode(JSON.stringify(list)).length;
+  ref.newestTs = list.reduce((m, e) => Math.max(m, e.ts), 0);
+}
+
+/** Drops whole oldest chunks over the count, byte or age limits; the head chunk always stays. */
+function enforceScanEventLimits(meta: ScanEventLogMeta, limits?: ScanEventLogLimits): number[] {
+  const max = Math.max(1, limits?.max ?? MAX_SCAN_EVENTS);
+  const budget = Math.max(1, limits?.bytes ?? SCAN_EVENTS_BYTE_BUDGET);
+  const cutoff =
+    (limits?.now ?? Date.now()) - Math.max(1, limits?.daysKeep ?? SCAN_EVENTS_DAYS_KEEP) * 86_400_000;
+  let count = meta.chunks.reduce((s, c) => s + c.n, 0);
+  let bytes = meta.chunks.reduce((s, c) => s + c.bytes, 0);
+  const dropped: number[] = [];
+  while (meta.chunks.length > 1) {
+    const oldest = meta.chunks[meta.chunks.length - 1]!;
+    // Keep the oldest chunk while it is still needed to reach `max` events.
+    const overCount = count - oldest.n >= max;
+    if (!overCount && bytes <= budget && oldest.newestTs >= cutoff) break;
+    meta.chunks.pop();
+    dropped.push(oldest.id);
+    count -= oldest.n;
+    bytes -= oldest.bytes;
+  }
+  return dropped;
+}
+
+function finishPlan(
+  meta: ScanEventLogMeta,
+  changed: Map<number, ScanEvent[]>,
+  removed: number[],
+  storedBelowId: number,
+  limits?: ScanEventLogLimits,
+): ScanEventLogPlan {
+  for (const ref of meta.chunks) {
+    const list = changed.get(ref.id);
+    if (list) describeChunk(ref, list);
+  }
+  const dropped = [...removed, ...enforceScanEventLimits(meta, limits)];
+  const live = new Set(meta.chunks.map((c) => c.id));
+  const writes: Record<string, ScanEvent[]> = {};
+  for (const [id, list] of changed) {
+    if (live.has(id)) writes[scanEventChunkKey(id)] = list;
+  }
+  // Only chunks that exist in storage (ids below the old nextId) need a remove.
+  const removes = dropped.filter((id) => !live.has(id) && id < storedBelowId).map(scanEventChunkKey);
+  return { meta, writes, removes };
+}
+
+/**
+ * Prepends `events` (newest first) to the log. `head` is the stored content of
+ * `meta.chunks[0]`; only that chunk (and new ones) are rewritten.
+ */
+export function planScanEventLogAppend(
+  current: ScanEventLogMeta,
+  head: ScanEvent[],
+  events: ScanEvent[],
+  limits?: ScanEventLogLimits,
+): ScanEventLogPlan {
+  const chunkSize = Math.max(1, limits?.chunkSize ?? SCAN_EVENT_CHUNK_SIZE);
+  const meta: ScanEventLogMeta = { v: 2, nextId: current.nextId, chunks: current.chunks.map((c) => ({ ...c })) };
+  const changed = new Map<number, ScanEvent[]>();
+  let headRef = meta.chunks[0];
+  let headList = headRef ? [...head] : [];
+  if (!headRef) {
+    headRef = { id: meta.nextId++, n: 0, bytes: 0, newestTs: 0 };
+    meta.chunks.unshift(headRef);
+  }
+  // Oldest new event first, so the newest one ends at the very front.
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (headList.length >= chunkSize) {
+      changed.set(headRef.id, headList);
+      headRef = { id: meta.nextId++, n: 0, bytes: 0, newestTs: 0 };
+      meta.chunks.unshift(headRef);
+      headList = [];
+    }
+    headList.unshift(events[i]!);
+  }
+  changed.set(headRef.id, headList);
+  return finishPlan(meta, changed, [], current.nextId, limits);
+}
+
+/** Replaces the whole log with `events` (newest first): migration and filtered clears. */
+export function planScanEventLogRewrite(
+  current: ScanEventLogMeta | null,
+  events: ScanEvent[],
+  limits?: ScanEventLogLimits,
+): ScanEventLogPlan {
+  const chunkSize = Math.max(1, limits?.chunkSize ?? SCAN_EVENT_CHUNK_SIZE);
+  const old = current?.chunks.map((c) => c.id) ?? [];
+  const meta: ScanEventLogMeta = { v: 2, nextId: current?.nextId ?? 1, chunks: [] };
+  const changed = new Map<number, ScanEvent[]>();
+  for (let i = 0; i < events.length; i += chunkSize) {
+    const ref = { id: meta.nextId++, n: 0, bytes: 0, newestTs: 0 };
+    meta.chunks.push(ref);
+    changed.set(ref.id, events.slice(i, i + chunkSize));
+  }
+  return finishPlan(meta, changed, old, current?.nextId ?? 1, limits);
+}
+
+/** Quota recovery: drops the oldest half of the chunks (never the head). */
+export function planScanEventLogShrink(current: ScanEventLogMeta): ScanEventLogPlan {
+  const keep = Math.max(1, Math.ceil(current.chunks.length / 2));
+  const meta: ScanEventLogMeta = { v: 2, nextId: current.nextId, chunks: current.chunks.slice(0, keep) };
+  return { meta, writes: {}, removes: current.chunks.slice(keep).map((c) => scanEventChunkKey(c.id)) };
+}
+
+/** Reads the log in either layout (legacy array or chunked), newest first, deduped and capped. */
+export async function readScanEventLog(
+  get: (keys: string[]) => Promise<Record<string, unknown>>,
+  opts?: { max?: number; daysKeep?: number; now?: number },
+): Promise<ScanEvent[]> {
+  const raw = (await get([SCAN_EVENTS_KEY]))[SCAN_EVENTS_KEY];
+  if (Array.isArray(raw)) return normalizeScanEvents(raw, opts);
+  const meta = parseScanEventLogMeta(raw);
+  if (!meta?.chunks.length) return [];
+  const keys = meta.chunks.map((c) => scanEventChunkKey(c.id));
+  const data = await get(keys);
+  const seen = new Set<string>();
+  const all: ScanEvent[] = [];
+  for (const key of keys) {
+    for (const e of normalizeScanEventChunk(data[key])) {
+      if (seen.has(e.id)) continue;
+      seen.add(e.id);
+      all.push(e);
+    }
+  }
+  return normalizeScanEvents(all, opts);
+}
